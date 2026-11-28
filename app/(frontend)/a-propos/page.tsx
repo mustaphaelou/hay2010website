@@ -5,8 +5,7 @@ import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { getContentSource } from "@/lib/content"
 import type { ContentLink, PageDocument, SectionsBlock } from "@/lib/content/types"
 import { pageMetadata } from "@/lib/seo"
-import { requirePublishedRubrique } from "@/lib/site/gates"
-import { getRubriquePageContext } from "@/lib/site/page-context"
+import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getRubrique } from "@/lib/site/rubriques"
 
 /**
@@ -21,24 +20,6 @@ import { getRubrique } from "@/lib/site/rubriques"
  */
 
 const KEY = "a-propos" as const
-
-/**
- * A published page cannot ship without its title and description (SEO §3.5):
- * throw so a broken corpus fails the build instead of rendering an empty head.
- */
-function requireCopy(
-  page: PageDocument | null
-): PageDocument & { readonly title: string; readonly description: string } {
-  if (!page?.title || !page.description) {
-    throw new Error(
-      "The « À propos » document must carry a title and a description (docs/seo/seo-metadata.md §3)."
-    )
-  }
-  return page as PageDocument & {
-    readonly title: string
-    readonly description: string
-  }
-}
 
 /**
  * Extension point — the canonical certifications link (documented for the P2
@@ -69,17 +50,13 @@ async function getCertificationsLink(): Promise<ContentLink | null> {
 }
 
 /**
- * The page model and its metadata, read once (#32). The keyword-led title
- * phrase is the code-owned launch default (SEO §3.3 adapted to `/a-propos`);
- * the description is the page model's decided copy.
+ * The rubrique-page module owns the gate, the copy guarantee and the metadata
+ * resolution (SEO §3.2/§3.3). The keyword-led title phrase stays the code-owned
+ * launch default (SEO §3.3 adapted to `/a-propos`); the description stays the
+ * page model's decided copy.
  */
-async function aProposContext() {
-  return getRubriquePageContext(KEY)
-}
-
 export async function generateMetadata(): Promise<Metadata> {
-  const { model, seo } = await aProposContext()
-  requireCopy(model)
+  const { seo } = await getPublishedRubriquePage(KEY)
   return pageMetadata(seo)
 }
 
@@ -98,13 +75,10 @@ function isRenderableChapter(
 }
 
 export default async function Page() {
-  await requirePublishedRubrique("a-propos")
-
-  const [{ model, seo }, certificationsLink] = await Promise.all([
-    aProposContext(),
+  const [{ page, seo }, certificationsLink] = await Promise.all([
+    getPublishedRubriquePage(KEY),
     getCertificationsLink(),
   ])
-  const page = requireCopy(model)
   const chapters = page.blocks.filter(isRenderableChapter)
 
   return (
