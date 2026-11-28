@@ -148,9 +148,11 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
   the record is never deleted by them. The editor role is draft-only; a
   `beforeChange` hook throws `Forbidden` on any publish attempt (a query
   constraint alone does not block an API PATCH).
-- `seo.description` is the page meta description; `seo.title` and the share
-  image are stored for #32's metadata system (at P1 the page title drives the
-  `<title>`; #32 owns the patterns and the OG policy).
+- `seo.description` is the page meta description; `seo.title` is stored and
+  mapped to the seam's optional `PageDocument.metadataTitle`, but no page uses
+  it to override its title yet (#42 wires that rule), so the page title and the
+  code-owned defaults still drive the `<title>`. The share image is stored but
+  not rendered.
 
 ### 4.2 Collections
 
@@ -551,8 +553,9 @@ fixture files and uses no raw SQL. Plus the pure object-storage unit checks
   #34); the admin edits drafts, it does not render them publicly.
 - The owner-unpublished P1 route returns Next's client-hydrated not-found shell
   (status 404; see §11 trade-off).
-- `seo.title`/`seo.ogImage` are stored but not rendered until #32's metadata
-  system; at P1 the page title and the code-owned defaults drive the head.
+- `seo.title` is stored and mapped to `PageDocument.metadataTitle` but does not
+  override any page title yet (#42); `seo.ogImage` is stored but not rendered.
+  Until then the page title and the code-owned defaults drive the head.
 - The admin has no 2FA and no login rate limiting in the codebase; #31 puts the
   staging host behind the access layer, and #34 documents account ownership.
 - `homepage.referencesTeaser.featuredProjects` is not modelled: no project is

@@ -7,15 +7,19 @@
  *    closed route to the branded 404 with a 404 status. This is the layer a
  *    visitor observes: a real, server-rendered 404 page, not a redirect and
  *    not an empty shell.
- * 2. `requirePublishedRubrique()` / `requirePublishedDomain()` are called as
- *    the first line of their page files. If a closed route ever reaches
- *    rendering (proxy bypassed, static rendering, a future transport), the
- *    page interrupts with `notFound()` instead of rendering hollow content.
+ * 2. `requirePublishedRubrique()` / `requirePublishedDomain()` are the single
+ *    render-side gate definitions. A rubrique page obtains its page through
+ *    `getPublishedRubriquePage()` (`lib/site/rubrique-page.ts`), which calls
+ *    this gate first; other gated page files call their guard as the first
+ *    line. If a closed route ever reaches rendering (proxy bypassed, static
+ *    rendering, a future transport), the page interrupts with `notFound()`
+ *    instead of rendering hollow content.
  *
- * Later page tickets MUST call `requirePublishedRubrique()` (or
- * `requirePublishedDomain()`) before rendering anything — that is the render
- * half of the contract. When a ticket adds a new gated dynamic route family,
- * it also extends `resolveRouteGate` so the 404 page stays server-rendered.
+ * Later page tickets MUST obtain a rubrique page through the module (or call
+ * `requirePublishedDomain()` for a domain page) before rendering anything —
+ * that is the render half of the contract. When a ticket adds a new gated
+ * dynamic route family, it also extends `resolveRouteGate` so the 404 page
+ * stays server-rendered.
  */
 import { notFound } from "next/navigation"
 
@@ -24,14 +28,14 @@ import { getPublishedDomain } from "@/lib/site/domaines"
 import type { DomainDocument } from "@/lib/content/types"
 
 /**
- * Render-side gate for a rubrique page. Call it first in every page file:
+ * Render-side gate for a rubrique page. Rubrique pages call it through
+ * `getPublishedRubriquePage()`, which runs it before reading the document:
  *
- * ```tsx
- * export default async function Page() {
- *   await requirePublishedRubrique("a-propos")
- *   return <AProposPage /> // content landed by #25
- * }
+ * ```ts
+ * await requirePublishedRubrique("a-propos")
  * ```
+ *
+ * Page files outside that module (the legal pages) call it directly first.
  */
 export async function requirePublishedRubrique(key: RubriqueEntry["key"]): Promise<RubriqueEntry> {
   const state = await getPublishState(key)

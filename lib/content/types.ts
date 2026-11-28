@@ -332,6 +332,12 @@ export interface PageDocument {
    * ticket that writes the copy; #32 wires it into the metadata system.
    */
   readonly description?: string
+  /**
+   * The owner's metadata title from the CMS SEO group, without the brand
+   * suffix. Inert at this seam: the rubrique-page module resolves when and
+   * whether it overrides the route's title phrase. Absent in the launch corpus.
+   */
+  readonly metadataTitle?: string
   /** Blocks in render order; the renderer omits anything absent. */
   readonly blocks: readonly ContentBlock[]
 }

@@ -127,20 +127,49 @@ describe("content seam architecture", () => {
     }
   })
 
+  /**
+   * The rubrique-page module is the one home of the page copy rule: the gate,
+   * the missing-document 404, the non-empty title and the SEO resolution all
+   * happen in the same call. Same shape as the media-rights guard above — a
+   * second definition is a structural regression, not a behaviour change.
+   */
+  it("defines the rubrique-page copy rule once", () => {
+    const definers = allSourceFiles().filter((file) =>
+      /export async function getPublishedRubriquePage\b/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      definers,
+      "the rubrique-page copy rule must have exactly one definition"
+    ).toEqual([path.join("lib", "site", "rubrique-page.ts")])
+  })
+
   it("keeps every frontend page behind a publication gate", () => {
     const publicPages = sourceFiles(path.join("app", "(frontend)")).filter((file) =>
       file.endsWith(`${path.sep}page.tsx`)
     )
+    const homepage = path.join("app", "(frontend)", "page.tsx")
 
     expect(publicPages.length, "expected the P1 route pages to exist").toBeGreaterThan(0)
-    const unguarded = publicPages.filter((file) => {
-      const content = readFileSync(path.join(ROOT, file), "utf8")
-      // A gated dynamic family gets its own render-side guard (#24).
-      return !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(content)
-    })
+
+    // Accueil obtains its gated page from the module; the gate is enforced
+    // there, so the route itself must not lift the copy rule back into the file.
+    expect(
+      readFileSync(path.join(ROOT, homepage), "utf8"),
+      "Accueil must obtain its page through getPublishedRubriquePage()"
+    ).toMatch(/getPublishedRubriquePage\(/)
+
+    const unguarded = publicPages
+      .filter((file) => file !== homepage)
+      .filter((file) => {
+        const content = readFileSync(path.join(ROOT, file), "utf8")
+        // A gated dynamic family gets its own render-side guard (#24).
+        return !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(content)
+      })
     expect(
       unguarded,
-      "every page must call its requirePublished*() guard first"
+      "every page that does not use the rubrique-page module must call its requirePublished*() guard first"
     ).toEqual([])
   })
 })
