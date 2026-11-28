@@ -25,11 +25,12 @@
  * metadata title is served byte-for-byte as before.
  */
 import { notFound } from "next/navigation"
+import { cache } from "react"
 
+import { getContentSource } from "@/lib/content"
 import type { PageDocument, RubriqueKey } from "@/lib/content/types"
 import { resolvePageSeo, getPageSeoDefault, type PageSeo } from "@/lib/seo"
 import { requirePublishedRubrique } from "@/lib/site/gates"
-import { getPageDocument } from "@/lib/site/page-content"
 import { getRubrique } from "@/lib/site/rubriques"
 
 /** A rubrique page: the document with a usable title, plus its resolved SEO. */
@@ -49,6 +50,21 @@ function fail(key: RubriqueKey, detail: string): never {
       "(docs/seo/seo-metadata.md §3)."
   )
 }
+
+/**
+ * The page document for a rubrique key, or `null` when none exists.
+ *
+ * `cache()` memoizes this read for one React render pass only: the page body
+ * and the metadata pass share a single seam read. It is not a cross-request
+ * cache — outside a render pass the read goes straight through, and a new
+ * render pass starts with an empty memo.
+ */
+const getPageDocument = cache(async function getPageDocument(
+  key: RubriqueKey
+): Promise<PageDocument | null> {
+  const source = await getContentSource()
+  return source.getPage(key)
+})
 
 /**
  * Obtain a published rubrique page, or interrupt. The gate runs before the

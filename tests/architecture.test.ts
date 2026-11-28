@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
 import { describe, expect, it } from "vitest"
@@ -145,34 +145,96 @@ describe("content seam architecture", () => {
     ).toEqual([path.join("lib", "site", "rubrique-page.ts")])
   })
 
-  it("keeps every frontend page behind a publication gate", () => {
+  it("keeps the copy rule out of the route files", () => {
+    // Same shape as the media-rights guard: the copy rule must have no second
+    // definition under app/. A route that reads a page document or resolves
+    // page-derived SEO itself has lifted the rule back into its file. The legal
+    // pages' code-owned SEO (a path only) is a different mechanism, #28.
+    const COPY_RULE =
+      /\bgetPageDocument\s*\(|resolvePageSeo\s*\(\s*\{[^}]*\b(?:phrase|description)\s*:/
+    const offenders = sourceFiles("app").filter((file) =>
+      COPY_RULE.test(readFileSync(path.join(ROOT, file), "utf8"))
+    )
+    expect(
+      offenders,
+      "no file under app/ may define the rubrique page copy rule a second time"
+    ).toEqual([])
+  })
+
+  it("removes the obsolete page ceremony", () => {
+    // #44 deletes the page-context helper, its context type and the one-line
+    // page-content pass-through; the seam read now lives in the module.
+    const obsoleteFiles = [
+      path.join("lib", "site", "page-context.ts"),
+      path.join("lib", "site", "page-content.ts"),
+    ].filter((file) => existsSync(path.join(ROOT, file)))
+    expect(
+      obsoleteFiles,
+      "the page context and the seam pass-through must be gone"
+    ).toEqual([])
+
+    const leftovers = allSourceFiles().filter((file) =>
+      /\bgetRubriquePageContext\b|\bRubriquePageContextOptions\b|\bPageContext\b|\bphraseFromDocument\b|@\/lib\/site\/page-(?:context|content)/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      leftovers,
+      "no obsolete helper, context type, pass-through option or import may remain"
+    ).toEqual([])
+  })
+
+  it("keeps every frontend page behind the right publication gate", () => {
     const publicPages = sourceFiles(path.join("app", "(frontend)")).filter((file) =>
       file.endsWith(`${path.sep}page.tsx`)
     )
-    const homepage = path.join("app", "(frontend)", "page.tsx")
+    const frontend = path.join("app", "(frontend)")
+    const rubriquePages = [
+      path.join(frontend, "page.tsx"),
+      path.join(frontend, "a-propos", "page.tsx"),
+      path.join(frontend, "domaines-activite", "page.tsx"),
+      path.join(frontend, "realisations", "page.tsx"),
+      path.join(frontend, "contact", "page.tsx"),
+      path.join(frontend, "carrieres", "page.tsx"),
+    ].sort()
 
     expect(publicPages.length, "expected the P1 route pages to exist").toBeGreaterThan(0)
 
-    // Accueil obtains its gated page from the module; the gate is enforced
-    // there, so the route itself must not lift the copy rule back into the file.
-    expect(
-      readFileSync(path.join(ROOT, homepage), "utf8"),
-      "Accueil must obtain its page through getPublishedRubriquePage()"
-    ).toMatch(/getPublishedRubriquePage\(/)
-
-    // During the P1 migration a rubrique route may still carry its own direct
-    // gate. What must never happen is a page with neither: #44 tightens this
-    // to "exactly the six P1 routes use the module" once every route landed.
-    const unguarded = publicPages.filter((file) => {
-      const content = readFileSync(path.join(ROOT, file), "utf8")
-      return (
-        !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(content) &&
-        !/getPublishedRubriquePage\(/.test(content)
+    // Exactly the six P1 rubrique pages obtain their complete page (gate,
+    // document, copy and SEO) from the module. A seventh caller, or a P1 route
+    // that bypasses the module, is a structural regression.
+    const moduleCallers = publicPages.filter((file) =>
+      /\bawait\s+getPublishedRubriquePage\(/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
       )
-    })
+    )
+    expect(
+      moduleCallers.sort(),
+      "exactly the six P1 rubrique pages must obtain their page through the module"
+    ).toEqual(rubriquePages)
+
+    const bypassing = rubriquePages.filter((file) =>
+      /requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      bypassing,
+      "a P1 rubrique page must not lift the direct gate back into its route file"
+    ).toEqual([])
+
+    // Every other page keeps its explicit render-side guard: the two legal
+    // pages, the domain [slug] route and the gated case-study family.
+    const unguarded = publicPages
+      .filter((file) => !rubriquePages.includes(file))
+      .filter((file) =>
+        !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(
+          readFileSync(path.join(ROOT, file), "utf8")
+        )
+      )
     expect(
       unguarded,
-      "every page must be gated, either directly or through the rubrique-page module"
+      "every non-rubrique page must call its requirePublished*() guard"
     ).toEqual([])
   })
 })

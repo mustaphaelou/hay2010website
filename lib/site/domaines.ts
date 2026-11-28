@@ -12,6 +12,7 @@
  */
 import { getContentSource } from "@/lib/content"
 import type { DomainDocument, DomainSlug } from "@/lib/content/types"
+import { resolvePageSeo, type PageSeo } from "@/lib/seo"
 
 /** Route prefix of the domain child pages (code-owned). */
 export const DOMAINES_ROUTE = "/domaines-activite"
@@ -33,4 +34,13 @@ export async function getPublishedDomain(
 ): Promise<DomainDocument | null> {
   const source = await getContentSource()
   return source.getDomain(slug)
+}
+
+/** Resolve a published domain document's metadata (no extra seam read). */
+export function domainPageSeo(domain: DomainDocument): PageSeo {
+  return resolvePageSeo({
+    path: getDomainPath(domain.slug),
+    phrase: domain.title,
+    description: domain.description,
+  })
 }
