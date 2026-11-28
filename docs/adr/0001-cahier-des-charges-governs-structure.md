@@ -1,6 +1,6 @@
 # The cahier des charges governs structure; the facts register governs claims
 
-Status: accepted (2026-11-26)
+Status: superseded by [ADR-0002](0002-referentiel-editorial-and-admin-evidence-governance.md) (2026-11-28); originally accepted 2026-11-26
 
 The structeur's cahier des charges (CDC) arrived after fourteen decisions were already recorded against a lamalifgroup.ma-derived information architecture and a verified-facts register, and it contradicts them on the menu, the domain taxonomy, languages, forms and the réalisations model. We decided that **the CDC is the authority for structure, page composition, vocabulary and phasing**, while **the facts register and the recorded legal/permission constraints remain the authority for what may be claimed, named or published**. `lamalifgroup.ma` stops being the information-architecture reference and becomes only the visual and pattern reference; brand direction A and the homepage prototype stay as they are. Divergences are logged in `docs/cdc/deviation-register.md` and need the structeur's written sign-off before build.
 
