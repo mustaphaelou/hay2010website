@@ -3,6 +3,16 @@
 @import "shadcn/tailwind.css";
 
 /*
+ * Tailwind's automatic content detection scans every text file in the
+ * repository, Markdown included. The build docs quote class names as prose
+ * (`transition-all`, `text-[clamp(…)]`), so scanning them shipped utilities for
+ * text no element carries — and one invalid `transition-property: …`
+ * declaration. Only rendered sources and content may contribute classes.
+ */
+@source not "../../docs";
+@source not "../../.scratch";
+
+/*
  * HAY2010 brand tokens — docs/brand/brand-direction.md §2.2.
  *
  * The palette is the only source of colour for the UI: components use these
@@ -10,6 +20,12 @@
  * Logo blue and red stay inside the badge and are not UI colours.
  * `@theme static` keeps the full palette in the served stylesheet even when a
  * token is not used by a utility yet.
+ *
+ * The seven values stay hex on purpose: they are the approved brand palette,
+ * each with a recorded contrast ratio in §2.2, so re-encoding them in another
+ * colour space would move the approved numbers for no visual gain. Everything
+ * *derived* from them — veils, backdrops, hover surfaces — is mixed with
+ * `color-mix(in oklch, …)` below, so no second hard-coded colour is introduced.
  */
 @theme static {
   --color-ink: #111217;
@@ -26,6 +42,20 @@
  * inside shadcn primitives stay inert: no `.dark` class is ever set.
  */
 @custom-variant dark (&:is(.dark *));
+
+/*
+ * Hover is a pointer capability, not a viewport size: a tap on a touch screen
+ * must not leave a hover state stuck. `hover:` therefore always compiles to the
+ * full capability query, including inside shadcn primitives. Tailwind's default
+ * only tests `(hover: hover)`.
+ */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
 
 /*
  * Semantic names read by shadcn primitives. They are mapped onto the brand
@@ -51,6 +81,64 @@
   --input: var(--color-line);
   --ring: var(--color-ink);
   --radius: 0.875rem;
+}
+
+/*
+ * Type scale — brand direction §2.3. One token per role, so a component never
+ * repeats the fluid maths. Every clamp bounds in `rem` (the reader's font size)
+ * and takes its preferred value as `rem + vw`, never `vw` alone: a bare `vw`
+ * ignores the reader's font-size setting and stops growing when they zoom.
+ * The two ends are the §2.3 values at 390 px and 1440 px.
+ */
+@theme {
+  --text-display: clamp(2.625rem, 1.4643rem + 4.7619vw, 5.75rem);
+  --text-display--line-height: 0.94;
+  --text-display--letter-spacing: -0.035em;
+  --text-display--font-weight: 300;
+
+  --text-title: clamp(1.875rem, 1.3179rem + 2.2857vw, 3.375rem);
+  --text-title--line-height: 1.02;
+  --text-title--letter-spacing: -0.03em;
+  --text-title--font-weight: 300;
+
+  --text-title-sm: clamp(1.75rem, 1.3321rem + 1.7143vw, 2.875rem);
+  --text-title-sm--line-height: 1.05;
+  --text-title-sm--letter-spacing: -0.03em;
+  --text-title-sm--font-weight: 300;
+
+  --text-lead: clamp(1.25rem, 0.9714rem + 1.1429vw, 2rem);
+  --text-lead--line-height: 1.3;
+  --text-lead--letter-spacing: -0.02em;
+  --text-lead--font-weight: 300;
+
+  --text-copy: clamp(0.9375rem, 0.8911rem + 0.1905vw, 1.0625rem);
+  --text-copy--line-height: 1.6;
+
+  --text-heading: clamp(1.125rem, 1.0786rem + 0.1905vw, 1.25rem);
+  --text-heading--line-height: 1.2;
+  --text-heading--letter-spacing: -0.01em;
+  --text-heading--font-weight: 500;
+
+  --text-label: 0.65625rem;
+  --text-label--line-height: 1.2;
+  --text-label--letter-spacing: 0.2em;
+  --text-label--font-weight: 600;
+
+  --text-meta: 0.65625rem;
+  --text-meta--line-height: 1.4;
+  --text-meta--letter-spacing: 0.18em;
+  --text-meta--font-weight: 500;
+
+  /* Layout rhythm — brand direction §2.4 (1440 px page, 20/40 px gutters). */
+  --spacing-gutter: clamp(1.25rem, 0.4807rem + 3.1546vw, 2.5rem);
+  --spacing-section: clamp(4rem, 2.7143rem + 4.7619vw, 7rem);
+  --spacing-hero: clamp(35rem, 28.85rem + 25.24vw, 45rem);
+  --container-page: 90rem;
+  --header-height: 4.75rem;
+
+  /* Motion — brand direction §2.7. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 @theme inline {
@@ -88,36 +176,103 @@
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  /*
+   * The reset (good-css `foundations`, applied one rule at a time to an existing
+   * project). Tailwind's preflight already carries the box model and the media
+   * rules; what it lacks is the text behaviour that keeps CMS copy from
+   * breaking the layout: a long unbreakable word, a balanced headline rag and a
+   * stable scrollbar while a modal opens.
+   */
+  *,
+  *::before,
+  *::after {
+    min-inline-size: 0;
   }
+
+  /*
+   * shadcn's default border colour, kept on every element so a primitive can
+   * write `border` and get the line colour. The stock rule also set
+   * `outline-color: ring/50`; that is gone on purpose, because the focus ring
+   * below is drawn in `currentColor` and a second outline colour on `*` only
+   * muddies it.
+   */
+  * {
+    @apply border-border;
+  }
+
+  :root {
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+    scrollbar-gutter: stable;
+    font-synthesis: none;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /*
+   * No global `text-wrap: balance` on headings: balancing picks the most even
+   * line lengths, and in French that means breaking at the hyphen in a compound
+   * ("Ce que votre e-" / "mail doit contenir" on /contact). Display headings opt
+   * in with `text-balance` where the rag is worth it; everything else inherits
+   * `pretty` from `:root`, which only kills orphans.
+   */
 
   html {
     @apply bg-background font-sans text-foreground;
+    scroll-padding-block-start: var(--header-height);
   }
 
   body {
     @apply bg-background text-foreground;
+    min-block-size: 100svh;
   }
 
-  /* Visible keyboard focus everywhere (brand direction §2.4: 2 px, 2 px offset). */
+  /*
+   * One focus ring everywhere, drawn in `currentColor` so it is as legible on
+   * the ink bands and the orange CTA as it is on paper: a fixed ink ring
+   * disappeared against every dark section (WCAG 2.4.7). Components that paint
+   * a light surface override the colour, never the ring.
+   */
   :focus-visible {
-    outline: 2px solid var(--color-ink);
+    outline: 2px solid currentColor;
     outline-offset: 2px;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
   }
 }
 
-/* Full-screen mobile drawer: native <dialog> styled to cover the viewport. */
+/*
+ * Full-screen mobile drawer: native <dialog> styled to cover the viewport.
+ *
+ * Opening a modal locks the page by CSS, not by a script writing
+ * `body.style.overflow`: with `scrollbar-gutter: stable` above, nothing shifts
+ * sideways when the page stops scrolling.
+ */
 dialog.site-drawer::backdrop {
-  background: rgb(17 18 23 / 0.4);
+  background: color-mix(in oklch, var(--color-ink) 40%, transparent);
+}
+
+html:has(dialog:modal) {
+  overflow: hidden;
 }
 
 /*
  * Homepage hero motion (brand direction §2.7): one Ken Burns pass on the hero
  * photograph (22 s) and a single rise on the hero copy (700 ms). Motion is
  * opt-in: the animation is only declared inside `prefers-reduced-motion:
- * no-preference`, and the reduce query switches it off outright, so the content
- * is visible immediately for visitors who ask for reduced motion.
+ * no-preference`, and the reduce query switches it off, so the content is
+ * visible immediately for visitors who ask for reduced motion. There is no
+ * global "set every duration to 0.01 ms" rule: that strips the transitions
+ * components declare on purpose.
  */
 @keyframes accueil-ken-burns {
   from {
@@ -141,11 +296,11 @@ dialog.site-drawer::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .accueil-hero-media img {
-    animation: accueil-ken-burns 22s ease-out 1 both;
+    animation: accueil-ken-burns 22s var(--ease-out) 1 both;
   }
 
   .accueil-hero-copy {
-    animation: accueil-rise 700ms ease-out 1 both;
+    animation: accueil-rise 700ms var(--ease-out) 1 both;
   }
 }
 
@@ -156,14 +311,26 @@ dialog.site-drawer::backdrop {
   }
 }
 
-/* Motion respects the visitor's preference (brand direction §2.7). */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+/*
+ * The hero veil. One layer instead of a flat 45 % ink wash stacked under a
+ * second gradient: the copy side keeps its contrast over the photograph and the
+ * image keeps its light on the side it is looked at. Mixed in oklch so the fade
+ * stays neutral; the vertical pass holds the copy on a phone, where the text
+ * sits along the bottom of the 4:5 crop.
+ */
+.accueil-hero-veil {
+  background-image:
+    linear-gradient(
+      to top,
+      var(--color-ink) 0%,
+      color-mix(in oklch, var(--color-ink) 72%, transparent) 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in oklch, var(--color-ink) 94%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 86%, transparent) 45%,
+      color-mix(in oklch, var(--color-ink) 74%, transparent) 68%,
+      color-mix(in oklch, var(--color-ink) 32%, transparent) 100%
+    );
 }
