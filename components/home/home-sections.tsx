@@ -1,5 +1,9 @@
+import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
+import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
 import type {
   ContactCtaBlock,
   ContentLink,
@@ -21,6 +25,10 @@ import type {
  * labels of the fixed CDC trame are code-owned interface copy (like the domain
  * page trame labels) and never CMS-editable. Absent blocks are simply not
  * rendered (DEV-006): there is no placeholder frame and no empty section.
+ *
+ * Every section shares one shell (`max-w-page` + `px-gutter` + `py-section`) and
+ * one type scale (`text-label`, `text-title`, `text-copy`…), so the rhythm and
+ * the sizes are set once in `globals.css` instead of per component.
  */
 const LABELS = {
   intro: "Qui sommes-nous",
@@ -29,6 +37,9 @@ const LABELS = {
   realisations: "Réalisations",
   engagements: "Nos engagements",
 } as const
+
+/** Section shell: the 1440 px page, the fluid gutter and the section rhythm. */
+const SHELL = "mx-auto max-w-page px-gutter"
 
 /** Short company introduction with the link to the published À propos page. */
 export function HomeIntro({
@@ -43,26 +54,25 @@ export function HomeIntro({
 
   return (
     <section aria-labelledby="accueil-intro" className="bg-surface">
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-16 md:grid-cols-12 md:gap-8 md:px-10 md:py-24">
+      <div
+        className={`${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`}
+      >
         <div className="md:col-span-3">
-          <h2
-            id="accueil-intro"
-            className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase"
-          >
+          <h2 id="accueil-intro" className="text-label text-copper uppercase">
             {LABELS.intro}
           </h2>
-          <div aria-hidden="true" className="mt-4 h-px w-10 bg-ink" />
+          {/* The rule is a fixed 40 px tick, not a column-wide divider: the
+              separator fills whatever box it is given. */}
+          <div className="mbs-4 w-10">
+            <Separator aria-hidden="true" className="bg-ink" />
+          </div>
         </div>
 
         <div className="md:col-span-8 md:col-start-5">
-          {lead ? (
-            <p className="text-[clamp(20px,2.6vw,32px)] leading-[1.3] font-light tracking-[-0.02em] text-ink">
-              {lead}
-            </p>
-          ) : null}
+          {lead ? <p className="text-lead text-ink">{lead}</p> : null}
 
           {body.length > 0 ? (
-            <div className="mt-6 space-y-5 text-[15px] leading-relaxed text-body md:text-base">
+            <div className="mbs-6 flex flex-col gap-5 text-copy text-body">
               {body.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
@@ -70,13 +80,19 @@ export function HomeIntro({
           ) : null}
 
           {link ? (
-            <Link
-              href={link.href}
-              className="mt-8 inline-flex items-center gap-2 border-b border-ink/30 pb-1 text-sm font-medium text-ink transition-colors hover:border-ink"
+            <Button
+              render={<Link href={link.href} />}
+              nativeButton={false}
+              variant="link"
+              className="mbs-8"
             >
               {link.label}
-              <span aria-hidden="true">→</span>
-            </Link>
+              <HugeiconsIcon
+                icon={ArrowRight02Icon}
+                strokeWidth={1.4}
+                data-icon="inline-end"
+              />
+            </Button>
           ) : null}
         </div>
       </div>
@@ -87,6 +103,11 @@ export function HomeIntro({
 /**
  * The published domain blocks. The list is whatever the seam publishes, so a
  * gated domain is absent by construction — the homepage links no gated route.
+ *
+ * Each row is one link: the heading carries it and an overlay extends the target
+ * to the whole row (`interaction.md` "Whole card clickable from one link"), so a
+ * screen reader announces the domain name instead of the name followed by its
+ * summary, and the focus ring is drawn on the row rather than inside it.
  */
 export function HomeDomaines({
   block,
@@ -99,46 +120,51 @@ export function HomeDomaines({
 
   return (
     <section aria-labelledby="accueil-domaines" className="bg-ink text-surface">
-      <div className="mx-auto max-w-[1440px] px-5 py-16 md:px-10 md:py-24">
+      <div className={`${SHELL} py-section`}>
         <h2
           id="accueil-domaines"
-          className="max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em]"
+          className="max-w-[18ch] text-title text-balance"
         >
           {block.title ?? LABELS.domainesFallback}
         </h2>
 
-        <ul className="mt-10 border-t border-surface/15">
+        <ul className="mbs-10 border-bs border-surface/15">
           {domains.map((domain, index) => (
-            <li key={domain.slug} className="border-b border-surface/15">
-              <Link
-                href={`/domaines-activite/${domain.slug}`}
-                className="group flex items-baseline justify-between gap-6 py-6"
-              >
+            <li
+              key={domain.slug}
+              className="group/row relative border-be border-surface/15 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-surface"
+            >
+              <div className="flex items-baseline justify-between gap-6 py-6">
                 <div className="flex items-baseline gap-5">
                   <span
                     aria-hidden="true"
-                    className="text-[10.5px] font-semibold tracking-[0.2em] text-orange uppercase"
+                    className="text-meta text-orange tabular-nums"
                   >
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <div>
-                    <h3 className="text-lg font-medium tracking-[-0.01em] text-surface lg:text-xl">
-                      {domain.title}
+                    <h3 className="text-heading text-surface">
+                      <Link
+                        href={`/domaines-activite/${domain.slug}`}
+                        className="after:absolute after:inset-0 focus-visible:outline-transparent"
+                      >
+                        {domain.title}
+                      </Link>
                     </h3>
                     {domain.summary ? (
-                      <p className="mt-2 max-w-[56ch] text-[14px] leading-relaxed text-surface/60">
+                      <p className="mbs-2 max-w-[56ch] text-copy text-surface/60">
                         {domain.summary}
                       </p>
                     ) : null}
                   </div>
                 </div>
-                <span
+                <HugeiconsIcon
+                  icon={ArrowRight02Icon}
+                  strokeWidth={1.4}
                   aria-hidden="true"
-                  className="text-surface/40 transition-transform group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </Link>
+                  className="shrink-0 text-surface/40 motion-safe:group-hover/row:translate-x-1"
+                />
+              </div>
             </li>
           ))}
         </ul>
@@ -163,24 +189,19 @@ export function HomeReperes({
       aria-labelledby="accueil-reperes"
       className="border-y border-line bg-surface"
     >
-      <div className="mx-auto max-w-[1440px] px-5 py-10 md:px-10 md:py-12">
-        <h2
-          id="accueil-reperes"
-          className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase"
-        >
+      <div className={`${SHELL} py-12`}>
+        <h2 id="accueil-reperes" className="text-label text-copper uppercase">
           {LABELS.reperes}
         </h2>
 
-        <dl className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="mbs-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item, index) => (
             <div
               key={`${item.label}-${index}`}
-              className="border-t border-line pt-3"
+              className="border-bs border-line pbs-3"
             >
-              <dt className="text-[10.5px] font-medium tracking-[0.18em] text-body uppercase">
-                {item.label}
-              </dt>
-              <dd className="mt-2 text-[15px] font-medium text-ink">
+              <dt className="text-meta text-body uppercase">{item.label}</dt>
+              <dd className="mbs-2 text-copy font-medium text-ink tabular-nums">
                 {item.value}
               </dd>
             </div>
@@ -204,34 +225,40 @@ export function HomeRealisations({
 }) {
   return (
     <section aria-labelledby="accueil-realisations" className="bg-background">
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-16 md:grid-cols-12 md:gap-8 md:px-10 md:py-24">
+      <div
+        className={`${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`}
+      >
         <div className="md:col-span-4">
           <h2
             id="accueil-realisations"
-            className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase"
+            className="text-label text-copper uppercase"
           >
             {LABELS.realisations}
           </h2>
-          <p className="mt-6 max-w-[16ch] text-[clamp(30px,3.6vw,48px)] leading-[1.05] font-light tracking-[-0.03em] text-ink">
+          <p className="mbs-6 max-w-[16ch] text-title text-balance text-ink">
             {block.statement}
           </p>
         </div>
 
         <div className="md:col-span-7 md:col-start-6">
           {block.body ? (
-            <p className="max-w-[52ch] text-[16px] leading-relaxed text-body">
-              {block.body}
-            </p>
+            <p className="max-w-[52ch] text-copy text-body">{block.body}</p>
           ) : null}
 
           {block.link ? (
-            <Link
-              href={block.link.href}
-              className="mt-8 inline-flex items-center gap-2 rounded-full border border-ink/25 px-6 py-3 text-sm font-medium text-ink transition-colors hover:border-ink"
+            <Button
+              render={<Link href={block.link.href} />}
+              nativeButton={false}
+              variant="outline"
+              className="mbs-8"
             >
               {block.link.label}
-              <span aria-hidden="true">→</span>
-            </Link>
+              <HugeiconsIcon
+                icon={ArrowRight02Icon}
+                strokeWidth={1.4}
+                data-icon="inline-end"
+              />
+            </Button>
           ) : null}
         </div>
       </div>
@@ -255,28 +282,26 @@ export function HomeEngagements({
       aria-labelledby="accueil-engagements"
       className="bg-ink text-surface"
     >
-      <div className="mx-auto max-w-[1440px] px-5 py-16 md:px-10 md:py-24">
+      <div className={`${SHELL} py-section`}>
         <h2
           id="accueil-engagements"
-          className="max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em]"
+          className="max-w-[18ch] text-title text-balance"
         >
           {LABELS.engagements}
         </h2>
 
-        <ul className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
+        <ul className="mbs-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
           {items.map((item, index) => (
-            <li key={item.title} className="border-t border-surface/20 pt-5">
+            <li key={item.title} className="border-bs border-surface/20 pbs-5">
               <p
                 aria-hidden="true"
-                className="text-[10.5px] font-semibold tracking-[0.2em] text-orange uppercase"
+                className="text-meta text-orange tabular-nums"
               >
                 {String(index + 1).padStart(2, "0")}
               </p>
-              <h3 className="mt-3 text-lg font-medium text-surface">
-                {item.title}
-              </h3>
+              <h3 className="mbs-3 text-heading text-surface">{item.title}</h3>
               {item.body ? (
-                <p className="mt-3 max-w-[40ch] text-[14px] leading-relaxed text-surface/70">
+                <p className="mbs-3 max-w-[40ch] text-copy text-surface/70">
                   {item.body}
                 </p>
               ) : null}
@@ -292,29 +317,37 @@ export function HomeEngagements({
 export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
     <section aria-labelledby="accueil-contact" className="bg-orange text-ink">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-8 px-5 py-16 md:flex-row md:items-center md:justify-between md:px-10 md:py-20">
+      <div
+        className={`${SHELL} flex flex-col gap-8 py-section md:flex-row md:items-center md:justify-between`}
+      >
         <div>
           <h2
             id="accueil-contact"
-            className="max-w-[24ch] text-[clamp(28px,3.4vw,46px)] leading-[1.05] font-light tracking-[-0.03em]"
+            className="max-w-[24ch] text-title-sm text-balance"
           >
             {block.title}
           </h2>
           {block.body ? (
-            <p className="mt-4 max-w-[48ch] text-[15px] leading-relaxed text-ink">
+            <p className="mbs-4 max-w-[48ch] text-copy text-ink">
               {block.body}
             </p>
           ) : null}
         </div>
 
         {block.link ? (
-          <Link
-            href={block.link.href}
-            className="inline-flex w-fit items-center gap-2 rounded-full bg-ink px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-surface hover:text-ink"
+          <Button
+            render={<Link href={block.link.href} />}
+            nativeButton={false}
+            variant="default"
+            className="w-fit"
           >
             {block.link.label}
-            <span aria-hidden="true">→</span>
-          </Link>
+            <HugeiconsIcon
+              icon={ArrowRight02Icon}
+              strokeWidth={1.4}
+              data-icon="inline-end"
+            />
+          </Button>
         ) : null}
       </div>
     </section>

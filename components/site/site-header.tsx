@@ -3,7 +3,10 @@ import Link from "next/link"
 import { SiteLogo } from "@/components/site/site-logo"
 import { SiteNavigation } from "@/components/site/site-navigation"
 import { CONTACT_MAILTO, COMPANY } from "@/lib/site/company"
-import { getPublishedNavigation, getPublishedUtilities } from "@/lib/site/rubriques"
+import {
+  getPublishedNavigation,
+  getPublishedUtilities,
+} from "@/lib/site/rubriques"
 
 /**
  * Site header (brand direction §2.4, homepage README §3.2): sticky solid-white
@@ -13,14 +16,18 @@ import { getPublishedNavigation, getPublishedUtilities } from "@/lib/site/rubriq
  * The item list is derived from the rubrique registry through the content
  * seam, so a closed gate disappears from the row, the drawer and the footer at
  * once. No dropdowns, no separate contact button (spec decision).
+ *
+ * The height and the page gutters are tokens shared with `globals.css`
+ * (`--header-height`, `--spacing-gutter`), so `scroll-padding-block-start` and
+ * the sticky offset can never drift from the rendered bar.
  */
 export async function SiteHeader() {
   const navigation = await getPublishedNavigation()
   const utilities = await getPublishedUtilities()
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-surface">
-      <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between gap-8 px-5 lg:px-10">
+    <header className="sticky inset-bs-0 z-40 border-be border-line bg-surface">
+      <div className="mx-auto flex h-[var(--header-height)] max-w-page items-center justify-between gap-8 px-gutter">
         <Link
           href="/"
           aria-label="HAY2010 — accueil"

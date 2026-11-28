@@ -1,6 +1,9 @@
+import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Image from "next/image"
 import Link from "next/link"
 
+import { Button } from "@/components/ui/button"
 import type { HeroBlock, MediaRecord } from "@/lib/content/types"
 import { COMPANY } from "@/lib/site/company"
 
@@ -13,10 +16,12 @@ import { COMPANY } from "@/lib/site/company"
  * images are forbidden (docs/brand/brand-direction.md §2.5, §4), so an absent
  * image is rendered as type on ink — not as a grey frame or a drawn scene.
  *
- * No layout shift: the image is an absolutely positioned backdrop inside a
- * fixed-minimum-height hero and carries `width`/`height` so the aspect ratio is
- * reserved before the bytes arrive. Motion (Ken Burns + copy rise) is declared
- * only under `prefers-reduced-motion: no-preference` in `globals.css`.
+ * No layout shift: the image, the veil and the copy share one grid cell
+ * (`layout.md` "Stack layers with grid"), so the copy's minimum height sizes the
+ * hero and the photograph fills it without absolute positioning or a z-index.
+ * The image keeps `width`/`height` so the aspect ratio is reserved before the
+ * bytes arrive. Motion (Ken Burns + copy rise) is declared only under
+ * `prefers-reduced-motion: no-preference` in `globals.css`.
  */
 
 /** A media record good enough to render as the hero photograph. */
@@ -52,73 +57,72 @@ export function HomeHero({
   return (
     <section
       aria-labelledby="accueil-titre"
-      className="relative isolate overflow-hidden bg-ink text-surface"
+      className="overflow-clip bg-ink text-surface"
     >
-      {image ? (
-        <>
-          <div className="accueil-hero-media absolute inset-0">
-            <Image
-              src={image.src}
-              alt={image.alt}
-              width={image.width}
-              height={image.height}
-              sizes="100vw"
-              loading="eager"
-              className="h-full w-full object-cover"
+      <div className="grid min-h-hero">
+        {image ? (
+          <>
+            <div className="accueil-hero-media col-start-1 row-start-1">
+              <Image
+                src={image.src}
+                alt={image.alt}
+                width={image.width}
+                height={image.height}
+                sizes="100vw"
+                loading="eager"
+                className="size-full object-cover"
+              />
+            </div>
+            {/* One veil, not two washes: the copy side keeps its contrast and
+                the photograph keeps its light (brand direction §2.5).
+                `relative` matters: a replaced element (<img>) paints after the
+                backgrounds of the blocks that follow it, so a static veil would
+                stay under the photograph however late it sits in the DOM. */}
+            <div
+              aria-hidden="true"
+              className="accueil-hero-veil relative col-start-1 row-start-1"
             />
-          </div>
-          {/* Ink overlay on the copy side so the headline keeps its contrast. */}
-          <div aria-hidden="true" className="absolute inset-0 bg-ink/45" />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-linear-to-r from-ink via-ink/70 to-ink/10"
-          />
-        </>
-      ) : null}
+          </>
+        ) : null}
 
-      <div className="accueil-hero-copy relative mx-auto flex min-h-[560px] max-w-[1440px] flex-col justify-end px-5 pt-28 pb-16 md:min-h-[640px] md:px-10 lg:min-h-[720px] lg:pb-24">
-        <p className="text-[10.5px] font-semibold tracking-[0.2em] text-orange uppercase">
-          {COMPANY.brand} · {COMPANY.base}
-        </p>
-
-        <h1
-          id="accueil-titre"
-          className="mt-6 max-w-[18ch] text-[clamp(42px,6.4vw,92px)] leading-[0.94] font-light tracking-[-0.035em]"
-        >
-          {headline}
-        </h1>
-
-        {block?.tagline ? (
-          <p className="mt-6 max-w-[46ch] text-[16px] leading-relaxed text-surface/75 md:text-[17px]">
-            {block.tagline}
+        <div className="accueil-hero-copy relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col justify-end px-gutter pbs-24 pbe-section">
+          <p className="text-label text-orange uppercase">
+            {COMPANY.brand} · {COMPANY.base}
           </p>
-        ) : null}
 
-        {links.length > 0 ? (
-          <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
-            {links.map((link, index) =>
-              index === 0 ? (
-                <Link
+          <h1
+            id="accueil-titre"
+            className="mbs-6 max-w-[18ch] text-display text-balance"
+          >
+            {headline}
+          </h1>
+
+          {block?.tagline ? (
+            <p className="mbs-6 max-w-[46ch] text-copy text-surface/75">
+              {block.tagline}
+            </p>
+          ) : null}
+
+          {links.length > 0 ? (
+            <div className="mbs-9 flex flex-wrap items-center gap-x-7 gap-y-4">
+              {links.map((link, index) => (
+                <Button
                   key={`${link.href}-${link.label}`}
-                  href={link.href}
-                  className="inline-flex items-center gap-2 rounded-full bg-surface px-6 py-3 text-sm font-medium text-ink transition-colors hover:bg-orange hover:text-ink"
+                  render={<Link href={link.href} />}
+                  nativeButton={false}
+                  variant={index === 0 ? "inverse" : "link-inverse"}
                 >
                   {link.label}
-                  <span aria-hidden="true">→</span>
-                </Link>
-              ) : (
-                <Link
-                  key={`${link.href}-${link.label}`}
-                  href={link.href}
-                  className="inline-flex items-center gap-2 border-b border-surface/40 pb-1 text-sm font-medium text-surface transition-colors hover:border-surface"
-                >
-                  {link.label}
-                  <span aria-hidden="true">→</span>
-                </Link>
-              )
-            )}
-          </div>
-        ) : null}
+                  <HugeiconsIcon
+                    icon={ArrowRight02Icon}
+                    strokeWidth={1.4}
+                    data-icon="inline-end"
+                  />
+                </Button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
     </section>
   )

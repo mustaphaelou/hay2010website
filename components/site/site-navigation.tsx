@@ -1,10 +1,13 @@
 "use client"
 
+import { Cancel01Icon, Menu01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 
 import { SiteLogo } from "@/components/site/site-logo"
+import { Button } from "@/components/ui/button"
 import type { NavigationItem } from "@/lib/site/rubriques"
 
 /**
@@ -15,18 +18,22 @@ import type { NavigationItem } from "@/lib/site/rubriques"
  * drawer's state.
  *
  * Accessibility contract (ticket #21 acceptance):
- * - the current section carries `aria-current="page"`, in the row and drawer;
- * - the trigger is a real button with `aria-expanded` / `aria-controls`;
+ * - the current section carries `aria-current="page"`, in the row and drawer,
+ *   and a visible rule under the label — the attribute alone is not a sighted
+ *   cue (WCAG 2.4.7);
+ * - the trigger and the close button are shadcn `Button`s (44 px targets);
  * - the drawer is a native modal `<dialog>`: `showModal()` gives the focus
  *   trap, the Escape handling and the inert background for free;
- * - body scroll is locked while open, and focus returns to the trigger on
- *   close (Escape, close button or a followed link);
+ * - opening locks the page by CSS, not by writing `body.style.overflow`
+ *   (`html:has(dialog:modal)` in `globals.css`), so there is no script to undo
+ *   and no sideways shift;
+ * - focus returns to the trigger on close (Escape, close button or a link);
  * - the closed dialog is display:none, so it is inert to keyboard and screen
- *   readers, and no-JS visitors get the drawers's links through a `<noscript>`
+ *   readers, and no-JS visitors get the drawer's links through a `<noscript>`
  *   fallback for the mobile breakpoint.
  *
  * No animation is attached to the drawer, so `prefers-reduced-motion` needs no
- * special case here; the global stylesheet still disables motion globally.
+ * special case here.
  */
 
 const DRAWER_ID = "menu-mobile"
@@ -35,40 +42,6 @@ const DRAWER_ID = "menu-mobile"
 function isCurrentSection(href: string, pathname: string): boolean {
   if (href === "/") return pathname === "/"
   return pathname === href || pathname.startsWith(`${href}/`)
-}
-
-/** Inline 24 px line icon: burger. */
-function MenuIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      className="size-6"
-    >
-      <path d="M4 7h16M4 12h16M4 17h16" />
-    </svg>
-  )
-}
-
-/** Inline 24 px line icon: close. */
-function CloseIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      className="size-6"
-    >
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  )
 }
 
 export interface SiteNavigationProps {
@@ -91,18 +64,14 @@ export function SiteNavigation({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLDialogElement>(null)
 
-  // Open/close the native modal and lock the page scroll while it is open.
+  // Open/close the native modal. The page scroll lock is CSS: see globals.css.
   useEffect(() => {
     const drawer = drawerRef.current
     if (!drawer) return
 
     if (open) {
       if (!drawer.open) drawer.showModal()
-      const previousOverflow = document.body.style.overflow
-      document.body.style.overflow = "hidden"
-      return () => {
-        document.body.style.overflow = previousOverflow
-      }
+      return
     }
 
     if (drawer.open) drawer.close()
@@ -119,31 +88,40 @@ export function SiteNavigation({
         aria-label="Navigation principale"
         className="hidden items-center gap-7 lg:flex"
       >
-        {items.map((item) => (
-          <Link
-            key={item.key}
-            href={item.href}
-            aria-current={
-              isCurrentSection(item.href, pathname) ? "page" : undefined
-            }
-            className="text-[13px] font-medium text-body transition-colors hover:text-ink aria-[current=page]:text-ink"
-          >
-            {item.label}
-          </Link>
-        ))}
+        {items.map((item) => {
+          const current = isCurrentSection(item.href, pathname)
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              aria-current={current ? "page" : undefined}
+              className="relative inline-flex items-center py-1.5 text-sm font-medium text-body transition-colors hover:text-ink aria-[current=page]:text-ink"
+            >
+              {item.label}
+              {current ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 -bottom-px h-px bg-ink"
+                />
+              ) : null}
+            </Link>
+          )
+        })}
       </nav>
 
-      <button
+      <Button
         ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-controls={DRAWER_ID}
         aria-label="Ouvrir le menu"
         onClick={() => setOpen(true)}
-        className="inline-flex size-11 items-center justify-center rounded-full border border-line text-ink transition-colors hover:border-ink lg:hidden"
+        variant="outline"
+        size="icon"
+        className="lg:hidden"
       >
-        <MenuIcon />
-      </button>
+        <HugeiconsIcon icon={Menu01Icon} strokeWidth={1.4} className="size-6" />
+      </Button>
 
       <dialog
         id={DRAWER_ID}
@@ -162,19 +140,24 @@ export function SiteNavigation({
             >
               <SiteLogo />
             </Link>
-            <button
+            <Button
               type="button"
               aria-label="Fermer le menu"
               onClick={() => drawerRef.current?.close()}
-              className="inline-flex size-11 items-center justify-center rounded-full border border-line text-ink transition-colors hover:border-ink"
+              variant="outline"
+              size="icon"
             >
-              <CloseIcon />
-            </button>
+              <HugeiconsIcon
+                icon={Cancel01Icon}
+                strokeWidth={1.4}
+                className="size-6"
+              />
+            </Button>
           </div>
 
           <nav
             aria-label="Navigation mobile"
-            className="mt-10 flex flex-col gap-1"
+            className="mbs-10 flex flex-col gap-1"
           >
             {items.map((item) => (
               <Link
@@ -184,7 +167,7 @@ export function SiteNavigation({
                 aria-current={
                   isCurrentSection(item.href, pathname) ? "page" : undefined
                 }
-                className="border-b border-line/70 py-4 font-heading text-2xl font-medium text-ink"
+                className="border-be border-line/70 py-4 font-heading text-2xl font-medium text-ink aria-[current=page]:text-copper"
               >
                 {item.label}
               </Link>
@@ -192,13 +175,16 @@ export function SiteNavigation({
           </nav>
 
           {utilities.length > 0 ? (
-            <nav aria-label="Informations" className="mt-6 flex flex-col gap-2">
+            <nav
+              aria-label="Informations"
+              className="mbs-6 flex flex-col gap-2"
+            >
               {utilities.map((item) => (
                 <Link
                   key={item.key}
                   href={item.href}
                   onClick={closeDrawer}
-                  className="text-sm font-medium text-body transition-colors hover:text-ink"
+                  className="py-1 text-sm font-medium text-body transition-colors hover:text-ink"
                 >
                   {item.label}
                 </Link>
@@ -206,7 +192,7 @@ export function SiteNavigation({
             </nav>
           ) : null}
 
-          <p className="mt-auto border-t border-line pt-6 text-sm text-body">
+          <p className="mbs-auto border-bs border-line pbs-6 text-sm text-body">
             {base} ·{" "}
             <a
               href={contactMailto}
