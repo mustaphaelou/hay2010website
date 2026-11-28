@@ -13,6 +13,8 @@
  * published derivations below (or `requirePublishedRubrique` from
  * `lib/site/gates.ts`). They are the only functions that apply the gate.
  */
+import { cache } from "react"
+
 import { getContentSource } from "@/lib/content"
 import type { PublishState, RubriqueKey } from "@/lib/content/types"
 import {
@@ -45,23 +47,34 @@ export function getRubrique(key: RubriqueKey): RubriqueEntry {
   return rubrique
 }
 
-/** Publish gate of a rubrique, read through the content seam. */
-export async function getPublishState(key: RubriqueKey): Promise<PublishState> {
+/**
+ * Publish gate of a rubrique, read through the content seam.
+ *
+ * Cached for one React render pass only: the gate, the page and the careers
+ * privacy check share one read per key. No result survives into another
+ * request/render pass, and calls outside a render pass run straight through.
+ */
+export const getPublishState = cache(async function getPublishState(
+  key: RubriqueKey
+): Promise<PublishState> {
   const source = await getContentSource()
   return source.getPublishState(key)
-}
+})
 
 /**
  * Rubriques whose gate is open, in registry (CDC) order.
  *
  * This is the published set every surface derives from: desktop row, drawer,
- * footer, 404 links, sitemap and metadata.
+ * footer, 404 links, sitemap and metadata. The render-pass memo lets the header,
+ * footer, 404 and sitemap share one gate loop; it never spans requests.
  */
-export async function getPublishedRubriques(): Promise<RubriqueEntry[]> {
+export const getPublishedRubriques = cache(async function getPublishedRubriques(): Promise<
+  RubriqueEntry[]
+> {
   const source = await getContentSource()
   const publishedKeys = new Set(await source.listPublishedRubriques())
   return RUBRIQUES.filter((rubrique) => publishedKeys.has(rubrique.key))
-}
+})
 
 /** Published rubriques that belong in the desktop row / drawer navigation. */
 export async function getPublishedNavigation(): Promise<NavigationItem[]> {
