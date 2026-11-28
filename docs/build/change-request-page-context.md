@@ -9,8 +9,9 @@ Authority: `docs/build/content-seam.md` §1 (the single content seam) and
 `docs/seo/seo-metadata.md` §3.5 (page copy and fallbacks). Every claim below is
 a `path:line` reference into this repository, quoted so it can be re-checked.
 
-Status: **proposed, no code changed.** Each row needs a decision before build;
-nothing here is approved for implementation.
+Status: **shipped by #38 (PR #45).** CR-001, CR-002 and CR-003 were implemented
+by the rubrique-page module; no row awaits a decision. The evidence below is
+kept as the record of the friction the change resolved.
 
 | ID | Rule / clause at stake | Change | Basis |
 |---|---|---|---|
@@ -81,8 +82,10 @@ should encode, and what the three identical code comments currently overstate.
 
 ## Exit criterion
 
-A row leaves this table by either shipping its change, or being declined with the
-reason recorded (ADR or ticket). Rows are appended as decisions settle.
+All three rows left the table by shipping in #38 (PR #45): the copy rule lives
+in `getPublishedRubriquePage()`, the published page returned by the module
+narrows `PageDocument.title`, and the pass-through context wrappers were
+deleted. The table below is left intact as the pre-change evidence record.
 
 ## How to re-check the evidence
 

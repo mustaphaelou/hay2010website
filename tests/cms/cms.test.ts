@@ -43,6 +43,16 @@ const FIXTURE = {
   gatedDomains: ["energies-renouvelables", "fourniture-equipements"],
 } as const
 
+/** The six P1 rubrique pages: the CMS global that feeds each served route. */
+const P1_RUBRIQUE_PAGES = [
+  { global: "homepage", route: "/" },
+  { global: "entreprise", route: "/a-propos" },
+  { global: "metiers", route: "/domaines-activite" },
+  { global: "realisations", route: "/realisations" },
+  { global: "contact", route: "/contact" },
+  { global: "carrieres", route: "/carrieres" },
+] as const
+
 const CLEARED_MEDIA_FILENAME = "media-droits-valides.png"
 const PENDING_MEDIA_FILENAME = "media-droits-en-attente.png"
 
@@ -66,6 +76,20 @@ interface GlobalHomepage {
   }
   seo: { title?: string | null; description?: string | null }
   _status?: string
+}
+
+/** The SEO group shape shared by all six P1 page globals. */
+interface GlobalSeo {
+  seo: { title?: string | null; description?: string | null }
+}
+
+/** A short phrase per route; the brand affix is added by the SEO resolver. */
+function titleMarker(global: string): string {
+  return `Titre SEO ${global} #42`
+}
+
+function expectedTitle(route: string, marker: string): string {
+  return route === "/" ? `HAY2010 — ${marker}` : `${marker} — HAY2010`
 }
 
 interface RestDomaine {
@@ -488,71 +512,111 @@ describe("the owner edits, publishes and unpublishes content", () => {
     expect((await page("/")).html).not.toContain(marker)
   })
 
-  it("uses the owner's metadata title in the head, not in the heading (#42)", async () => {
+  it("uses the owner's metadata title in the head, not in the heading, on all six P1 rubriques (#42)", async () => {
     // The admin field was inert until #42. The only deliberate owner-visible
-    // change of the spec: set it on a P1 global, observe the served head, clear
-    // it and observe the launch title again. Every other head field and the h1
-    // must stay byte-identical.
-    const original = await getGlobal<GlobalHomepage>(owner, "homepage")
-    const originalSeoTitle = original.seo.title ?? null
-    const baseline = headFields((await page("/")).html)
-    expect(baseline.title, "the seeded homepage title must be the launch title").toBe(
-      FIXTURE.homepageHeadTitle
-    )
-    expect(baseline.heading, "the h1 is the document heading, not the metadata title").toBe(
-      FIXTURE.homepageTitle
-    )
+    // change of the spec: set it on each P1 page global, observe the served
+    // head, clear it and observe the launch title again. Every other head field
+    // and the h1 must stay byte-identical on every route.
+    for (const { global, route } of P1_RUBRIQUE_PAGES) {
+      const original = await getGlobal<GlobalSeo>(owner, global)
+      const originalSeoTitle = original.seo?.title ?? null
+      const baseline = headFields((await page(route)).html)
+      expect(baseline.title, `${route} must serve a title`).toBeTruthy()
+      expect(baseline.heading, `${route} must serve its h1`).toBeTruthy()
+      if (route === "/") {
+        expect(
+          baseline.title,
+          "the seeded homepage title must be the launch title"
+        ).toBe(FIXTURE.homepageHeadTitle)
+        expect(
+          baseline.heading,
+          "the h1 is the document heading, not the metadata title"
+        ).toBe(FIXTURE.homepageTitle)
+      }
 
-    const marker = "Titre SEO contrôle #42"
-    const expected = `HAY2010 — ${marker}`
+      const marker = titleMarker(global)
+      const expected = expectedTitle(route, marker)
 
-    const update = await patchGlobal(owner, "homepage", {
-      seo: { title: marker },
-      _status: "published",
-    })
-    expect(update.status).toBe(200)
+      const update = await patchGlobal(owner, global, {
+        seo: { title: marker },
+        _status: "published",
+      })
+      expect(update.status, `${global} title update must succeed`).toBe(200)
 
-    // Revalidation is asynchronous: poll for the new title rather than sleep.
-    const edited = await waitForPage("/", (result) => headFields(result.html).title === expected)
-    expect(edited.status).toBe(200)
-    const withTitle = headFields(edited.html)
-    expect(withTitle.title).toBe(expected)
-    expect(withTitle.ogTitle, "the share-card title follows the browser title").toBe(expected)
-    expect(withTitle.twitterTitle, "the Twitter card title follows the browser title").toBe(expected)
-    expect(withTitle.webPageName, "the JSON-LD WebPage name follows the browser title").toBe(
-      expected
-    )
-    expect(withTitle.heading, "the visible heading must not change").toBe(baseline.heading)
-    expect(withTitle.description, "the description is a separate head field").toBe(
-      baseline.description
-    )
-    expect(withTitle.canonical, "the canonical is a separate head field").toBe(baseline.canonical)
+      // Revalidation is asynchronous: poll for the new title rather than sleep.
+      const edited = await waitForPage(
+        route,
+        (result) => headFields(result.html).title === expected
+      )
+      expect(edited.status).toBe(200)
+      const withTitle = headFields(edited.html)
+      expect(
+        withTitle.title,
+        `${route} browser title must follow the owner title`
+      ).toBe(expected)
+      expect(
+        withTitle.ogTitle,
+        `${route} share-card title must follow the browser title`
+      ).toBe(expected)
+      expect(
+        withTitle.twitterTitle,
+        `${route} Twitter title must follow the browser title`
+      ).toBe(expected)
+      expect(
+        withTitle.webPageName,
+        `${route} JSON-LD WebPage name must follow the title`
+      ).toBe(expected)
+      expect(
+        withTitle.heading,
+        `${route} visible heading must not change`
+      ).toBe(baseline.heading)
+      expect(
+        withTitle.description,
+        `${route} description is a separate head field`
+      ).toBe(baseline.description)
+      expect(
+        withTitle.canonical,
+        `${route} canonical is a separate head field`
+      ).toBe(baseline.canonical)
 
-    const clear = await patchGlobal(owner, "homepage", {
-      seo: { title: "" },
-      _status: "published",
-    })
-    expect(clear.status).toBe(200)
-    const cleared = await waitForPage(
-      "/",
-      (result) => headFields(result.html).title === FIXTURE.homepageHeadTitle
-    )
-    expect(cleared.status).toBe(200)
-    const restoredHead = headFields(cleared.html)
-    expect(restoredHead.title).toBe(baseline.title)
-    expect(restoredHead.ogTitle).toBe(baseline.ogTitle)
-    expect(restoredHead.twitterTitle).toBe(baseline.twitterTitle)
-    expect(restoredHead.webPageName).toBe(baseline.webPageName)
-    expect(restoredHead.heading).toBe(baseline.heading)
+      const clear = await patchGlobal(owner, global, {
+        seo: { title: "" },
+        _status: "published",
+      })
+      expect(clear.status, `${global} title clear must succeed`).toBe(200)
+      const cleared = await waitForPage(
+        route,
+        (result) => headFields(result.html).title === baseline.title
+      )
+      expect(cleared.status).toBe(200)
+      const restoredHead = headFields(cleared.html)
+      for (const field of [
+        "title",
+        "ogTitle",
+        "twitterTitle",
+        "webPageName",
+        "heading",
+        "description",
+        "canonical",
+      ] as const) {
+        expect(
+          restoredHead[field],
+          `${route} ${field} must return to its baseline`
+        ).toBe(baseline[field])
+      }
 
-    // Leave the seed exactly as it was found (the launch corpus has no title).
-    const restore = await patchGlobal(owner, "homepage", {
-      seo: { title: originalSeoTitle },
-      _status: "published",
-    })
-    expect(restore.status).toBe(200)
-    const after = await getGlobal<GlobalHomepage>(owner, "homepage")
-    expect(after.seo.title ?? null).toBe(originalSeoTitle)
+      // Leave the seed exactly as it was found (the launch corpus has no title).
+      const restore = await patchGlobal(owner, global, {
+        seo: { title: originalSeoTitle },
+        _status: "published",
+      })
+      expect(restore.status, `${global} title restore must succeed`).toBe(200)
+      const after = await getGlobal<GlobalSeo>(owner, global)
+      expect(
+        after.seo?.title ?? null,
+        `${global} stored title must be restored`
+      ).toBe(originalSeoTitle)
+    }
   })
 
   it("edits a domaine and its prestations, then unpublishes without deleting", async () => {

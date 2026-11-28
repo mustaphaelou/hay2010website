@@ -20,16 +20,22 @@
  * This is a site-layer composition: the gate, content seam and SEO module stay
  * where they are. The optional `metadataTitle` on the document is the owner's
  * admin title: when present it becomes the SEO phrase on every route. Without
- * it the homepage keeps its document-heading phrase (brand first via the SEO
- * resolver) and every other route keeps its `PAGE_SEO` phrase, so a page with no
- * metadata title is served byte-for-byte as before.
+ * it the Accueil rubrique (addressed by its key) keeps its document-heading
+ * phrase (brand first via the SEO resolver) and the other five keep their
+ * `PAGE_SEO` phrase, so a page with no metadata title is served byte-for-byte
+ * as before.
  */
 import { notFound } from "next/navigation"
 import { cache } from "react"
 
 import { getContentSource } from "@/lib/content"
 import type { PageDocument, RubriqueKey } from "@/lib/content/types"
-import { resolvePageSeo, getPageSeoDefault, type PageSeo } from "@/lib/seo"
+import {
+  resolvePageSeo,
+  getPageSeoDefault,
+  TITLE_PHRASE_MAX,
+  type PageSeo,
+} from "@/lib/seo"
 import { requirePublishedRubrique } from "@/lib/site/gates"
 import { getRubrique } from "@/lib/site/rubriques"
 
@@ -100,10 +106,19 @@ export async function getPublishedRubriquePage(
   }
 
   // The owner's metadata title wins when it carries text; blank counts as
-  // absent. With no title the homepage keeps its document-heading phrase (the
+  // absent. Without one, Accueil keeps its document-heading phrase (the
   // resolver makes it brand-first) and the other five keep PAGE_SEO's phrase.
-  const metadataTitle = document.metadataTitle?.trim()
-  const phrase = metadataTitle || (path === "/" ? document.title : undefined)
+  // The admin field caps the phrase at TITLE_PHRASE_MAX so the brand affix
+  // still fits the hard 65-character title bound; a stored value written before
+  // that cap (or imported directly) is capped here so it cannot 500 the page.
+  // In-range titles and every no-title path keep their exact previous bytes.
+  const ownerTitle = document.metadataTitle?.trim()
+  const metadataTitle =
+    ownerTitle && ownerTitle.length > TITLE_PHRASE_MAX
+      ? ownerTitle.slice(0, TITLE_PHRASE_MAX)
+      : ownerTitle
+  const phrase =
+    metadataTitle || (key === "accueil" ? document.title : undefined)
 
   const seo = resolvePageSeo({ path, phrase, description })
 

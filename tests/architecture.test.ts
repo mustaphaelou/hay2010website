@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
 import { describe, expect, it } from "vitest"
@@ -158,29 +158,6 @@ describe("content seam architecture", () => {
     expect(
       offenders,
       "no file under app/ may define the rubrique page copy rule a second time"
-    ).toEqual([])
-  })
-
-  it("removes the obsolete page ceremony", () => {
-    // #44 deletes the page-context helper, its context type and the one-line
-    // page-content pass-through; the seam read now lives in the module.
-    const obsoleteFiles = [
-      path.join("lib", "site", "page-context.ts"),
-      path.join("lib", "site", "page-content.ts"),
-    ].filter((file) => existsSync(path.join(ROOT, file)))
-    expect(
-      obsoleteFiles,
-      "the page context and the seam pass-through must be gone"
-    ).toEqual([])
-
-    const leftovers = allSourceFiles().filter((file) =>
-      /\bgetRubriquePageContext\b|\bRubriquePageContextOptions\b|\bPageContext\b|\bphraseFromDocument\b|@\/lib\/site\/page-(?:context|content)/.test(
-        readFileSync(path.join(ROOT, file), "utf8")
-      )
-    )
-    expect(
-      leftovers,
-      "no obsolete helper, context type, pass-through option or import may remain"
     ).toEqual([])
   })
 

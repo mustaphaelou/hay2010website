@@ -13,6 +13,8 @@
  */
 import type { Field } from "payload"
 
+import { TITLE_PHRASE_MAX } from "@/lib/seo/metadata"
+
 import { LINK_TARGET_OPTIONS } from "./link-targets"
 
 /** A rich-text field (Lexical), the type the content model uses for prose. */
@@ -47,18 +49,20 @@ export function textareaField(
   }
 }
 
-/** A plain one-line prose field. */
+/** A plain one-line prose field, optionally bounded to a maximum length. */
 export function textField(
   name: string,
   label: string,
   description?: string,
-  required = false
+  required = false,
+  maxLength?: number
 ): Field {
   return {
     name,
     type: "text",
     label,
     required,
+    ...(maxLength === undefined ? {} : { maxLength }),
     admin: description ? { description } : undefined,
   }
 }
@@ -92,13 +96,15 @@ export function seoField({
     label: "Référencement (SEO)",
     admin: {
       description:
-        "Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.",
+        "Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).",
     },
     fields: [
       textField(
         "title",
         "Titre de métadonnées",
-        "Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page."
+        `Sans le suffixe de marque « — HAY2010 », ajouté par le code. ${TITLE_PHRASE_MAX} caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).`,
+        false,
+        TITLE_PHRASE_MAX
       ),
       textareaField(
         "description",
