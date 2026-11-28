@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 
 import { CareersPage } from "@/components/careers/careers-page"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
@@ -10,8 +9,7 @@ import {
   isPrivacyPolicyPublished,
 } from "@/lib/site/careers"
 import { pageMetadata } from "@/lib/seo"
-import { requirePublishedRubrique } from "@/lib/site/gates"
-import { getRubriquePageContext } from "@/lib/site/page-context"
+import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 
 /**
  * Carrières — the footer-only utility page (IA §Navigation). It is never in the
@@ -31,42 +29,35 @@ import { getRubriquePageContext } from "@/lib/site/page-context"
  */
 
 /**
- * The F-113 application state and the page context (model + metadata), each
- * read once. The description depends on the gate state: the live variant
- * invites a spontaneous application, so it only renders once the gate is open.
+ * The F-113 state decides the approved description, so it is resolved first.
+ * The rubrique-page module owns the gate, the copy guarantee and the SEO
+ * resolution; its explicit description override wins over the page document, so
+ * no owner-editable wording can reach the head.
  */
-async function careersContext() {
+export async function generateMetadata(): Promise<Metadata> {
   const application = await getCareersApplicationState()
-  const page = await getRubriquePageContext("carrieres", {
+  const { seo } = await getPublishedRubriquePage("carrieres", {
     description: getCareersMetadataDescription(application),
   })
-  return { application, page }
-}
-
-export async function generateMetadata(): Promise<Metadata> {
-  const { page } = await careersContext()
-  return pageMetadata(page.seo)
+  return pageMetadata(seo)
 }
 
 export default async function Page() {
-  // Render half of the gate; `proxy.ts` already rewrites a closed route to the
-  // real 404 document (docs/build/content-seam.md §5).
-  await requirePublishedRubrique("carrieres")
+  const application = await getCareersApplicationState()
+  const { page, seo } = await getPublishedRubriquePage("carrieres", {
+    description: getCareersMetadataDescription(application),
+  })
 
-  const { application, page } = await careersContext()
   const [jobs, privacyPublished] = await Promise.all([
     getOpenJobs(),
     isPrivacyPolicyPublished(),
   ])
 
-  // A published route without its document is not renderable: no placeholder.
-  if (!page.model) notFound()
-
   return (
     <>
-      <PageJsonLd seo={page.seo} />
+      <PageJsonLd seo={seo} />
       <CareersPage
-        document={page.model}
+        document={page}
         jobs={jobs}
         application={application}
         privacyPublished={privacyPublished}
