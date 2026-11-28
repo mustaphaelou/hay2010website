@@ -18,10 +18,11 @@
  * 5. the SEO record is resolved once and returned beside the page document.
  *
  * This is a site-layer composition: the gate, content seam and SEO module stay
- * where they are. The optional `metadataTitle` on the document is inert here
- * (#42 wires the owner-title rule); until then the homepage keeps its document
- * title as the SEO phrase and every other route keeps its `PAGE_SEO` phrase, so
- * visitor-visible bytes are unchanged.
+ * where they are. The optional `metadataTitle` on the document is the owner's
+ * admin title: when present it becomes the SEO phrase on every route. Without
+ * it the homepage keeps its document-heading phrase (brand first via the SEO
+ * resolver) and every other route keeps its `PAGE_SEO` phrase, so a page with no
+ * metadata title is served byte-for-byte as before.
  */
 import { notFound } from "next/navigation"
 
@@ -82,13 +83,13 @@ export async function getPublishedRubriquePage(
     fail(key, "neither the document nor the route has a usable description")
   }
 
-  const seo = resolvePageSeo({
-    path,
-    // #42 replaces this with the metadata-title rule. Until then the homepage
-    // keeps its document-title phrase; all other routes keep PAGE_SEO's phrase.
-    phrase: path === "/" ? document.title : undefined,
-    description,
-  })
+  // The owner's metadata title wins when it carries text; blank counts as
+  // absent. With no title the homepage keeps its document-heading phrase (the
+  // resolver makes it brand-first) and the other five keep PAGE_SEO's phrase.
+  const metadataTitle = document.metadataTitle?.trim()
+  const phrase = metadataTitle || (path === "/" ? document.title : undefined)
+
+  const seo = resolvePageSeo({ path, phrase, description })
 
   return { page, seo }
 }

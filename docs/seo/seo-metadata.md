@@ -179,7 +179,7 @@ The `/realisations` and `/entreprise` variants that mention ONEE only publish wh
 
 | Missing | Fallback |
 |---|---|
-| `seo.title` | The page default in §3.3. |
+| `seo.title` | The owner's `metadataTitle` when filled (the phrase only; the brand suffix is still added by the resolver). Otherwise the page default in §3.3 — the homepage uses its document heading as the phrase. |
 | `seo.description` | The page default in §3.3; for a communiqué, its `excerpt`; for a project, its `scope`; never body copy truncated mid-sentence. |
 | `seo.ogImage` | `/og/hay2010-default.jpg` and its alt. |
 | Page copy | Build/test failure; a published page cannot have an empty title or description. |

@@ -16,6 +16,7 @@
  * Mutation order matters: each `it` documents the state it leaves behind; later
  * tests restore what they changed so the suite stays re-runnable on one seed.
  */
+import { parse } from "node-html-parser"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
@@ -26,6 +27,7 @@ const PASSWORD = seedPassword()
 /** Guardian of the fixture corpus: the launch strings the seed must reproduce. */
 const FIXTURE = {
   homepageTitle: "Éclairage public et électrification à Rabat",
+  homepageHeadTitle: "HAY2010 — Éclairage public et électrification à Rabat",
   homepageHeroTagline:
     "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification.",
   aProposChapter: "Activité et périmètre",
@@ -62,7 +64,7 @@ interface GlobalHomepage {
     subtitle?: string | null
     image?: (number | null) | { id: number } | null
   }
-  seo: { description?: string | null }
+  seo: { title?: string | null; description?: string | null }
   _status?: string
 }
 
@@ -184,6 +186,39 @@ async function rest(
 async function page(path: string): Promise<{ status: number; html: string }> {
   const response = await fetch(`${BASE_URL}${path}`, { headers: { "Accept-Language": "fr" } })
   return { status: response.status, html: await response.text() }
+}
+
+/**
+ * Head fields of a served document, read from the bytes a visitor receives.
+ *
+ * The metadata-title rule (#42) reaches the browser title, both share-card
+ * titles and the JSON-LD WebPage name. The h1, description and canonical are
+ * independent of it and must stay byte-identical.
+ */
+function headFields(html: string) {
+  const document = parse(html)
+  const metaContent = (selector: string): string =>
+    document.querySelector(selector)?.getAttribute("content")?.trim() ?? ""
+  const jsonLdText = document.querySelector('script[type="application/ld+json"]')?.text ?? ""
+  let webPageName = ""
+  if (jsonLdText.trim()) {
+    const graph = JSON.parse(jsonLdText) as {
+      "@graph": Array<{ "@type": string; name?: string }>
+    }
+    const webPage = graph["@graph"].find((node) =>
+      ["WebPage", "AboutPage", "ContactPage", "CollectionPage"].includes(node["@type"])
+    )
+    webPageName = webPage?.name ?? ""
+  }
+  return {
+    title: document.querySelector("title")?.text.trim() ?? "",
+    ogTitle: metaContent('meta[property="og:title"]'),
+    twitterTitle: metaContent('meta[name="twitter:title"]'),
+    webPageName,
+    heading: document.querySelector("h1")?.text.trim() ?? "",
+    description: metaContent('meta[name="description"]'),
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href")?.trim() ?? "",
+  }
 }
 
 /**
@@ -451,6 +486,73 @@ describe("the owner edits, publishes and unpublishes content", () => {
     })
     expect(restore.status).toBe(200)
     expect((await page("/")).html).not.toContain(marker)
+  })
+
+  it("uses the owner's metadata title in the head, not in the heading (#42)", async () => {
+    // The admin field was inert until #42. The only deliberate owner-visible
+    // change of the spec: set it on a P1 global, observe the served head, clear
+    // it and observe the launch title again. Every other head field and the h1
+    // must stay byte-identical.
+    const original = await getGlobal<GlobalHomepage>(owner, "homepage")
+    const originalSeoTitle = original.seo.title ?? null
+    const baseline = headFields((await page("/")).html)
+    expect(baseline.title, "the seeded homepage title must be the launch title").toBe(
+      FIXTURE.homepageHeadTitle
+    )
+    expect(baseline.heading, "the h1 is the document heading, not the metadata title").toBe(
+      FIXTURE.homepageTitle
+    )
+
+    const marker = "Titre SEO contrôle #42"
+    const expected = `HAY2010 — ${marker}`
+
+    const update = await patchGlobal(owner, "homepage", {
+      seo: { title: marker },
+      _status: "published",
+    })
+    expect(update.status).toBe(200)
+
+    // Revalidation is asynchronous: poll for the new title rather than sleep.
+    const edited = await waitForPage("/", (result) => headFields(result.html).title === expected)
+    expect(edited.status).toBe(200)
+    const withTitle = headFields(edited.html)
+    expect(withTitle.title).toBe(expected)
+    expect(withTitle.ogTitle, "the share-card title follows the browser title").toBe(expected)
+    expect(withTitle.twitterTitle, "the Twitter card title follows the browser title").toBe(expected)
+    expect(withTitle.webPageName, "the JSON-LD WebPage name follows the browser title").toBe(
+      expected
+    )
+    expect(withTitle.heading, "the visible heading must not change").toBe(baseline.heading)
+    expect(withTitle.description, "the description is a separate head field").toBe(
+      baseline.description
+    )
+    expect(withTitle.canonical, "the canonical is a separate head field").toBe(baseline.canonical)
+
+    const clear = await patchGlobal(owner, "homepage", {
+      seo: { title: "" },
+      _status: "published",
+    })
+    expect(clear.status).toBe(200)
+    const cleared = await waitForPage(
+      "/",
+      (result) => headFields(result.html).title === FIXTURE.homepageHeadTitle
+    )
+    expect(cleared.status).toBe(200)
+    const restoredHead = headFields(cleared.html)
+    expect(restoredHead.title).toBe(baseline.title)
+    expect(restoredHead.ogTitle).toBe(baseline.ogTitle)
+    expect(restoredHead.twitterTitle).toBe(baseline.twitterTitle)
+    expect(restoredHead.webPageName).toBe(baseline.webPageName)
+    expect(restoredHead.heading).toBe(baseline.heading)
+
+    // Leave the seed exactly as it was found (the launch corpus has no title).
+    const restore = await patchGlobal(owner, "homepage", {
+      seo: { title: originalSeoTitle },
+      _status: "published",
+    })
+    expect(restore.status).toBe(200)
+    const after = await getGlobal<GlobalHomepage>(owner, "homepage")
+    expect(after.seo.title ?? null).toBe(originalSeoTitle)
   })
 
   it("edits a domaine and its prestations, then unpublishes without deleting", async () => {

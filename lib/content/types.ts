@@ -334,8 +334,9 @@ export interface PageDocument {
   readonly description?: string
   /**
    * The owner's metadata title from the CMS SEO group, without the brand
-   * suffix. Inert at this seam: the rubrique-page module resolves when and
-   * whether it overrides the route's title phrase. Absent in the launch corpus.
+   * suffix. The rubrique-page module uses it as the SEO phrase when present;
+   * when absent the route keeps its document-heading or code-owned phrase.
+   * Absent in the launch corpus.
    */
   readonly metadataTitle?: string
   /** Blocks in render order; the renderer omits anything absent. */

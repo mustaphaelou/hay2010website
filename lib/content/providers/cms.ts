@@ -587,7 +587,8 @@ async function getPageFromGlobal(
   if (!draft.title && draft.blocks.length === 0) return null
 
   // All six page globals share the SEO group shape; read the owner's metadata
-  // title once here rather than in every mapper. Inert until #42 wires the rule.
+  // title once here rather than in every mapper. The rubrique-page module uses
+  // it as the title phrase when it carries text.
   const seoTitle = (doc as { seo?: { title?: unknown } }).seo?.title
 
   return {
