@@ -1,5 +1,7 @@
 # CDC deviation register
 
+> **Superseded (2026-11-28) — historical record only.** This register is preserved for provenance and must not be implemented as written. [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) supersedes the cahier-des-charges baseline; the canonical baseline is the [Référentiel éditorial](../spec/referentiel-editorial.md).
+
 Every divergence between the cahier des charges and what ships is recorded here and needs the structeur's written sign-off before it is built. This register covers **divergences from the CDC only**: reversals of earlier repository decisions that the CDC does not speak to (for example dropping the gated Médiathèque) are recorded in the ticket and ADRs, not here.
 
 Authority: `docs/adr/0001-cahier-des-charges-governs-structure.md`. Evidence authority: `docs/company/facts-register.md`.

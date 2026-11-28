@@ -1,63 +1,87 @@
-# HAY2010 website
+# HAY2010 website — domain glossary
 
-Vocabulary for the HAY2010 institutional website. It names the two sources the repository answers to — the client's structural mandate and the verified-facts register — and the delivery tiers that decide when a page exists.
+This is the single ubiquitous-language reference for the HAY2010 institutional website. It names the domain concepts used to speak about the site, its content and its delivery phases. It contains no implementation vocabulary. The Référentiel éditorial governs structure, voice and visual identity; the Registre des faits governs what may be published.
 
-## Sources of authority
+## Authority and governance
 
-**Cahier des charges (CDC)**:
-The structeur's structural mandate for the site: its rubriques, page composition, section trames, vocabulary and phasing. It governs structure; it never overrides the facts register on what may be claimed, named or published.
-_Avoid_: spec, brief, requirements document
+**Référentiel éditorial**:
+The single canonical baseline for the site's structure, editorial voice and visual identity. It fixes the nine Rubriques, the three Pages utilitaires, the six Domaines d'activité, the Mission, Vision and four values, the navy-blue palette, the four Actualité formats and the Phase 1 / Phase 2 / Phase 3 roadmap. Every downstream specification derives from it.
+_Avoid_: cahier des charges, brief, style guide, content model
 
-**Structeur**:
-The client-side author and owner of the CDC, and the sole approver of recorded deviations from it.
-_Avoid_: client, agency, product owner
+**Registre des faits**:
+The record of HAY2010's verified facts and approved wording. It is the only authority on what the site may claim, name or publish, and the fail-closed starting point for every Élément conditionné.
+_Avoid_: copy deck, marketing sheet, claims register
 
-**Facts register**:
-The record of HAY2010's verified facts, approved wording and gated claims, kept in `docs/company/facts-register.md`. It is the only authority on what the site may publish.
-_Avoid_: content model, copy deck, brand book
+**Administrateur**:
+The HAY2010 role that owns the back-office: files Preuves documentaires, confirms Éléments conditionnés, publishes validated content, and maintains Qualifications, authorizations and media rights without depending on a developer.
+_Avoid_: developer, webmaster, éditeur, content manager
 
-**Gated claim** (élément gated):
-A fact, name, logo, figure or qualification that may not be published until evidence or written authorisation is recorded in the facts register.
-_Avoid_: placeholder, TODO, unverified content
+**Preuve documentaire**:
+The internal evidence — a certificate, contract, authorization, receipt, licence or release — that an Administrateur records to justify a fact, figure, name, Qualification or image before it can be published.
+_Avoid_: screenshot, placeholder, assertion
 
-**Deviation**:
-A recorded divergence between the CDC and what ships, submitted to the structeur for written sign-off before it is built.
-_Avoid_: change request, exception, compromise
+**Élément conditionné**:
+A fact, figure, name, coordinate, Qualification or image that may not appear publicly until its confirmation checklist is complete and its Preuve documentaire is recorded by the Administrateur.
+_Avoid_: gated claim, hidden field, draft
 
 ## Site structure
 
 **Rubrique**:
-A top-level section of the site as the CDC enumerates it (Accueil through Contact). Navigation, footer and sitemap are built from rubriques.
+A top-level section of the site as the Référentiel éditorial enumerates it. There are nine: Accueil, À propos, Domaines d'activité, Nos réalisations, Nos moyens, Qualifications, Références & partenaires, Actualités and Contact. The main navigation is built from Rubriques.
 _Avoid_: page, section, menu item, onglet
 
-**Rubrique page**:
-The page a rubrique renders, addressed by its rubrique key; its gate, its document and its resolved metadata are one module's responsibility.
-_Avoid_: page, route, view
+**Page utilitaire**:
+A supporting page reached from the footer that is not a Rubrique and does not appear in the main navigation. There are three: Carrières, Mentions légales and Politique de confidentialité.
+_Avoid_: rubrique, annexe, menu item
 
 **Domaine d'activité**:
-One of the five business categories the CDC enumerates. A published domain has its own page and is listed on the domain index.
+One of the six canonical business areas fixed by the Référentiel éditorial: Électricité & réseaux, Éclairage, Énergies renouvelables, Fourniture & intégration de solutions techniques, Froid & climatisation, Maintenance & rénovation. Each has its own page built on the same Trame.
 _Avoid_: métier, service, pôle, expertise, activité on its own
 
 **Prestation**:
-A named service HAY2010 delivers, described inside a domain page (postes de transformation and CFO/CFA are prestations, not domains). A prestation is never a page and never a nav entry.
+A named service HAY2010 delivers inside a Domaine d'activité. A Prestation is described within that domain's page; it is never a Rubrique and never a Domaine d'activité.
 _Avoid_: service, offre, sous-domaine
 
 **Trame**:
-The composition the CDC prescribes for a page type (domain pages §4, an actualité §8.4). It is fixed for that page type, not assembled per page.
+The composition prescribed for a page type — the blocks a Rubrique or Domaine d'activité page always carries. A Trame belongs to the page type, not to an individual page.
 _Avoid_: template, layout, wireframe
 
 ## Editorial objects
 
 **Réalisation**:
-A completed HAY2010 project, presented as evidence of experience. Publishing one requires a documented project record and, for a named publication, written permissions.
+A completed HAY2010 project presented as evidence of field experience, published either anonymously on the basis of an internal contract reference or nominatively with written client authorization.
 _Avoid_: référence, projet, case study
 
-**Référence**:
-A client or maître d'ouvrage whose engagement HAY2010 may cite publicly, and the certifications, partners and suppliers that support the credentials pitch. A reference is not a réalisation.
-_Avoid_: réalisation, portfolio, testimonial
+**Qualification**:
+A ministerial classification, agrément or professional credential held by HAY2010, recorded with its issuing body, sector, class, code, covered domain and validity dates, and backed by a mandatory Preuve documentaire.
+_Avoid_: certification, diplôme, badge
 
-## Delivery tiers
+**Référence client**:
+A client or maître d'ouvrage whose engagement HAY2010 may cite publicly, subject to a recorded authorization to publish the organization's name and a separate authorization to display its logo.
+_Avoid_: réalisation, témoignage, portfolio
 
-**Priorité (P1, P2, P3)**:
-The CDC's delivery tiers: P1 is the first public release, P2 the post-launch enrichment, P3 the later development. A page's tier is part of its definition — a page that has no tier does not ship.
-_Avoid_: MVP, phase, sprint, v1
+**Partenaire**:
+An organization — supplier, manufacturer or institutional partner — whose collaboration with HAY2010 may be named publicly, subject to the same two-level name-and-logo authorizations as a Référence client.
+_Avoid_: client, fournisseur on its own, sponsor
+
+**Moyen**:
+A human role or a physical asset — vehicle, lifting or earthmoving machinery, specialized tool — through which HAY2010 demonstrates operational capacity. A Moyen is shown only when it is owned or genuinely mobilized by HAY2010.
+_Avoid_: prestation, équipement générique, stock photo
+
+**Actualité**:
+A structured company update published in the Actualités Rubrique in one of four formats: Chantier, Salon / Événement, Nouvel équipement or Partenariat. An Actualité is a corporate announcement, not journalism.
+_Avoid_: article de presse, blog post, communiqué de presse
+
+## Delivery phases
+
+**Phase 1**:
+The first public release: five Rubriques (Accueil, À propos, Domaines d'activité, Nos réalisations, Contact), the three Pages utilitaires, French as the only public language, the verified Registre des faits baseline and fail-closed publication of every Élément conditionné.
+_Avoid_: P1, MVP, lancement technique
+
+**Phase 2**:
+The enrichment release: Nos moyens, Qualifications and Références & partenaires go live under institutional navigation, the brochure becomes available, and a human-translated English version is introduced alongside the French site.
+_Avoid_: P2, sprint, extension
+
+**Phase 3**:
+The later release: the Actualités Rubrique with its four guided formats, plus the study-only Odoo form-integration item.
+_Avoid_: P3, roadmap item, backlog
