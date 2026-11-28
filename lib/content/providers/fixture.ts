@@ -73,6 +73,7 @@ interface SiteFixture {
       {
         readonly title?: string
         readonly description?: string
+        readonly metadataTitle?: string
         readonly blocks: readonly ContentBlock[]
       }
     >
@@ -144,6 +145,7 @@ function toPageDocument(key: RubriqueKey): PageDocument | null {
     key,
     title: page.title,
     description: page.description,
+    metadataTitle: page.metadataTitle,
     blocks: page.blocks,
   }
 }

@@ -30,6 +30,10 @@ _Avoid_: change request, exception, compromise
 A top-level section of the site as the CDC enumerates it (Accueil through Contact). Navigation, footer and sitemap are built from rubriques.
 _Avoid_: page, section, menu item, onglet
 
+**Rubrique page**:
+The page a rubrique renders, addressed by its rubrique key; its gate, its document and its resolved metadata are one module's responsibility.
+_Avoid_: page, route, view
+
 **Domaine d'activité**:
 One of the five business categories the CDC enumerates. A published domain has its own page and is listed on the domain index.
 _Avoid_: métier, service, pôle, expertise, activité on its own

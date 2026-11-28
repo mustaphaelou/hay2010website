@@ -127,20 +127,91 @@ describe("content seam architecture", () => {
     }
   })
 
-  it("keeps every frontend page behind a publication gate", () => {
+  /**
+   * The rubrique-page module is the one home of the page copy rule: the gate,
+   * the missing-document 404, the non-empty title and the SEO resolution all
+   * happen in the same call. Same shape as the media-rights guard above — a
+   * second definition is a structural regression, not a behaviour change.
+   */
+  it("defines the rubrique-page copy rule once", () => {
+    const definers = allSourceFiles().filter((file) =>
+      /export async function getPublishedRubriquePage\b/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      definers,
+      "the rubrique-page copy rule must have exactly one definition"
+    ).toEqual([path.join("lib", "site", "rubrique-page.ts")])
+  })
+
+  it("keeps the copy rule out of the route files", () => {
+    // Same shape as the media-rights guard: the copy rule must have no second
+    // definition under app/. A route that reads a page document or resolves
+    // page-derived SEO itself has lifted the rule back into its file. The legal
+    // pages' code-owned SEO (a path only) is a different mechanism, #28.
+    const COPY_RULE =
+      /\bgetPageDocument\s*\(|resolvePageSeo\s*\(\s*\{[^}]*\b(?:phrase|description)\s*:/
+    const offenders = sourceFiles("app").filter((file) =>
+      COPY_RULE.test(readFileSync(path.join(ROOT, file), "utf8"))
+    )
+    expect(
+      offenders,
+      "no file under app/ may define the rubrique page copy rule a second time"
+    ).toEqual([])
+  })
+
+  it("keeps every frontend page behind the right publication gate", () => {
     const publicPages = sourceFiles(path.join("app", "(frontend)")).filter((file) =>
       file.endsWith(`${path.sep}page.tsx`)
     )
+    const frontend = path.join("app", "(frontend)")
+    const rubriquePages = [
+      path.join(frontend, "page.tsx"),
+      path.join(frontend, "a-propos", "page.tsx"),
+      path.join(frontend, "domaines-activite", "page.tsx"),
+      path.join(frontend, "realisations", "page.tsx"),
+      path.join(frontend, "contact", "page.tsx"),
+      path.join(frontend, "carrieres", "page.tsx"),
+    ].sort()
 
     expect(publicPages.length, "expected the P1 route pages to exist").toBeGreaterThan(0)
-    const unguarded = publicPages.filter((file) => {
-      const content = readFileSync(path.join(ROOT, file), "utf8")
-      // A gated dynamic family gets its own render-side guard (#24).
-      return !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(content)
-    })
+
+    // Exactly the six P1 rubrique pages obtain their complete page (gate,
+    // document, copy and SEO) from the module. A seventh caller, or a P1 route
+    // that bypasses the module, is a structural regression.
+    const moduleCallers = publicPages.filter((file) =>
+      /\bawait\s+getPublishedRubriquePage\(/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      moduleCallers.sort(),
+      "exactly the six P1 rubrique pages must obtain their page through the module"
+    ).toEqual(rubriquePages)
+
+    const bypassing = rubriquePages.filter((file) =>
+      /requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      bypassing,
+      "a P1 rubrique page must not lift the direct gate back into its route file"
+    ).toEqual([])
+
+    // Every other page keeps its explicit render-side guard: the two legal
+    // pages, the domain [slug] route and the gated case-study family.
+    const unguarded = publicPages
+      .filter((file) => !rubriquePages.includes(file))
+      .filter((file) =>
+        !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(
+          readFileSync(path.join(ROOT, file), "utf8")
+        )
+      )
     expect(
       unguarded,
-      "every page must call its requirePublished*() guard first"
+      "every non-rubrique page must call its requirePublished*() guard"
     ).toEqual([])
   })
 })

@@ -62,8 +62,18 @@ export interface PageSeoInput {
   readonly webPageType?: WebPageType
 }
 
+/** The typographic separator around the code-owned brand (§3.2). */
+const TITLE_SEPARATOR = " — "
+/**
+ * The code-owned brand affix appended to every page title (` — HAY2010`); on
+ * the homepage the brand is prepended with the same separator (`HAY2010 — `).
+ * Both spellings are the same length, so one bound covers both patterns.
+ */
+export const TITLE_BRAND_AFFIX = `${TITLE_SEPARATOR}${SITE.name}`
 /** Hard title bound (§3.2: hard maximum 65; target 45–60 is a writing rule). */
-const TITLE_MAX = 65
+export const TITLE_MAX = 65
+/** Longest phrase that can be stored without breaking the title bound. */
+export const TITLE_PHRASE_MAX = TITLE_MAX - TITLE_BRAND_AFFIX.length
 /** Description hard bounds (§3.4: hard minimum 100, hard maximum 170). */
 const DESCRIPTION_MIN = 100
 const DESCRIPTION_MAX = 170
@@ -105,7 +115,9 @@ export function resolvePageSeo(input: PageSeoInput): PageSeo {
   // The homepage uses `title.absolute`, brand first, so it is never
   // double-suffixed by the root template (§3.2).
   const title =
-    path === "/" ? `HAY2010 — ${phrase}` : `${phrase} — HAY2010`
+    path === "/"
+      ? `${SITE.name}${TITLE_SEPARATOR}${phrase}`
+      : `${phrase}${TITLE_BRAND_AFFIX}`
 
   if (title.length > TITLE_MAX) {
     fail(`the title for "${path}" is ${title.length} characters (max ${TITLE_MAX})`)

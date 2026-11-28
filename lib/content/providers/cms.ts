@@ -329,6 +329,7 @@ function mapSteps(
 interface PageDraft {
   readonly title?: string
   readonly description?: string
+  readonly metadataTitle?: string
   readonly blocks: ContentBlock[]
 }
 
@@ -585,10 +586,16 @@ async function getPageFromGlobal(
   // then 404s instead of rendering an empty trame (#29's rule, kept by #30).
   if (!draft.title && draft.blocks.length === 0) return null
 
+  // All six page globals share the SEO group shape; read the owner's metadata
+  // title once here rather than in every mapper. The rubrique-page module uses
+  // it as the title phrase when it carries text.
+  const seoTitle = (doc as { seo?: { title?: unknown } }).seo?.title
+
   return {
     key,
     title: draft.title,
     description: draft.description,
+    metadataTitle: text(seoTitle),
     blocks: draft.blocks,
   }
 }

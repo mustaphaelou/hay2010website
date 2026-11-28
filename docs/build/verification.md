@@ -362,7 +362,9 @@ import a component and never assert class names or call order.
   behind the adapter (#29 must keep this);
 - only `lib/content/` imports a provider directly — rendering code goes through
   `getContentSource()`;
-- every frontend page calls its `requirePublishedRubrique()` /
+- exactly the six P1 rubrique pages obtain their page through
+  `getPublishedRubriquePage()` (#38), whose gate runs inside the module; every
+  other page keeps its explicit `requirePublishedRubrique()` /
   `requirePublishedDomain()` / `requirePublishedCaseStudy()` guard first;
 - the rubrique registry has one definition: `lib/site/rubriques.ts` and the
   Payload `lib/payload/content-map.ts` both derive from the pure
@@ -378,9 +380,11 @@ A gated route returns the branded 404 page with a 404 status. In Next 16.4.x a
 page-level `notFound()` responds 404 but its HTML body is an RSC bootstrap shell
 (the UI is rendered client-side), which is not a real 404 document for a
 crawler or a no-JS visitor. `proxy.ts` therefore rewrites closed routes to
-`/_not-found` (the `global-not-found` document) before rendering; page files
-keep `requirePublishedRubrique()` / `requirePublishedDomain()` as the render
-guard. See `docs/build/content-seam.md` §5.
+`/_not-found` (the `global-not-found` document) before rendering; the six P1
+rubrique pages obtain their page through `getPublishedRubriquePage()`, whose
+render-side gate runs in the module, while every other page file keeps its
+explicit `requirePublishedRubrique()` / `requirePublishedDomain()` guard.
+See `docs/build/content-seam.md` §5.
 
 Two negative checks keep this honest (run manually when touching the gate):
 
@@ -424,12 +428,16 @@ preemptively (spec: "Deferred").
 | `tests/http/robots.test.ts` | #32 production robots rules, staging posture absent in production, sitemap advertised/served |
 | `tests/http/sitemap.test.ts` | #32 exact published sitemap set, canonical 200 per entry, gated-URL guards, no fake `lastmod` |
 | `tests/http/legacy-urls.test.ts` | #32 table-driven 301/410/case/query/trailing-slash legacy WordPress map, no gated target, `/api`/`/admin` untouched |
-| `tests/architecture.test.ts` | seam/layout/legal-ownership guards: no direct CMS import, no root `app/layout.tsx`, every page gated, legal copy code-owned |
+| `tests/architecture.test.ts` | seam/layout/legal-ownership guards: no direct CMS import, no root `app/layout.tsx`, exactly six rubrique pages through the module with every other page explicitly gated, one copy-rule definition, legal copy code-owned |
 | `scripts/generate-og-card.mjs` | #32 regenerates the committed typographic 1200×630 Open Graph card |
 
 ## Extending it (later tickets)
 
-Extend this suite; do not add a second runner or component tests.
+Keep extending the HTTP suite; do not add a second runner or component tests.
+For #38 the architecture guard was rewritten, not merely extended (the six
+module callers, every other page explicitly gated, and one copy-rule definition
+under `app/`), while the HTTP suite stayed byte-identical as the proof that no
+visitor-facing byte changed.
 
 - **Page content** (#22–#28): add test files under `tests/http/` and assert the
   served trame (headings, blocks, links) for your routes; use

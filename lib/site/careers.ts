@@ -15,6 +15,8 @@
  * forms doc §4.9 and the approved metadata from the SEO decision §3.3. Page
  * copy (culture text, openings) lives in the content source.
  */
+import { cache } from "react"
+
 import { getContentSource } from "@/lib/content"
 import type { CareersChannel, JobOpening } from "@/lib/content/types"
 import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
@@ -84,11 +86,17 @@ export interface CareersApplicationState {
   readonly authorization?: { readonly number: string; readonly date: string }
 }
 
-/** Read the F-113 careers channel from the content source. */
-export async function getCareersChannel(): Promise<CareersChannel> {
+/**
+ * Read the F-113 careers channel from the content source.
+ *
+ * Cached for one React render pass only, so the page body and the metadata
+ * pass share the channel read. No state survives across requests: outside a
+ * render pass the memo is inactive and the seam is called every time.
+ */
+export const getCareersChannel = cache(async function getCareersChannel(): Promise<CareersChannel> {
   const source = await getContentSource()
   return source.getCareersChannel()
-}
+})
 
 /** Open job openings, already gated, filtered and ordered by the source. */
 export async function getOpenJobs(): Promise<readonly JobOpening[]> {

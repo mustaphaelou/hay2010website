@@ -16,6 +16,7 @@
  * Mutation order matters: each `it` documents the state it leaves behind; later
  * tests restore what they changed so the suite stays re-runnable on one seed.
  */
+import { parse } from "node-html-parser"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
@@ -26,6 +27,7 @@ const PASSWORD = seedPassword()
 /** Guardian of the fixture corpus: the launch strings the seed must reproduce. */
 const FIXTURE = {
   homepageTitle: "Éclairage public et électrification à Rabat",
+  homepageHeadTitle: "HAY2010 — Éclairage public et électrification à Rabat",
   homepageHeroTagline:
     "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification.",
   aProposChapter: "Activité et périmètre",
@@ -40,6 +42,16 @@ const FIXTURE = {
   ],
   gatedDomains: ["energies-renouvelables", "fourniture-equipements"],
 } as const
+
+/** The six P1 rubrique pages: the CMS global that feeds each served route. */
+const P1_RUBRIQUE_PAGES = [
+  { global: "homepage", route: "/" },
+  { global: "entreprise", route: "/a-propos" },
+  { global: "metiers", route: "/domaines-activite" },
+  { global: "realisations", route: "/realisations" },
+  { global: "contact", route: "/contact" },
+  { global: "carrieres", route: "/carrieres" },
+] as const
 
 const CLEARED_MEDIA_FILENAME = "media-droits-valides.png"
 const PENDING_MEDIA_FILENAME = "media-droits-en-attente.png"
@@ -62,8 +74,22 @@ interface GlobalHomepage {
     subtitle?: string | null
     image?: (number | null) | { id: number } | null
   }
-  seo: { description?: string | null }
+  seo: { title?: string | null; description?: string | null }
   _status?: string
+}
+
+/** The SEO group shape shared by all six P1 page globals. */
+interface GlobalSeo {
+  seo: { title?: string | null; description?: string | null }
+}
+
+/** A short phrase per route; the brand affix is added by the SEO resolver. */
+function titleMarker(global: string): string {
+  return `Titre SEO ${global} #42`
+}
+
+function expectedTitle(route: string, marker: string): string {
+  return route === "/" ? `HAY2010 — ${marker}` : `${marker} — HAY2010`
 }
 
 interface RestDomaine {
@@ -184,6 +210,39 @@ async function rest(
 async function page(path: string): Promise<{ status: number; html: string }> {
   const response = await fetch(`${BASE_URL}${path}`, { headers: { "Accept-Language": "fr" } })
   return { status: response.status, html: await response.text() }
+}
+
+/**
+ * Head fields of a served document, read from the bytes a visitor receives.
+ *
+ * The metadata-title rule (#42) reaches the browser title, both share-card
+ * titles and the JSON-LD WebPage name. The h1, description and canonical are
+ * independent of it and must stay byte-identical.
+ */
+function headFields(html: string) {
+  const document = parse(html)
+  const metaContent = (selector: string): string =>
+    document.querySelector(selector)?.getAttribute("content")?.trim() ?? ""
+  const jsonLdText = document.querySelector('script[type="application/ld+json"]')?.text ?? ""
+  let webPageName = ""
+  if (jsonLdText.trim()) {
+    const graph = JSON.parse(jsonLdText) as {
+      "@graph": Array<{ "@type": string; name?: string }>
+    }
+    const webPage = graph["@graph"].find((node) =>
+      ["WebPage", "AboutPage", "ContactPage", "CollectionPage"].includes(node["@type"])
+    )
+    webPageName = webPage?.name ?? ""
+  }
+  return {
+    title: document.querySelector("title")?.text.trim() ?? "",
+    ogTitle: metaContent('meta[property="og:title"]'),
+    twitterTitle: metaContent('meta[name="twitter:title"]'),
+    webPageName,
+    heading: document.querySelector("h1")?.text.trim() ?? "",
+    description: metaContent('meta[name="description"]'),
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href")?.trim() ?? "",
+  }
 }
 
 /**
@@ -451,6 +510,113 @@ describe("the owner edits, publishes and unpublishes content", () => {
     })
     expect(restore.status).toBe(200)
     expect((await page("/")).html).not.toContain(marker)
+  })
+
+  it("uses the owner's metadata title in the head, not in the heading, on all six P1 rubriques (#42)", async () => {
+    // The admin field was inert until #42. The only deliberate owner-visible
+    // change of the spec: set it on each P1 page global, observe the served
+    // head, clear it and observe the launch title again. Every other head field
+    // and the h1 must stay byte-identical on every route.
+    for (const { global, route } of P1_RUBRIQUE_PAGES) {
+      const original = await getGlobal<GlobalSeo>(owner, global)
+      const originalSeoTitle = original.seo?.title ?? null
+      const baseline = headFields((await page(route)).html)
+      expect(baseline.title, `${route} must serve a title`).toBeTruthy()
+      expect(baseline.heading, `${route} must serve its h1`).toBeTruthy()
+      if (route === "/") {
+        expect(
+          baseline.title,
+          "the seeded homepage title must be the launch title"
+        ).toBe(FIXTURE.homepageHeadTitle)
+        expect(
+          baseline.heading,
+          "the h1 is the document heading, not the metadata title"
+        ).toBe(FIXTURE.homepageTitle)
+      }
+
+      const marker = titleMarker(global)
+      const expected = expectedTitle(route, marker)
+
+      const update = await patchGlobal(owner, global, {
+        seo: { title: marker },
+        _status: "published",
+      })
+      expect(update.status, `${global} title update must succeed`).toBe(200)
+
+      // Revalidation is asynchronous: poll for the new title rather than sleep.
+      const edited = await waitForPage(
+        route,
+        (result) => headFields(result.html).title === expected
+      )
+      expect(edited.status).toBe(200)
+      const withTitle = headFields(edited.html)
+      expect(
+        withTitle.title,
+        `${route} browser title must follow the owner title`
+      ).toBe(expected)
+      expect(
+        withTitle.ogTitle,
+        `${route} share-card title must follow the browser title`
+      ).toBe(expected)
+      expect(
+        withTitle.twitterTitle,
+        `${route} Twitter title must follow the browser title`
+      ).toBe(expected)
+      expect(
+        withTitle.webPageName,
+        `${route} JSON-LD WebPage name must follow the title`
+      ).toBe(expected)
+      expect(
+        withTitle.heading,
+        `${route} visible heading must not change`
+      ).toBe(baseline.heading)
+      expect(
+        withTitle.description,
+        `${route} description is a separate head field`
+      ).toBe(baseline.description)
+      expect(
+        withTitle.canonical,
+        `${route} canonical is a separate head field`
+      ).toBe(baseline.canonical)
+
+      const clear = await patchGlobal(owner, global, {
+        seo: { title: "" },
+        _status: "published",
+      })
+      expect(clear.status, `${global} title clear must succeed`).toBe(200)
+      const cleared = await waitForPage(
+        route,
+        (result) => headFields(result.html).title === baseline.title
+      )
+      expect(cleared.status).toBe(200)
+      const restoredHead = headFields(cleared.html)
+      for (const field of [
+        "title",
+        "ogTitle",
+        "twitterTitle",
+        "webPageName",
+        "heading",
+        "description",
+        "canonical",
+      ] as const) {
+        expect(
+          restoredHead[field],
+          `${route} ${field} must return to its baseline`
+        ).toBe(baseline[field])
+      }
+
+      // Leave the seed exactly as it was found (the launch corpus has no title).
+      const restore = await patchGlobal(owner, global, {
+        seo: { title: originalSeoTitle },
+        _status: "published",
+      })
+      expect(restore.status, `${global} title restore must succeed`).toBe(200)
+      const after = await getGlobal<GlobalSeo>(owner, global)
+      expect(
+        after.seo?.title ?? null,
+        `${global} stored title must be restored`
+      ).toBe(originalSeoTitle)
+    }
   })
 
   it("edits a domaine and its prestations, then unpublishes without deleting", async () => {

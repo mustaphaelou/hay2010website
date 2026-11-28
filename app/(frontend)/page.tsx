@@ -1,13 +1,11 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { HomePage } from "@/components/home/home-page"
 import { getContentSource } from "@/lib/content"
-import type { ContentLink, HeroBlock, PageDocument } from "@/lib/content/types"
+import type { ContentLink, HeroBlock } from "@/lib/content/types"
 import { getPublishedDomains } from "@/lib/site/domaines"
-import { requirePublishedRubrique } from "@/lib/site/gates"
-import { getRubriquePageContext } from "@/lib/site/page-context"
+import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 import { pageMetadata } from "@/lib/seo"
 
@@ -29,49 +27,25 @@ import { pageMetadata } from "@/lib/seo"
 
 const KEY = "accueil" as const
 
-/** A published page cannot ship without its title and description (SEO §3.5). */
-function requireCopy(
-  page: PageDocument | null
-): PageDocument & { readonly title: string; readonly description: string } {
-  if (!page?.title || !page.description) {
-    throw new Error(
-      "The « Accueil » document must carry a title and a description (docs/seo/seo-metadata.md §3)."
-    )
-  }
-  return page as PageDocument & {
-    readonly title: string
-    readonly description: string
-  }
-}
-
 /**
- * The page model and its metadata, read once. SEO §3.2/§3.3 fix the homepage
- * title as an absolute brand-first string (`HAY2010 — <phrase>`) and a 120–160
- * character description: the phrase and the description come from the page
- * model, the template/canonical/OG rules are `lib/seo`'s (#32).
+ * The rubrique-page module owns the gate, the copy guarantee and the metadata
+ * resolution (SEO §3.2/§3.3). The homepage title stays the absolute brand-first
+ * string `HAY2010 — <phrase>`; only the trame decisions remain in this file.
  */
-async function homepageContext() {
-  return getRubriquePageContext(KEY, { path: "/", phraseFromDocument: true })
-}
-
 export async function generateMetadata(): Promise<Metadata> {
-  const { model, seo } = await homepageContext()
-  requireCopy(model)
+  const { seo } = await getPublishedRubriquePage(KEY)
   return pageMetadata(seo)
 }
 
 export default async function Page() {
-  await requirePublishedRubrique("accueil")
+  const { page: homepage, seo } = await getPublishedRubriquePage(KEY)
 
   const source = await getContentSource()
-  const [{ model, seo }, domains, rubriques] = await Promise.all([
-    homepageContext(),
+  const [domains, rubriques] = await Promise.all([
     getPublishedDomains(),
     getPublishedRubriques(),
   ])
-  if (!model) notFound()
 
-  const homepage = requireCopy(model)
   const heroBlock =
     homepage.blocks.find(
       (block): block is HeroBlock => block.kind === "hero"

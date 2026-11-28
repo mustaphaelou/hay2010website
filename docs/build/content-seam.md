@@ -146,10 +146,16 @@ simulation cannot emit a 404 URL.
 
 ### Add a page document (page tickets)
 
-1. Add the route file `app/(frontend)/<route>/page.tsx` (see §7 for the first
-   two lines).
+1. Add the route file `app/(frontend)/<route>/page.tsx`. A P1 rubrique page
+   obtains its page through `getPublishedRubriquePage(key)`
+   (`lib/site/rubrique-page.ts`): the gate, the document, the copy guarantee and
+   the resolved metadata come back from one call, so the route file only renders
+   the trame. Page families outside that module (the legal pages and the gated
+   `[slug]` routes) still open with their own `requirePublished*()` guard (§5).
 2. Add `"<rubriqueKey>": { "title": … , "description": …, "blocks": [ … ] }` to
-   `content/fixtures/site.json` with **decided copy only**.
+   `content/fixtures/site.json` with **decided copy only**. The module fails the
+   build when the document has no usable title and no description is available
+   from the document, the caller or the route's approved default.
 3. The URL joins the sitemap automatically (published + document present).
 4. Add your HTTP tests under `tests/http/` and extend
    `tests/http/scenarios.ts` if the scenario's public shape changes.
@@ -279,14 +285,30 @@ suite: remove `proxy.ts` and three gate tests fail.
 
 ### Layer 2 — `requirePublishedRubrique()` / `requirePublishedDomain()`
 
-`lib/site/gates.ts` — **every page file must call its guard as the first line**:
+`lib/site/gates.ts` holds the one definition of each render-side guard. A
+**rubrique page does not call the guard itself**: it obtains its page through
+`getPublishedRubriquePage(key)` from `lib/site/rubrique-page.ts`. That call runs
+the gate first, then reads the document, guarantees a non-empty title and a
+description, resolves SEO and returns `{ page, seo }`; a published rubrique with
+no document answers `notFound()`. The module is the only way a rubrique page is
+obtained, so adding a route cannot forget the gate or the metadata:
 
 ```tsx
 export default async function Page() {
-  await requirePublishedRubrique("a-propos")
-  return <AProposPage />
+  const { page, seo } = await getPublishedRubriquePage("accueil")
+  return (
+    <>
+      <PageJsonLd seo={seo} />
+      <HomePage page={page} /* remaining trame props */ />
+    </>
+  )
 }
 ```
+
+Page families outside the module keep calling their guard as the first line of
+the page file — the two legal pages (`requirePublishedRubrique`), the domain
+`[slug]` route (`requirePublishedDomain`) and the gated case-study family
+(`requirePublishedCaseStudy`):
 
 ```tsx
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {

@@ -23,6 +23,9 @@ export {
 export {
   pageMetadata,
   resolvePageSeo,
+  TITLE_BRAND_AFFIX,
+  TITLE_MAX,
+  TITLE_PHRASE_MAX,
   type PageSeo,
   type PageSeoInput,
 } from "./metadata"

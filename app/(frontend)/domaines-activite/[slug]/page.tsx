@@ -3,9 +3,12 @@ import type { Metadata } from "next"
 import { DomainePage } from "@/components/domaines/domaine-page"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { pageMetadata } from "@/lib/seo"
-import { getPublishedDomain, getPublishedDomains } from "@/lib/site/domaines"
+import {
+  domainPageSeo,
+  getPublishedDomain,
+  getPublishedDomains,
+} from "@/lib/site/domaines"
 import { requirePublishedDomain } from "@/lib/site/gates"
-import { domainPageSeo } from "@/lib/site/page-context"
 
 /**
  * A published domaine d'activité page (ticket #22).

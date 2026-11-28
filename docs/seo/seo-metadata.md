@@ -109,10 +109,10 @@ The root homepage canonical resolves to `https://hay2010.ma` (no trailing slash)
 | `lib/flags.ts` | Developer | `actualitesLive`, `mediathequeLive`, `solaireLive`, `agrementLive`, `mapLive`, `formLive`, `applicationFormLive`, `cvUploadLive`, `caseStudiesLive`, `recrutementMailboxLive`, `analyticsLive`. |
 | `lib/seo.ts` | Developer | `SITE`, title/description defaults, canonical builder, OG defaults, JSON-LD builders, robots/sitemap values. |
 | Page copy | Owner (Payload) | Body copy, headings, service copy, images with rights. |
-| Payload `seo` group | Developer at launch | Optional `title`, `description`, `ogImage`; no canonical, robots, keywords or free-form suffix. |
+| Payload `seo` group | Owner (`seo.title` on the six P1 page globals), Developer (defaults) | Optional `title`, `description`, `ogImage`; no canonical, robots, keywords or free-form suffix. The owner's title replaces the launch phrase; code still adds the brand suffix. |
 | Navigation, redirects | Developer | Fixed by [#2](https://github.com/mustaphaelou/hay2010website/issues/2); slugs immutable. |
 
-The owner cannot edit legal identity, approved claims, navigation, redirects, `robots.txt`, `sitemap.xml` or SEO defaults. The admin shows a read-only **SEO** panel with the computed title, description, canonical, robots directive and OG image, plus the approved Company facts. This is the same boundary as the content model ([#5](https://github.com/mustaphaelou/hay2010website/issues/5) §3–4).
+The owner cannot edit legal identity, approved claims, navigation, redirects, `robots.txt`, `sitemap.xml` or SEO defaults. The one title exception is `seo.title` on the six P1 page globals: the owner may set the metadata title (phrase only, 55 characters maximum), and code adds the brand suffix. With no title, the code-owned launch phrases and descriptions still apply — Accueil uses its page heading as the phrase, the other five rubriques use their own launch phrase. The admin shows a read-only **SEO** panel with the computed title, description, canonical, robots directive and OG image, plus the approved Company facts. This is the same boundary as the content model ([#5](https://github.com/mustaphaelou/hay2010website/issues/5) §3–4).
 
 When the gated `communiques` and `projects` collections go live, per-record `seo.description` and `seo.ogImage` may be opened to the owner with validation and developer review; the title remains record title + brand. That is a later change, not a launch behaviour.
 
@@ -130,7 +130,7 @@ title: {
 - The page supplies the **keyword-led phrase only**; the template appends `— HAY2010` once.
 - The homepage uses `title: { absolute: "HAY2010 — Éclairage public et électrification à Rabat" }` so it is not double-suffixed. A page title that already contains `— HAY2010` is a validation error.
 - Em dash `—` with spaces, French typography. The lamalif `Page | Company` pipe is not used; the admin title suffix is already `— HAY2010` ([#5](https://github.com/mustaphaelou/hay2010website/issues/5) §11.3).
-- Target 45–60 visible characters; hard maximum 65. Do not hard-truncate at render time; fail the build/test instead.
+- Target 45–60 visible characters; hard maximum 65 including the brand affix. The admin caps an owner phrase at 55 characters, and the rubrique-page module caps an older stored value at the same bound so it cannot 500 the page; a code-owned phrase that exceeds the bound still fails the build/test.
 - No keyword stuffing, no repeated brand, no "Accueil", no "Page", no year, no phone, no CNDP number.
 - Title casing: French sentence case (`Éclairage public...`, not Title Case).
 
@@ -179,7 +179,7 @@ The `/realisations` and `/entreprise` variants that mention ONEE only publish wh
 
 | Missing | Fallback |
 |---|---|
-| `seo.title` | The page default in §3.3. |
+| `seo.title` | The owner's `metadataTitle` when filled (the phrase only; the brand suffix is still added by the resolver). Otherwise the page default in §3.3 — the homepage uses its document heading as the phrase. |
 | `seo.description` | The page default in §3.3; for a communiqué, its `excerpt`; for a project, its `scope`; never body copy truncated mid-sentence. |
 | `seo.ogImage` | `/og/hay2010-default.jpg` and its alt. |
 | Page copy | Build/test failure; a published page cannot have an empty title or description. |
