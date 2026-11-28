@@ -1,185 +1,177 @@
-# HAY2010 — Publishable company facts and legal identity
+# HAY2010 — Registre des faits publishables et identité légale
 
-**Status:** resolved 2026-11-08; amended 2026-11-09 for the mailboxes.
-**Amended 2026-11-09:** the ONEE entry now lists the two current agréments, re-verified live on 2026-11-09; the réalisations fallback, reference cards and permission campaign are defined in [`docs/content/realisations-strategy.md`](../content/realisations-strategy.md) (ticket [#6](https://github.com/mustaphaelou/hay2010website/issues/6)).
-**Amended 2026-11-09 (#10):** the owner approved three domain mailboxes — **`contact@hay2010.ma`** (public general contact), **`donnees@hay2010.ma`** (law 09-08 rights contact) and **`recrutement@hay2010.ma`** (careers, not public before #14). `ste.hay2010@gmail.com` becomes a private fallback and account-recovery inbox, never a published channel. The addresses are **C** only after creation and a send/receive test; see [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) §6.
-**Amended 2026-11-09 (#12):** `no-reply@hay2010.ma` is added as a **service sender** (never public); the contact form is optional after F-211; careers stays email-only with **no application form and no CV upload**. Full decision: [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md).
-**Owner decisions:** confirmed in session on 2026-11-08, with the mailbox amendment on 2026-11-09 (both recorded in §10).
-**Purpose:** the single source of truth for copy, footer, legal pages and structured data. If a fact is not in §2, it does not go on the site.
+**Statut :** référence canonique pour ce qui peut être affirmé, nommé ou publié ; ré-baselé le 2026-11-28 sous [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md).
+**Autorité :** le [Référentiel éditorial](../spec/referentiel-editorial.md) régit la structure, la voix et l'identité visuelle ; le présent **Registre des faits** régit seul la publication et constitue la base **fail-closed** de la **Phase 1**. Les termes employés sont ceux du [glossaire domaine racine](../../GLOSSARY.md).
+**Objet :** source unique pour la copie, le pied de page, les Pages utilitaires légales et les données structurées. Si un fait n'est pas dans la base vérifiée (§3), il ne va pas sur le site tant que l'**Administrateur** n'a pas enregistré la **Preuve documentaire** qui le déverrouille.
 
-> **One-line rule:** publish only the identity block, the four launch services, the contact mailboxes, the owner-confirmed address, the gérant's name and the ONEE agréments (once both certificates are filed). Everything else stays gated.
+> **Règle d'or :** la base vérifiée OMPIC / ONEE est semée en Phase 1 sans intervention de code. Tout le reste est un **Élément conditionné** : masqué par défaut, déverrouillé par l'**Administrateur** dans le back-office après check-list et **Preuve documentaire** — jamais par un indicateur código, jamais par un déploiement.
+
+**Historique des décisions :** identité et périmètre confirmés en session le 2026-11-08 ; boîtes de courriel approuvées le 2026-11-09 ([#10](https://github.com/mustaphaelou/hay2010website/issues/10), [#12](https://github.com/mustaphaelou/hay2010website/issues/12)) ; ONEE re-vérifié en direct le 2026-11-09 ([#6](https://github.com/mustaphaelou/hay2010website/issues/6)) ; gouvernance de la preuve transférée à l'**Administrateur** par [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) le 2026-11-28. Les décisions historiques sont conservées en §11.
 
 ---
 
-## 1. Status legend and publication rule
+## 1. Gouvernance de la preuve (ADR-0002)
 
-| Code | Meaning | May it be published? |
+| Responsabilité | Avant | Sous ADR-0002 |
 |---|---|---|
-| **O** | Official — a Moroccan government registry, regulator or public buyer source, captured on the date shown | Yes, as written |
-| **C** | Confirmed — owner-confirmed in this session; where available, corroborated by an independent source; the named document is still outstanding | Yes, with the stated caveat; re-verify before launch |
-| **S** | Self-declared — company marketing copy or a social profile, with no independent proof | Only as positioning, never as a legal fact, and only with the approved wording |
-| **G** | Gated — not confirmed, contradicted, or no written permission | **No** — hidden from copy, footer, legal pages, metadata and structured data |
+| Base de démarrage | Faits confirmés en session, barrières codedées | **Base vérifiée du Registre des faits** (OMPIC, ONEE, boîtes de contact approuvées) semée **fail-closed** en **Phase 1** |
+| Collection des preuves | Propriétaire → développeur → constante de code | **Administrateur** enregistre chaque **Preuve documentaire** dans le back-office |
+| Déverrouillage d'un fait | Modification de code + déploiement | Check-list de confirmation + champ source/preuve + avertissement juridique contextualisé, puis publication par l'**Administrateur** — sans code ni déploiement |
+| Suivi | Panneau de lecture passif | Tableau de bord de conformité actionnable : validations **Phase 1** manquantes, **Qualifications** proches de l'expiration, autorisations d'image en attente |
 
-Anything not listed in §2 is **G** by default. The register is deliberately narrower than the public research, which is allowed to contain unverified leads.
+L'**Administrateur** travaille dans le global back-office réservé à l'identité de l'entreprise, aux chiffres clés et aux coordonnées (prévu par le [Référentiel éditorial](../spec/referentiel-editorial.md) §7.1–7.2). Chaque **Élément conditionné** y porte : (1) une check-list de confirmation, (2) un champ de source et de **Preuve documentaire**, (3) un avertissement juridique — notamment l'ambiguïté OMPIC **2004 / 2011** et l'interdiction des adresses contradictoires. Le registre ci-dessous décrit **quoi** publier et **sur quelles preuves** ; le back-office est le **lieu** où la preuve est déposée et l'état changé. Le développeur fournit l'interface et les garde-fous de schéma, il ne décide d'aucune publication.
+
+Conséquence pour la lecture de ce document : les codes **O / C / S / G** du §2 décrivent un **état de vérification**, pas des indicateurs de code. Un « **G** » est un **Élément conditionné** masqué, pas une constante à modifier.
 
 ---
 
-## 2. Publishable now
+## 2. Statut de vérification et règle de publication
 
-### 2.1 Legal identity block
+| Code | Signification | Publication |
+|---|---|---|
+| **O** | Officiel — registre public, autorité ou acheteur public, capturé à la date indiquée | Oui, tel qu'écrit ; fait partie de la base **fail-closed** de **Phase 1** |
+| **C** | Confirmé — décision de l'**Administrateur** enregistrée ; pièce justificative encore à enregistrer comme **Preuve documentaire** | Oui avec la réserve énoncée, une fois la preuve enregistrée dans le back-office |
+| **S** | Autodéclaré — copie commerciale ou profil social, sans preuve indépendante | Uniquement comme positionnement, jamais comme fait légal, et seulement avec le libellé approuvé |
+| **G** | **Élément conditionné** — non confirmé, contredit, ou sans autorisation écrite | **Non** — masqué sur la copie, le pied de page, les Pages utilitaires, les métadonnées et les données structurées jusqu'au déverrouillage par l'**Administrateur** |
 
-| Fact | Value to publish | Status | Source and date | Where it may appear |
+Tout ce qui n'est pas énuméré en §3 est un **Élément conditionné** (§4). Le registre est volontairement plus étroit que la recherche publique, qui peut contenir des pistes non vérifiées.
+
+---
+
+## 3. Base vérifiée — semence fail-closed de Phase 1
+
+### 3.1 Identité légale et périmètre des identifiants
+
+| Fait | Valeur à publier | Statut | Source et date | Où il peut apparaître |
 |---|---|---|---|---|
-| Legal name (dénomination) | **SOCIETE HAY 2010** | **O** | OMPIC DirectInfo fiche `2244319` (2026-11-08); Ministry of Justice RC search, query "HAY 2010" (2026-11-08) | Mentions légales; footer legal line; JSON-LD `legalName`; any document destined to third parties |
-| Brand / wordmark | **HAY2010** | **C** | Project brief and map; owner confirmation (2026-11-08) | Logo, body copy, metadata, social handles when created |
-| Legal form | **Société à responsabilité limitée (SARL)** | **O** | OMPIC fiche (2026-11-08) | Mentions légales |
-| Registre du commerce | **RC 87305 — Tribunal de commerce de Rabat** | **O** | OMPIC fiche (2026-11-08); Ministry of Justice RC search (2026-11-08) | Mentions légales; JSON-LD `identifier` |
-| ICE | **001459327000056** | **O** | OMPIC fiche (2026-11-08); matches the research card (2026-11-04) | Mentions légales; JSON-LD `identifier` |
-| Capital social | **15 000 000 MAD** | **O** | OMPIC fiche (2026-11-08); Ministry of Justice RC search (2026-11-08); Charika (2026-11-08) | Mentions légales |
-| Registered address (siège social) | **Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc** | **C** | Owner confirmation (2026-11-08); Charika card (2026-11-08); consistent with the 11/03/2026 seat-transfer event. RC extract still outstanding. | Mentions légales; footer contact block; JSON-LD `address`; contact page |
-| Gérant | **Rahhal Essamlali — Gérant** | **C** | Owner confirmation (2026-11-08); LinkedIn job-poster self-declaration (2025/2026). RC extract still outstanding. **Name and title only; no photo, no quote.** | L'Entreprise (direction line). **Never** on `/mot-du-gerant` or in a testimonial block. |
-| Public contact email | **contact@hay2010.ma** | **C** — owner-approved 2026-11-09; mailbox pending creation/test | Owner confirmation (2026-11-09); the legacy Gmail `ste.hay2010@gmail.com` remains a private fallback. Publish only after the send/receive test. | Footer; contact page; mentions légales; privacy policy; JSON-LD `email` |
-| Website | **https://hay2010.ma** | **C** | Project domain; DNS work is [#15](https://github.com/mustaphaelou/hay2010website/issues/15) | Canonical URL, metadata, JSON-LD `url` |
-| Base | **Rabat — Maroc** | **C** | Registered seat; public procurement region (Rabat-Salé-Kénitra); owner confirmation of the address | Contact page, footer, JSON-LD `address`; "Interventions au Maroc" only after the owner confirms national coverage |
+| Dénomination légale | **SOCIETE HAY 2010** | **O** | Fiche OMPIC DirectInfo `2244319` (2026-11-08) ; recherche RC du Ministère de la Justice, requête « HAY 2010 » (2026-11-08) | **Page utilitaire Mentions légales**, ligne légale du pied de page, champ JSON-LD `legalName` uniquement — jamais dans le corps commercial |
+| Marque / logotype | **HAY2010** | **C** | Brief projet et map ; confirmation du propriétaire (2026-11-08) | Logotype, corps de page, métadonnées, identifiants sociaux une fois créés |
+| Forme juridique | **Société à responsabilité limitée (SARL)** | **O** | Fiche OMPIC (2026-11-08) | **Mentions légales** uniquement |
+| Registre du commerce | **RC 87305 — Tribunal de commerce de Rabat** | **O** | Fiche OMPIC (2026-11-08) ; recherche RC Ministère de la Justice (2026-11-08) | **Mentions légales** ; JSON-LD `identifier` |
+| ICE | **001459327000056** | **O** | Fiche OMPIC (2026-11-08) ; concordance avec la fiche de recherche (2026-11-04) | **Mentions légales** ; JSON-LD `identifier` |
+| Capital social | **15 000 000 MAD** | **O** | Fiche OMPIC (2026-11-08) ; recherche RC Ministère de la Justice (2026-11-08) ; Charika (2026-11-08) | **Mentions légales** uniquement |
+| Siège social | **Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc** | **C** | Confirmation du propriétaire (2026-11-08) ; fiche Charika (2026-11-08) ; cohérent avec l'événement de transfert de siège du 11/03/2026. Extrait RC encore à enregistrer comme **Preuve documentaire**. | **Mentions légales**, bloc contact du pied de page, JSON-LD `address`, page Contact |
+| Gérant | **Rahhal Essamlali — Gérant** | **C** | Confirmation du propriétaire (2026-11-08) ; autodéclaration LinkedIn (2025/2026). Extrait RC à enregistrer. **Nom et titre seulement ; pas de photo, pas de citation.** | Bloc facultatif **Organisation & Direction** de la Rubrique **À propos**, après validation interne ; jamais de page `/mot-du-gerant` ni de bloc témoignage |
+| Courriel public | **contact@hay2010.ma** | **C** — boîte de domaine approuvée le 2026-11-09 ; création et test à enregistrer | Confirmation du propriétaire ; la boîte Gmail historique reste un repli privé | Pied de page, page Contact, Mentions légales, politique de confidentialité, JSON-LD `email` |
+| Site | **https://hay2010.ma** | **C** | Domaine du projet ; DNS suivi par [#15](https://github.com/mustaphaelou/hay2010website/issues/15) | URL canonique, métadonnées, JSON-LD `url` |
+| Base | **Rabat — Maroc** | **C** | Siège social ; région des marchés publics (Rabat-Salé-Kénitra) ; confirmation de l'adresse | Page Contact, pied de page, JSON-LD `address` |
 
-**Do not publish:** the registration date (26/09/2011) as a founding claim; the "En activité" status as a marketing line; the IF; the activity wording from the registry as public copy.
+**Périmètre légal :** la dénomination officielle **SOCIETE HAY 2010**, le **RC 87305**, l'**ICE**, la forme **SARL** et le capital **15 000 000 MAD** sont **confinés à la Page utilitaire Mentions légales** (et, pour les champs prévus ci-dessus, à la ligne légale du pied de page et aux champs JSON-LD). Ils ne figurent **jamais dans le corps commercial** des Rubriques, des pages **Domaine d'activité** ou des fiches **Réalisation** : le corps utilise la marque **HAY2010**. L'**IF** et le **CNSS** sont **omis** sauf décision explicite de l'**Administrateur** (§4).
 
-### 2.2 Business facts and approved claims
+**Ne pas publier comme fait commercial :** la date d'immatriculation (26/09/2011) présentée comme une date de création ; le statut « En activité » comme argument marketing ; l'IF ; le libellé d'activité du registre copié dans le corps de page.
 
-| Fact / claim | Approved wording | Status | Source and date | Where |
+### 3.2 Faits métier et libellés approuvés
+
+| Fait / affirmation | Libellé approuvé | Statut | Source et date | Où |
 |---|---|---|---|---|
-| Experience, no founding year | **« Plus de 10 ans d'expérience »** | **C** | Owner decision (2026-11-08): no year; the legal entity was registered 26/09/2011 and the 2004 date is not defensible | Home intro, L'Entreprise, metadata description |
-| Four launch services | **Éclairage public · Réseaux HTA/MT & MT/BT · Postes de transformation · CFO/CFA** | **C** | Project scope [#2](https://github.com/mustaphaelou/hay2010website/issues/2); company postings and procurement record (research 2026-11-04) | Home services band; `/metiers`; footer Métiers column; JSON-LD `knowsAbout` if used |
-| ONEE agréments | **« Agréments ONEE — EE HTA-BT : études des électrifications HTA-BT souterraines, BT aériennes et souterraines et bâtiment (02/10/2023 – 30/09/2028) ; HTA-BT3 : construction des réseaux HTA-BT (sans plafond) (25/03/2026 – 31/03/2029) »** | **C** — owner-approved [#6](https://github.com/mustaphaelou/hay2010website/issues/6) 2026-11-09; certificates outstanding | ONEE approved-contractor list, entry "HAY 2010", p. 27, re-verified 2026-11-09 | L'Entreprise agréments block; `/realisations` qualifications block; `/metiers` secondary line. **Publish only after both certificates are filed in this repo.** **No ONEE agrément covers branchements HTA or postes HTA/BT for HAY 2010; never attribute the HTA-BT0 line to the company — it belongs to HAMZA ANAS ELECTROMECANIQUE.** |
-| Project references | **« Références sur demande »** | **C** | Owner decision (2026-11-08): no permissions yet | `/realisations`, home references teaser, footer |
-| Legal representative line | **« Gérant : Rahhal Essamlali »** | **C** | Owner confirmation (2026-11-08) | L'Entreprise only |
+| Expérience, sans millésime | **« Plus de 10 ans d'expérience »** | **C** | Décision du propriétaire (2026-11-08) : aucun millésime ; l'entité légale est immatriculée le 26/09/2011 et 2004 n'est pas démontrable | Intro d'Accueil, À propos, métadonnées |
+| Prestations de lancement | **Éclairage public · Réseaux HTA/MT & MT/BT · Postes de transformation · CFO/CFA** | **C** | Périmètre projet [#2](https://github.com/mustaphaelou/hay2010website/issues/2) ; annonces et marchés publics (recherche 2026-11-04) | Bande prestations d'Accueil, page Domaines d'activité, pied de page, JSON-LD `knowsAbout` si utilisé |
+| Six **Domaines d'activité** canoniques | Électricité & réseaux · Éclairage · Énergies renouvelables · Fourniture & intégration de solutions techniques · Froid & climatisation · Maintenance & rénovation | **C** (taxonomie) / **G** (capacité non prouvée) | [Référentiel éditorial](../spec/referentiel-editorial.md) §5 ; [glossaire domaine racine](../../GLOSSARY.md) | Seuls les domaines confirmés publient en **Phase 1** ; les autres restent en brouillon jusqu'à ce que l'**Administrateur** enregistre la preuve de capacité réelle |
+| Agréments **ONEE** | **« Agréments ONEE — EE HTA-BT : études des électrifications HTA-BT souterraines, BT aériennes et souterraines et bâtiment (02/10/2023 – 30/09/2028) ; HTA-BT3 : construction des réseaux HTA-BT (sans plafond) (25/03/2026 – 31/03/2029) »** | **O** (liste ONEE) / **C** (décision de publication) | Liste des entrepreneurs agréés ONEE, entrée « HAY 2010 », p. 27, re-vérifiée en direct le 2026-11-09 | Bloc agréments de **À propos** et de **Nos réalisations** ; Rubrique **Qualifications** en **Phase 2**. Publication après enregistrement des **deux** certificats comme **Preuves documentaires** par l'**Administrateur**. **Aucun agrément ONEE ne couvre les branchements HTA ni les postes HTA/BT pour HAY 2010 ; la ligne HTA-BT0 appartient à HAMZA ANAS ELECTROMECANIQUE et n'est jamais attribuée à HAY 2010.** |
+| Références | **« Références sur demande »** | **C** | Décision du propriétaire (2026-11-08) : aucune autorisation à ce jour | **Nos réalisations**, teaser d'Accueil, pied de page |
+| Ligne du représentant légal | **« Gérant : Rahhal Essamlali »** | **C** | Confirmation du propriétaire (2026-11-08) | Bloc facultatif **Organisation & Direction** de **À propos** uniquement |
 
-**Do not use:** "entreprise agréée" without naming ONEE and the scope; "certifié", "ISO", "leader", "n°1", "partenaire officiel", "depuis 2004", "depuis 2011", "créée en 2004", "plus de 20 ans".
+**Ne pas utiliser :** « entreprise agréée » sans nommer l'ONEE et le périmètre ; « certifié », « ISO », « leader », « n°1 », « partenaire officiel », « depuis 2004 », « depuis 2011 », « créée en 2004 », « plus de 20 ans ». Les actifs de marque restent un **Élément conditionné** tant que la propriété n'est pas enregistrée ([#4](https://github.com/mustaphaelou/hay2010website/issues/4)).
 
-Logo and brand assets are gated by [#4](https://github.com/mustaphaelou/hay2010website/issues/4); do not publish a logo until ownership is confirmed.
+### 3.3 Canaux de contact — boîtes de domaine vérifiées
 
-### 2.3 Contact channels
-
-| Channel | Value | Status | Note |
+| Canal | Valeur | Statut | Note |
 |---|---|---|---|
-| Public general email | **contact@hay2010.ma** | **C** — owner-approved 2026-11-09; mailbox pending | The public contact once created and tested. Replaces the Gmail in the footer, contact page, mentions légales, policy and JSON-LD. |
-| Data-protection email | **donnees@hay2010.ma** | **C** — owner-approved 2026-11-09; mailbox pending | Law 09-08 rights contact; published in the policy and form notices after creation/test. Public-launch gate. |
-| Recruitment email | **recrutement@hay2010.ma** | **C** — owner-approved 2026-11-09; mailbox pending; public use gated by #14 | Create now and use on staging. Publish on `/carrieres` only after the F-113 authorization covers the mailbox; until then careers uses `contact@`. **Email-only**: no application form, no CV upload ([#12](https://github.com/mustaphaelou/hay2010website/issues/12)). |
-| Service sender | **no-reply@hay2010.ma** | **C** — technical mailbox; not a public contact | Contact-form notifications and transactional mail; `Reply-To` carries the submitter. Never publish; monitor bounces. |
-| Gmail fallback | **ste.hay2010@gmail.com** | **C** | Private fallback and account recovery; **never publish** it on the site, legal pages, JSON-LD or metadata. If mail is forwarded to it, Google enters the policy and the F-118 scope. |
-| Phone | — | **G** | Not confirmed. Omit from footer, contact page and JSON-LD. |
-| LinkedIn / Facebook | — | **G** | No official account confirmed. Omit `sameAs` and social icons. |
-| Contact form | — | **G** | No form by default. The optional contact form ships only after the F-211 receipt, Turnstile and the #12 gates; the email route also needs F-211. |
-| Application form / CV upload | — | **G** | **Not built.** Careers is email-only; an upload would need F-113, ClamAV, private R2 and a deletion job ([#12](https://github.com/mustaphaelou/hay2010website/issues/12) §5). |
-| Map | — | **G** | Only after the owner confirms the registered address is a public reception point. |
+| Courriel général public | **contact@hay2010.ma** | **C** — boîte de domaine approuvée le 2026-11-09 ; création/test à enregistrer | Canal public de la **Phase 1** une fois la boîte créée et testée ; remplace le Gmail dans le pied de page, la page Contact, les Mentions légales, la politique et le JSON-LD |
+| Courriel protection des données | **donnees@hay2010.ma** | **C** — approuvée le 2026-11-09 ; création/test à enregistrer | Contact loi 09-08 ; publié dans la politique et les avis de formulaire après création/test ; condition de lancement public |
+| Courriel recrutement | **recrutement@hay2010.ma** | **C** — approuvée le 2026-11-09 ; usage public conditionné à F-113 | À créer et utiliser en préproduction ; publication sur la Page utilitaire **Carrières** seulement après que l'**Administrateur** a enregistré l'autorisation F-113. **Courriel uniquement** : aucun formulaire de candidature, aucun dépôt de CV ([#12](https://github.com/mustaphaelou/hay2010website/issues/12)) |
+| Expéditeur de service | **no-reply@hay2010.ma** | **C** — boîte technique, jamais publique | Notifications du formulaire et courriels transactionnels ; `Reply-To` porte l'expéditeur. Ne jamais publier ; surveiller les rebonds |
+| Repli Gmail | **ste.hay2010@gmail.com** | **C** | Repli privé et récupération de compte ; **jamais publié** sur le site, les Pages utilitaires légales, le JSON-LD ou les métadonnées. Si le courrier y est redirigé, Google entre dans la politique et le périmètre F-118 |
+
+Les boîtes **ci-dessus sont vérifiées comme décision** ; leur création et leur test en cPanel sont des **Preuves documentaires** que l'**Administrateur** enregistre dans le back-office — aucune modification de code n'est nécessaire pour les publier.
 
 ---
 
-## 3. Gated facts and claims (must not appear on the site)
+## 4. Éléments conditionnés — masqués jusqu'à confirmation
 
-| Claim / fact | Why it is gated | What would unlock it |
-|---|---|---|
-| Founding year **2004** or "créée en 2004" | Contradicted by the 26/09/2011 registration; the 2004 RC 517 entity is a **radiée** SARL in El Kelaâ des Sraghna, not the Rabat company (OMPIC, 2026-11-08) | Documentary proof of legal continuity + owner reversal; not expected |
-| Founding year **2011** or "depuis 2011" | Owner chose no year (2026-11-08); using a date reopens the 2004/2011 debate | Owner reversal |
-| **RC 517** | Belongs to the radiée El Kelaâ entity (OMPIC, 2026-11-08); the Ministry of Justice RC search returns no RC 517 at Rabat | Never for this company |
-| Capital **6 000 000 MAD**, **4 700 000 MAD**, **500 000 MAD** | Stale or mis-associated aggregator snapshots; 15 000 000 MAD is the official figure | Never |
-| Address **M 2/4 Ribat Al Fath CYM, Rabat** | Historical seat (pre-2018 transfer) | Never, unless the RC extract shows it again |
-| Address **Hay El Fath** / **174 Logement Amal 6, Hay El Fath** | Historical or directory snippets; not the current seat | Never, unless the RC extract shows it |
-| **IF 6580342** | Only on a third-party card; no DGI document; not required by loi 5-96 for mentions légales | A DGI document, if it ever needs publishing |
-| Generic **"entreprise agréée"** | Self-asserted; only the ONEE agréments are evidenced | Replace with the ONEE-specific wording in §2.2 |
-| Other certifications / agréments | No evidence | A certificate for each claim |
-| Gérant **photo, quote, biography, `/mot-du-gerant`** | Owner approved the name only (2026-11-08) | Written authorization + approved quote + photo release |
-| **Client names** | No written permission | Signed client authorization |
-| **Client logos** | No written permission from the client **and** the trademark owner (loi 17-97) | Both written permissions |
-| **Employee photos / portraits** | No image releases | Signed authorization per person (loi 09-08) |
-| **Testimonials** | No written authorization | Signed testimonial release |
-| **Phone and social accounts** | Not confirmed; the owner confirmed the three **public** mailboxes only (2026-11-09) | Owner confirmation + verification |
-| **`recrutement@hay2010.ma` on the public site** | The mailbox is approved but the careers processing needs the F-113 authorization; the address must not invite CVs before #14 covers it | F-113 authorization from [#14](https://github.com/mustaphaelou/hay2010website/issues/14) |
-| **`ste.hay2010@gmail.com` as a public channel** | Replaced by `contact@hay2010.ma`; kept private as a fallback | Never publish; remove after the migration |
-| **CNDP receipt / authorization number** | No public entry and owner confirms no filing (2026-11-08) | CNDP receipt from [#14](https://github.com/mustaphaelou/hay2010website/issues/14) |
-| **Financials, revenue, headcount, key figures** | Not verified; Charika financials are paywalled | Audited figures + owner decision |
-| **"Solaire & ENR"** | Gated by [#2](https://github.com/mustaphaelou/hay2010website/issues/2); no contract evidence; 2026 job posts mention it but that is not proof | Owner confirmation of capability + proof |
-| **Public procurement award (Khemisset, 187 607 DH TTC)** | The official PV was **not located** on 2026-11-09; only the aggregator page names it. The buyer is not authorized as a named reference. | The owner supplies the contract/réception (then an anonymized card is possible) **and** a written buyer permission for the name |
-| **Aggregator totals (14 wins / 78.66 M DH)** | Unattributable per project; name matching includes the radiée El Kelaâ namesake | Never |
-| **Losing bids, participations, technical admissibility** | Not réalisations; presenting them as wins would be false | Never |
-| **MHVP 4\*\*\*\* qualification after 03/03/2026** | Renewed 04/03/2024–03/03/2026; expired; no later list found | A later renewal certificate |
-| **"Références sur demande" replaced by a client list** | No permissions | Signed permissions |
+Chaque ligne est un **Élément conditionné** : masqué par défaut, déverrouillé par l'**Administrateur** dans le back-office une fois la check-list remplie et la **Preuve documentaire** enregistrée. La colonne « Preuve à enregistrer » est la source de vérité ; le tableau de bord de conformité signale les éléments de **Phase 1** encore manquants.
 
----
+| Élément conditionné | Pourquoi il reste masqué | Preuve documentaire à enregistrer dans le back-office | Apparition après déverrouillage |
+|---|---|---|---|
+| Année **2004** / « créée en 2004 » / « depuis 2004 » | Contredite par l'immatriculation du 26/09/2011 ; le RC 517 de 2004 est une SARL **radiée** d'El Kelaâ des Sraghna, pas la société de Rabat (OMPIC, 2026-11-08) | Extrait RC (modèle 7) ou fiche juridique OMPIC détaillée établissant la continuité légale, **et** décision explicite de l'**Administrateur** ; avertissement OMPIC 2004 / 2011 affiché dans le formulaire | Aucune aujourd'hui ; libellé approuvé : « Plus de 10 ans d'expérience » |
+| Année **2011** / « depuis 2011 » | L'immatriculation est vérifiée, mais l'**Administrateur** a choisi de ne pas publier de millésime ; le faire revenir rouvrirait le débat 2004 / 2011 | Décision explicite de l'**Administrateur** consignée avec son avertissement contextuel | Aucune aujourd'hui |
+| **« +20 ans »** | Non démontrable ; contredit la base « Plus de 10 ans d'expérience » | Pièces établissant l'ancienneté opérationnelle continue + décision de l'**Administrateur** | Aucune aujourd'hui |
+| **« ≈100 collaborateurs »**, effectif, chiffres clés, états financiers | Non vérifiés ; les données Charika sont paywallées | Chiffres audités ou pièces internes vérifiables + décision de l'**Administrateur** | Chiffres clés de **À propos** / bloc Organisation & Direction, jamais avant preuve |
+| Portée **nationale** (« Interventions au Maroc ») | Seul le siège rabati et la région Rabat-Salé-Kénitra sont établis | Contrats, marchés ou attestations documentant une couverture nationale + décision de l'**Administrateur** ; pas de déduction d'une portée depuis un seul marché | Page Contact / corps de **À propos**, en plus de la base « Rabat — Maroc » |
+| **Téléphone** | Non confirmé ; l'**Administrateur** n'a approuvé que les boîtes de courriel | Numéro vérifié enregistré avec sa source | Pied de page, page Contact, JSON-LD `telephone` |
+| **Horaires d'ouverture** | Non confirmés ; aucun accueil du public vérifié | Horaires vérifiés + confirmation du point d'accueil | Page Contact / pied de page |
+| **Carte / plan** | L'adresse du siège n'est pas confirmée comme point d'accueil public | Confirmation écrite que l'adresse est un point d'accueil + autorisation d'affichage | Page Contact |
+| Comptes **sociaux** (LinkedIn, Facebook, etc.) | Aucun compte officiel confirmé ; les profils de recherche ne sont pas des comptes de l'entreprise | Vérification du compte officiel + autorisation de publication ; mise à jour de `sameAs` | Métadonnées `sameAs`, icônes sociales du pied de page |
+| Qualifications **ministérielles** (ex. MHVP 4\*\*\*\*) et « entreprise agréée » générique | Aucun certificat enregistré ; l'auto-déclaration des annonces d'emploi ne prouve rien ; le MHVP 4\*\*\*\* a expiré le 03/03/2026 | Certificat de l'organisme émetteur avec organisme, secteur, classe, code, domaine couvert, date d'effet et date de validité ; **Preuve documentaire interne obligatoire**, bascule d'attestation publique facultative | Rubrique **Qualifications** en **Phase 2**, blocs agréments ; une **Qualification** expirée est masquée automatiquement dès sa date de validité, avec avertissement à 60 jours et statut « expirée » dans le back-office |
+| **MHVP 4\*\*\*\* renouvelé** après le 03/03/2026 | Renouvellement 04/03/2024–03/03/2026 ; aucun renouvellement postérieur trouvé ; qualification expirée masquée automatiquement | Certificat de renouvellement postérieur au 03/03/2026 | Uniquement comme **Qualification** active après enregistrement ; sinon reste « expirée » et invisible |
+| **Noms de clients / Références client** et **Partenaires** | Aucune autorisation écrite de publier le nom ; les marchés publics ne valent pas autorisation | Autorisation écrite distincte pour le **nom** (une pour la **Référence client**, une pour le **Partenaire**) ; en **Mode nominatif**, autorisation client écrite ; en **Mode anonymisé**, référence de contrat/dossier interne suffit | Fiches **Réalisation** et rubrique **Références & partenaires** (Phase 2) |
+| **Logos de clients / partenaires** | Aucune autorisation du client **et** du titulaire de la marque (loi 17-97) | Deux autorisations écrites : public du nom **et** affichage du logo ; sans la seconde, affichage en texte seul | Cartes et bloc partenaires ; sinon texte seul |
+| **Photos de clients, marques dans les photos, témoignages** | Aucune libération ni autorisation | Autorisation écrite par personne (loi 09-08), autorisation client et/ou titulaire de marque, témoignage signé | Galeries, blocs témoignages ; sinon cartes typographiques et repli « Références sur demande » |
+| **Photo / citation / biographie du gérant**, `/mot-du-gerant` | L'**Administrateur** n'a approuvé que le nom et le titre | Autorisation écrite + citation approuvée + libération d'image | Bloc **Organisation & Direction** ; pas de page dédiée |
+| **Logo HAY2010 / photographie de site** | Propriété et licences non enregistrées ([#4](https://github.com/mustaphaelou/hay2010website/issues/4)) | Confirmation de propriété, assets sources, licences de prise de vue, libérations des personnes | En-tête, pied de page, métadonnées, héros |
+| **« Solaire & ENR » comme Prestation / Domaine actif** | Aucun contrat ni preuve de capacité ; les annonces 2026 mentionnent le secteur sans le prouver | Confirmation de capacité par l'**Administrateur** + pièces justificatives | Page **Domaine d'activité** Énergies renouvelables, carte d'Accueil |
+| **Marché public Khemisset (187 607 DH TTC)** | PV officiel non retrouvé le 2026-11-09 ; seul un agrégateur le nomme ; l'acheteur n'autorise pas la citation | Contrat / réception fourni par l'**Administrateur** (carte anonymisée possible) **et** autorisation écrite de l'acheteur pour le nom | **Réalisation** anonymisée, puis nominative si autorisation |
+| **Totaux agrégateurs (14 marchés / 78,66 M DH)** | Non attribuables projet par projet ; le rapprochement inclut la société homonyme radiée d'El Kelaâ | Aucune preuve fiable prévue | Jamais |
+| **Soumissions perdues, participations, admissibilité technique** | Ce ne sont pas des **Réalisations** ; les présenter comme des succès serait faux | Aucune | Jamais |
+| **Adresses historiques** (M 2/4 Ribat Al Fath CYM ; Hay El Fath ; 174 Logement Amal 6) | Sièges anciens ou extraits d'annuaires ; contradiction avec l'adresse unique vérifiée | Extrait RC rétablissant l'adresse, sinon aucun | Jamais ; une seule adresse vérifiée est publiée |
+| **RC 517 / capital 6 M, 4,7 M ou 500 000 MAD** | Enregistrements erronés ou appartenant à d'autres entités ; voir §5 | Aucune pour cette société | Jamais |
+| **IF 6580342** | Uniquement sur une carte tierce ; aucun document DGI ; non requis par la loi 5-96 | Document DGI **et** décision explicite de l'**Administrateur** | Mentions légales uniquement, si décision explicite ; sinon omis |
+| **CNSS** | Aucune référence vérifiée ; non requis par la loi 5-96 pour les mentions légales | Décision explicite de l'**Administrateur** + source vérifiée | Mentions légales uniquement, si décision explicite ; sinon omis |
+| **Numéro de reçu / autorisation CNDP** | Aucun dépôt ; aucun reçu public (2026-11-08) ; le formulaire reste désactivé | Reçu F-211 saisi par l'**Administrateur** dans le back-office ; F-113 pour le recrutement | Avis de formulaire / politique, après saisie ; aucun texte ne prétend à un dépôt avant cela |
+| **recrutement@hay2010.ma sur le site public** | Boîte approuvée mais traitement des candidatures non couvert avant F-113 | Autorisation F-113 enregistrée par l'**Administrateur** | Page utilitaire **Carrières** ; avant cela, `contact@` et courriel uniquement |
+| **ste.hay2010@gmail.com comme canal public** | Remplacée par `contact@hay2010.ma` ; conservée en repli privé | Aucune | Jamais ; retrait après migration |
+| **Formulaire Contact & Devis / formulaire de candidature avec CV** | Formulaire conditionné au reçu F-211, Turnstile et aux décisions [#12](https://github.com/mustaphaelou/hay2010website/issues/12) ; dépôt de CV exclu | Reçu F-211 saisi dans le back-office ; pour un CV : F-113, ClamAV, stockage privé et job de suppression | Formulaire activable par l'**Administrateur** ; avant cela, contact par courriel seulement ; Carrières reste courriel uniquement |
 
-## 4. Conflicts in the public research — resolved
-
-### 4.1 RC number: 517 vs 87305
-
-**Resolved: 87305 only.**
-
-- OMPIC DirectInfo search for "HAY 2010" returns two distinct records:
-  - **SOCIETE HAY 2010 — RC 87305 — RABAT — EN ACTIVITE** — activity "NEGOCIANT, MD EFFECTUANT IMPORTATION EXPORTATION, ENTREPRENEUR DE TRAVAUX DIVERS ET ENTREPRENEUR ELECTRIQUES."
-  - **SOCIETE HAY 2010 — RC 517 — KALAA-SRAGHNA — RADIEE** — the 2004 El Kelaâ des Sraghna entity.
-- The Ministry of Justice RC search at the Tribunal de commerce de Rabat:
-  - query "HAY 2010" → RC **87305**, SARL, capital **15 000 000**, status **Valide**;
-  - query "SOCIETE HAY 2010" → no record (the tribunal indexes the short denomination);
-  - query RC **517** at Rabat → no record.
-- Therefore the research's "RC 517 Rabat" card is a mis-associated aggregator record. It must never appear on the site.
-
-### 4.2 Capital: 15M vs 6M vs 500k vs 4.7M
-
-**Resolved: 15 000 000 MAD.**
-
-- OMPIC fiche and the Ministry of Justice RC search both show **15 000 000 MAD** and status **Valide** (2026-11-08).
-- 6 000 000 MAD belongs to the second Welipro card, which is not the active Rabat record; 500 000 MAD is the 2004 El Kelaâ entity; 4 700 000 MAD was a stale brief figure with no live source.
-
-### 4.3 Founding year: 2004 vs 2011
-
-**Resolved for publication: no year; use "Plus de 10 ans d'expérience".**
-
-- The current legal entity was registered on **26/09/2011** (OMPIC, 2026-11-08). The 2004 date belongs to a **radiée** SARL registered in El Kelaâ des Sraghna, and public sources do not establish legal continuity.
-- The company's job posts say "créée en 2004" (2022–2026), but that is a self-description, not a registry fact.
-- Owner decision: do not publish either year; use the neutral experience line. This is accurate under either reading.
-
-### 4.4 Legal name: "SOCIETE HAY 2010" vs "HAY 2010" vs "HAY2010 SARL"
-
-**Resolved:**
-
-- **OMPIC legal name:** `SOCIETE HAY 2010`.
-- **Ministry of Justice search denomination:** `HAY 2010` (short form).
-- **Brand:** `HAY2010`.
-- **Rule:** legal pages and the footer legal line use `SOCIETE HAY 2010`; body copy and the logo use `HAY2010`; never use "SOCIÉTÉ HAY 2010" with an accent or "HAY 2010 SARL" as the dénomination.
-
-### 4.5 Registered address: three variants
-
-**Resolved for publication (owner-confirmed, not yet registry-verified):**
-
-`Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc`
-
-- The 09/05/2018 and 11/03/2026 "transfert du siège social" events explain the variants. "M 2/4 Ribat Al Fath CYM" and "Hay El Fath" are historical.
-- The owner selected the Charika address on 2026-11-08. The RC extract remains the final check; if it differs, the legal pages and footer must be updated before launch.
-
-### 4.6 Gérant: LinkedIn self-declaration
-
-**Resolved for publication (name only):**
-
-`Rahhal Essamlali — Gérant`
-
-- Owner confirmed the name and chose **name only** (no photo, no quote, no dedicated page).
-- The 28/04/2025 "cession de parts" means the mandate should still be re-verified on the RC extract. If the extract names someone else, the L'Entreprise line must change before launch.
-
-### 4.7 "Entreprise agréée"
-
-**Resolved: replace the generic claim with the ONEE-specific agréments.**
-
-- The 2025/2026 job posts say "entreprise agréée" with no authority named. That is self-asserted.
-- ONEE's approved-contractor list shows **HAY 2010** for **two** agréments (re-verified live on 2026-11-09, page 27):
-  - **EE HTA-BT** — études des électrifications HTA-BT souterraines, BT aériennes et souterraines et bâtiment, valid **02/10/2023 – 30/09/2028**;
-  - **HTA-BT3** — construction des réseaux HTA-BT (sans plafond), valid **25/03/2026 – 31/03/2029**.
-- The adjacent **HTA-BT0** line (branchements HTA et postes HTA/BT) belongs to **HAMZA ANAS ELECTROMECANIQUE**, not HAY 2010; never attribute it.
-- The owner approved publishing **ONEE only**, with **both certificates** to be filed. No other agrément or certification may be named.
+Le repli de chaque « Non » est **« Références sur demande »**, sans logo et sans personne. Aucun de ces déverrouillages ne demande de modifier le code.
 
 ---
 
-## 5. Approved French copy
+## 5. Conflits de la recherche publique — tranchés
 
-### 5.1 Mentions légales — identity block
+Ces arbitrages font partie de la base vérifiée. Une révision est un **Élément conditionné** (§4) : elle exige une **Preuve documentaire** et une décision de l'**Administrateur**, pas une modification de code.
+
+### 5.1 RC : 517 contre 87305
+
+**Tranché : 87305 seulement.**
+
+- La recherche OMPIC DirectInfo pour « HAY 2010 » renvoie deux fiches distinctes : **SOCIETE HAY 2010 — RC 87305 — RABAT — EN ACTIVITE** (activité : « NEGOCIANT, MD EFFECTUANT IMPORTATION EXPORTATION, ENTREPRENEUR DE TRAVAUX DIVERS ET ENTREPRENEUR ELECTRIQUES. ») et **SOCIETE HAY 2010 — RC 517 — KALAA-SRAGHNA — RADIEE** (entité de 2004 à El Kelaâ des Sraghna).
+- Le portail du Ministère de la Justice, Tribunal de commerce de Rabat : requête « HAY 2010 » → RC **87305**, SARL, capital **15 000 000**, statut **Valide** ; requête « SOCIETE HAY 2010 » → aucun résultat (le tribunal indexe la dénomination courte) ; requête RC **517** à Rabat → aucun résultat.
+- La fiche « RC 517 Rabat » de la recherche est donc un enregistrement d'agrégateur mal associé. Elle ne doit jamais apparaître sur le site.
+
+### 5.2 Capital : 15 M contre 6 M, 500 k et 4,7 M
+
+**Tranché : 15 000 000 MAD.** La fiche OMPIC et le registre du Ministère de la Justice montrent **15 000 000 MAD** et le statut **Valide** (2026-11-08). 6 000 000 MAD appartient à une autre fiche Welipro ; 500 000 MAD à l'entité radiée de 2004 ; 4 700 000 MAD était un chiffre de brief périmé sans source active.
+
+### 5.3 Année de création : 2004 contre 2011
+
+**Tranché pour la publication : aucune année ; « Plus de 10 ans d'expérience ».** L'entité actuelle est immatriculée le **26/09/2011** (OMPIC, 2026-11-08) ; 2004 appartient à une SARL **radiée** d'El Kelaâ des Sraghna et aucune source publique n'établit la continuité légale. Les annonces d'emploi de l'entreprise disent « créée en 2004 » (2022–2026), mais c'est une autodescription, pas un fait de registre. Toute publication d'une année redevient un **Élément conditionné** de §4.
+
+### 5.4 Dénomination : « SOCIETE HAY 2010 » / « HAY 2010 » / « HAY2010 SARL »
+
+**Tranché :**
+
+- Dénomination OMPIC : `SOCIETE HAY 2010` — **Mentions légales** uniquement, jamais corps commercial.
+- Dénomination du registre du Ministère de la Justice : `HAY 2010` (forme courte).
+- Marque : `HAY2010` — corps de page, logotype, métadonnées.
+- Règle : aucune écriture « SOCIÉTÉ HAY 2010 » avec accent, ni « HAY 2010 SARL » comme dénomination.
+
+### 5.5 Adresse du siège : trois variantes
+
+**Tranché pour la publication (confirmation du propriétaire, pas encore vérifiée au registre) :** `Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc`. Les événements de transfert de siège du 09/05/2018 et du 11/03/2026 expliquent les variantes ; « M 2/4 Ribat Al Fath CYM » et « Hay El Fath » sont historiques. L'extrait RC est la **Preuve documentaire** finale : s'il diffère, l'**Administrateur** met à jour §3.1, §6.1, §6.3 et §6.5 avant la publication.
+
+### 5.6 Gérant : autodéclaration LinkedIn
+
+**Tranché pour la publication (nom seulement) :** `Rahhal Essamlali — Gérant`. Le propriétaire a confirmé le nom et choisi le nom seul, sans photo ni citation ni page dédiée. La cession de parts du 28/04/2025 impose une revérification du mandat sur l'extrait RC, à enregistrer comme **Preuve documentaire** ; si le registre nomme une autre personne, la ligne de l'**Administrateur** change avant la publication.
+
+### 5.7 « Entreprise agréée »
+
+**Tranché : remplacer l'affirmation générique par les agréments ONEE nommément.** Les annonces 2025/2026 disent « entreprise agréée » sans autorité nommée : c'est une autodéclaration. La liste des entrepreneurs agréés ONEE montre **HAY 2010** pour **deux** agréments (re-vérifiés en direct le 2026-11-09, p. 27) : **EE HTA-BT** — études des électrifications HTA-BT souterraines, BT aériennes et souterraines et bâtiment, valable **02/10/2023 – 30/09/2028** ; **HTA-BT3** — construction des réseaux HTA-BT (sans plafond), valable **25/03/2026 – 31/03/2029**. La ligne **HTA-BT0** voisine (branchements HTA et postes HTA/BT) appartient à **HAMZA ANAS ELECTROMECANIQUE** : jamais attribuée à HAY 2010. Seul l'ONEE peut être nommé, et seulement avec les **deux** certificats enregistrés comme **Preuves documentaires**.
+
+---
+
+## 6. Copie française approuvée
+
+### 6.1 Mentions légales — Page utilitaire
 
 ```text
 SOCIETE HAY 2010
@@ -192,35 +184,32 @@ Contact : contact@hay2010.ma
 Droits des personnes : donnees@hay2010.ma
 ```
 
-Do **not** add a CNDP receipt line until [#14](https://github.com/mustaphaelou/hay2010website/issues/14) provides one. Do not add a publication director or a phone number; neither is required by loi 5-96 and neither is confirmed. The hosting provider is not a mentions légales requirement in Morocco, but it must be named as a processor in the privacy policy ([#10](https://github.com/mustaphaelou/hay2010website/issues/10)). The exact legal prose and publication gates are in [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) §4.
+C'est ici, et dans le corps d'aucune Rubrique commerciale, que se tiennent les identifiants légaux. Ne pas ajouter de ligne CNDP avant que l'**Administrateur** n'enregistre le reçu [#14](https://github.com/mustaphaelou/hay2010website/issues/14) ; ne pas ajouter de directeur de la publication ni de téléphone ; ne pas ajouter l'IF ni le CNSS sans décision explicite. L'hébergeur doit être nommé comme sous-traitant dans la politique de confidentialité ([#10](https://github.com/mustaphaelou/hay2010website/issues/10)). La prose légale exacte est dans [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) §4.
 
-### 5.2 Footer
+### 6.2 Pied de page
 
-- **Legal line:** `© 2026 SOCIETE HAY 2010 — Tous droits réservés`
-- **Contact block:** `Rabat — Maroc` · `contact@hay2010.ma`
-- **No** phone, Gmail, recruitment email, social icons, client logos or newsletter.
-- Footer columns from [#2](https://github.com/mustaphaelou/hay2010website/issues/2) otherwise stand.
+- **Ligne légale :** `© 2026 SOCIETE HAY 2010 — Tous droits réservés` — contexte légal, jamais copie commerciale.
+- **Bloc contact :** `Rabat — Maroc` · `contact@hay2010.ma`.
+- **Aucun** téléphone, Gmail, courriel de recrutement, icône sociale, logo client ni newsletter tant que l'**Élément conditionné** correspondant n'est pas déverrouillé.
 
-### 5.3 L'Entreprise
+### 6.3 À propos (Rubrique)
 
-- Positioning line: `Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d'éclairage public et d'électrification.`
-- Direction line: `Gérant : Rahhal Essamlali`
-- Agréments block: publish only after **both** ONEE certificates are filed, using the exact §2.2 wording:
-  `Agréments ONEE — EE HTA-BT : études des électrifications HTA-BT souterraines, BT aériennes et souterraines et bâtiment (02/10/2023 – 30/09/2028) ; HTA-BT3 : construction des réseaux HTA-BT (sans plafond) (25/03/2026 – 31/03/2029)`
-- Do not add a `Mot du gérant` link or page.
+- Ligne de positionnement : `Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d'éclairage public et d'électrification.`
+- Bloc facultatif **Organisation & Direction** : `Gérant : Rahhal Essamlali`, uniquement après validation interne et **Preuve documentaire** ; aucun organigramme, nom de dirigeant ou photo d'équipe sans autorisation signée pour chaque image.
+- Bloc agréments : après enregistrement des **deux** certificats ONEE comme **Preuves documentaires**, avec le libellé exact de §3.2. Aucune ligne HTA-BT0 ; aucun agrément ONEE sur les branchements HTA ou les postes HTA/BT.
+- Aucun lien ni page `Mot du gérant`.
 
-### 5.4 Réalisations
+### 6.4 Nos réalisations (Rubrique)
 
-- **Page shape:** credentials-led references page, not a portfolio. Full strategy: [`docs/content/realisations-strategy.md`](../content/realisations-strategy.md).
-- **Launch fallback:** `Références sur demande.` — no project cards are required for launch.
-- **Qualifications block:** the two ONEE agréments in §2.2, only when `agrementLive` is true and both certificates are filed. No HTA-BT0 line; no ONEE claim over branchements or postes.
-- **Reference cards:** anonymized by default (service, object, region, year, one-line scope); no buyer, logo, photo, amount, testimonial or detail link. Named cards only with the permissions in §6. Cards are built from the owner's contract file, never from public-procurement participations.
-- **Method block:** `De l’étude à la réception`, delivery prose, no certification claim.
-- **Never on the page:** losing bids, participations, aggregator totals, the expired MHVP qualification, stock or AI imagery, client logos without permission.
-- **Detail pages:** `/realisations/[slug]` only after three approved named case studies with rights-cleared photos.
-- **Imagery:** no per-project images until rights-cleared; typographic cards; typographic hero or a rights-cleared documentary photo.
+- **Forme :** page pilotée par les preuves de terrain, pas un portfolio ; stratégie complète dans [`docs/content/realisations-strategy.md`](../content/realisations-strategy.md).
+- **Repli zéro Réalisation publiée :** `Références sur demande.` — aucune carte requise.
+- **À partir d'une Réalisation publiée :** cartes et fiches détaillées ; le **Mode anonymisé** exige une référence de contrat/dossier interne et masque le client ; le **Mode nominatif** exige une autorisation client écrite. Onglets de filtre par **Domaine d'activité** à partir de deux domaines avec projets publiés.
+- **Bloc agréments :** les deux agréments ONEE de §3.2, après enregistrement des certificats. Pas de HTA-BT0.
+- **Cartes de référence :** anonymisées par défaut (prestation, objet, région, année, périmètre en une ligne) ; aucun acheteur, logo, photo, montant, témoignage ou lien de détail sans **Preuve documentaire**.
+- **Jamais sur la page :** soumissions perdues, participations, totaux d'agrégateurs, qualification MHVP expirée, images de banque ou générées, logos clients sans autorisation.
+- **Images :** cartes typographiques jusqu'à ce que l'**Administrateur** enregistre les droits d'image ; héros typographique ou photo documentaire libérée.
 
-### 5.5 JSON-LD Organization (handoff to #11)
+### 6.5 Données structurées — JSON-LD Organization
 
 ```json
 {
@@ -243,120 +232,133 @@ Do **not** add a CNDP receipt line until [#14](https://github.com/mustaphaelou/h
 }
 ```
 
-**Omit:** `foundingDate`, `telephone`, `sameAs`, `logo`, `numberOfEmployees`, `awards`. They are gated by §3. Add `sameAs` only after official social accounts are confirmed.
+`legalName`, `identifier` et `address` sont des champs **légaux** : la dénomination officielle et les identifiants n'apparaissent pas ailleurs dans la copie. **Omettre :** `foundingDate`, `telephone`, `sameAs`, `logo`, `numberOfEmployees`, `awards` — ce sont des **Éléments conditionnés** de §4. `donnees@` et `recrutement@` ne sont pas publiés dans les métadonnées.
 
 ---
 
-## 6. Permissions register
+## 7. Registre des autorisations
 
-| Asset / person / client | Permission required | Status (2026-11-08) | Evidence on file | Publishable? |
+Les autorisations ci-dessous sont des **Preuves documentaires** enregistrées par l'**Administrateur** dans le back-office ; aucune publication ne part d'une constante de code. Pour une **Référence client** et un **Partenaire**, l'autorisation du nom et celle du logo sont deux champs distincts ; sans autorisation du logo, le nom seul est affiché.
+
+| Actif / personne / client | Autorisation requise | État (2026-11-28) | Preuve enregistrée | Publishable ? |
 |---|---|---|---|---|
-| Client names | Written client authorization | **None** | — | No |
-| Client logos | Client authorization + trademark owner permission (loi 17-97 arts. 154/201) | **None** | — | No |
-| Employee photos / portraits | Specific written authorization (loi 09-08 art. 1) | **None** | — | No |
-| Testimonials | Written authorization | **None** | — | No |
-| Gérant photo / quote | Written authorization | **None** (name only) | Owner decision 2026-11-08 | No |
-| ONEE certificates (EE HTA-BT, HTA-BT3) | Company documents | **Approved; certificates promised** | Owner decision 2026-11-08; ONEE list re-verified 2026-11-09 | After filing both |
-| Company logo | Ownership confirmation | **Gated** | [#4](https://github.com/mustaphaelou/hay2010website/issues/4) | After #4 |
-| Hero / site photography | Licence or company ownership; releases for people | **Gated** | [#4](https://github.com/mustaphaelou/hay2010website/issues/4) | After #4 |
-| Public procurement award (Khemisset) | Buyer permission to be named | **None** | Public result page | Only as internal evidence; not a named reference |
-
-The fallback for every "No" is **`Références sur demande`**, with no logos and no people.
+| Noms de clients | Autorisation client écrite (une par **Référence client**) | **Aucune** | — | Non |
+| Logos clients | Autorisation du client **et** du titulaire de la marque (loi 17-97, art. 154/201) | **Aucune** | — | Non |
+| Photos / portraits de collaborateurs | Autorisation écrite spécifique (loi 09-08, art. 1) | **Aucune** | — | Non |
+| Témoignages | Autorisation écrite | **Aucune** | — | Non |
+| Photo / citation du gérant | Autorisation écrite | **Aucune** (nom seulement) | Décision du propriétaire 2026-11-08 | Non |
+| Certificats ONEE (EE HTA-BT, HTA-BT3) | Documents de l'entreprise | **Approuvés ; certificats à enregistrer** | Décision du propriétaire 2026-11-08 ; liste ONEE re-vérifiée 2026-11-09 | Après enregistrement des deux certificats |
+| Logo HAY2010 | Confirmation de propriété, assets | **Élément conditionné** | [#4](https://github.com/mustaphaelou/hay2010website/issues/4) | Après enregistrement de la preuve |
+| Photographies du site / du chantier | Licence ou propriété ; libérations pour les personnes | **Élément conditionné** | [#4](https://github.com/mustaphaelou/hay2010website/issues/4) | Après enregistrement des preuves |
+| Marché public Khemisset | Autorisation de l'acheteur d'être nommé | **Aucune** | Page de résultat publique | Preuve interne uniquement ; pas de référence nominative |
 
 ---
 
-## 7. CNDP and data-protection position
+## 8. Position CNDP et protection des données
 
-- **Public register check:** `https://rn-pdp.cndp.ma/fr/list/1.html` was searched on 2026-11-08 for `HAY 2010`, `HAY2010`, `SOCIETE HAY 2010` and `SOCIETE HAY`. It returned **no record** for the company. The register itself works: a control query for `LAMALIF GROUP` returned several declarations/authorizations.
-- **Owner confirmation:** no CNDP filing or receipt exists for the current site, contact processing or recruitment (2026-11-08).
-- **Consequence:** no receipt number may be published. The privacy policy must not claim a filing. The contact form stays off until the F-211 receipt; the email-only contact route is also covered by F-211. No CV upload; careers by email only after F-113. Analytics is off at launch; the cookieless Cloudflare Web Analytics beacon waits for the F-214. See [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md).
-- **Data controller:** `SOCIETE HAY 2010`, registered address above. Public contact: `contact@hay2010.ma`; rights contact: `donnees@hay2010.ma`. Both mailboxes are owner-approved (2026-11-09) but must be created and tested before publication; the Gmail is a private fallback. Careers uses `recrutement@hay2010.ma` only after #14 covers it.
-- **Legal/analytics decision:** [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) — no analytics at launch, Cloudflare Web Analytics after F-214, no banner, the two legal pages, retention 12/6/12/6/6 and the mailbox gates.
-- **Handoff:** the filing plan is [#14](https://github.com/mustaphaelou/hay2010website/issues/14); the form behaviour is [#12](https://github.com/mustaphaelou/hay2010website/issues/12); the legal copy is [#10](https://github.com/mustaphaelou/hay2010website/issues/10). See the legal research note on branch `research/hay2010-legal-consent` for the F-211 (contact), F-113 (HR), F-214 (cookies/analytics) and F-118 requirements.
+- **Vérification du registre public :** `https://rn-pdp.cndp.ma/fr/list/1.html` interrogé le 2026-11-08 pour `HAY 2010`, `HAY2010`, `SOCIETE HAY 2010` et `SOCIETE HAY` : **aucune inscription** pour l'entreprise. Requête témoin `LAMALIF GROUP` : plusieurs déclarations/autorisations renvoyées, donc le registre fonctionne.
+- **Confirmation du propriétaire :** aucun dépôt CNDP ni reçu pour le site, le traitement des contacts ou le recrutement (2026-11-08).
+- **Conséquence :** aucun numéro de reçu ne peut être publié ; la politique ne prétend pas à un dépôt. Le formulaire Contact & Devis reste désactivé jusqu'à ce que l'**Administrateur** saisisse le reçu F-211 dans le back-office ; la voie courriel est également couverte par F-211. Pas de dépôt de CV ; Carrières par courriel uniquement après F-113. Aucune analytique au lancement ; le baliseur Cloudflare Web Analytics sans cookies attend le F-214. Voir [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md).
+- **Responsable du traitement :** `SOCIETE HAY 2010`, siège ci-dessus. Contact public : `contact@hay2010.ma` ; contact des droits : `donnees@hay2010.ma`. Les deux boîtes sont approuvées mais doivent être créées et testées avant publication ; le Gmail reste un repli privé. Carrières utilise `recrutement@hay2010.ma` seulement après que l'**Administrateur** a enregistré la couverture F-113.
+- **Décision légale / analytique :** [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) — aucune analytique au lancement, Cloudflare Web Analytics après F-214, aucun bandeau, deux Pages utilitaires légales, rétention 12/6/12/6/6, conditions des boîtes et des formulaires.
+- **Transferts :** plan de dépôt [#14](https://github.com/mustaphaelou/hay2010website/issues/14) ; comportement des formulaires [#12](https://github.com/mustaphaelou/hay2010website/issues/12) ; copie légale [#10](https://github.com/mustaphaelou/hay2010website/issues/10). La note de recherche juridique sur la branche `research/hay2010-legal-consent` couvre F-211 (contact), F-113 (RH), F-214 (cookies/analytique) et F-118.
 
 ---
 
-## 8. What the owner still needs to do
+## 9. Actions de l'Administrateur (back-office, en libre-service)
 
-| # | Action | Unlocks | Owner decision |
+Aucune ligne n'exige de modification de code ni de déploiement : l'**Administrateur** enregistre la **Preuve documentaire** et déverrouille l'**Élément conditionné** dans le back-office. Les tâches de **Phase 1** sont signalées par le tableau de bord de conformité.
+
+| # | Action dans le back-office | **Élément conditionné** déverrouillé | **Preuve documentaire** à enregistrer | Phase | État |
+|---|---|---|---|---|---|
+| 1 | Enregistrer l'extrait RC (modèle 7) ou la fiche juridique OMPIC détaillée ; vérifier l'adresse et le gérant | Confirmation finale de l'identité légale (§3.1) | Extrait RC / fiche OMPIC | Phase 1 | En attente |
+| 2 | Enregistrer les **deux** certificats ONEE (EE HTA-BT, HTA-BT3) | Bloc d'agréments de **À propos** / **Nos réalisations** et **Qualification** (Phase 2) | Certificats ONEE | Phase 1 (À propos) / Phase 2 (Qualifications) | Approuvé ; certificats en attente |
+| 3 | Confirmer un téléphone, des horaires, une carte et les comptes sociaux officiels — ou confirmer leur omission définitive | Coordonnées et **Moyens** de contact (§4) | Pièces de vérification ou décision d'omission | Phase 1 | Téléphone / horaires / carte / sociaux omis pour l'instant |
+| 4 | Créer et tester en envoi/réception `contact@`, `donnees@`, `recrutement@` et `no-reply@` ; publier `contact@` / `donnees@` après le test ; retenir `recrutement@` jusqu'à F-113 ; confirmer l'analyse des pièces jointes et la rotation des sauvegardes ; puis enregistrer les reçus CNDP | Pied de page, page Contact, Pages utilitaires légales, JSON-LD, formulaires, politique | Tests de boîtes, F-211 / F-113 / F-214 / F-118 ; [#14](https://github.com/mustaphaelou/hay2010website/issues/14) | Phase 1 → Phase 2 | Action de l'**Administrateur** |
+| 5 | Enregistrer les autorisations écrites pour nom/client, logo, photo de collaborateur ou témoignage | **Références client**, **Partenaires**, **Réalisations** nominatives, **Médias** | Autorisations signées (nom, puis logo séparément) | Phase 2 | Aucune ; le repli tient |
+| 6 | Confirmer si « Solaire & ENR » est une Prestation réelle, avec preuve de capacité | Domaine d'activité Énergies renouvelables, carte d'Accueil | Contrats / pièces de capacité | Phase 1 / Phase 2 | **Élément conditionné** |
+| 7 | Confirmer la propriété du logo et fournir les assets | En-tête, pied de page, métadonnées | Confirmation de propriété, assets, licences ; [#4](https://github.com/mustaphaelou/hay2010website/issues/4) | Phase 1 | **Élément conditionné** |
+| 8 | Enregistrer l'inventaire interne des projets (objet, acheteur, lieu, année, montant, contrat/réception, contact autorisation) | Cartes **Réalisation** et campagne d'autorisations | Dossier de contrat, puis autorisations | Phase 1 → Phase 2 | En attente |
+| 9 | Vérifier un renouvellement MHVP après le 03/03/2026 | **Qualification** MHVP 4\*\*\*\*, sinon maintien du statut « expirée » masqué | Certificat de renouvellement | Phase 2 | Aucun renouvellement trouvé |
+| 10 | Fournir les offres d'emploi en cours (titre, contrat, lieu, résumé, description, clôture) ou confirmer qu'il n'y en a pas ; confirmer le courriel uniquement pour **Carrières** | Page utilitaire **Carrières** | Liste des postes ; décision sur l'absence de formulaire | Phase 1 | En attente |
+| 11 | Décider explicitement de publier ou non l'**IF** et le **CNSS** | Page utilitaire **Mentions légales** | Document DGI / source vérifiée + décision explicite | Phase 1 | **Omis** par défaut |
+| 12 | Documenter une couverture nationale confirmée | « Interventions au Maroc » dans **À propos** / **Contact** | Contrats ou marchés couvrant plusieurs régions | Phase 2 | Non confirmé ; base rabatie seulement |
+
+Le développeur n'intervient que pour fournir le global back-office et le tableau de bord de conformité ; le choix et le moment de la publication appartiennent à l'**Administrateur** ([ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md)).
+
+---
+
+## 10. Transferts
+
+| Destinataire | Ce que le Registre fournit | Propriétaire de la décision |
+|---|---|---|
+| [Référentiel éditorial](../spec/referentiel-editorial.md) et [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) | Autorité de publication distincte de l'autorité de structure ; base **fail-closed** et vocabulaire du [glossaire domaine racine](../../GLOSSARY.md) | **Administrateur** pour la publication ; structeur pour la structure |
+| [#1](https://github.com/mustaphaelou/hay2010website/issues/1) arborescence | Amendement : colonne contact du pied de page = `contact@hay2010.ma` + « Rabat — Maroc » seulement ; pas de téléphone, Gmail, courriel de recrutement ni icône sociale. `Mot du gérant` reste masqué (nom seulement, pas de page). **Médias** reste masqué. | **Administrateur** |
+| [#4](https://github.com/mustaphaelou/hay2010website/issues/4) marque | Propriété du logo et assets ; aucune photo de personne sans libération ; aucun logo client — **Éléments conditionnés** déverrouillés dans le back-office | **Administrateur** |
+| [#5](https://github.com/mustaphaelou/hay2010website/issues/5) modèle de contenu | Le registre comme source de vérité ; les **Éléments conditionnés** ne sont pas des indicateurs de code. Champs suggérés : identité légale, canaux de contact, affirmations conditionnées, état des autorisations | **Administrateur** ; le schéma fournit les garde-fous |
+| [#6](https://github.com/mustaphaelou/hay2010website/issues/6) réalisations | Page pilotée par les preuves ; les deux agréments ONEE ; « Références sur demande » ; inventaire et campagne d'autorisations ; pas de cartes issues de l'observation des marchés publics. Stratégie : [`docs/content/realisations-strategy.md`](../content/realisations-strategy.md) | **Administrateur** |
+| [#10](https://github.com/mustaphaelou/hay2010website/issues/10) Pages utilitaires légales | **Résolu** — [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) : bloc Mentions légales exact ; politique de confidentialité ; aucun reçu CNDP ; pas de téléphone ni de directeur de la publication ; hébergeur comme sous-traitant ; trois boîtes publiques + `no-reply@`. **IF / CNSS omis** sauf décision explicite | **Administrateur** |
+| [#11](https://github.com/mustaphaelou/hay2010website/issues/11) SEO / JSON-LD | Objet Organization de §6.5 avec `email: contact@hay2010.ma` ; omettre `foundingDate`, `telephone`, `sameAs`, `logo` ; ne pas publier `donnees@` ni `recrutement@` dans les métadonnées | **Administrateur** pour les champs conditionnés |
+| [#12](https://github.com/mustaphaelou/hay2010website/issues/12) formulaires | Aucun dépôt CNDP à ce jour ; `contact@` pour le formulaire optionnel et `recrutement@` pour Carrières après F-113 ; `no-reply@` expéditeur ; `donnees@` contact des droits ; **aucun formulaire de candidature ni dépôt de CV** ; avis en §4 du [#10](https://github.com/mustaphaelou/hay2010website/issues/10). Décision complète : [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md) | **Administrateur** active le formulaire depuis le back-office après F-211 |
+| [#14](https://github.com/mustaphaelou/hay2010website/issues/14) CNDP | Aucun dépôt existant ; identité du responsable de traitement ; trois boîtes publiques + `no-reply@` ; preuves d'analyse des pièces jointes et de sauvegarde ; rétention 12/6/12/6/6 ; périmètre F-211 / F-113 / F-214 / F-118 ; déposer avant toute collecte publique | **Administrateur** enregistre les reçus dans le back-office |
+| [#15](https://github.com/mustaphaelou/hay2010website/issues/15) DNS | URL canonique `https://hay2010.ma` ; le domaine porte `contact@`, `donnees@`, `recrutement@` et `no-reply@` : conserver MX/SPF/DKIM/autodiscover et re-tester les quatre boîtes après la correction de délégation | **Administrateur** |
+
+---
+
+## 11. Journal des sources
+
+| Source | URL / référence | Consulté | Ce que ça prouve |
 |---|---|---|---|
-| 1 | Send the **RC extract (modèle 7)** or the OMPIC detailed legal sheet; verify the address and gérant | Final confirmation of §2.1; correct legal pages if either differs | Pending |
-| 2 | Send **both ONEE certificates** (EE HTA-BT, HTA-BT3) | Publication of the ONEE agréments block | Approved, documents pending |
-| 3 | Confirm a **phone** and any **official social accounts**, or confirm they should be omitted permanently; the three public mailboxes are approved | Footer/contact page/JSON-LD additions | Phone/social omitted for now; public mailboxes approved 2026-11-09 |
-| 4 | Create and send/receive-test **`contact@`, `donnees@`, `recrutement@`** and the service sender **`no-reply@`** in the HeberjaHiz cPanel; publish `contact@`/`donnees@` after the test; hold `recrutement@` until #14; confirm attachment scanning and backup rotation; then file the CNDP declarations | Footer, contact page, legal pages, JSON-LD, forms, CVs, privacy policy receipt line | Owner action; [#14](https://github.com/mustaphaelou/hay2010website/issues/14) |
-| 5 | Collect **written permissions** for any client name/logo, employee photo or testimonial | Réalisations and Médias content | None yet; fallback stands |
-| 6 | Confirm whether **Solaire & ENR** is a real service line, with proof | `/metiers#solaire`, home card, nav | Gated |
-| 7 | Confirm **logo ownership** and supply brand assets | Header, footer, metadata | [#4](https://github.com/mustaphaelou/hay2010website/issues/4) |
-| 8 | Send the **internal project inventory** (object, buyer, place, year, amount, contract/réception reference, permission contact) | Réalisations cards and the permission campaign | [#6](https://github.com/mustaphaelou/hay2010website/issues/6) |
-| 9 | Check for an **MHVP renewal after 03/03/2026** | Publication of the 4\*\*\*\* qualification, if renewed | Pending |
-| 10 | Supply the **current job openings** (title, contract, location, summary, description, closing date) or confirm none; confirm the site stays **email-only** for applications | `/carrieres` content; no application form or CV upload | Pending |
+| ADR-0002 | [`docs/adr/0002-referentiel-editorial-and-admin-evidence-governance.md`](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) | 2026-11-28 | Autorité du Référentiel éditorial et gouvernance de la preuve par l'**Administrateur** ; fin des indicateurs de code |
+| Référentiel éditorial | [`docs/spec/referentiel-editorial.md`](../spec/referentiel-editorial.md) §7.1–7.2 | 2026-11-28 | Base **fail-closed**, check-list de l'**Élément conditionné**, **Preuve documentaire**, tableau de bord de conformité |
+| Glossaire domaine racine | [`GLOSSARY.md`](../../GLOSSARY.md) | 2026-11-28 | Vocabulaire canonique : **Administrateur**, **Preuve documentaire**, **Élément conditionné**, **Qualification**, **Référence client**, **Phase 1/2/3** |
+| OMPIC DirectInfo — fiche entreprise | https://www.directinfo.ma/fiche-detail/2244319/SOCIETE-HAY-2010 | 2026-11-08 | Dénomination, RC 87305, ICE, SARL, 26/09/2011, 15 000 000 MAD, statut actif, activité |
+| OMPIC DirectInfo — recherche | https://www.directinfo.ma/resultat-search-mot-cle (requête « HAY 2010 ») | 2026-11-08 | RC 87305 Rabat actif contre RC 517 Kalaa-Sraghna **radiée** |
+| Ministère de la Justice — portail en ligne | https://servicesenligne.justice.gov.ma/ → Nouvelle demande → Registre de commerce → Modèle 7 → Tribunal de commerce Rabat → « HAY 2010 » | 2026-11-08 | RC 87305, SARL, 15 000 000 MAD, **Valide** ; « SOCIETE HAY 2010 » et RC 517 ne renvoient rien |
+| Charika (Inforisk) — fiche | https://www.charika.ma/societe-hay-2010-144738 | 2026-11-08 | Adresse « Local N° 21, Hay El Manzeh, Hay Er-Riad », capital 15 000 000 DHS, courriel, événements légaux (2015/2016/2018/2025/2026) |
+| ONEE — liste des entrepreneurs agréés | https://www.one.org.ma/fr/pages/lear.asp?esp=2&id1=7&id2=192&t1=&t2=1&action=&agrmt=&pays=&raison=&page=27 | 2026-11-09 (page réelle, entrée « HAY 2010 », p. 27) | HAY 2010 — EE HTA-BT (02/10/2023 → 30/09/2028) et HTA-BT3 (25/03/2026 → 31/03/2029), tous deux en cours ; la ligne HTA-BT0 voisine appartient à HAMZA ANAS ELECTROMECANIQUE |
+| Registre national CNDP | https://rn-pdp.cndp.ma/fr/list/1.html | 2026-11-08 | Aucune inscription pour HAY 2010 / SOCIETE HAY 2010 ; requête témoin LAMALIF GROUP avec résultats |
+| Alertemarchéspublics — marché de Khemisset | https://alertemarchespublics.com/societes/hay2010-sarl.html | 2026-11-04 (recherche) | Observation de marchés publics ; pas une autorisation de citation |
+| Annonce LinkedIn 4126129601 | https://www.linkedin.com/jobs/view/4126129601/ | 2026-11-04 (recherche) | Rahhal Essamlali se décrit « Gérant de la ste Hay2010 Sarl » |
+| Annonce LinkedIn 4481173694 | https://ma.linkedin.com/jobs/view/4481173694 | 2026-11-04 (recherche) | `recrutement@hay2010.ma` dans l'annonce de l'entreprise ; boîte approuvée le 2026-11-09, usage public conditionné à F-113 |
+| Note de recherche juridique | `docs/research/hay2010-legal-consent.md` sur la branche `research/hay2010-legal-consent` | 2026-11-08 | Champs loi 5-96 art. 45 ; CNDP F-211/F-214/F-113/F-118 ; autorisations image et marque |
+| Confirmations du propriétaire | Cette session | 2026-11-08 | Adresse, gérant nom seul, aucun millésime, ONEE seulement, aucun dépôt CNDP, aucune autorisation |
+| Décision boîtes du propriétaire | Cette session ([#10](https://github.com/mustaphaelou/hay2010website/issues/10)) | 2026-11-09 | `contact@`, `donnees@`, `recrutement@` ; Gmail repli privé ; création par le propriétaire en cPanel ; `recrutement@` public après #14 |
+| Décision légale / analytique | [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) | 2026-11-09 | Aucune analytique au lancement, Cloudflare Web Analytics après F-214, aucun bandeau, deux Pages utilitaires, rétention 12/6/12/6/6, formulaires conditionnés |
+| Décision formulaires | [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md) | 2026-11-09 | Formulaire optionnel après F-211 ; Carrières courriel uniquement ; pas de formulaire de candidature ni de CV ; `no-reply@` expéditeur ; position Turnstile / sans cookies |
+
+**Décisions du propriétaire (2026-11-08, résumé littéral ; amendement boîtes 2026-11-09) :**
+
+- Adresse : `Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat`.
+- Gérant : `Rahhal Essamlali — nom seul, pas de photo ni de citation`.
+- Création : `aucune année — « plus de 10 ans d'expérience »`.
+- Certifications : `ONEE seulement — deux certificats à transmettre` (amendement 2026-11-09 : EE HTA-BT et HTA-BT3).
+- Contact : `initialement ste.hay2010@gmail.com` (remplacé le 2026-11-09 : `contact@hay2010.ma` public, `donnees@hay2010.ma` droits, `recrutement@hay2010.ma` Carrières après #14 ; Gmail repli privé).
+- CNDP : `aucun dépôt — planifier les dépôts dans #14`.
+- Autorisations : `aucune pour l'instant — le repli tient`.
+- Boîtes : `contact@ + donnees@ + recrutement@` publiques/approuvées ; `no-reply@` expéditeur de service (jamais public) ; création en cPanel ; Gmail repli.
+- Analytique / légal : `aucune analytique au lancement ; Cloudflare Web Analytics après F-214 ; aucun bandeau ; deux Pages utilitaires ; relecture ponctuelle par un conseil`.
+
+**Fichiers de preuve :** [capture OMPIC DirectInfo 2026-11-08](evidence/ompic-directinfo-2026-11-08.png) (`docs/company/evidence/ompic-directinfo-2026-11-08.png`) et [capture de recherche RC du Ministère de la Justice 2026-11-08](evidence/justice-rc-search-2026-11-08.png) (`docs/company/evidence/justice-rc-search-2026-11-08.png`). Ces captures restent référencées telles quelles ; les **Preuves documentaires** à venir sont enregistrées dans le back-office par l'**Administrateur**.
 
 ---
 
-## 9. Handoffs
+## 12. Checklist de revérification avant publication
 
-| Ticket | What it receives from this register |
-|---|---|
-| [#1](https://github.com/mustaphaelou/hay2010website/issues/1) page tree | **Amendment:** footer contact column is `contact@hay2010.ma` + "Rabat — Maroc" only; no phone, Gmail, recruitment email or social icons. `Mot du gérant` stays hidden (name only, no page). Médias stays hidden. |
-| [#4](https://github.com/mustaphaelou/hay2010website/issues/4) brand | Logo ownership/asset; no people photos without releases; no client logos. |
-| [#5](https://github.com/mustaphaelou/hay2010website/issues/5) content model | The facts module/source of truth; editors may not add gated facts. Suggested fields: legal identity, contact channels, gated claims, permission status. |
-| [#6](https://github.com/mustaphaelou/hay2010website/issues/6) réalisations | Credentials-led page; the two ONEE agréments; `Références sur demande`; owner inventory and permission campaign; no public-record cards. Full strategy: [`docs/content/realisations-strategy.md`](../content/realisations-strategy.md). |
-| [#10](https://github.com/mustaphaelou/hay2010website/issues/10) legal pages | **Resolved** — [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md): exact mentions légales block; privacy policy; no CNDP receipt; no phone; no publication director; host only as a processor; three public mailboxes + `no-reply@` service sender. |
-| [#11](https://github.com/mustaphaelou/hay2010website/issues/11) SEO/JSON-LD | The Organization object in §5.5 with `email: contact@hay2010.ma`; omit `foundingDate`, `telephone`, `sameAs`, `logo`; do not publish `donnees@` or `recrutement@` in metadata. |
-| [#12](https://github.com/mustaphaelou/hay2010website/issues/12) forms | No CNDP filing yet; `contact@` for the optional contact form and `recrutement@` for careers only after F-113; `no-reply@` service sender; `donnees@` as rights contact; **no application form, no CV upload**; notices in the #10 decision §4.5. Full decision: [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md). |
-| [#14](https://github.com/mustaphaelou/hay2010website/issues/14) CNDP | No existing filing; controller identity; the three public mailboxes plus `no-reply@`; attachment-scanning/backup evidence; the 12/6/12/6/6 retention schedule; F-211/F-113/F-214/F-118 scope; file before any public collection. |
-| [#15](https://github.com/mustaphaelou/hay2010website/issues/15) DNS | Canonical URL `https://hay2010.ma`; the domain carries `contact@`, `donnees@`, `recrutement@` and `no-reply@`, so keep MX/SPF/DKIM/autodiscover when fixing delegation and re-test all four mailboxes after the change. |
+Chaque point est vérifié par l'**Administrateur** dans le back-office ; aucun ne se règle en modifiant du code.
 
----
-
-## 10. Source log
-
-| Source | URL / reference | Retrieved | Proves |
-|---|---|---|---|
-| OMPIC DirectInfo — company fiche | https://www.directinfo.ma/fiche-detail/2244319/SOCIETE-HAY-2010 | 2026-11-08 | Dénomination, RC 87305, ICE, SARL, 26/09/2011, 15 000 000 MAD, active status, activity |
-| OMPIC DirectInfo — search | https://www.directinfo.ma/resultat-search-mot-cle (query "HAY 2010") | 2026-11-08 | RC 87305 Rabat active vs RC 517 Kalaa-Sraghna **radiée** |
-| Ministry of Justice — online documents portal | https://servicesenligne.justice.gov.ma/ → Nouvelle demande → Registre de commerce → Modèle 7 → Tribunal de commerce Rabat → search "HAY 2010" | 2026-11-08 | RC 87305, SARL, 15 000 000 MAD, **Valide**; "SOCIETE HAY 2010" and RC 517 return no record |
-| Charika (Inforisk) — company card | https://www.charika.ma/societe-hay-2010-144738 | 2026-11-08 | Address "Local N° 21, Hay El Manzeh, Hay Er-Riad", capital 15 000 000 DHS, email, legal events (2015/2016/2018/2025/2026) |
-| ONEE — approved contractors list | https://www.one.org.ma/fr/pages/lear.asp?esp=2&id1=7&id2=192&t1=&t2=1&action=&agrmt=&pays=&raison=&page=27 | 2026-11-09 (live page, entry "HAY 2010", p. 27) | HAY 2010 — EE HTA-BT (02/10/2023 → 30/09/2028) and HTA-BT3 (25/03/2026 → 31/03/2029), both current; the adjacent HTA-BT0 line belongs to HAMZA ANAS ELECTROMECANIQUE |
-| CNDP national register | https://rn-pdp.cndp.ma/fr/list/1.html | 2026-11-08 | No record for HAY 2010 / SOCIETE HAY 2010; control query LAMALIF GROUP returns records |
-| Alertemarchéspublics — Khemisset award | https://alertemarchespublics.com/societes/hay2010-sarl.html | 2026-11-04 (research) | Public procurement record; not a naming permission |
-| LinkedIn job 4126129601 | https://www.linkedin.com/jobs/view/4126129601/ | 2026-11-04 (research) | Rahhal Essamlali self-described "Gérant de la ste Hay2010 Sarl" |
-| LinkedIn job 4481173694 | https://ma.linkedin.com/jobs/view/4481173694 | 2026-11-04 (research) | `recrutement@hay2010.ma` in the company's own post; the address was owner-approved on 2026-11-09, with public use gated by #14 |
-| Legal research note | `docs/research/hay2010-legal-consent.md` on branch `research/hay2010-legal-consent` | 2026-11-08 | Loi 5-96 art. 45 fields; CNDP F-211/F-214/F-113/F-118; image/logo permissions |
-| Owner confirmations | This session | 2026-11-08 | Address, gérant name-only, no founding year, ONEE-only, no CNDP filing, no permissions |
-| Owner mailbox decision | This session ([#10](https://github.com/mustaphaelou/hay2010website/issues/10)) | 2026-11-09 | `contact@`, `donnees@`, `recrutement@`; Gmail private fallback; owner provisions in cPanel; `recrutement@` public after #14 |
-| Legal/analytics decision | [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) | 2026-11-09 | No analytics at launch; Cloudflare Web Analytics after F-214; no banner; two legal pages; retention 12/6/12/6/6; forms/CV gated |
-| Forms decision | [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md) | 2026-11-09 | Contact form optional after F-211; careers email-only; no application form or CV upload; `no-reply@` service sender; Turnstile/no-cookie position |
-
-**Owner decisions (2026-11-08, verbatim summary; mailbox amendment 2026-11-09):**
-
-- Address: `Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat`.
-- Gérant: `Rahhal Essamlali — name only, no photo/quote`.
-- Founding: `no year — "plus de 10 ans d'expérience"`.
-- Certifications: `ONEE only — both certificates to be sent` (amended 2026-11-09: EE HTA-BT and HTA-BT3).
-- Contact: `only ste.hay2010@gmail.com for now` (superseded 2026-11-09: `contact@hay2010.ma` public, `donnees@hay2010.ma` rights, `recrutement@hay2010.ma` careers after #14; Gmail private fallback).
-- CNDP: `no filing — plan the filings in #14`.
-- Permissions: `none yet — use the fallback`.
-- Mailboxes: `contact@ + donnees@ + recrutement@` public/approved; `no-reply@` service sender (never public); owner creates in cPanel; Gmail fallback.
-- Analytics/legal: `no analytics at launch; Cloudflare Web Analytics after F-214; no banner; two legal pages; one-off counsel review`.
-
-**Evidence images:** `docs/company/evidence/ompic-directinfo-2026-11-08.png` and `docs/company/evidence/justice-rc-search-2026-11-08.png`.
-
----
-
-## 11. Re-verification checklist before launch
-
-- [ ] RC extract or OMPIC detailed sheet confirms the address and the current gérant. If either differs, update §2.1, §5.1, §5.3 and §5.5 before launch.
-- [ ] Both ONEE certificates filed; the agrément block matches each certificate's scope and dates.
-- [ ] No "depuis 2004" or "depuis 2011" anywhere in the copy, metadata or structured data.
-- [ ] No RC 517, no 6M/4.7M/500k capital, no old address, no IF.
-- [ ] No client names/logos, employee photos or testimonials without a signed permission in this register.
-- [ ] No phone or social links unless confirmed after 2026-11-09.
-- [ ] `contact@`, `donnees@` and `no-reply@` created, send/receive-tested; `recrutement@` published only after #14; the Gmail is not on the site, legal pages, JSON-LD or metadata.
-- [ ] No CNDP receipt number until #14 issues one; the contact form is off without F-211; the email-only contact page still carries the short notice; no CV upload; `recrutement@` does not invite CVs before F-113.
-- [ ] Footer legal line and mentions légales use `SOCIETE HAY 2010`; body copy uses `HAY2010`; the footer contact is `contact@hay2010.ma`.
-- [ ] JSON-LD has `email: contact@hay2010.ma` and no `foundingDate`, `telephone`, `sameAs` or `logo`.
-- [ ] Legal pages match [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md): no publication director, no phone, no host line, no blank CNDP number.
-- [ ] No losing bid, participation, aggregator total or expired MHVP qualification is presented as a reference.
-- [ ] Both ONEE agréments match the filed certificates; no HTA-BT0 line is attributed to HAY 2010.
-- [ ] No reference card without an `evidenceReference`; no named card without a signed permission.
+- [ ] L'extrait RC ou la fiche OMPIC détaillée confirme l'adresse et le gérant ; sinon §3.1, §6.1, §6.3 et §6.5 sont mis à jour avant la publication.
+- [ ] Les deux certificats ONEE sont enregistrés comme **Preuves documentaires** ; le bloc d'agréments correspond au périmètre et aux dates de chaque certificat.
+- [ ] Aucun « depuis 2004 » ni « depuis 2011 » dans la copie, les métadonnées ou les données structurées.
+- [ ] Aucun RC 517, aucun capital 6 M / 4,7 M / 500 k, aucune ancienne adresse, aucun IF ni CNSS non décidé.
+- [ ] Aucun nom / logo de client, photo de collaborateur ni témoignage sans autorisation enregistrée.
+- [ ] Aucun téléphone, horaire, carte ou lien social sauf **Élément conditionné** déverrouillé.
+- [ ] `contact@`, `donnees@` et `no-reply@` créés et testés ; `recrutement@` publié seulement après #14 ; le Gmail absent du site, des Pages utilitaires légales, du JSON-LD et des métadonnées.
+- [ ] Aucun numéro CNDP avant que l'**Administrateur** enregistre le reçu ; formulaire désactivé sans F-211 ; page Contact par courriel avec l'avis court ; pas de CV ; `recrutement@` n'invite pas à envoyer des CV avant F-113.
+- [ ] La ligne légale du pied de page et les **Mentions légales** utilisent `SOCIETE HAY 2010` ; le corps commercial utilise `HAY2010` ; le contact du pied de page est `contact@hay2010.ma`.
+- [ ] Le JSON-LD contient `email: contact@hay2010.ma` et ni `foundingDate`, ni `telephone`, ni `sameAs`, ni `logo`.
+- [ ] Les Pages utilitaires légales correspondent à [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) : pas de directeur de la publication, pas de téléphone, pas de ligne hébergeur, pas de numéro CNDP vide.
+- [ ] Aucune soumission perdue, participation, total d'agrégateur ni qualification MHVP expirée n'est présenté comme une référence.
+- [ ] Les deux agréments ONEE correspondent aux certificats enregistrés ; aucune ligne HTA-BT0 n'est attribuée à HAY 2010.
+- [ ] Aucune carte de référence sans `evidenceReference` ; aucune carte nominative sans autorisation enregistrée.
+- [ ] Les **Éléments conditionnés** de §4 encore masqués sont signalés dans le tableau de bord de conformité avec leur **Preuve documentaire** manquante.
