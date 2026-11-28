@@ -160,16 +160,19 @@ describe("content seam architecture", () => {
       "Accueil must obtain its page through getPublishedRubriquePage()"
     ).toMatch(/getPublishedRubriquePage\(/)
 
-    const unguarded = publicPages
-      .filter((file) => file !== homepage)
-      .filter((file) => {
-        const content = readFileSync(path.join(ROOT, file), "utf8")
-        // A gated dynamic family gets its own render-side guard (#24).
-        return !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(content)
-      })
+    // During the P1 migration a rubrique route may still carry its own direct
+    // gate. What must never happen is a page with neither: #44 tightens this
+    // to "exactly the six P1 routes use the module" once every route landed.
+    const unguarded = publicPages.filter((file) => {
+      const content = readFileSync(path.join(ROOT, file), "utf8")
+      return (
+        !/requirePublished(?:Rubrique|Domain|CaseStudy)\(/.test(content) &&
+        !/getPublishedRubriquePage\(/.test(content)
+      )
+    })
     expect(
       unguarded,
-      "every page that does not use the rubrique-page module must call its requirePublished*() guard first"
+      "every page must be gated, either directly or through the rubrique-page module"
     ).toEqual([])
   })
 })
