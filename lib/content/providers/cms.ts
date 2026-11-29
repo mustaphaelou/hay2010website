@@ -845,6 +845,13 @@ export function createCmsContentSource(payload: Payload): ContentSource {
     },
 
     async getClientLogos(): Promise<readonly ClientLogo[]> {
+      // Deliberate deviation from the spec's "cache/tag results" wording: this
+      // read is intentionally NOT wrapped in `unstable_cache`. The Accueil must
+      // show the Administrateur's next upload immediately (story 28), and
+      // `revalidateTag(tag, "max")` is stale-while-revalidate — a cache here
+      // would serve the previous set once after each write. We still invalidate
+      // the `clientLogos` tag on every create/update/delete; the read stays
+      // uncached against Postgres so the tag describes downstream caches only.
       // Active marks only, in the admin's drag-and-drop order. `_order` is
       // Payload's fractional index (`orderable: true`); `createdAt` is the
       // stable fallback for a record that predates ordering. `overrideAccess`

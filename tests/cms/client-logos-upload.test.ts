@@ -1,13 +1,14 @@
 /**
  * Logo client upload validation (#70) — live CMS HTTP seam.
  *
- * Payload 3.94 already sniffs magic bytes and sanitises SVG inside
- * `generateFileData → checkFileRestrictions`, i.e. **before** any collection
- * hook runs, and reports HTTP 400 `{ errors: [{ message, path: "file" }] }`.
- * The magic-byte and SVG-safety acceptance criteria are therefore proven
- * behaviourally here; the only rule this ticket adds is the 500 KB ceiling
- * (512,000 bytes) with a localized message, enforced by
- * `lib/payload/client-logo-upload.ts` on the uploaded buffer.
+ * `lib/payload/client-logo-upload.ts` owns ALL user-facing upload errors
+ * (story 22): the 500 KB ceiling (512,000 bytes), declared/actual format and
+ * SVG safety, each with a concrete French-default message and an English one
+ * on `Accept-Language: en`. It runs in `beforeOperation`, ahead of Payload
+ * core's `generateFileData → checkFileRestrictions` (3.94 runs that at
+ * `create.js:135`, after `beforeOperation` at `:73` and before `beforeValidate`
+ * at `:183`), so the localized `ValidationError` wins over Payload's English
+ * core messages. Those core checks still run as defence in depth.
  *
  * Every write goes through the exact REST multipart contract the admin form
  * uses: `file` = the Blob, `_payload` = JSON document data, never a manual
@@ -24,6 +25,21 @@ const PASSWORD = seedPassword()
 
 /** The hard ceiling of a Logo client mark (spec #68): 500 KB = 512,000 bytes. */
 const MAX_UPLOAD_BYTES = 512_000
+
+/** The exact localized messages the single upload gate must report. */
+const MESSAGES = {
+  fr: {
+    format:
+      "Format non pris en charge : seuls les logos SVG, PNG ou WebP sont acceptés.",
+    unsafeSvg:
+      "Logo SVG refusé : le fichier contient du code ou des éléments non sûrs (script, gestionnaire d’événements, foreignObject ou URI javascript:).",
+  },
+  en: {
+    format: "Unsupported format: only SVG, PNG or WebP logos are accepted.",
+    unsafeSvg:
+      "Unsafe SVG rejected: the file contains script, event handler, foreignObject or javascript: URI content.",
+  },
+} as const
 
 type Session = string
 
@@ -312,7 +328,7 @@ describe("Logo client upload validation (#70)", () => {
     expect(error.message).not.toMatch(/Ko\b/)
   })
 
-  it("rejects a JPG and a disguised JPG (declared PNG) with a clear format error", async () => {
+  it("rejects a JPG and a disguised JPG (declared PNG) with the localized format error", async () => {
     const jpg = await uploadClientLogo(owner, {
       name: "Photo JPG",
       filename: "photo.jpg",
@@ -321,11 +337,12 @@ describe("Logo client upload validation (#70)", () => {
     })
     const jpgError = await rejectedUpload(jpg, "a JPG is never an allowed Logo client format")
     expect(jpgError.path).toBe("file")
-    expect(jpgError.message, "the error names the detected format").toMatch(/image\/jpeg/)
-    expect(jpgError.message, "the error explains the format is not accepted").toMatch(/MIME|not allowed/i)
+    expect(jpgError.message, "the French default owns the format error").toBe(
+      MESSAGES.fr.format
+    )
 
-    // Same bytes, declared as an allowed format and named .png: Payload's
-    // magic-byte sniffing must still identify a JPEG and refuse it.
+    // Same bytes, declared as an allowed format and named .png: the magic-byte
+    // check must still identify a JPEG and refuse it, in French by default.
     const disguised = await uploadClientLogo(owner, {
       name: "Photo déguisée",
       filename: "photo-deguisee.png",
@@ -334,7 +351,21 @@ describe("Logo client upload validation (#70)", () => {
     })
     const disguisedError = await rejectedUpload(disguised, "a disguised JPG must be rejected")
     expect(disguisedError.path).toBe("file")
-    expect(disguisedError.message, "the error names the real detected format").toMatch(/image\/jpeg/)
+    expect(disguisedError.message, "a spoofed MIME keeps the French message").toBe(
+      MESSAGES.fr.format
+    )
+
+    // The same spoof is localized in English when the admin language is English.
+    const english = await uploadClientLogo(owner, {
+      name: "Disguised JPG",
+      filename: "disguised-jpg.png",
+      bytes: JPEG_BYTES,
+      mimeType: "image/png",
+      language: "en",
+    })
+    const englishError = await rejectedUpload(english, "a spoofed JPG must be rejected in English")
+    expect(englishError.path).toBe("file")
+    expect(englishError.message).toBe(MESSAGES.en.format)
 
     // Nothing reached the collection.
     const response = await rest(owner, "/api/client-logos?limit=100&depth=0")
@@ -342,6 +373,7 @@ describe("Logo client upload validation (#70)", () => {
     const names = (await restJson<{ docs: RestClientLogo[] }>(response)).docs.map((doc) => doc.name)
     expect(names).not.toContain("Photo JPG")
     expect(names).not.toContain("Photo déguisée")
+    expect(names).not.toContain("Disguised JPG")
   })
 
   it("rejects SVGs carrying <script>, on* handlers, <foreignObject> or javascript: URIs", async () => {
@@ -387,9 +419,22 @@ describe("Logo client upload validation (#70)", () => {
       expect(error.path, `the ${variant.label} error must be attached to the file input`).toBe("file")
       expect(
         error.message,
-        `the ${variant.label} rejection must name a security problem`
-      ).toMatch(/harmful|unsafe|security/i)
+        `the ${variant.label} rejection must carry the French security message`
+      ).toBe(MESSAGES.fr.unsafeSvg)
     }
+
+    // One vector in English proves the SVG message is localized too, not just
+    // the size and format ones.
+    const english = await uploadClientLogo(owner, {
+      name: "Logo XSS English",
+      filename: "logo-xss-english.svg",
+      bytes: svgWithOpenTag("", "<script>alert(1)</script>"),
+      mimeType: "image/svg+xml",
+      language: "en",
+    })
+    const englishError = await rejectedUpload(english, "an unsafe SVG must be rejected in English")
+    expect(englishError.path).toBe("file")
+    expect(englishError.message).toBe(MESSAGES.en.unsafeSvg)
   })
 
   it("re-runs the same checks when an existing file is replaced and keeps the stored file", async () => {
@@ -414,8 +459,8 @@ describe("Logo client upload validation (#70)", () => {
     })
     const badFormatError = await rejectedUpload(badFormat, "a JPG replacement must be rejected")
     expect(badFormatError.path).toBe("file")
-    expect(badFormatError.message, "the replacement error names the detected format").toMatch(
-      /image\/jpeg/
+    expect(badFormatError.message, "the replacement carries the same French format error").toBe(
+      MESSAGES.fr.format
     )
 
     // An oversized replacement is refused too: the same 500 KB rule applies.

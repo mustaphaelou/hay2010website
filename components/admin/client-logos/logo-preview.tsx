@@ -25,8 +25,8 @@ import { useField, useTranslation } from "@payloadcms/ui"
 
 import type { CSSProperties } from "react"
 
-/** The only two back-office languages configured in `payload.config.ts`. */
-type AdminLanguage = "fr" | "en"
+import { adminLanguage, headingStyle, introStyle, panelStyle } from "./shared"
+import type { AdminLanguage } from "./shared"
 
 interface PreviewCopy {
   readonly title: string
@@ -64,25 +64,9 @@ const PREVIEW: Readonly<Record<AdminLanguage, PreviewCopy>> = {
   },
 }
 
-const panelStyle: CSSProperties = {
-  border: "1px solid var(--theme-elevation-150)",
-  borderRadius: "4px",
-  marginBottom: "24px",
-  padding: "20px 24px",
-  background: "var(--theme-elevation-0)",
-}
-
-const headingStyle: CSSProperties = {
-  fontSize: "16px",
-  fontWeight: 600,
-  margin: "0 0 4px",
-}
-
-const introStyle: CSSProperties = {
-  fontSize: "13px",
-  margin: "0 0 16px",
-  opacity: 0.8,
-}
+// The preview's intro keeps a slightly wider 16px gap than the guidelines'
+// 12px; the shared typography is reused with only that margin overridden.
+const previewIntroStyle: CSSProperties = { ...introStyle, margin: "0 0 16px" }
 
 /**
  * The exact Accueil surface tone. Inline on purpose: `#ffffff` must survive the
@@ -139,7 +123,7 @@ function PreviewMark({ alt, hover, src }: { alt: string; hover: boolean; src: st
 /** The live, always-visible preview of the pending or stored Logo client. */
 export function LogoPreview() {
   const { i18n } = useTranslation()
-  const language: AdminLanguage = i18n?.language === "en" ? "en" : "fr"
+  const language = adminLanguage(i18n?.language)
   const copy = PREVIEW[language]
 
   // Pending upload: the upload control writes the selected `File` at `file`.
@@ -184,7 +168,7 @@ export function LogoPreview() {
       <h2 id="hay-logo-preview-title" style={headingStyle}>
         {copy.title}
       </h2>
-      <p style={introStyle}>{copy.intro}</p>
+      <p style={previewIntroStyle}>{copy.intro}</p>
       <div data-hay-logo-preview-surface style={surfaceStyle}>
         {src ? (
           <>

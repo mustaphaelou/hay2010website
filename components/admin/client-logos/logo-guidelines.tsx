@@ -19,8 +19,8 @@
  */
 import type { CSSProperties } from "react"
 
-/** The only two back-office languages configured in `payload.config.ts`. */
-type AdminLanguage = "fr" | "en"
+import { adminLanguage, headingStyle, introStyle, panelStyle } from "./shared"
+import type { AdminLanguage } from "./shared"
 
 /** One of the four required rules, marked for the served-HTML assertions. */
 interface GuidelineRule {
@@ -101,26 +101,6 @@ const GUIDELINES: Readonly<Record<AdminLanguage, GuidelinesCopy>> = {
   },
 }
 
-const panelStyle: CSSProperties = {
-  border: "1px solid var(--theme-elevation-150)",
-  borderRadius: "4px",
-  marginBottom: "24px",
-  padding: "20px 24px",
-  background: "var(--theme-elevation-0)",
-}
-
-const headingStyle: CSSProperties = {
-  fontSize: "16px",
-  fontWeight: 600,
-  margin: "0 0 4px",
-}
-
-const introStyle: CSSProperties = {
-  fontSize: "13px",
-  margin: "0 0 12px",
-  opacity: 0.8,
-}
-
 const listStyle: CSSProperties = {
   display: "grid",
   fontSize: "13px",
@@ -144,7 +124,7 @@ interface LogoGuidelinesProps {
 
 /** The always-visible, four-rule preparation box of the Logo client form. */
 export function LogoGuidelines({ i18n }: LogoGuidelinesProps) {
-  const language: AdminLanguage = i18n?.language === "en" ? "en" : "fr"
+  const language = adminLanguage(i18n?.language)
   const copy = GUIDELINES[language]
 
   return (
