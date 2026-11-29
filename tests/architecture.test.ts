@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
 import { describe, expect, it } from "vitest"
@@ -394,5 +394,135 @@ describe("code-owned legal pages (#28)", () => {
         `${file} must still run the render-side publication gate first`
       ).toMatch(/requirePublishedRubrique\(/)
     }
+  })
+})
+
+/**
+ * Documentation integrity (#46 / #55).
+ *
+ * The documentation re-baseline has an external authority chain that no served
+ * page can prove: one root domain glossary, a tracked Référentiel éditorial and
+ * its superseding ADR, explicit supersession on the retired CDC records, and
+ * relative links that all resolve. These guards check only files, labels and
+ * link targets — never French prose, copy wording or editorial phrasing — so
+ * editorial rewrites cannot make them fail for cosmetic reasons.
+ *
+ * The scan stays bounded to `docs/**` plus the two root Markdown files: no app
+ * code import, no worktrees or build output, one pass per scenario (the suite
+ * runs six times in the HTTP gate).
+ */
+describe("documentation integrity (#46/#55)", () => {
+  const CANONICAL_TERMS = [
+    "Référentiel éditorial",
+    "Registre des faits",
+    "Administrateur",
+    "Preuve documentaire",
+    "Élément conditionné",
+    "Rubrique",
+    "Page utilitaire",
+    "Domaine d'activité",
+    "Prestation",
+    "Trame",
+    "Réalisation",
+    "Qualification",
+    "Référence client",
+    "Partenaire",
+    "Moyen",
+    "Actualité",
+    "Phase 1",
+    "Phase 2",
+    "Phase 3",
+  ]
+  const MARKDOWN_LINK = /\]\(([^)\s]+)\)/g
+
+  /** Active Markdown documents only; root glossary and README included. */
+  function activeDocFiles(): string[] {
+    const files = allFiles("docs").filter((file) => file.endsWith(".md"))
+    files.push("GLOSSARY.md", "README.md")
+    return files
+  }
+
+  /** Relative link target without anchor/query, or null for external links. */
+  function relativeTarget(raw: string): string | null {
+    const target = raw.startsWith("<") && raw.endsWith(">") ? raw.slice(1, -1) : raw
+    // Scheme (http, https, mailto, data, ...), protocol-relative, root-absolute
+    // and in-page links are not repository files.
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return null
+    return target.split(/[?#]/, 1)[0] || null
+  }
+
+  it("keeps one root domain glossary with the canonical terms", () => {
+    const glossary = path.join(ROOT, "GLOSSARY.md")
+    expect(existsSync(glossary), "the root domain glossary must exist").toBe(true)
+
+    const legacyGlossaries = activeDocFiles().filter(
+      (file) =>
+        file !== "GLOSSARY.md" && /^gloss(?:ary|aire)\.md$/i.test(path.basename(file))
+    )
+    expect(
+      legacyGlossaries,
+      "no second legacy glossary may coexist with the root one"
+    ).toEqual([])
+
+    const content = readFileSync(glossary, "utf8")
+    for (const term of CANONICAL_TERMS) {
+      expect(content, `the root glossary must define "${term}"`).toContain(term)
+    }
+  })
+
+  it("tracks the Référentiel éditorial and its superseding ADR", () => {
+    expect(
+      existsSync(path.join(ROOT, "docs", "spec", "referentiel-editorial.md")),
+      "the Référentiel éditorial must be tracked as the canonical baseline"
+    ).toBe(true)
+
+    const secondAdr = readdirSync(path.join(ROOT, "docs", "adr")).filter((file) =>
+      /^0002-.*\.md$/.test(file)
+    )
+    expect(secondAdr, "ADR-0002 must exist").not.toEqual([])
+  })
+
+  it("marks the retired CDC records as explicitly superseded", () => {
+    const retired = [
+      path.join("docs", "adr", "0001-cahier-des-charges-governs-structure.md"),
+      path.join("docs", "spec", "cahier-vs-spec.md"),
+      path.join("docs", "cdc", "deviation-register.md"),
+    ]
+    for (const file of retired) {
+      const text = readFileSync(path.join(ROOT, file), "utf8").toLowerCase()
+      expect(
+        text.includes("superseded") || text.includes("supersession"),
+        `${file} must carry an explicit supersession marker`
+      ).toBe(true)
+      expect(
+        text.includes("0002"),
+        `${file} must name the superseding ADR-0002, not merely say "superseded"`
+      ).toBe(true)
+    }
+  })
+
+  it("resolves every relative Markdown link in active docs", () => {
+    const broken: string[] = []
+    for (const file of activeDocFiles()) {
+      const text = readFileSync(path.join(ROOT, file), "utf8")
+      for (const match of text.matchAll(MARKDOWN_LINK)) {
+        const target = relativeTarget(match[1])
+        if (target === null) continue
+        let decoded: string
+        try {
+          decoded = decodeURIComponent(target)
+        } catch {
+          broken.push(`${file}: ${match[1]} (invalid URI escape)`)
+          continue
+        }
+        if (!existsSync(path.resolve(ROOT, path.dirname(file), decoded))) {
+          broken.push(`${file}: ${match[1]}`)
+        }
+      }
+    }
+    expect(
+      broken,
+      "relative Markdown links in active docs must resolve to repository files"
+    ).toEqual([])
   })
 })

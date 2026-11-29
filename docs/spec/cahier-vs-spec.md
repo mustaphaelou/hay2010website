@@ -1,6 +1,8 @@
 # HAY2010 — Cahier des charges vs. the decided spec
 
-**Status:** client input received 2026-11-26; reconciliation **not yet decided**.
+> **Superseded (2026-11-28) — historical record only.** This comparison matrix is preserved for provenance and must not be implemented as written. [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) supersedes the cahier-des-charges baseline; the canonical baseline is the [Référentiel éditorial](referentiel-editorial.md).
+
+**Status:** historical intake status — client input received 2026-11-26, reconciliation **not yet decided** at that time; **superseded** by [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) and the [Référentiel éditorial](referentiel-editorial.md). The matrix below is retained for provenance only: it is not current authority and must not be implemented as written.
 **Source:** [`cahier-des-charges-site-web-2026-11-26.pdf`](cahier-des-charges-site-web-2026-11-26.pdf) — authored "HAY2010", 26/11/2026.
 **Compared against:** the resolved wayfinder tickets on map [#1](https://github.com/mustaphaelou/hay2010website/issues/1) — page tree [#2](https://github.com/mustaphaelou/hay2010website/issues/2), facts register [#3](https://github.com/mustaphaelou/hay2010website/issues/3), brand [#4](https://github.com/mustaphaelou/hay2010website/issues/4), content model [#5](https://github.com/mustaphaelou/hay2010website/issues/5), réalisations [#6](https://github.com/mustaphaelou/hay2010website/issues/6), hosting [#8](https://github.com/mustaphaelou/hay2010website/issues/8), legal [#10](https://github.com/mustaphaelou/hay2010website/issues/10), SEO [#11](https://github.com/mustaphaelou/hay2010website/issues/11), forms [#12](https://github.com/mustaphaelou/hay2010website/issues/12), CNDP [#14](https://github.com/mustaphaelou/hay2010website/issues/14).
 

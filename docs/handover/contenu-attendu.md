@@ -1,102 +1,118 @@
-# Contenu attendu — ce que HAY2010 doit encore fournir
+# Contenu attendu — Preuves documentaires à enregistrer par l’Administrateur
 
-**À quoi sert ce document :** une seule liste, par palier, de tout ce que le propriétaire (ou un tiers
-autorisé) doit encore fournir pour compléter le site, avec pour chaque ligne : la **preuve attendue**,
-la **barrière** qu’elle débloque, **où la preuve est enregistrée** et le **statut** actuel.
+**Pour qui :** l’**Administrateur**, qui dépose les preuves et déverrouille les **Éléments conditionnés** dans le back-office. **À quoi sert ce document :** une seule liste, par **Phase 1 / Phase 2 / Phase 3**, de chaque élément encore masqué, avec la **Preuve documentaire** exacte à fournir, le champ du back-office où l’enregistrer, la surface qu’elle déverrouille et le statut constaté.
 
-**Règles :**
+**Version :** ré-baselé le 2026-11-28 sous le [Référentiel éditorial](../spec/referentiel-editorial.md) et l’[ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md). Le [glossaire domaine racine](../../GLOSSARY.md) fixe le vocabulaire ; le [Registre des faits](../company/facts-register.md) est la seule autorité sur ce qui peut être affirmé. Les règles de champs sont détaillées dans le [modèle de contenu et l’UX du back-office](../content/content-model.md).
 
-- Une preuve manquante ne se remplace pas par un texte approximatif : la ligne correspondante reste
-  fermée, jamais de contenu inventé, de chiffre non vérifié ou de photo sans droits.
-- Les états sont ceux constatés à la remise (26/11/2026). On met à jour le **statut** et la **date**
-  au fur et à mesure ; les décisions, elles, restent dans les documents de référence cités.
-- Rien de ce qui est listé ici n’est « fait » tant que la preuve n’est pas au dossier et que la
-  barrière n’est pas ouverte **par le code** (ouvrir une barrière n’est jamais un clic dans l’admin).
+> **Règle d’or : rien n’est « fait » tant que la Preuve documentaire n’est pas enregistrée dans le back-office et que l’Administrateur n’a pas déverrouillé l’Élément conditionné** — jamais par une modification de code ni un déploiement. Une preuve manquante ne se remplace pas par un texte approximatif : le repli honnête reste en place.
 
-## 1. Lancement P1 — bloquant avant ouverture publique
+**Règles de lecture :**
 
-| Preuve attendue | Page / palier concerné | Barrière actuelle | Où c’est enregistré | Statut |
+- Chaque **Élément conditionné** porte une check-list de confirmation, un champ de source et de **Preuve documentaire**, et un avertissement juridique contextualisé. La publication est refusée tant que l’un des trois manque.
+- Les états sont ceux constatés le 2026-11-28. Mettez à jour le **statut** et la **date** au fur et à mesure ; les décisions, elles, restent dans les documents de référence cités.
+- Le repli d’un élément encore masqué est « Références sur demande. », sans nom de client, sans logo et sans personne identifiable.
+- **Photographie :** seules des images documentaires **en couleurs naturelles** de vrais sites, installations, équipements solaires et actifs de HAY2010 sont acceptées. Aucune image de banque n’est présentée comme un ouvrage de l’entreprise. Avant publication, enregistrez licence ou cession, autorisation écrite du site, libération signée de toute personne identifiable (loi 09-08) et permission du titulaire de marque pour tout logo ou marque visible (loi 17-97). Tant qu’aucune photographie vérifiée n’est téléversée, le héros reste typographique bleu marine ([direction de marque](../brand/brand-direction.md) §2.5).
+
+---
+
+## 1. Phase 1 — socle public, bloquant avant ouverture publique
+
+| Élément conditionné | Preuve documentaire exacte | Où l’Administrateur l’enregistre dans le back-office | Surface déverrouillée | Statut |
 |---|---|---|---|---|
-| **Extrait RC (modèle 7)** ou fiche OMPIC détaillée : confirme l’adresse et le gérant | Mentions légales, Politique de confidentialité, pied de page (P1) | Aucune barrière de code : les pages sont rédigées depuis le registre des faits ; le RC est la preuve légale | `docs/company/facts-register.md` §8 action 1, §11 ; preuve au dossier | `[ ]` En attente |
-| **Les deux certificats ONEE** (EE HTA-BT et HTA-BT3) | À propos, Réalisations, fiche Infrastructures et réseaux électriques (P1) | `agrementLive` — formulation approuvée en code, publication bloquée | `docs/company/facts-register.md` §2.2, §8 action 2 ; `lib/site/claims.ts` | `[ ]` Documents promis, non versés |
-| **Boîtes `contact@` et `donnees@` créées et testées** (envoi ET réception) | Pied de page, Contact, mentions légales, politique, JSON-LD | Mailboxes non publiées tant que le test n’est pas fait | `docs/company/facts-register.md` §2.3, §8 action 4 ; `docs/legal/cndp-filings-launch-compliance.md` §11 | `[ ]` Boîtes approuvées, non créées/testées |
-| **Boîte `no-reply@` créée et testée** (expéditeur technique, jamais publique) | Formulaire futur / mails transactionnels | Aucune publication publique | `docs/company/facts-register.md` §2.3 ; CNDP §11 | `[ ]` À faire |
-| **`recrutement@` créée et testée**, publique seulement après F-113 | Carrières (P1, CTA e-mail) | `recrutementMailboxLive` (F-113) + `formLive` | `docs/forms/contact-careers-forms.md` ; CNDP §4.2 | `[ ]` Créée, non publique |
-| **Déclaration CNDP F-211** (contact et devis par e-mail) | Contact (e-mail), mentions légales, politique | Contact public : la voie e-mail est couverte par F-211 | `docs/legal/cndp-filings-launch-compliance.md` §2.1, §3, §12 | `[ ]` Non déposée |
-| **Autorisation CNDP F-118** (transferts Cloudflare/R2, hébergeur) | Tout le site public | Lancement public bloqué sans F-118 | CNDP §2.1, §3, §12 | `[ ]` Non déposée |
-| **F-113** (autorisation RH) — si `/carrieres` invite à envoyer un CV | Carrières, `recrutement@` | `recrutementMailboxLive` | CNDP §4.2, §12 | `[ ]` À faire, prioritaire (autorisation, pas un récépissé) |
-| **F-214** (cookies/analytics) — seulement si l’analytics est activé | Aucune page P1 (analytics désactivé au lancement) | `analyticsLive` | CNDP §4.3 | `—` Non applicable au lancement |
-| **Relecture conseil juridique** des pages légales et des mentions CNDP | Mentions légales, politique de confidentialité | `legalReviewed` (code) | `docs/legal/analytics-consent-legal-pages.md` ; CNDP §12 | `[ ]` À planifier |
-| **Confirmation écrite de propriété du logo** (badge fourni) | En-tête et pied de page de tout le site | `#4` — actif de marque | `docs/company/facts-register.md` §6 ; `docs/brand/brand-direction.md` §2.1 | `[ ]` Gated |
-| **Fiche de propriété et d’accès signée** (§ domaine, DNS, hébergement, sauvegardes, comptes) | Tous les actifs numériques | Remise non complète sans elle | `docs/handover/ownership.md` (modèle) | `[ ]` Modèle non signé |
-| **Séance de formation de 2 h enregistrée + sign-off** (une modification réelle + un publier/dépublier sans aide) | Outil d’édition du propriétaire | Remise non complète sans elle | `docs/handover/formation.md` §6 | `[ ]` À réaliser |
-| **Test de restauration** enregistré avant lancement (base + objet réels) | Sauvegardes | Aucune : exigence d’exploitation | `docs/ops/runbook.md` §5 ; `docs/ops/external-steps.md` §4 | `[ ]` Répétition locale faite, test réel à faire |
-| **Déploiement et vérifications sur le staging réel** (image ARM64, Coolify, Access, rollback, health) | Infrastructure | Aucune (hors application) | `docs/ops/external-steps.md` §1–§3 | `[ ]` Non vérifié |
-| **Revue du contenu seedé par le propriétaire** (français, faits) | Les six pages P1 | Aucune : le contenu seedé peut être corrigé dans l’admin | `docs/content/content-model.md` §13 ; `docs/build/cms.md` §8 | `[ ]` À faire |
-| **Sign-off du structeur sur le registre des écarts** (6 lignes DEV-001 à DEV-006) | Architecture livrée vs cahier des charges | Aucune, mais exigé par le mandat | `docs/cdc/deviation-register.md` | `[ ]` En attente de sign-off |
-| **Audit P1 (#33)** : parité fixtures/CMS, clavier, breakpoints, budgets, claims | Tout le site | Aucune | `docs/build/p1-audit.md` (ticket #33, en cours) | `[ ]` Voir le rapport |
+| **Identité légale : adresse et gérant** | Extrait RC (modèle 7) ou fiche OMPIC détaillée établissant l’adresse et le mandat ; vérifier **RC 87305** — jamais le **RC 517** d’une entité *radiée* ; une seule adresse vérifiée | `companyIdentity.identiteLegale` (champ source / preuve) | **Mentions légales**, ligne légale du pied de page, JSON-LD ; nom et titre du gérant seulement dans le bloc **Organisation & Direction** | `[ ]` En attente |
+| **Agréments ONEE** | Les **deux** certificats : **EE HTA-BT** (02/10/2023 – 30/09/2028) et **HTA-BT3** (25/03/2026 – 31/03/2029), avec le libellé exact du Registre des faits ; **aucune ligne HTA-BT0**, qui appartient à une autre société | Deux fiches `qualifications.internalProof`, puis `aPropos.agrementsBlock` | Bloc d’agréments de **À propos** et de **Nos réalisations** ; Rubrique **Qualifications** en Phase 2 | `[ ]` Approuvés, certificats non versés |
+| **Propriété du logo HAY2010** | Confirmation écrite de propriété ou licence du designer, fichiers sources, licence de prise de vue | `companyIdentity` (preuve de marque) et champs de droits du média (`rightsReference`) | En-tête, pied de page, métadonnées ; aucune image de démonstration | `[ ]` En attente |
+| **Boîtes `contact@` et `donnees@`** | Création en cPanel **et test d’envoi et de réception** pour chacune | `companyIdentity.coordonnees` (référence du test) | Pied de page, **Contact**, Pages utilitaires légales, JSON-LD | `[ ]` Approuvées, non créées ni testées |
+| **Boîte `no-reply@`** | Création et test d’envoi ; surveillance des rebonds ; jamais publiée | `companyIdentity.cndpReceipts.f211` (référence de la boîte) | Boîte technique d’envoi du formulaire et des courriels transactionnels | `[ ]` À faire |
+| **Déclaration CNDP F-211** (contact et devis par formulaire et courriel) | Numéro et date vérifiés au registre public, référence de déclaration, check-list complétée, avis relu | `companyIdentity.cndpReceipts.f211` | Active **Contact & Devis** ; avant saisie, **Contact** reste en courriel seul avec l’avis court | `[ ]` Non déposée |
+| **Autorisation CNDP F-113** et consentement candidat | Autorisation RH vérifiée et document de consentement du candidat | `companyIdentity.cndpReceipts.f113` | Publie `recrutement@` et l’invitation à envoyer un CV sur **Carrières** ; aucun formulaire ni dépôt de CV | `[ ]` À faire |
+| **Déclaration CNDP F-118** (transferts Cloudflare, R2, hébergeur) | Référence de dépôt ou d’autorisation | `companyIdentity.cndpReceipts.f118` | Lancement public ; ce n’est **pas** une dépendance du formulaire | `[ ]` Non déposée |
+| **Déclaration CNDP F-214** (cookies et mesure d’audience) | Référence de dépôt, seulement si une analytique est activée | `companyIdentity.cndpReceipts.f214` | Cloudflare Web Analytics ; aucune analytique au lancement | `—` Non applicable au lancement |
+| **Relecture juridique des Pages utilitaires légales et des avis** | Référence de relecture du conseil | `legalPages.legalReviewed` + `legalReviewRef` | **Mentions légales**, **Politique de confidentialité**, avis de formulaire | `[ ]` À planifier |
+| **Téléphone, horaires, carte et réseaux sociaux** | Pièces de vérification, ou décision explicite d’omission définitive | `companyIdentity.coordonnees` | Pied de page, **Contact**, JSON-LD ; masqués tant que la décision n’est pas enregistrée | `[ ]` Omis pour l’instant |
+| **Chiffres clés non vérifiés** : 2004, 2011, « +20 ans », « ≈100 collaborateurs », couverture nationale, états financiers | Chiffres audités ou pièces internes vérifiables, **et** décision explicite de l’**Administrateur** ; le conflit OMPIC **2004 / 2011** reste affiché dans l’avertissement | `companyIdentity.chiffresCles` | **Accueil**, **À propos** ; libellé approuvé : « Plus de 10 ans d’expérience » | `[ ]` Interdits sans preuve |
+| **IF et CNSS** | Document DGI ou source vérifiée **et** décision explicite de l’**Administrateur** | `companyIdentity.mentionsLegalesScope` | **Mentions légales** uniquement ; omis par défaut | `[ ]` Omis par défaut |
+| **Domaines d’activité confirmés comme réels** | Preuve de capacité réelle par contrats, marchés ou attestations ; Prestations confirmées | `domaines.readiness` + `domaines.capacityProof` | Index **Domaines d’activité** et pages dédiées ; les Domaines non confirmés restent en brouillon | `[ ]` À confirmer |
+| **Inventaire des projets** | Référence interne de contrat ou de dossier avec pièce : objet, acheteur interne, lieu, année, montant interne, contrat ou réception | `realisations.internalReference` (les deux Modes) | Cartes et **Fiches Réalisation** en **Mode anonymisé** ; le nom du client exige l’autorisation du Mode nominatif | `[ ]` En attente |
+| **Photographies de chantier et de moyens** | Licence ou cession, autorisation écrite du site, libérations signées des personnes, permission client / marque ; texte alternatif en français | Workflow média : `rightsReference`, `releaseReference`, `siteAuthorizationRef` | Galeries des Domaines et des Réalisations, héros ; sinon cartes typographiques et héros bleu marine | `[ ]` Manquant |
+| **Relecture du contenu initial** (français, faits) | Décision de l’**Administrateur** consignée après comparaison au Registre des faits | Champs des globals et des six Domaines dans le back-office | Toutes les surfaces de Phase 1 | `[ ]` À faire |
 
-### Rappel des 10 actions du registre des faits §8
+### Rappel des 12 actions du Registre des faits (§9)
 
-| # | Action | Renvoi dans ce document |
+| # | Action de l’Administrateur | Renvoi dans ce document |
 |---|---|---|
-| 1 | Extrait RC / fiche OMPIC | ligne 1 ci-dessus |
-| 2 | Deux certificats ONEE | ligne 2 |
-| 3 | Téléphone / réseaux sociaux : confirmer ou omettre définitivement | §2 (P2) — omis au lancement |
-| 4 | Créer et tester les quatre boîtes, puis déposer les déclarations CNDP | lignes 3–6 et F-211/F-118 |
-| 5 | Autorisations écrites clients, logos, photos de personnes, témoignages | §2 (P2) et §3 (P3) |
-| 6 | Confirmer « Solaire & ENR » comme activité réelle, avec preuve | §2 (P2) |
-| 7 | Confirmer la propriété du logo et fournir les éléments de marque | ligne « logo » ci-dessus |
-| 8 | Inventaire des projets (objet, acheteur, lieu, année, montant, réception, contact) | §3 (P3) |
-| 9 | Vérifier le renouvellement MHVP après le 03/03/2026 | §2 (P2) |
-| 10 | Offres d’emploi en cours (ou confirmer qu’il n’y en a pas) + candidature e-mail | §2 (P2) |
+| 1 | Extrait RC / fiche OMPIC détaillée | Phase 1, ligne 1 |
+| 2 | Deux certificats ONEE | Phase 1, ligne 2 |
+| 3 | Téléphone, horaires, carte, réseaux sociaux : confirmer ou omettre | Phase 1, ligne 11 ; Phase 2, lignes 11–12 |
+| 4 | Créer et tester les boîtes, puis enregistrer les reçus CNDP | Phase 1, lignes 4–9 |
+| 5 | Autorisations écrites clients, logos, personnes, témoignages | Phase 1, ligne 16 ; Phase 2, lignes 3–5 |
+| 6 | Confirmer « Énergies renouvelables » comme activité réelle | Phase 2, ligne 6 |
+| 7 | Confirmer la propriété du logo et fournir les éléments de marque | Phase 1, ligne 3 |
+| 8 | Inventaire des projets | Phase 1, ligne 15 ; Phase 3, ligne 3 |
+| 9 | Vérifier le renouvellement MHVP après le 03/03/2026 | Phase 2, ligne 2 |
+| 10 | Offres d’emploi en cours ou absence confirmée | Phase 2, ligne 13 |
+| 11 | Décider explicitement de l’IF et du CNSS | Phase 1, ligne 13 |
+| 12 | Documenter une couverture nationale confirmée | Phase 1, ligne 12 |
 
-## 2. Palier P2 — à fournir pour ouvrir les pages P2
+---
 
-| Preuve attendue | Page / palier | Barrière actuelle | Où c’est enregistré | Statut |
+## 2. Phase 2 — enrichissement institutionnel
+
+| Élément conditionné | Preuve documentaire exacte | Où l’Administrateur l’enregistre dans le back-office | Surface déverrouillée | Statut |
 |---|---|---|---|---|
-| **Inventaire matériel** (engins, véhicules, outillage), **photos d’équipes autorisées** et **inventaire RH** | Moyens et compétences (P2) | Rubrique P2 fermée par code ; aucune page CMS | `docs/content/information-architecture.md` ; `lib/payload/content-map.ts` ; `docs/company/facts-register.md` §8 action 5 | `[ ]` Manquant |
-| **Autorisations clients et partenaires** (nom, logo, marque) + **justificatifs de certifications** | Références et partenaires (P2) | Rubrique P2 fermée par code | `docs/company/facts-register.md` §6, §8 action 5 ; `docs/content/realisations-strategy.md` | `[ ]` Manquant |
-| **Traduction anglaise professionnelle validée** (pas de traduction automatique) | `/en/*` (P2) | Structure `/en` réservée, route 404 tant que P2 n’est pas livré ; décision DEV-002 | `docs/cdc/deviation-register.md` DEV-002 ; `docs/seo/seo-metadata.md` ; validation propriétaire au dossier | `[ ]` Aucune traduction, aucun budget |
-| **F-211 obtenue + formulaire de contact/devis** (Server Action + SMTP, sans stockage) | Contact / devis (P2) | `formLive` ; DEV-003 | `docs/forms/contact-careers-forms.md` ; CNDP §4.1 | `[ ]` Non construit |
-| **F-214 obtenue** puis activation de Cloudflare Web Analytics | Mesure d’audience (P2) | `analyticsLive` ; DEV (aucune décision contraire) | `docs/legal/analytics-consent-legal-pages.md` §4 ; CNDP §4.3 | `[ ]` Analytics désactivé |
-| **Confirmation que l’adresse est un point d’accueil** (carte et horaires) | Contact (P2) | `mapLive` | `docs/company/facts-register.md` §2.3 | `[ ]` Gated |
-| **Décision définitive : téléphone et réseaux sociaux** (publiés ou omis pour de bon) | Pied de page, Contact, JSON-LD (P1/P2) | `mapLive` / identité code-owned | `docs/company/facts-register.md` §8 action 3 | `[ ]` Omis provisoirement |
-| **Offres d’emploi en cours** (intitulé, contrat, lieu, résumé, description, date de clôture) **ou** confirmation qu’il n’y en a pas ; confirmation du **e-mail only** | Carrières (P1/P2) | Aucune : l’éditeur peut publier/fermer une offre ; `applicationEmail` reste code-owned | `docs/company/facts-register.md` §8 action 10 ; `docs/forms/contact-careers-forms.md` §4.2 | `[ ]` À fournir |
-| **Renouvellement MHVP après le 03/03/2026** | Réalisations, qualifications (P1/P2) | Position qualifications code-owned | `docs/company/facts-register.md` §8 action 9 ; `lib/site/claims.ts` | `[ ]` À vérifier |
-| **Périmètre écrit « Solaire & ENR »** + preuves | Énergies renouvelables et solaire (P2) | `DOMAIN_GATES` code-owned | `docs/cdc/deviation-register.md` DEV-005 ; `lib/payload/content-map.ts` | `[ ]` Gated |
-| **Catalogue et autorisations de distribution / marque** | Fourniture d’équipements et de matériel (P2) | `DOMAIN_GATES` code-owned | DEV-005 | `[ ]` Gated |
-| **Photos de chantier autorisées** (dont personnes) | Pages domaines, Réalisations (P2) | Aucune photo au lancement : le site tient sans (repli typographique) ; droits requis avant usage | `docs/content/content-model.md` §7 ; `docs/company/facts-register.md` §6 | `[ ]` Manquant |
+| **Moyens humains et matériels** | Inventaire RH et inventaire des engins, véhicules et outils ; pièce de propriété ou de mobilisation réelle ; photographies libérées de l’équipement réel | `moyens.ownership` + `proofRef`, galerie du Moyen | Rubrique **Nos moyens** ; aucun actif de démonstration ni image générée | `[ ]` Manquant |
+| **Qualifications ministérielles** (dont MHVP renouvelé) | Certificat de l’organisme émetteur : organisme, secteur, classe, code, domaine couvert, date d’effet et date de validité ; attestation publique facultative | `qualifications.internalProof` | Rubrique **Qualifications** ; masquage automatique à l’expiration, avertissement à 60 jours et statut « expirée » dans le back-office | `[ ]` À vérifier |
+| **Noms de Références client** | Autorisation écrite du nom, une par organisation ; une mention de marché public ne vaut pas autorisation | `referencesClients.nameAuthorization` + `nameAuthorizationRef` | Nom affiché dans **Références & partenaires** ; la fiche ne publie pas sans cette autorisation | `[ ]` Aucune |
+| **Logos de Références client et de Partenaires** | Autorisation du client **et** du titulaire de la marque (loi 17-97, art. 154/201) ; aucun logo emprunté à une source publique | `logoAuthorizationRef` + `trademarkPermissionRef` | Logo affiché ; **sinon affichage en texte seul**, sans emplacement vide | `[ ]` Aucune |
+| **Noms de Partenaires** | Autorisation écrite du nom, distincte de celle de la Référence client | `partenaires.nameAuthorization` + référence | Bloc **Partenaires** de la Rubrique **Références & partenaires** | `[ ]` Aucune |
+| **Domaine Énergies renouvelables** | Périmètre écrit et preuves de capacité réelle (contrats, attestations) | `domaines.readiness` + `capacityProof` du Domaine | Page du Domaine et carte d’**Accueil** ; sinon le Domaine reste en brouillon | `[ ]` Conditionné |
+| **Domaine Fourniture & intégration de solutions techniques** | Catalogue réel et autorisations de distribution / de marque | `domaines.readiness` + `capacityProof` du Domaine | Page du Domaine ; aucune Prestation présentée comme Rubrique | `[ ]` Conditionné |
+| **Adresse comme point d’accueil** (carte et horaires) | Confirmation écrite que l’adresse est un point d’accueil et autorisation d’affichage | `companyIdentity.coordonnees` | Page **Contact** | `[ ]` Omis |
+| **Décision définitive : téléphone et réseaux sociaux** | Pièces de vérification, ou décision d’omission définitive | `companyIdentity.coordonnees` | Pied de page, **Contact**, JSON-LD | `[ ]` Omis provisoirement |
+| **Offres d’emploi en cours** | Liste des postes (intitulé, contrat, lieu, résumé, description, clôture) ou confirmation qu’il n’y en a pas ; décision « courriel uniquement » | Collection `jobs` et `companyIdentity.cndpReceipts.f113` | Page utilitaire **Carrières** ; aucun formulaire ni CV en ligne | `[ ]` À fournir |
+| **Brochure PDF institutionnelle** | PDF de la brochure, avec titre, version et date de téléversement | `companyIdentity.brochure.pdf` | Apparaît automatiquement sur **À propos**, **Contact** et dans le pied de page ; **aucun lien ni emplacement vide quand elle est absente** | `[ ]` À fournir |
+| **Pièces jointes techniques au devis** | Reçu F-211 enregistré, décision d’activation, analyse anti-virus et limites de taille et de type | `companyIdentity.cndpReceipts.f211` (check-list) et dossier CNDP | Pièces transmises par relais SMTP **sans conservation** en base ni en stockage d’objets | `[ ]` Non activé |
+| **Traduction anglaise humaine** | Traduction livrée par une personne, validation écrite du propriétaire et décision de Phase 2 — ce n’est pas un **Élément conditionné**, mais une décision de phase | Dossier de décision hors back-office ; l’**Administrateur** publie les pages depuis le back-office | Pages traduites sous le préfixe anglais réservé, sans modifier les slugs français | `[ ]` Aucune traduction, aucun budget |
 
-## 3. Palier P3 — à fournir pour ouvrir Actualités et les études de cas
+---
 
-| Preuve attendue | Page / palier | Barrière actuelle | Où c’est enregistré | Statut |
+## 3. Phase 3 — Actualités et étude exploratoire
+
+| Élément conditionné | Preuve documentaire exacte | Où l’Administrateur l’enregistre dans le back-office | Surface déverrouillée | Statut |
 |---|---|---|---|---|
-| **Premier communiqué** validé par le conseil juridique (`legalReviewed` + référence) | Actualités (P3) | `actualitesLive` ; le CMS modélise les communiqués, la route reste 404 | `docs/content/content-model.md` §9.1 ; `docs/build/cms.md` §4.2 ; CNDP §12 | `[ ]` Aucun communiqué |
-| **Politique éditoriale** : six communiqués par an maximum, pas de blog, pas d’auteurs | Actualités (P3) | `actualitesLive` + plafond en code | `docs/content/content-model.md` §9.1 ; `collections/Communiques.ts` | `[ ]` Règle en place, contenu à venir |
-| **Trois études de cas nommées et autorisées** (autorisation client + preuve, ou carte anonymisée avec référence de preuve) | Fiches réalisations `/realisations/{slug}` (P3) | `caseStudiesLive` (famille fermée) | `docs/content/realisations-strategy.md` §4 ; `collections/Projects.ts` | `[ ]` Manquant |
-| **F-113 obtenue** + document de consentement candidat | Carrières, invitation à envoyer un CV (P3) | `recrutementMailboxLive` ; pas de formulaire ni d’upload construit (#12) | CNDP §4.2, §12 ; `docs/forms/contact-careers-forms.md` | `[ ]` Non déposée |
-| **Intégration Odoo** — aucune étude, aucune connexion | — | DEV-004 : hors périmètre | `docs/cdc/deviation-register.md` DEV-004 | `—` Non prévu |
-| **Médiathèque** — non modélisée au lancement | Médiathèque (P3) | `mediathequeLive` ; aucun global CMS (décision #30) | `docs/build/cms.md` §13 ; `lib/payload/content-map.ts` | `—` Non construite |
+| **Première Actualité** et suivantes | Référence de relecture juridique (`legalReviewed` + `legalReviewRef`) ; image autorisée si présente | Collection `actualites` | Rubrique **Actualités** avec les quatre formats guidés : **Chantier**, **Salon / Événement**, **Nouvel équipement**, **Partenariat** | `[ ]` Aucune Actualité |
+| **Volume annuel des Actualités** | Décision enregistrée : six **Actualités** par an maximum, avertissement à cinq ; aucun auteur, commentaire, flux RSS ni ton journalistique (loi 88-13) | Règle de la collection `actualites` | Rubrique **Actualités**, sans fonctionnalité de journal | `[ ]` Règle en place, contenu à venir |
+| **Réalisations suivantes** | Pour chaque fiche : référence interne de contrat ou de dossier, Mode choisi, autorisation client écrite en **Mode nominatif**, droits d’image ; **aucun seuil de trois études de cas** | Collection `realisations` : `internalReference`, `mode`, `clientAuthorizationRef`, galerie | Cartes et **Fiches Réalisation** dès la première ; onglets de filtre à partir de deux **Domaines d’activité** publiés | `[ ]` En attente |
+| **Étude Odoo** | Aucune étude engagée, aucune connexion : élément à visée exploratoire uniquement | Dossier de décision hors back-office | **Phase 3**, étude seulement ; aucun périmètre ajouté aux Phase 1 et Phase 2 | `—` Étude seulement |
+
+---
 
 ## 4. Traduction : la règle d’approbation
 
-- Le site est **français au lancement** ; l’anglais est P2 (DEV-002) et suppose une **traduction humaine
-  professionnelle**, pas une traduction automatique.
-- Preuve attendue : la traduction livrée, la **validation écrite du propriétaire** (ou du gérant) et la
-  décision de palier. Tant qu’elle n’est pas fournie, `/en` reste un 404.
-- L’arabe n’est pas traduit au lancement : seules la structure et les jetons compatibles RTL sont prévus.
+- Le site est **français à la racine**, sans préfixe, et le demeure en Phase 1. L’anglais est réservé à la **Phase 2** et suppose une **traduction humaine professionnelle** — jamais une traduction automatique.
+- Preuve attendue : traduction livrée, **validation écrite du propriétaire** et décision de phase. Tant qu’elles manquent, les pages traduites ne sont pas publiées.
+- Le préfixe anglais est distinct et ne modifie aucun slug français ; aucun `/fr/` n’est introduit. Les règles de mise en page compatibles avec une écriture de droite à gauche sont conservées, sans traduction arabe dans cette phase.
+
+---
 
 ## 5. Ce que le dépôt ne peut pas fournir seul
 
-Dernière relecture : ces éléments sont des **actions humaines ou externes**, pas des livrables du
-dépôt. Ils restent donc ouverts même si le gate technique passe :
+Ces éléments sont des **actions humaines ou externes**, pas des **Preuves documentaires** du back-office. Ils restent donc ouverts même quand le tableau de bord de conformité est vert :
 
-- l’enregistrement de la séance de formation et la signature du propriétaire (`formation.md`) ;
-- la fiche de propriété signée et les accès réellement transférés (`ownership.md`) ;
-- le déploiement et les vérifications sur le staging réel (`docs/ops/external-steps.md`) ;
-- les dépôts CNDP F-211 / F-113 / F-214 / F-118 et les récépissés ;
-- les contenus et preuves listés ci-dessus, en particulier les autorisations clients, le RC, les
-  certificats ONEE et les boîtes mail ;
-- le sign-off du structeur sur `docs/cdc/deviation-register.md` ;
-- l’audit P1 du ticket #33 (`docs/build/p1-audit.md`), à lire avant toute ouverture publique.
+- [ ] séance de formation de 2 h enregistrée et sign-off ([formation](formation.md)) ;
+- [ ] fiche de propriété signée et accès réellement transférés ([ownership](ownership.md)) ;
+- [ ] déploiement et vérifications sur le staging réel, restauration testée ([étapes externes](../ops/external-steps.md), [runbook](../ops/runbook.md)) ;
+- [ ] dépôts CNDP F-211, F-113, F-214 et F-118 avec récépissés ([déclarations et conformité](../legal/cndp-filings-launch-compliance.md)) ;
+- [ ] relecture juridique des Pages utilitaires légales et des avis ([pages légales](../legal/analytics-consent-legal-pages.md)) ;
+- [ ] audit de la Phase 1 (ticket #33, `docs/build/p1-audit.md`), à lire avant toute ouverture publique.
+
+Les documents historiques ([comparaison](../spec/cahier-vs-spec.md), [registre des écarts](../cdc/deviation-register.md)) sont conservés à titre documentaire et ne font plus autorité depuis [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) : aucune décision nouvelle ne doit s’y appuyer.
+
+---
+
+## 6. Références
+
+- [Référentiel éditorial](../spec/referentiel-editorial.md) · [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) · [glossaire domaine racine](../../GLOSSARY.md).
+- [Registre des faits](../company/facts-register.md) §9 (actions de l’Administrateur) · [guide de l’Administrateur](guide-editeur.md).
+- [Architecture de l’information](../content/information-architecture.md) · [modèle de contenu et UX du back-office](../content/content-model.md) · [stratégie des réalisations](../content/realisations-strategy.md).
+- [Direction de marque](../brand/brand-direction.md) · [formulaires contact et carrières](../forms/contact-careers-forms.md).
