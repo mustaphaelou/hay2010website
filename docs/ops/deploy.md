@@ -158,6 +158,49 @@ Recorded in [`docs/ops/external-steps.md`](external-steps.md) §2. Summary:
   which is why tag pinning is the documented path;
 - no build commands, no automatic migrations on start, no preview deployments.
 
+### Production Compose stack (ticket #76)
+
+For a Coolify **Docker Compose** application deployed from `main`, the root
+[`docker-compose.yml`](../../docker-compose.yml) is the single stack definition.
+It builds the unmodified `Dockerfile`: `web` uses the `runner` target (internal
+port 3000 only, no host port, Dockerfile healthcheck inherited, waits for a
+healthy database), `hay2010-postgres` pins `postgres:17-alpine` with the sole
+named volume `postgres_data`, and `migrator` uses the `migrator` target behind an
+opt-in `migrate` profile with `restart: "no"`. No service sets `container_name`,
+so rolling deploys and co-located staging/production stacks do not collide.
+
+This is the Compose deployment path added by #76; it does not change the GHCR
+image pipeline above for image-based Coolify applications. A Compose application
+builds on the VPS, so use it only where the host meets the ≥8 GB guidance in
+`docs/hosting/deployment-decision.md` §3.2; CI-built image tags stay the rollback
+unit for image deployments. The `postgres_data` volume is persistence, not an
+off-VPS backup: the nightly `pg_dump` to `hay2010-backups` remains a separate
+operator/Coolify schedule (`scripts/backup-postgres.sh`).
+
+Core production variables (`POSTGRES_PASSWORD`, `PAYLOAD_SECRET`,
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `NEXT_PUBLIC_SERVER_URL`) fail fast at
+config time. `DATABASE_URL` is derived from the `POSTGRES_*` values when unset
+and an explicit value overrides it; `CONTENT_SOURCE=cms`, `SITE_ENV=production`
+and `FORMS_ENABLED=false` are the overridable defaults. `APP_VERSION` falls back
+to Coolify's `SOURCE_COMMIT`. See [`.env.example`](../../.env.example) for the
+safe placeholders and the URL-safe password guidance.
+
+An ordinary deploy never runs migrations. After a backup, run them explicitly:
+
+```bash
+docker compose --profile migrate run --rm migrator
+npm run migrate:status   # with the deployment's DATABASE_URL
+```
+
+Verification path (config checks need only the Compose CLI; the live smoke test
+needs a Docker daemon and uses an isolated project name with full `down -v`
+teardown):
+
+```bash
+npm run verify:compose        # fail-fast, derivation, overrides, profile isolation, structure
+npm run verify:compose:live   # + build both targets, Postgres/web health, migrations, /admin/login
+```
+
 ## 6. Verification after a deploy
 
 1. Deployment log: `finished`, container healthy.

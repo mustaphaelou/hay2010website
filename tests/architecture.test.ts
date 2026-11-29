@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
+import yaml from "js-yaml"
 import { describe, expect, it } from "vitest"
 
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
@@ -602,5 +603,266 @@ describe("documentation integrity (#46/#55)", () => {
       broken,
       "relative Markdown links in active docs must resolve to repository files"
     ).toEqual([])
+  })
+})
+
+/**
+ * Production Compose stack (#76).
+ *
+ * These are the Docker-free, structural half of the ticket's verification: the
+ * merge gate must reject a published Postgres port, a hardcoded container name,
+ * an unpinned image, automatic migrations, a missing fail-fast guard or a secret
+ * in the template without starting a daemon. The behavioural half lives in
+ * `scripts/verify-compose.mjs` (Compose config resolution and an optional live
+ * stack); neither suite asserts YAML indentation or comment wording.
+ */
+describe("production Compose stack (#76)", () => {
+  const COMPOSE_FILE = "docker-compose.yml"
+  const ENV_TEMPLATE = ".env.example"
+  /** Coolify injects this one; operators never set it in the env template. */
+  const COOLIFY_INJECTED = ["SOURCE_COMMIT"]
+  const CORE_SECRETS = [
+    "POSTGRES_PASSWORD",
+    "PAYLOAD_SECRET",
+    "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
+    "NEXT_PUBLIC_SERVER_URL",
+  ]
+  const OPTIONAL_VARIABLES = [
+    "REVALIDATE_SECRET",
+    "S3_ENDPOINT",
+    "S3_REGION",
+    "S3_BUCKET",
+    "S3_ACCESS_KEY_ID",
+    "S3_SECRET_ACCESS_KEY",
+    "S3_PUBLIC_URL",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_SECURE",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+    "MAIL_FROM",
+    "MAIL_TO_CONTACT",
+    "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+    "TURNSTILE_SECRET_KEY",
+  ]
+
+  interface ComposeService {
+    build?: {
+      context?: string
+      dockerfile?: string
+      target?: string
+      args?: Record<string, string>
+    }
+    image?: string
+    profiles?: string[]
+    restart?: string
+    environment?: Record<string, string>
+    depends_on?: Record<string, { condition?: string }>
+    expose?: string[]
+    ports?: string[]
+    volumes?: string[]
+    healthcheck?: { test?: unknown }
+    container_name?: string
+  }
+
+  interface ComposeConfig {
+    services: Record<string, ComposeService>
+    volumes?: Record<string, unknown>
+  }
+
+  function composeText(): string {
+    return readFileSync(path.join(ROOT, COMPOSE_FILE), "utf8")
+  }
+
+  function compose(): ComposeConfig {
+    return yaml.load(composeText()) as ComposeConfig
+  }
+
+  function envTemplate(): string {
+    return readFileSync(path.join(ROOT, ENV_TEMPLATE), "utf8")
+  }
+
+  it("declares the web, database and migration services with a pinned Postgres image", () => {
+    const config = compose()
+    expect(Object.keys(config.services).sort()).toEqual([
+      "hay2010-postgres",
+      "migrator",
+      "web",
+    ])
+    expect(config.services["hay2010-postgres"].image).toBe("postgres:17-alpine")
+  })
+
+  it("never names a container or publishes a host port", () => {
+    const config = compose()
+    expect(
+      config,
+      "a top-level name would fix the project namespace and collide across environments"
+    ).not.toHaveProperty("name")
+    const services = Object.values(config.services)
+    expect(
+      services.filter((service) => "container_name" in service),
+      "Coolify rolling deploys and co-located environments need generated names"
+    ).toEqual([])
+    expect(
+      services.filter((service) => "ports" in service),
+      "no service may bind a host port; Traefik reaches web over the Docker network"
+    ).toEqual([])
+    expect(compose().services.web.expose).toContain("3000")
+  })
+
+  it("keeps migrations opt-in, one-shot and non-restarting", () => {
+    const { migrator, web, "hay2010-postgres": postgres } = compose().services
+    expect(migrator.profiles).toEqual(["migrate"])
+    expect(migrator.restart).toBe("no")
+    expect(web.profiles).toBeUndefined()
+    expect(postgres.profiles).toBeUndefined()
+    expect(web.restart).toBe("unless-stopped")
+    expect(postgres.restart).toBe("unless-stopped")
+  })
+
+  it("builds both application services from the unmodified Dockerfile targets", () => {
+    const { web, migrator } = compose().services
+    for (const [name, service] of [
+      ["web", web],
+      ["migrator", migrator],
+    ] as const) {
+      expect(service.build?.context, `${name} build context`).toBe(".")
+      expect(service.build?.dockerfile, `${name} Dockerfile`).toBe("Dockerfile")
+    }
+    expect(web.build?.target).toBe("runner")
+    expect(migrator.build?.target).toBe("migrator")
+  })
+
+  it("gates both application services on a healthy database", () => {
+    const { web, migrator, "hay2010-postgres": postgres } = compose().services
+    for (const [name, service] of [
+      ["web", web],
+      ["migrator", migrator],
+    ] as const) {
+      expect(
+        service.depends_on?.["hay2010-postgres"]?.condition,
+        `${name} must wait for Postgres readiness`
+      ).toBe("service_healthy")
+    }
+    expect(
+      JSON.stringify(postgres.healthcheck?.test),
+      "Postgres needs a native readiness probe"
+    ).toContain("pg_isready")
+    // The runner stage already defines the HTTP probe; redefining it here would
+    // couple the stack to a second copy of the Dockerfile healthcheck.
+    expect(web.healthcheck, "web must inherit the Dockerfile HEALTHCHECK").toBeUndefined()
+  })
+
+  it("persists only the Postgres data directory in one named volume", () => {
+    const config = compose()
+    expect(Object.keys(config.volumes ?? {})).toEqual(["postgres_data"])
+    expect(config.services["hay2010-postgres"].volumes).toEqual([
+      "postgres_data:/var/lib/postgresql/data",
+    ])
+    for (const name of ["web", "migrator"]) {
+      expect(config.services[name].volumes, `${name} must stay ephemeral`).toBeUndefined()
+    }
+  })
+
+  it("fails fast on all four core production variables", () => {
+    const text = composeText()
+    for (const variable of CORE_SECRETS) {
+      expect(
+        text,
+        `${variable} must use a fail-fast Compose interpolation`
+      ).toMatch(new RegExp(`\\$\\{${variable}:\\?`))
+    }
+    const { web, "hay2010-postgres": postgres } = compose().services
+    for (const variable of CORE_SECRETS.filter((name) => name !== "POSTGRES_PASSWORD")) {
+      expect(web.environment, `${variable} must reach the web container`).toHaveProperty(
+        variable
+      )
+    }
+    expect(postgres.environment).toHaveProperty("POSTGRES_PASSWORD")
+  })
+
+  it("derives DATABASE_URL by default and shares one connection string with the migrator", () => {
+    const { web, migrator } = compose().services
+    const url = web.environment?.DATABASE_URL ?? ""
+    expect(url).toMatch(/^\$\{DATABASE_URL:-/)
+    expect(url).toContain("${POSTGRES_USER:-")
+    expect(url).toContain("${POSTGRES_PASSWORD:?")
+    expect(url).toContain("@hay2010-postgres:5432/")
+    expect(url).toContain("${POSTGRES_DB:-")
+    expect(
+      migrator.environment?.DATABASE_URL,
+      "the migrator must not reassemble connection flags by hand"
+    ).toBe(url)
+  })
+
+  it("gives web and migrator the exact same environment wiring", () => {
+    const { web, migrator } = compose().services
+    expect(migrator.environment).toEqual(web.environment)
+  })
+
+  it("applies production defaults and passes every optional variable through", () => {
+    const text = composeText()
+    expect(text).toMatch(/\$\{CONTENT_SOURCE:-cms\}/)
+    expect(text).toMatch(/\$\{SITE_ENV:-production\}/)
+    expect(text).toMatch(/\$\{FORMS_ENABLED:-false\}/)
+    expect(text).toMatch(/\$\{APP_VERSION:-\$\{SOURCE_COMMIT:-dev\}\}/)
+    const environment = compose().services.web.environment ?? {}
+    for (const variable of OPTIONAL_VARIABLES) {
+      expect(environment, `${variable} must pass through when configured`).toHaveProperty(
+        variable
+      )
+      expect(
+        String(environment[variable]),
+        `${variable} must stay optional when unset`
+      ).toMatch(new RegExp(`^\\$\\{${variable}:-\\}$`))
+    }
+  })
+
+  it("documents every Compose variable in the environment template", () => {
+    const referenced = new Set(
+      [...composeText().matchAll(/\$\{([A-Z][A-Z0-9_]*)/g)].map((match) => match[1])
+    )
+    for (const name of COOLIFY_INJECTED) referenced.delete(name)
+    // A commented-out example still documents the name (DATABASE_URL is left
+    // unset on purpose so Compose derives it from POSTGRES_*).
+    const documented = new Set(
+      [...envTemplate().matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1])
+    )
+    expect([...referenced].sort()).toEqual([...documented].sort())
+  })
+
+  it("documents safe PostgreSQL placeholders and URL-safe password guidance", () => {
+    const template = envTemplate()
+    for (const line of [
+      "POSTGRES_USER=hay2010",
+      "POSTGRES_DB=hay2010",
+      "POSTGRES_PASSWORD=CHANGE_ME",
+    ]) {
+      expect(template, `${line} must be a documented safe placeholder`).toContain(line)
+    }
+    expect(template, "the internal database hostname must be documented").toContain(
+      "hay2010-postgres:5432"
+    )
+    expect(template, "operators need password-encoding guidance").toMatch(/URL-safe/i)
+    expect(template, "operators need an explicit URL-encoded escape hatch").toMatch(
+      /URL-encoded/i
+    )
+  })
+
+  it("commits no real secret and no mutable image tag", () => {
+    expect(composeText(), "no :latest image may enter the stack").not.toMatch(/:\s*latest\b/)
+    const template = envTemplate()
+    for (const variable of [
+      "PAYLOAD_SECRET",
+      "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
+      "S3_SECRET_ACCESS_KEY",
+      "SMTP_PASSWORD",
+      "TURNSTILE_SECRET_KEY",
+    ]) {
+      expect(
+        template,
+        `${variable} must stay empty in the committed template`
+      ).toMatch(new RegExp(`^${variable}=\\s*$`, "m"))
+    }
   })
 })
