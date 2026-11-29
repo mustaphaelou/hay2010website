@@ -40,7 +40,7 @@ fixture build and the whole `npm test` suite never bundle or boot Payload.
 | `@payloadcms/translations` | 3.94.2 | French admin (`fr` + `en`) |
 | `@payloadcms/storage-s3` | 3.94.2 | R2 **via the S3 API** — do not add `storage-r2` (Workers only) |
 | `graphql` | 16.15.0 | peer `^16.8.1`; do **not** install GraphQL 17 |
-| `sharp` | 0.35.4 | image sizes/crops; prebuilt binary works on Node 26 |
+| `sharp` | 0.35.6 | image sizes/crops; prebuilt binary works on Node 26 |
 | `cross-env` | 7.0.3 | `NODE_OPTIONS=--no-deprecation` in package scripts |
 
 `next` stays 16.4.6 (`@payloadcms/next` peer: `>=16.4.5 <17.0.0`).
