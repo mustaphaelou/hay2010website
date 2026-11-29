@@ -636,7 +636,11 @@ describe("the owner edits, publishes and unpublishes content", () => {
 
     // No rebuild happened between the PATCH and this GET: the Payload
     // afterChange hook invalidated the route (revalidatePath/revalidateTag).
-    const home = await page("/")
+    // Revalidation is asynchronous (the hook fires before Next's re-render
+    // lands), so poll with the shared bounded helper rather than race it.
+    const home = await waitForPage("/", (result) =>
+      result.html.includes(marker)
+    )
     expect(home.status).toBe(200)
     expect(home.html).toContain(marker)
 
@@ -646,7 +650,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       _status: "published",
     })
     expect(restore.status).toBe(200)
-    expect((await page("/")).html).not.toContain(marker)
+    const restored = await waitForPage("/", (result) =>
+      !result.html.includes(marker)
+    )
+    expect(restored.html).not.toContain(marker)
   })
 
   it("uses the owner's metadata title in the head, not in the heading, on all six P1 rubriques (#42)", async () => {
@@ -773,7 +780,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { prestations: { items: editedItems }, _status: "published" },
     })
     expect(edit.status).toBe(200)
-    const editedPage = await page("/domaines-activite/installations-electriques")
+    const editedPage = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 200 && result.html.includes(marker)
+    )
     expect(editedPage.status).toBe(200)
     expect(editedPage.html).toContain(marker)
 
@@ -783,7 +793,11 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "draft" },
     })
     expect(unpublish.status).toBe(200)
-    expect((await page("/domaines-activite/installations-electriques")).status).toBe(404)
+    const gated = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 404
+    )
+    expect(gated.status).toBe(404)
 
     // Republish and restore the seeded prestations.
     const restore = await rest(owner, `/api/domaines/${domain.id}`, {
@@ -796,7 +810,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       },
     })
     expect(restore.status).toBe(200)
-    const restored = await page("/domaines-activite/installations-electriques")
+    const restored = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 200 && !result.html.includes(marker)
+    )
     expect(restored.status).toBe(200)
     expect(restored.html).not.toContain(marker)
   })
@@ -804,7 +821,8 @@ describe("the owner edits, publishes and unpublishes content", () => {
   it("unpublishes a page and republishes it, keeping the record", async () => {
     const unpublish = await patchGlobal(owner, "homepage", { _status: "draft" })
     expect(unpublish.status).toBe(200)
-    expect((await page("/")).status).toBe(404)
+    const gated = await waitForPage("/", (result) => result.status === 404)
+    expect(gated.status).toBe(404)
 
     // The draft is still there (nothing was deleted) but is not public.
     const draft = await getGlobal<GlobalHomepage>(developer, "homepage?draft=true")
@@ -812,7 +830,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
 
     const republish = await patchGlobal(owner, "homepage", { _status: "published" })
     expect(republish.status).toBe(200)
-    const home = await page("/")
+    const home = await waitForPage(
+      "/",
+      (result) => result.status === 200 && result.html.includes(FIXTURE.homepageTitle)
+    )
     expect(home.status).toBe(200)
     expect(home.html).toContain(FIXTURE.homepageTitle)
   })
@@ -838,7 +859,9 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "published" },
     })
     expect(publish.status).toBe(200)
-    const carrieres = await page("/carrieres")
+    const carrieres = await waitForPage("/carrieres", (result) =>
+      result.html.includes("Contrôle #30 — offre publiée")
+    )
     expect(carrieres.html).toContain("Contrôle #30 — offre publiée")
 
     const unpublish = await rest(owner, `/api/jobs/${doc.id}`, {
@@ -846,7 +869,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "draft" },
     })
     expect(unpublish.status).toBe(200)
-    expect((await page("/carrieres")).html).not.toContain("Contrôle #30 — offre publiée")
+    const closed = await waitForPage("/carrieres", (result) =>
+      !result.html.includes("Contrôle #30 — offre publiée")
+    )
+    expect(closed.html).not.toContain("Contrôle #30 — offre publiée")
 
     // A published opening past its closing date is not an opening any more:
     // the content provider filters it even if the record stays published.
@@ -1631,5 +1657,243 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     expect(headings.indexOf("Nos engagements")).toBe(
       headings.indexOf("Réalisations") + 1
     )
+  })
+})
+
+/* ------------------------------------------------------------------------- *
+ * Logo client admin form — bilingual guidelines and live preview (#72)
+ * ------------------------------------------------------------------------- */
+
+/** The admin document as one authenticated role, in the requested admin language. */
+async function adminDocument(
+  path: string,
+  session: Session,
+  language: "fr" | "en"
+): Promise<{ status: number; html: string }> {
+  const response = await fetch(`${BASE_URL}${path}`, {
+    // Payload resolves the admin language from the `payload-lng` cookie first,
+    // then Accept-Language, then its floor (`fr`). No cookie here, so the
+    // header is the mechanism to exercise.
+    headers: headers(session, { "Accept-Language": language }),
+  })
+  return { status: response.status, html: await response.text() }
+}
+
+/** The concatenated CSS of every stylesheet the admin document links. */
+async function linkedStyles(html: string): Promise<string> {
+  const document = parse(html)
+  const hrefs = document
+    .querySelectorAll('link[rel="stylesheet"]')
+    .map((link) => link.getAttribute("href") ?? "")
+    .filter((href) => href.length > 0)
+  let css = ""
+  for (const href of hrefs) {
+    const response = await fetch(new URL(href, BASE_URL).toString())
+    if (response.ok) css += await response.text()
+  }
+  return css
+}
+
+/**
+ * The two custom field components of the Logo client Add/Edit form (#72):
+ * the always-visible bilingual guidelines box and the live Accueil preview.
+ *
+ * Everything is observed on the server-rendered admin document, the same seam
+ * the rest of this suite uses: the guidelines copy must be in the HTML for the
+ * language Payload resolved, the preview must render the stored mark on the
+ * exact `#ffffff` Accueil surface with its default/hover references, and the
+ * editor must never reach the form.
+ */
+describe("the Logo client admin form guides and previews the mark (#72)", () => {
+  const CREATE_ROUTE = "/admin/collections/client-logos/create"
+  const PREVIEW_NAME = "Delta Éclairage"
+  const PREVIEW_FILENAME = "client-logo-preview.png"
+  let preview: RestClientLogo | null = null
+
+  afterAll(async () => {
+    if (preview) {
+      await rest(developer, `/api/client-logos/${preview.id}`, { method: "DELETE" })
+    }
+  })
+
+  it("renders the French Logo Guidelines box in the create form for the owner and the developer", async () => {
+    for (const [role, session] of [
+      ["owner", owner],
+      ["developer", developer],
+    ] as const) {
+      const create = await adminDocument(CREATE_ROUTE, session, "fr")
+      expect(
+        create.status,
+        `${role} must open the Logo client create form`
+      ).toBe(200)
+      expect(
+        create.html,
+        `the ${role} admin document defaults to French`
+      ).toMatch(/<html[^>]*\blang="fr"/)
+
+      const box = parse(create.html).querySelector("[data-hay-logo-guidelines]")
+      expect(
+        box,
+        "the Logo Guidelines box must be server-rendered inside the form"
+      ).toBeTruthy()
+      expect(box!.getAttribute("data-language")).toBe("fr")
+
+      // Exactly the four rules the ticket requires, under stable markers.
+      for (const rule of ["format", "dimensions", "color", "naming"]) {
+        expect(
+          box!.querySelector(`[data-guideline="${rule}"]`),
+          `the ${rule} rule must be present`
+        ).toBeTruthy()
+      }
+
+      const text = box!.text
+      expect(text).toContain("Guide des logos")
+      expect(text).toContain("Format")
+      expect(text).toContain("Dimensions")
+      expect(text).toContain("Couleur")
+      expect(text).toContain("Nommage")
+      // The four meanings of the required copy.
+      expect(text).toContain("SVG")
+      expect(text).toContain("PNG/WebP")
+      expect(text).toContain("3:1")
+      expect(text).toContain("monochrome")
+      expect(text).toContain("nom exact de l’entreprise")
+    }
+  })
+
+  it("switches the guidelines box to English with the admin language", async () => {
+    const french = await adminDocument(CREATE_ROUTE, owner, "fr")
+    const english = await adminDocument(CREATE_ROUTE, owner, "en")
+    expect(
+      french.html,
+      "the default admin language is French"
+    ).toMatch(/<html[^>]*\blang="fr"/)
+    expect(
+      english.html,
+      "the admin document follows Accept-Language"
+    ).toMatch(/<html[^>]*\blang="en"/)
+
+    const frenchBox = parse(french.html).querySelector("[data-hay-logo-guidelines]")
+    const englishBox = parse(english.html).querySelector("[data-hay-logo-guidelines]")
+    expect(frenchBox!.getAttribute("data-language")).toBe("fr")
+    expect(englishBox!.getAttribute("data-language")).toBe("en")
+
+    const text = englishBox!.text
+    expect(text).toContain("Logo guidelines")
+    for (const rule of ["Format", "Dimensions", "Color", "Naming"]) {
+      expect(text, `the English guidelines must cover ${rule}`).toContain(rule)
+    }
+    expect(text).toContain("transparent PNG/WebP")
+    expect(text).toContain("3:1")
+    expect(text).toContain("grayscale")
+    expect(text).toContain("exact company name")
+    // Only the resolved language is rendered: no French copy alongside it.
+    expect(text).not.toContain("Guide des logos")
+    expect(text).not.toContain("Nommage")
+    expect(text).not.toContain("Couleur")
+
+    // The live preview labels switch with the same admin language.
+    const frenchPreview = parse(french.html).querySelector("[data-hay-logo-preview]")
+    const englishPreview = parse(english.html).querySelector("[data-hay-logo-preview]")
+    expect(frenchPreview!.getAttribute("data-language")).toBe("fr")
+    expect(frenchPreview!.text).toContain("Aperçu sur l’Accueil")
+    expect(englishPreview!.getAttribute("data-language")).toBe("en")
+    expect(englishPreview!.text).toContain("Homepage preview")
+  })
+
+  it("keeps the Logo client form out of the editor's reach", async () => {
+    const denied = await adminDocument(CREATE_ROUTE, editor, "fr")
+    expect(
+      denied.status,
+      "the editor must not open the Logo client create form"
+    ).toBe(404)
+    expect(denied.html).not.toContain("data-hay-logo-guidelines")
+  })
+
+  it("shows the empty preview on the create form", async () => {
+    const create = await adminDocument(CREATE_ROUTE, owner, "fr")
+    expect(create.status).toBe(200)
+    const box = parse(create.html).querySelector("[data-hay-logo-preview]")
+    expect(
+      box,
+      "the live homepage preview must be server-rendered inside the form"
+    ).toBeTruthy()
+    expect(box!.getAttribute("data-state")).toBe("empty")
+    expect(
+      box!.querySelector("[data-hay-logo-preview-empty]"),
+      "an empty form shows the guidance instead of a broken image"
+    ).toBeTruthy()
+    expect(box!.querySelectorAll("img")).toHaveLength(0)
+    expect(box!.text).toContain("Sélectionnez un fichier")
+  })
+
+  it("previews the stored mark on the exact #ffffff Accueil tone, default and hover", async () => {
+    const upload = await uploadClientLogo(owner, {
+      name: PREVIEW_NAME,
+      filename: PREVIEW_FILENAME,
+      bytes: PNG_BYTES,
+      mimeType: "image/png",
+    })
+    expect([200, 201], "the owner must upload the previewed logo").toContain(
+      upload.status
+    )
+    preview = (await restJson<{ doc: RestClientLogo }>(upload)).doc
+
+    for (const [role, session] of [
+      ["owner", owner],
+      ["developer", developer],
+    ] as const) {
+      const edit = await adminDocument(
+        `/admin/collections/client-logos/${preview!.id}`,
+        session,
+        "fr"
+      )
+      expect(edit.status, `${role} must open the Logo client edit form`).toBe(
+        200
+      )
+
+      const box = parse(edit.html).querySelector("[data-hay-logo-preview]")
+      expect(
+        box,
+        "the live homepage preview must be server-rendered inside the edit form"
+      ).toBeTruthy()
+      expect(box!.getAttribute("data-state")).toBe("ready")
+      expect(box!.querySelectorAll("svg")).toHaveLength(0)
+
+      // The exact Accueil surface tone: pure white, not an admin theme colour.
+      const surface = box!.querySelector("[data-hay-logo-preview-surface]")
+      expect(surface, "the preview needs the Accueil surface").toBeTruthy()
+      expect(
+        (surface!.getAttribute("style") ?? "").replace(/\s+/gu, "").toLowerCase()
+      ).toContain("background:#ffffff")
+
+      // Both references: default 55 % opacity and the full-opacity hover.
+      const defaultState = box!.querySelector(
+        '[data-hay-logo-preview-state="default"]'
+      )
+      const hoverState = box!.querySelector(
+        '[data-hay-logo-preview-state="hover"]'
+      )
+      expect(defaultState, "the default 55 % reference must render").toBeTruthy()
+      expect(hoverState, "the full-opacity hover reference must render").toBeTruthy()
+
+      const image = defaultState!.querySelector("img")
+      expect(image, "the preview must use a standard <img>").toBeTruthy()
+      expect(image!.getAttribute("src")).toContain(PREVIEW_FILENAME)
+      expect(image!.getAttribute("alt")).toBe(PREVIEW_NAME)
+      expect(image!.getAttribute("class")).toContain("hay-logo-preview__mark")
+      const hoverImage = hoverState!.querySelector("img")
+      expect(hoverImage!.getAttribute("src")).toContain(PREVIEW_FILENAME)
+      expect(hoverImage!.getAttribute("class")).toContain(
+        "hay-logo-preview__mark--hover"
+      )
+
+      // The mark box metrics are served by the admin stylesheet.
+      const css = await linkedStyles(edit.html)
+      expect(
+        css,
+        "the admin stylesheet must ship the preview mark classes"
+      ).toContain(".hay-logo-preview__mark")
+    }
   })
 })

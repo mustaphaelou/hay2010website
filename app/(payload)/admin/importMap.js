@@ -1,3 +1,5 @@
+import { LogoGuidelines as LogoGuidelines_707fcce9a15a50763ae8fc6d0ea7346e } from '../../../components/admin/client-logos/logo-guidelines'
+import { LogoPreview as LogoPreview_27b3da59b4aaba69c84d572bf9ce6c37 } from '../../../components/admin/client-logos/logo-preview'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { LexicalDiffComponent as LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -27,6 +29,8 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 
 /** @type import('payload').ImportMap */
 export const importMap = {
+  "/components/admin/client-logos/logo-guidelines#LogoGuidelines": LogoGuidelines_707fcce9a15a50763ae8fc6d0ea7346e,
+  "/components/admin/client-logos/logo-preview#LogoPreview": LogoPreview_27b3da59b4aaba69c84d572bf9ce6c37,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#LexicalDiffComponent": LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e,

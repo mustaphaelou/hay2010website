@@ -110,6 +110,18 @@ export const ClientLogos: CollectionConfig = {
   },
   fields: [
     {
+      // Always visible, above the fields: the bilingual preparation guide
+      // (French by default, English when the admin language is English).
+      name: "logoGuidelines",
+      type: "ui",
+      admin: {
+        components: {
+          Field:
+            "/components/admin/client-logos/logo-guidelines#LogoGuidelines",
+        },
+      },
+    },
+    {
       name: "name",
       type: "text",
       required: true,
@@ -131,6 +143,17 @@ export const ClientLogos: CollectionConfig = {
         description: {
           fr: "Un logo actif apparaît dans la bande de l’Accueil. Décochez-le pour le masquer sans le supprimer.",
           en: "An active logo appears in the Accueil strip. Untick it to hide the mark without deleting it.",
+        },
+      },
+    },
+    {
+      // Live Accueil preview of the pending or stored mark, right after the
+      // Active/Hidden toggle: the last thing checked before saving.
+      name: "logoPreview",
+      type: "ui",
+      admin: {
+        components: {
+          Field: "/components/admin/client-logos/logo-preview#LogoPreview",
         },
       },
     },
