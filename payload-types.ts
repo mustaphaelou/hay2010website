@@ -69,6 +69,7 @@ export interface Config {
   collections: {
     users: User;
     media: Media;
+    'client-logos': ClientLogo;
     domaines: Domaine;
     projects: Project;
     jobs: Job;
@@ -82,6 +83,7 @@ export interface Config {
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    'client-logos': ClientLogosSelect<false> | ClientLogosSelect<true>;
     domaines: DomainesSelect<false> | DomainesSelect<true>;
     projects: ProjectsSelect<false> | ProjectsSelect<true>;
     jobs: JobsSelect<false> | JobsSelect<true>;
@@ -265,6 +267,37 @@ export interface Media {
   };
 }
 /**
+ * Client logos shown in the Accueil trust strip. Toggle a logo active or hidden, and drag the rows to choose the display order.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client-logos".
+ */
+export interface ClientLogo {
+  id: number;
+  _order?: string | null;
+  /**
+   * Exact company name, without the word “logo”: it is the back-office title and the image alt text on the site.
+   */
+  name: string;
+  /**
+   * An active logo appears in the Accueil strip. Untick it to hide the mark without deleting it.
+   */
+  isActive?: boolean | null;
+  prefix?: string | null;
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
  * Fiches des domaines d’activité (route /domaines-activite/{slug}). La clé de route est code-owned ; deux domaines restent fermés par une barrière code-owned.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -371,11 +404,11 @@ export interface Domaine {
       | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo?: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -497,11 +530,11 @@ export interface Project {
   featured?: boolean | null;
   publishedAt?: string | null;
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo?: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -583,11 +616,11 @@ export interface Job {
   applicationEmail?: string | null;
   featured?: boolean | null;
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo?: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -650,11 +683,11 @@ export interface Communique {
   legalReviewRef?: string | null;
   featured?: boolean | null;
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo?: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -701,6 +734,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'client-logos';
+        value: number | ClientLogo;
       } | null)
     | ({
         relationTo: 'domaines';
@@ -863,6 +900,28 @@ export interface MediaSelect<T extends boolean = true> {
               filename?: T;
             };
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client-logos_select".
+ */
+export interface ClientLogosSelect<T extends boolean = true> {
+  _order?: T;
+  name?: T;
+  isActive?: T;
+  prefix?: T;
+  _objectKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1245,11 +1304,11 @@ export interface Homepage {
       | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -1356,11 +1415,11 @@ export interface Entreprise {
       | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -1406,11 +1465,11 @@ export interface Metier {
     } | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -1640,11 +1699,11 @@ export interface Realisation {
       | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -1731,11 +1790,11 @@ export interface Contact {
       | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -1784,11 +1843,11 @@ export interface Carriere {
     } | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo?: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**
@@ -1834,11 +1893,11 @@ export interface Actualite {
     } | null;
   };
   /**
-   * Copie approuvée des métadonnées. Les modèles et valeurs par défaut restent code-owned (#32) : ce groupe ne les remplace pas.
+   * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo?: {
     /**
-     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. Laisser vide pour utiliser le titre de la page.
+     * Sans le suffixe de marque « — HAY2010 », ajouté par le code. 55 caractères maximum. Laissé vide : la phrase de lancement code-owned s’applique (le titre de la page pour Accueil, la phrase propre aux cinq autres rubriques P1).
      */
     title?: string | null;
     /**

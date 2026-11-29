@@ -37,6 +37,7 @@ import { buildConfig } from "payload"
 import sharp from "sharp"
 
 import { Communiques } from "./collections/Communiques"
+import { ClientLogos } from "./collections/ClientLogos"
 import { Domaines } from "./collections/Domaines"
 import { Jobs } from "./collections/Jobs"
 import { Media } from "./collections/Media"
@@ -81,7 +82,7 @@ export default buildConfig({
       beforeDashboard: ["/components/admin/dashboard-panels#DashboardPanels"],
     },
   },
-  collections: [Users, Media, Domaines, Projects, Jobs, Communiques],
+  collections: [Users, Media, ClientLogos, Domaines, Projects, Jobs, Communiques],
   globals: [
     Homepage,
     Entreprise,

@@ -17,7 +17,8 @@
  * tests restore what they changed so the suite stays re-runnable on one seed.
  */
 import { parse } from "node-html-parser"
-import { beforeAll, describe, expect, it } from "vitest"
+import type { HTMLElement } from "node-html-parser"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
 
@@ -304,6 +305,142 @@ async function findMedia(filename: string): Promise<RestMedia> {
   const found = media.find((record) => record.filename === filename)
   if (!found) throw new Error(`Seeded media ${filename} not found`)
   return found
+}
+
+/* ------------------------------------------------------------------------- *
+ * Logo client helpers (#68/#69, ADR-0003)
+ * ------------------------------------------------------------------------- */
+
+interface RestClientLogo {
+  id: number
+  name: string
+  isActive?: boolean | null
+  _order?: string | null
+  url?: string | null
+  filename?: string | null
+  mimeType?: string | null
+}
+
+/** The heading of the Accueil trust strip (code-owned French copy). */
+const CLIENT_LOGOS_HEADING = "Ils nous font confiance"
+
+/**
+ * Real, tiny uploads — no binary fixtures are checked in. The bytes are valid
+ * images (a 1×1 PNG, a 1×1 WebP, a minimal SVG): #69 uploads them as-is, and
+ * #70 owns the magic-byte and SVG-safety checks.
+ */
+const PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+)
+const WEBP_BYTES = Buffer.from(
+  "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/vuUAAA=",
+  "base64"
+)
+const SVG_TEXT =
+  '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><text x="4" y="28" font-family="sans-serif" font-size="20">Acme</text></svg>'
+const JPEG_BYTES = Buffer.from(
+  "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AfwD/2Q==",
+  "base64"
+)
+
+/** A Blob-safe copy of an upload payload (Node's Buffer is ArrayBufferLike). */
+function blobPart(bytes: Uint8Array | string): BlobPart {
+  if (typeof bytes === "string") return bytes
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return copy
+}
+
+/**
+ * Upload a Logo client through the REST API exactly like the admin does:
+ * `multipart/form-data` with the fields in `_payload` and the file in `file`.
+ */
+async function uploadClientLogo(
+  session: Session,
+  {
+    name,
+    filename,
+    bytes,
+    mimeType,
+    isActive = true,
+  }: {
+    name: string
+    filename: string
+    bytes: Uint8Array | string
+    mimeType: string
+    isActive?: boolean
+  }
+): Promise<Response> {
+  const form = new FormData()
+  form.set("_payload", JSON.stringify({ name, isActive }))
+  form.set("file", new Blob([blobPart(bytes)], { type: mimeType }), filename)
+  return fetch(`${BASE_URL}/api/client-logos`, {
+    method: "POST",
+    headers: headers(session),
+    body: form,
+  })
+}
+
+/** Replace the file of an existing Logo client (multipart PATCH, like the admin). */
+async function replaceClientLogoFile(
+  session: Session,
+  id: number,
+  {
+    filename,
+    bytes,
+    mimeType,
+  }: { filename: string; bytes: Uint8Array | string; mimeType: string }
+): Promise<Response> {
+  const form = new FormData()
+  // An explicit empty payload keeps the update a pure file replacement.
+  form.set("_payload", JSON.stringify({}))
+  form.set("file", new Blob([blobPart(bytes)], { type: mimeType }), filename)
+  return fetch(`${BASE_URL}/api/client-logos/${id}`, {
+    method: "PATCH",
+    headers: headers(session),
+    body: form,
+  })
+}
+
+/** Payload's native drag-and-drop endpoint (config-level, `/api/reorder`). */
+async function reorderClientLogos(
+  session: Session | null,
+  body: unknown
+): Promise<Response> {
+  return rest(session, "/api/reorder", { method: "POST", body })
+}
+
+/** Direct `section` children of the served `<main>` (the Accueil trame is flat). */
+function sectionsOf(html: string): HTMLElement[] {
+  const document = parse(html)
+  const main = document.querySelector("main")
+  if (!main) throw new Error("the served document has no <main>")
+  return main.childNodes.filter(
+    (node): node is HTMLElement =>
+      node.nodeType === 1 && (node as HTMLElement).tagName === "SECTION"
+  )
+}
+
+function sectionByHeading(html: string, heading: string): HTMLElement {
+  const section = sectionsOf(html).find(
+    (candidate) => candidate.querySelector("h2")?.text.trim() === heading
+  )
+  if (!section) throw new Error(`the homepage must render « ${heading} »`)
+  return section
+}
+
+/** The `<img alt>` values of the trust strip, in document order. */
+function logoAlts(html: string): string[] {
+  return sectionByHeading(html, CLIENT_LOGOS_HEADING)
+    .querySelectorAll("img")
+    .map((image) => image.getAttribute("alt") ?? "")
+}
+
+async function listClientLogos(
+  session: Session | null
+): Promise<RestClientLogo[]> {
+  return listCollection<RestClientLogo>(session, "client-logos")
 }
 
 let developer: Session
@@ -1135,5 +1272,364 @@ describe("gated families cannot be opened from the admin", () => {
     } finally {
       expect((await rest(developer, `/api/projects/${doc.id}`, { method: "DELETE" })).status).toBe(200)
     }
+  })
+})
+
+/**
+ * Logo client — the operational Accueil trust strip (#68/#69, ADR-0003).
+ *
+ * The fixture corpus and the seed publish **zero** Logo client on purpose, so
+ * this suite is where the presence side is proven: an Administrateur (`owner`)
+ * or `developer` uploads SVG/PNG/WebP marks, names them, replaces a file,
+ * reorders through Payload's native endpoint, hides and deletes them; the
+ * editor has no access at all; anonymous REST reads return active records in
+ * display order only; and the served `/` document reflects every change without
+ * a rebuild (the afterChange/afterDelete hooks invalidate the route).
+ *
+ * Records are removed in `afterAll`, so the suite stays re-runnable on one seed
+ * and a failed assertion never leaves a demo mark in the corpus.
+ */
+describe("the Administrateur manages Logos client (#68/#69)", () => {
+  const ALPHA = "Alpha Énergie"
+  const ALPHA_RENAMED = "Alpha Énergie Renouvelée"
+  const BETA = "Bêta Réseaux"
+  const GAMMA = "Gamma Travaux"
+
+  let alpha: RestClientLogo
+  let beta: RestClientLogo
+  let gamma: RestClientLogo
+  let alphaOrder = ""
+  const createdIds: number[] = []
+
+  afterAll(async () => {
+    for (const id of createdIds) {
+      await rest(developer, `/api/client-logos/${id}`, { method: "DELETE" })
+    }
+  })
+
+  it("serves the Logos client admin view to the owner and the developer, never the editor", async () => {
+    for (const [role, session] of [
+      ["owner", owner],
+      ["developer", developer],
+    ] as const) {
+      const response = await fetch(`${BASE_URL}/admin/collections/client-logos`, {
+        headers: headers(session),
+      })
+      expect(
+        response.status,
+        `${role} must open the Logos client admin view`
+      ).toBe(200)
+      expect(
+        await response.text(),
+        "the admin view must use the French collection label"
+      ).toContain("Logos client")
+    }
+
+    // access.admin is owner+developer: Payload does not render the collection
+    // for the editor at all (the list view interrupts in notFound()).
+    const denied = await fetch(`${BASE_URL}/admin/collections/client-logos`, {
+      headers: headers(editor),
+    })
+    expect(
+      denied.status,
+      "the editor must not open the Logos client admin view"
+    ).toBe(404)
+  })
+
+  it("uploads a PNG and renders the band between Réalisations and Nos engagements immediately", async () => {
+    // Fail closed: the seeded corpus has no Logo client at all.
+    expect(await listClientLogos(null)).toEqual([])
+    expect((await page("/")).html).not.toContain(CLIENT_LOGOS_HEADING)
+
+    const created = await uploadClientLogo(owner, {
+      name: ALPHA,
+      filename: "client-logo-alpha.png",
+      bytes: PNG_BYTES,
+      mimeType: "image/png",
+    })
+    expect(
+      [200, 201],
+      "the owner must be able to upload a Logo client"
+    ).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestClientLogo }>(created)
+    alpha = doc
+    alphaOrder = doc._order ?? ""
+    createdIds.push(doc.id)
+    expect(doc.isActive, "a Logo client defaults to active").toBe(true)
+    expect(doc.filename).toBe("client-logo-alpha.png")
+
+    // Anonymous REST: active records only.
+    expect((await listClientLogos(null)).map((logo) => logo.name)).toEqual([
+      ALPHA,
+    ])
+    // Staff read sees the same active record.
+    expect((await listClientLogos(developer)).map((logo) => logo.name)).toEqual([
+      ALPHA,
+    ])
+
+    // No rebuild happened between the POST and this GET: the afterChange hook
+    // invalidated `/`, and the band must be there within the bounded poll.
+    const home = await waitForPage("/", (result) =>
+      result.html.includes(CLIENT_LOGOS_HEADING)
+    )
+    expect(home.status).toBe(200)
+
+    // Directly between Réalisations and Nos engagements, nowhere else.
+    const headings = sectionsOf(home.html).map(
+      (section) => section.querySelector("h2")?.text.trim() ?? ""
+    )
+    const realisations = headings.indexOf("Réalisations")
+    const engagements = headings.indexOf("Nos engagements")
+    const clients = headings.indexOf(CLIENT_LOGOS_HEADING)
+    expect(clients, "the band must be a top-level section").toBeGreaterThan(-1)
+    expect(clients, "the band sits after Réalisations").toBe(realisations + 1)
+    expect(clients, "the band sits before Nos engagements").toBe(engagements - 1)
+
+    const section = sectionByHeading(home.html, CLIENT_LOGOS_HEADING)
+    // Pure white surface with the subtle top rule of the Accueil rhythm.
+    const sectionClasses = section.getAttribute("class") ?? ""
+    expect(sectionClasses).toContain("bg-surface")
+    expect(sectionClasses).toContain("border-t")
+    expect(sectionClasses).toContain("border-line")
+    // The eyebrow heading names the section for assistive technology.
+    const labelledBy = section.getAttribute("aria-labelledby") ?? ""
+    expect(labelledBy).toBeTruthy()
+    expect(section.querySelector(`#${labelledBy}`)?.text.trim()).toBe(
+      CLIENT_LOGOS_HEADING
+    )
+
+    // One non-clickable mark, exact company name as alt, uniform box.
+    expect(section.querySelectorAll("a")).toHaveLength(0)
+    expect(section.querySelectorAll("svg")).toHaveLength(0)
+    const images = section.querySelectorAll("img")
+    expect(images).toHaveLength(1)
+    const image = images[0]
+    expect(image.getAttribute("alt")).toBe(ALPHA)
+    const imageClasses = (image.getAttribute("class") ?? "").split(/\s+/)
+    for (const token of [
+      "h-8",
+      "md:h-10",
+      "max-w-[140px]",
+      "object-contain",
+      "grayscale",
+      "opacity-55",
+      "hover:opacity-100",
+    ]) {
+      expect(
+        imageClasses,
+        `the mark must carry the shared sizing/style token ${token}`
+      ).toContain(token)
+    }
+
+    // The uploaded file is publicly served (the mark is active).
+    const src = image.getAttribute("src") ?? ""
+    expect(src).toContain("client-logo-alpha.png")
+    expect((await page(src)).status).toBe(200)
+
+    // The editor is denied read and every write.
+    expect((await rest(editor, "/api/client-logos")).status).toBe(403)
+    expect(
+      (
+        await uploadClientLogo(editor, {
+          name: "Pirate",
+          filename: "client-logo-pirate.png",
+          bytes: PNG_BYTES,
+          mimeType: "image/png",
+        })
+      ).status
+    ).toBe(403)
+    expect(
+      (
+        await rest(editor, `/api/client-logos/${alpha.id}`, {
+          method: "PATCH",
+          body: { name: "Logo piraté" },
+        })
+      ).status
+    ).toBe(403)
+    expect(
+      (await rest(editor, `/api/client-logos/${alpha.id}`, { method: "DELETE" }))
+        .status
+    ).toBe(403)
+    expect(
+      (
+        await reorderClientLogos(editor, {
+          collectionSlug: "client-logos",
+          docsToMove: [alpha.id],
+          newKeyWillBe: "greater",
+          orderableFieldName: "_order",
+          target: { id: alpha.id, key: alphaOrder },
+        })
+      ).status
+    ).toBe(403)
+    // Anonymous callers cannot write either.
+    expect(
+      (
+        await rest(null, "/api/client-logos", {
+          method: "POST",
+          body: { name: "Anonyme" },
+        })
+      ).status
+    ).toBe(403)
+  })
+
+  it("accepts SVG and WebP marks, refuses other formats, and renders each once", async () => {
+    // The developer uploads this one: both roles own the collection.
+    const webp = await uploadClientLogo(developer, {
+      name: BETA,
+      filename: "client-logo-beta.webp",
+      bytes: WEBP_BYTES,
+      mimeType: "image/webp",
+    })
+    expect([200, 201], "a WebP mark must upload").toContain(webp.status)
+    beta = (await restJson<{ doc: RestClientLogo }>(webp)).doc
+    createdIds.push(beta.id)
+
+    const svg = await uploadClientLogo(owner, {
+      name: GAMMA,
+      filename: "client-logo-gamma.svg",
+      bytes: SVG_TEXT,
+      mimeType: "image/svg+xml",
+    })
+    expect([200, 201], "an SVG mark must upload").toContain(svg.status)
+    gamma = (await restJson<{ doc: RestClientLogo }>(svg)).doc
+    createdIds.push(gamma.id)
+    expect(gamma.mimeType).toBe("image/svg+xml")
+
+    // The static row renders every active mark once, in display order, with no
+    // duplicated DOM entry (#71 owns the marquee; #69 renders the plain row).
+    const home = await waitForPage("/", (result) => result.html.includes(GAMMA))
+    expect(logoAlts(home.html)).toEqual([ALPHA, BETA, GAMMA])
+    const section = sectionByHeading(home.html, CLIENT_LOGOS_HEADING)
+    expect(section.querySelectorAll('[data-slot="client-logo"]')).toHaveLength(
+      3
+    )
+    expect(section.querySelectorAll("img")).toHaveLength(3)
+
+    // The allow-list is SVG/PNG/WebP: a real JPG is refused by the collection.
+    // Payload sniffs image content, so the bytes must really be a JPEG: a PNG
+    // renamed to .jpg is detected as PNG and accepted (#70 owns stricter
+    // magic-byte enforcement).
+    const jpg = await uploadClientLogo(owner, {
+      name: "Photo JPG",
+      filename: "client-logo.jpg",
+      bytes: JPEG_BYTES,
+      mimeType: "image/jpeg",
+    })
+    expect(jpg.status, "a JPG must be rejected by the upload allow-list").toBe(
+      400
+    )
+    expect(await listClientLogos(null)).toHaveLength(3)
+  })
+
+  it("renames, replaces the file, reorders through Payload's endpoint and hides a mark", async () => {
+    // Rename: the alt text follows the exact company name.
+    const rename = await rest(owner, `/api/client-logos/${alpha.id}`, {
+      method: "PATCH",
+      body: { name: ALPHA_RENAMED },
+    })
+    expect(rename.status).toBe(200)
+    const renamed = await waitForPage("/", (result) =>
+      result.html.includes(ALPHA_RENAMED)
+    )
+    expect(logoAlts(renamed.html)).toEqual([ALPHA_RENAMED, BETA, GAMMA])
+
+    // Replace the uploaded file: the served mark points at the new file.
+    const replace = await replaceClientLogoFile(owner, alpha.id, {
+      filename: "client-logo-alpha.svg",
+      bytes: SVG_TEXT,
+      mimeType: "image/svg+xml",
+    })
+    expect(replace.status).toBe(200)
+    const replaced = await waitForPage("/", (result) =>
+      (sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
+        .querySelector("img")
+        ?.getAttribute("src") ?? "").includes("client-logo-alpha.svg")
+    )
+    expect(logoAlts(replaced.html)[0]).toBe(ALPHA_RENAMED)
+
+    // Reorder through Payload's native endpoint: Gamma moves before Alpha.
+    const order = await reorderClientLogos(owner, {
+      collectionSlug: "client-logos",
+      docsToMove: [gamma.id],
+      newKeyWillBe: "less",
+      orderableFieldName: "_order",
+      target: { id: alpha.id, key: alpha._order },
+    })
+    expect(order.status, "the owner must be able to reorder").toBe(200)
+    expect((await listClientLogos(null)).map((logo) => logo.name)).toEqual([
+      GAMMA,
+      ALPHA_RENAMED,
+      BETA,
+    ])
+    const reordered = await waitForPage("/", (result) => {
+      const alts = sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
+        .querySelectorAll("img")
+        .map((image) => image.getAttribute("alt") ?? "")
+      return alts[0] === GAMMA
+    })
+    expect(logoAlts(reordered.html)).toEqual([GAMMA, ALPHA_RENAMED, BETA])
+
+    // Hide: the developer toggles it off — gone from the anonymous API and
+    // from `/`, without a rebuild.
+    const hide = await rest(developer, `/api/client-logos/${beta.id}`, {
+      method: "PATCH",
+      body: { isActive: false },
+    })
+    expect(hide.status).toBe(200)
+    const hidden = await waitForPage("/", (result) => !result.html.includes(BETA))
+    expect(logoAlts(hidden.html)).toEqual([GAMMA, ALPHA_RENAMED])
+    expect((await listClientLogos(null)).map((logo) => logo.name)).toEqual([
+      GAMMA,
+      ALPHA_RENAMED,
+    ])
+    // Staff still see the hidden record (active and hidden are both staff-visible).
+    expect((await listClientLogos(developer)).map((logo) => logo.name)).toContain(
+      BETA
+    )
+
+    // Show it again: the band returns immediately.
+    const show = await rest(owner, `/api/client-logos/${beta.id}`, {
+      method: "PATCH",
+      body: { isActive: true },
+    })
+    expect(show.status).toBe(200)
+    const shown = await waitForPage("/", (result) => result.html.includes(BETA))
+    expect(logoAlts(shown.html)).toEqual([GAMMA, ALPHA_RENAMED, BETA])
+  })
+
+  it("deletes permanently (owner and developer) and hides the band when the last mark is gone", async () => {
+    // ADR-0003: the Administrateur may delete a Logo client permanently — the
+    // one deliberate exception to the developer-only deletion rule.
+    expect(
+      (await rest(developer, `/api/client-logos/${gamma.id}`, { method: "DELETE" }))
+        .status,
+      "the developer may delete a Logo client"
+    ).toBe(200)
+    for (const logo of [alpha, beta]) {
+      expect(
+        (await rest(owner, `/api/client-logos/${logo.id}`, { method: "DELETE" }))
+          .status,
+        `the owner may delete ${logo.name}`
+      ).toBe(200)
+    }
+    createdIds.length = 0
+
+    expect(await listClientLogos(null)).toEqual([])
+
+    // The band is omitted completely: no heading, no section, no orphan mark.
+    const home = await waitForPage("/", (result) =>
+      !result.html.includes(CLIENT_LOGOS_HEADING)
+    )
+    expect(home.status).toBe(200)
+    expect(home.html).not.toContain(CLIENT_LOGOS_HEADING)
+    const headings = sectionsOf(home.html).map(
+      (section) => section.querySelector("h2")?.text.trim() ?? ""
+    )
+    expect(headings).not.toContain(CLIENT_LOGOS_HEADING)
+    // The rest of the trame is untouched: Réalisations is directly followed by
+    // Nos engagements again.
+    expect(headings.indexOf("Nos engagements")).toBe(
+      headings.indexOf("Réalisations") + 1
+    )
   })
 })

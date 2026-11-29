@@ -42,6 +42,7 @@ import type { Config } from "@/payload-types"
 import type {
   ActualiteDocument,
   CareersChannel,
+  ClientLogo,
   ContentBlock,
   ContentLink,
   ContentSource,
@@ -841,6 +842,30 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       } catch {
         return null
       }
+    },
+
+    async getClientLogos(): Promise<readonly ClientLogo[]> {
+      // Active marks only, in the admin's drag-and-drop order. `_order` is
+      // Payload's fractional index (`orderable: true`); `createdAt` is the
+      // stable fallback for a record that predates ordering. `overrideAccess`
+      // is safe because the provider applies the public filter itself.
+      const result = await payload.find({
+        collection: "client-logos",
+        where: { isActive: { equals: true } },
+        depth: 0,
+        limit: 0,
+        pagination: false,
+        sort: ["_order", "createdAt"],
+        overrideAccess: true,
+      })
+      return result.docs.flatMap((doc) => {
+        // An upload always has a URL; a half-written record must never ship a
+        // broken <img>. The local-disk fallback is normalised like any media.
+        const logoUrl = normalizeMediaUrl(doc.url)
+        const name = text(doc.name)
+        if (!logoUrl || !name) return []
+        return [{ id: String(doc.id), name, logoUrl }]
+      })
     },
   }
 }
