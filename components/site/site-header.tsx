@@ -20,6 +20,10 @@ import {
  * The height and the page gutters are tokens shared with `globals.css`
  * (`--header-height`, `--spacing-gutter`), so `scroll-padding-block-start` and
  * the sticky offset can never drift from the rendered bar.
+ *
+ * The badge link presses with a small scale (#59), guarded by `motion-safe`: a
+ * transform never changes layout, and `prefers-reduced-motion: reduce` gets the
+ * link back without motion.
  */
 export async function SiteHeader() {
   const navigation = await getPublishedNavigation()
@@ -31,7 +35,7 @@ export async function SiteHeader() {
         <Link
           href="/"
           aria-label="HAY2010 — accueil"
-          className="flex shrink-0 items-center"
+          className="flex shrink-0 items-center transition-[scale] duration-150 ease-out motion-safe:active:scale-[0.97]"
         >
           <SiteLogo priority />
         </Link>
