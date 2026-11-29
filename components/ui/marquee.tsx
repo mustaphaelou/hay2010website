@@ -2,6 +2,12 @@ import { type ComponentPropsWithoutRef } from "react"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * Local copy of the upstream Magic UI Marquee. `className`, `reverse`,
+ * `vertical` and `repeat` are part of that registry API and are kept so future
+ * registry updates stay a clean copy; today the Accueil uses only
+ * `pauseOnHover` and `repeat={2}` (one track plus its decorative clone).
+ */
 interface MarqueeProps extends ComponentPropsWithoutRef<"div"> {
   /**
    * Optional CSS class name to apply custom styles

@@ -43,7 +43,11 @@ const MARQUEE_THRESHOLD = 4
 const MARQUEE_REPEAT = 2
 
 /**
- * One client mark, shared with the admin preview (#72).
+ * One client mark (#72). Not literally shared with the admin: the preview
+ * deliberately mirrors these constraints in
+ * `components/admin/client-logos/logo-preview.tsx` and `app/(payload)/custom.scss`,
+ * because the Payload admin never loads the site's Tailwind stylesheet. Keep
+ * the two in step — `tests/cms/schema.test.ts` guards the literals on both sides.
  *
  * Uniform box (`h-8 md:h-10`, `max-w-[140px]`, `object-contain`) so disparate
  * brand marks line up; monochrome at 55 % opacity, brightening to 100 % on a

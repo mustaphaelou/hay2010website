@@ -68,16 +68,18 @@ const CMS_IMPORT = /\bfrom\s+["'](?:payload|@payloadcms\/[^"']*)["']/
  * - the admin/config helpers (`lib/payload/`) and the collections/access files
  *   are loaded by `payload.config.ts` only;
  * - `app/(payload)` is Payload's own admin and REST/GraphQL surface;
- * - `components/admin/` holds the custom Payload admin fields (the Logo
- *   client preview uses `@payloadcms/ui` form hooks, #72). They run only
- *   inside the admin, never in the public site's render tree.
+ * - `components/admin/client-logos/` holds the custom Logo client admin fields
+ *   (the preview uses `@payloadcms/ui` form hooks, #72). They run only inside
+ *   the admin, never in the public site's render tree. The exemption is scoped
+ *   to that one directory: any other admin component must still justify itself
+ *   here instead of silently escaping the guard.
  * No `app/(frontend)`, other component or other lib file may be added here.
  */
 const CMS_OWNED_PREFIXES = [
   "lib/content/providers/",
   "lib/payload/",
   "app/(payload)/",
-  "components/admin/",
+  "components/admin/client-logos/",
 ]
 /** A direct import of a provider, which only the adapter may do. */
 const PROVIDER_IMPORT = /\bfrom\s+["']@\/lib\/content\/providers\//

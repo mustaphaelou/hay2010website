@@ -187,16 +187,20 @@ content seam (`getClientLogos()` → `HomeClientLogos`).
   view and `/api/reorder`). Bilingual labels/descriptions (`fr` default, `en`);
   admin group « Accueil ».
 - **Uploads:** allowed MIME types are `image/svg+xml`, `image/png` and
-  `image/webp`; no `imageSizes`, so a vector mark stays vector. A logo over
-  **500 KB (512,000 bytes)** is refused by a `beforeValidate` hook with a
-  French message by default and English when the admin UI language is English
-  (`path: "file"`, so the error lands on the upload input and in the REST
-  validation body); a metadata-only rename/toggle carries no file and is
-  untouched, while replacing a file re-runs the same check (#70). Payload 3.94
-  already sniffs magic bytes and sanitises SVG XML before collection hooks run,
-  so a JPG, a renamed/spoofed file and an SVG containing `<script>`, `on*`
-  handlers, `<foreignObject>` or `javascript:` URIs are refused at HTTP 400
-  (see `lib/payload/client-logo-upload.ts`).
+  `image/webp`; no `imageSizes`, so a vector mark stays vector. One
+  `beforeOperation` hook in `lib/payload/client-logo-upload.ts` owns every
+  user-facing upload error (#70, story 22): a logo over **500 KB (512,000
+  bytes)**, a declared MIME outside the allow-list or magic bytes that do not
+  match it (a renamed JPG), and an SVG containing `<script>`, `on*` handlers,
+  `<foreignObject>` or `javascript:` URIs. Each rule has its own concrete
+  message, French by default and English when the admin UI language is English,
+  attached to `path: "file"` so it lands on the upload input and in the REST
+  validation body. It runs before Payload core's own file checks (3.94 calls
+  `generateFileData → checkFileRestrictions` after `beforeOperation` but before
+  `beforeValidate`), so Payload's English core messages never reach the user —
+  its magic-byte sniffing and SVG sanitiser still run as defence in depth. A
+  metadata-only rename/toggle carries no file and is untouched, while replacing
+  a file re-runs the same checks before Payload deletes the file it replaces.
 - **Access:** `admin`, `create`, `update`, `delete` = `ownerOrDeveloper` (and
   `ownerOrDeveloperAdmin` for the panel); `read` = anonymous active-only,
   staff all, `editor` denied. `owner` deletion is the deliberate ADR-0003
@@ -586,9 +590,9 @@ normalised and compared field by field.
 | publish a named case study without permissions | 400; with permissions 200, detail route still 404 |
 | owner/developer admin `/admin/collections/client-logos` | 200 with the French label; editor → 404 (no access) |
 | owner uploads a PNG/WebP/SVG Logo client | 201; anonymous `/api/client-logos` returns it; `/` renders the band immediately |
-| JPG (or any non-allowed MIME) Logo client upload | 400 from the upload allow-list; a JPG renamed `.png` is detected by its magic bytes and refused too |
+| JPG (or any non-allowed MIME) Logo client upload | 400 `path: "file"` with the localized format message; a JPG renamed `.png` is refused by its magic bytes too |
 | Logo client over 500 KB | 400 `path: "file"` with the limit in French (default) or English (`Accept-Language: en`); exactly 512,000 bytes is accepted |
-| unsafe SVG Logo client (`<script>`, `on*`, `<foreignObject>`, `javascript:`) | 400 security error from Payload's SVG inspection, `path: "file"` |
+| unsafe SVG Logo client (`<script>`, `on*`, `<foreignObject>`, `javascript:`) | 400 with the localized SVG security message, `path: "file"` |
 | replace a Logo client file with an invalid or oversized one | 400 and the stored file (filename, URL, bytes) is unchanged; a valid replacement still applies |
 | owner renames/replaces/toggles a Logo client | `/` shows the new `alt`, the new file and hides the inactive mark without a rebuild |
 | owner reorders via `/api/reorder` | anonymous list and `/` follow the new `_order`; editor reorder → 403 |

@@ -1,94 +1,130 @@
 /**
- * Logo client upload validation (#70) — the one rule Payload does not own.
+ * Logo client upload validation (#70, spec #68) — every user-facing upload
+ * error, localized.
  *
- * A Logo client is served as uploaded (SVG, transparent PNG or WebP), so the
- * collection's `upload.mimeTypes` allow-list and Payload 3.94's pre-hook
- * inspection already reject everything else: `generateFileData →
- * checkFileRestrictions` sniffs magic bytes (a renamed JPG or a spoofed
- * `Content-Type` is refused) and sanitises the SVG XML (`<script>`, `on*`,
- * `<foreignObject>`, `javascript:` URIs, …) **before** any collection hook
- * runs, answering HTTP 400 with a `path: "file"` validation error.
- * Re-implementing those checks here would be unreachable code; their
- * behavioural proof is `tests/cms/client-logos-upload.test.ts`.
+ * A Logo client is served as uploaded (SVG, transparent PNG or WebP). Payload
+ * 3.94 still sniffs magic bytes and sanitises SVG XML in
+ * `generateFileData → checkFileRestrictions`, which is useful defence in depth —
+ * but that core check runs **after** the collection `beforeOperation` hook
+ * (`create.js:73`) and **before** `beforeValidate` (`create.js:135` vs `:183`),
+ * and its messages (`Invalid MIME type: image/jpeg.`,
+ * `SVG file contains potentially harmful content.`) are English regardless of
+ * the admin language. A `beforeValidate`-only hook would therefore arrive too
+ * late, and a format/SVG error would escape unlocalized (story 22).
  *
- * What Payload does not offer is a per-collection file-size ceiling: these
- * hooks add the spec #68 hard maximum of 500 KB (512,000 bytes) on the uploaded
- * buffer, with a French default message and English when the admin UI language
- * is English. `path: "file"` attaches the message to the upload input in the
- * Payload admin form and to the `file` field in the REST validation body.
+ * So this module owns one `beforeOperation` hook for BOTH create and update:
+ * it runs before Payload's own file checks and rejects with a localized
+ * `ValidationError({ errors: [{ message, path: "file" }] })`, which attaches the
+ * message to the upload input in the admin form and to the `file` field in the
+ * REST body. Three rules, each with its own concrete message so callers (and
+ * tests) can tell them apart:
  *
- * Two hooks, one rule, because Payload's update path is destructive *before*
- * document validation:
+ * 1. the 500 KB hard ceiling (512,000 bytes) on the uploaded buffer;
+ * 2. a declared MIME outside the allow-list, or magic bytes that do not match
+ *    the declared type (a renamed JPG is still refused);
+ * 3. an SVG carrying script, an inline `on*` handler, `<foreignObject>` or a
+ *    `javascript:` URI.
  *
- * - `validateClientLogoUpload` (`beforeValidate`) is the create-path gate the
- *   ticket specifies. It runs after `generateFileData`, which is still before
- *   `uploadFiles`, so a rejected logo never reaches disk or the bucket.
- * - `validateClientLogoReplacement` (`beforeOperation`) guards *updates*.
- *   `updateDocument` calls `deleteAssociatedFiles` when a new file is present
- *   **before** the collection `beforeValidate` hooks run (verified in 3.94.2,
- *   `collections/operations/utilities/update.js:91` vs the collection hook
- *   call below it): a `beforeValidate`-only rejection would leave the record
- *   pointing at a deleted file and break the live Accueil. `beforeOperation`
- *   is the earliest collection hook, so refusing an oversized replacement
- *   there leaves the stored file, its bytes and the record untouched.
- *
- * The `!req.file` guard keeps metadata-only updates (rename, Active/Hidden
- * toggle) out of the size rule.
+ * `req.file` is populated by the multipart parser before collection hooks on
+ * both paths (verified in 3.94.2: `create.js:38` and `update.js:43` read it
+ * ahead of `buildBeforeOperation`). The `!req.file` guard keeps metadata-only
+ * PATCHes (rename, Active/Hidden toggle) out of all three rules. Rejecting in
+ * `beforeOperation` also means an oversized/unsafe replacement never reaches
+ * `updateDocument`'s deletion of the file it would have replaced, so the live
+ * Accueil keeps serving the original mark.
  */
 import { ValidationError } from "payload"
-import type {
-  CollectionBeforeOperationHook,
-  CollectionBeforeValidateHook,
-  PayloadRequest,
-} from "payload"
+import type { CollectionBeforeOperationHook, PayloadRequest } from "payload"
 
 /** Hard ceiling of a Logo client mark: 500 KB, i.e. 512,000 bytes (spec #68). */
 export const CLIENT_LOGO_MAX_BYTES = 512_000
 
-const SIZE_MESSAGES = {
-  fr: "Fichier trop volumineux : 500 Ko maximum (512 000 octets).",
-  en: "File too large: 500 KB maximum (512,000 bytes).",
-} as const
+/** The only formats a Logo client may be uploaded as. */
+const ALLOWED_MIME_TYPES = ["image/svg+xml", "image/png", "image/webp"] as const
 
-type Language = keyof typeof SIZE_MESSAGES
+type Language = "fr" | "en"
+type Rule = "size" | "format" | "unsafeSvg"
+
+/** One concrete message per rule per language; French is the fallback. */
+const MESSAGES: Readonly<Record<Rule, Readonly<Record<Language, string>>>> = {
+  size: {
+    fr: "Fichier trop volumineux : 500 Ko maximum (512 000 octets).",
+    en: "File too large: 500 KB maximum (512,000 bytes).",
+  },
+  format: {
+    fr: "Format non pris en charge : seuls les logos SVG, PNG ou WebP sont acceptés.",
+    en: "Unsupported format: only SVG, PNG or WebP logos are accepted.",
+  },
+  unsafeSvg: {
+    fr: "Logo SVG refusé : le fichier contient du code ou des éléments non sûrs (script, gestionnaire d’événements, foreignObject ou URI javascript:).",
+    en: "Unsafe SVG rejected: the file contains script, event handler, foreignObject or javascript: URI content.",
+  },
+}
 
 /** The admin UI language, French unless it is English. */
 function messageLanguage(language: string | undefined): Language {
   return typeof language === "string" && language.startsWith("en") ? "en" : "fr"
 }
 
-/** The localized oversize message for one upload, or `null` when it fits. */
-function oversizeMessage(
-  file: PayloadRequest["file"],
-  language: string | undefined
-): string | null {
-  if (!file) return null
-  const sizeBytes = typeof file.size === "number" ? file.size : (file.data?.length ?? 0)
-  return sizeBytes > CLIENT_LOGO_MAX_BYTES ? SIZE_MESSAGES[messageLanguage(language)] : null
-}
-
-function rejectOversize(message: string): never {
+function reject(message: string): never {
   throw new ValidationError({ errors: [{ message, path: "file" }] })
 }
 
-/** Create-path gate: the uploaded buffer must fit the 500 KB ceiling. */
-export const validateClientLogoUpload: CollectionBeforeValidateHook = ({ data, req }) => {
-  // A metadata-only PATCH carries no new upload: nothing to size-check.
-  const message = oversizeMessage(req.file, req.i18n?.language)
-  if (message) rejectOversize(message)
-  return data
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+/** The bytes really are a PNG, not merely named `*.png`. */
+function isPng(bytes: Buffer): boolean {
+  return bytes.length >= PNG_SIGNATURE.length && bytes.subarray(0, 8).equals(PNG_SIGNATURE)
+}
+
+/** The bytes really are a WebP: a RIFF container with `WEBP` at offset 8. */
+function isWebp(bytes: Buffer): boolean {
+  return (
+    bytes.length >= 12 &&
+    bytes.toString("ascii", 0, 4) === "RIFF" &&
+    bytes.toString("ascii", 8, 12) === "WEBP"
+  )
+}
+
+/** An SVG root after an optional XML declaration, carrying its `xmlns`. */
+function isSvg(bytes: Buffer): boolean {
+  const root = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg\b([^>]*)>/iu.exec(bytes.toString("utf8"))
+  return root !== null && /\bxmlns\s*=/iu.test(root[1])
+}
+
+/** Declared MIME must be allowed AND match what the bytes actually are. */
+function matchesDeclaredFormat(mimeType: string, bytes: Buffer): boolean {
+  if (!(ALLOWED_MIME_TYPES as readonly string[]).includes(mimeType)) return false
+  if (mimeType === "image/png") return isPng(bytes)
+  if (mimeType === "image/webp") return isWebp(bytes)
+  return isSvg(bytes)
+}
+
+/** Script, inline event handler, foreignObject or a `javascript:` URI. */
+function hasUnsafeSvg(bytes: Buffer): boolean {
+  const source = bytes.toString("utf8")
+  return (
+    /<script/iu.test(source) ||
+    /\son[a-z]+\s*=/iu.test(source) ||
+    /<foreignobject/iu.test(source) ||
+    /javascript:/iu.test(source)
+  )
 }
 
 /**
- * Update-path gate, ahead of Payload's deletion of the replaced file (see the
- * module comment). Create operations are handled by `validateClientLogoUpload`
- * so the rule has a single owner per path.
+ * The single upload gate, registered in `beforeOperation` only (see the module
+ * comment for why that is the earliest safe point in Payload 3.94).
  */
-export const validateClientLogoReplacement: CollectionBeforeOperationHook = ({
-  operation,
-  req,
-}) => {
-  if (operation !== "update") return
-  const message = oversizeMessage(req.file, req.i18n?.language)
-  if (message) rejectOversize(message)
+export const validateClientLogoUpload: CollectionBeforeOperationHook = ({ req }) => {
+  const file: PayloadRequest["file"] = req.file
+  // A metadata-only PATCH carries no new upload: nothing to validate.
+  if (!file) return
+
+  const message = (rule: Rule): string => MESSAGES[rule][messageLanguage(req.i18n?.language)]
+  const bytes = file.data ?? Buffer.alloc(0)
+  const sizeBytes = typeof file.size === "number" ? file.size : bytes.length
+
+  if (sizeBytes > CLIENT_LOGO_MAX_BYTES) reject(message("size"))
+  if (!matchesDeclaredFormat(file.mimetype, bytes)) reject(message("format"))
+  if (file.mimetype === "image/svg+xml" && hasUnsafeSvg(bytes)) reject(message("unsafeSvg"))
 }

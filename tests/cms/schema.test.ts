@@ -95,6 +95,15 @@ describe("Payload schema (#30)", () => {
     }
   })
 
+  it("shows the upload/thumbnail column in the client-logos admin list by default", () => {
+    const collection = read("collections/ClientLogos.ts")
+    const columns = /defaultColumns:\s*\[([^\]]*)\]/u.exec(collection)?.[1]
+    expect(columns, "the admin list must declare defaultColumns").toBeTruthy()
+    const names = columns!.split(",").map((column) => column.trim().replace(/["']/gu, ""))
+    // Same pattern as Media: name, the upload thumbnail, active state and date.
+    expect(names).toEqual(["name", "filename", "isActive", "updatedAt"])
+  })
+
   it("commits a storage-independent migration that applies from an empty database", () => {
     const migrationsDir = path.join(ROOT, "migrations")
     const sqlFiles = readdirSync(migrationsDir).filter((file) => file.endsWith(".ts"))
@@ -314,5 +323,47 @@ describe("Logo client admin form (#72)", () => {
     expect(scss).toContain(".hay-logo-preview__mark--hover")
     // The reference token string stays documented in the source.
     expect(scss).toContain("h-8 md:h-10")
+  })
+
+  it("keeps the admin mark constraints literally in step with ClientLogoMark", () => {
+    const mark = read("components/home/home-client-logos.tsx")
+    const scss = read("app/(payload)/custom.scss")
+    const preview = read("components/admin/client-logos/logo-preview.tsx")
+
+    // The Accueil component is the source of truth: pin its Tailwind literals
+    // so changing a constraint here cannot silently leave the mirror behind.
+    for (const token of [
+      "h-8",
+      "md:h-10",
+      "max-w-[140px]",
+      "object-contain",
+      "opacity-55",
+      "grayscale",
+    ]) {
+      expect(mark, `ClientLogoMark must keep ${token}`).toContain(token)
+    }
+
+    // The admin never loads the site's Tailwind stylesheet, so custom.scss
+    // restates the same six constraints as literal CSS.
+    expect(scss, "the mirrored mark box must exist").toContain(".hay-logo-preview__mark")
+    for (const constraint of [
+      "max-width: 140px",
+      "object-fit: contain",
+      "grayscale(1)",
+      "0.55",
+      "2rem",
+      "2.5rem",
+    ]) {
+      expect(scss, `custom.scss must mirror ${constraint}`).toContain(constraint)
+    }
+
+    // The mirrored rules are only real if the preview renders them: the two
+    // <img> marks (default and hover) carry the class names.
+    expect(preview, "the preview mark must use the mirrored class").toContain(
+      "hay-logo-preview__mark"
+    )
+    expect(preview, "the hover reference must use the mirrored class").toContain(
+      "hay-logo-preview__mark--hover"
+    )
   })
 })

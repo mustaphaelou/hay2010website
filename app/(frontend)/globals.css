@@ -815,6 +815,23 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
+ * Motion is opt-in (#68/F5): a track stays still unless the user has expressed
+ * no preference for reduced motion. These rules are deliberately unlayered so
+ * they win over Tailwind's layered `.animate-marquee` utility; the component
+ * still carries that class literal and the keyframes stay in `@theme`, which
+ * is what keeps Tailwind from tree-shaking them away.
+ */
+[data-marquee-track] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-marquee-track] {
+    animation: marquee var(--duration) infinite linear;
+  }
+}
+
+/*
  * Accueil client logos (#68/#71). The marquee is pure CSS, and every track
  * after the first repeats the same client names. Under reduced motion the
  * scroll stops, the decorative clones and edge fades are removed, and the

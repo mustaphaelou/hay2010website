@@ -933,9 +933,24 @@ describe(`accueil — client logos (${scenario.name})`, () => {
     expect(css, "the marquee must ship its keyframes").toMatch(
       /@keyframes\s+marquee\s*\{/
     )
-    expect(css, "the track must animate with the duration token").toMatch(
-      /\.animate-marquee\s*\{[^}]*animation:\s*marquee\s+var\(--duration\)/
-    )
+
+    // Motion is opt-in: the animation declaration lives inside a
+    // `no-preference` media block rather than the bare `.animate-marquee`
+    // utility, so a track stays still by default. Read it with the same
+    // helpers used below for the reduced-motion contract.
+    const noPreference = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    const motionTrack = findRule(cssRules(noPreference), "[data-marquee-track]")
+    expect(
+      motionTrack,
+      "the track must animate only for users with no motion preference"
+    ).toBeTruthy()
+    expect(
+      cssDeclaration(motionTrack?.body ?? "", "animation"),
+      "the opt-in animation must use the duration token"
+    ).toBe("marquee var(--duration) infinite linear")
 
     // One real track plus one decorative copy is seamless because the track
     // fills the band: the loop can never open a gap, whatever the mark widths.

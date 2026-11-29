@@ -19,20 +19,18 @@
  * (prefix `client-logos`, public CDN URL), Payload's local disk under `media/`
  * otherwise. The schema is identical in both environments.
  *
- * Uploads are validated before they are stored (#70): Payload's magic-byte
- * sniffing and SVG sanitiser own the format/security checks (they run before
- * collection hooks), and `lib/payload/client-logo-upload.ts` adds the 500 KB
- * ceiling on the uploaded buffer.
+ * Uploads are validated before they are stored (#70): the `beforeOperation`
+ * hook in `lib/payload/client-logo-upload.ts` owns every user-facing error
+ * (500 KB ceiling, declared/actual format and SVG safety), localized in French
+ * by default and in English on request; Payload core's own sniffing and SVG
+ * sanitiser still run afterwards as defence in depth.
  */
 import path from "node:path"
 
 import type { CollectionConfig } from "payload"
 
 import { ownerOrDeveloper, ownerOrDeveloperAdmin, userRole } from "../access/roles"
-import {
-  validateClientLogoReplacement,
-  validateClientLogoUpload,
-} from "../lib/payload/client-logo-upload"
+import { validateClientLogoUpload } from "../lib/payload/client-logo-upload"
 import {
   CONTENT_TAGS,
   RUBRIQUE_ROUTES,
@@ -46,6 +44,18 @@ import {
  * a `new URL(..., import.meta.url)`, which Turbopack would treat as a module.
  */
 const LOCAL_UPLOADS_DIR = path.join(process.cwd(), "media")
+
+/**
+ * Every write invalidates the Accueil route and both content tags immediately
+ * (no rebuild, no stale cached HTML). Shared by `afterChange` and `afterDelete`
+ * so the two paths cannot drift apart.
+ */
+function invalidateAccueil(): void {
+  invalidateContent({
+    paths: [RUBRIQUE_ROUTES.accueil],
+    tags: [CONTENT_TAGS.homepage, CONTENT_TAGS.clientLogos],
+  })
+}
 
 /**
  * The collection and its access matrix (spec #68 "Access Control & API
@@ -62,7 +72,7 @@ export const ClientLogos: CollectionConfig = {
   },
   admin: {
     useAsTitle: "name",
-    defaultColumns: ["name", "isActive", "updatedAt"],
+    defaultColumns: ["name", "filename", "isActive", "updatedAt"],
     group: { fr: "Accueil", en: "Homepage" },
     description: {
       fr: "Logos des clients affichés dans la bande de confiance de l’Accueil. Activez ou masquez un logo, et faites glisser les lignes pour choisir l’ordre d’affichage.",
@@ -97,29 +107,20 @@ export const ClientLogos: CollectionConfig = {
     delete: ownerOrDeveloper,
   },
   hooks: {
-    // 500 KB ceiling on the incoming buffer (#70). Payload already refused
-    // unsupported formats and unsafe SVG content before these hooks run.
-    // `beforeOperation` guards the update path before Payload deletes the file
-    // being replaced; `beforeValidate` guards creation.
-    beforeOperation: [validateClientLogoReplacement],
-    beforeValidate: [validateClientLogoUpload],
-    // The band is part of `/`: every write must invalidate the Accueil route
-    // and both content tags immediately (no rebuild, no stale cached HTML).
+    // The one localized upload gate (#70): size, declared/actual format and
+    // SVG safety, on both create and update. `beforeOperation` is the earliest
+    // collection hook, so it runs before Payload's own file checks and before
+    // an update can delete the file it would have replaced.
+    beforeOperation: [validateClientLogoUpload],
     afterChange: [
       async ({ doc }) => {
-        invalidateContent({
-          paths: [RUBRIQUE_ROUTES.accueil],
-          tags: [CONTENT_TAGS.homepage, CONTENT_TAGS.clientLogos],
-        })
+        invalidateAccueil()
         return doc
       },
     ],
     afterDelete: [
       async () => {
-        invalidateContent({
-          paths: [RUBRIQUE_ROUTES.accueil],
-          tags: [CONTENT_TAGS.homepage, CONTENT_TAGS.clientLogos],
-        })
+        invalidateAccueil()
       },
     ],
   },
