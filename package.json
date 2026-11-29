@@ -20,6 +20,8 @@
     "test": "node scripts/test-http.mjs",
     "typecheck": "tsc --noEmit",
     "check:ops": "node scripts/check-ops.mjs",
+    "verify:compose": "node scripts/verify-compose.mjs",
+    "verify:compose:live": "node scripts/verify-compose.mjs --live",
     "rehearse:backup": "bash scripts/rehearse-backup-restore.sh",
     "test:cms": "node scripts/test-cms.mjs"
   },
@@ -48,6 +50,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
@@ -55,6 +58,7 @@
     "axe-core": "4.14.1",
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
+    "js-yaml": "^4.3.2",
     "node-html-parser": "^9.0.7",
     "playwright-core": "1.65.1",
     "prettier": "^3.9.10",

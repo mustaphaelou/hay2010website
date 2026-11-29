@@ -1,0 +1,110 @@
+# HAY2010 — production Coolify Compose stack (ticket #76).
+#
+# Deployed from the main branch. The existing multi-stage Dockerfile is used
+# untouched: `web` builds the `runner` stage, the opt-in `migrator` builds the
+# `migrator` stage. Traefik (Coolify) attaches to the internal port 3000; no
+# service publishes a host port and no container name is hardcoded, so rolling
+# deploys and co-located staging/production stacks cannot collide. There is no
+# top-level `name:` either: Coolify sets COMPOSE_PROJECT_NAME per application.
+#
+# Every variable is interpolated explicitly (no `env_file`) so Coolify's
+# Environment Variables UI detects it, while a local Compose invocation still
+# reads a local `.env`. See .env.example for names and safe placeholders.
+#
+# Migrations NEVER run on `docker compose up`: start the stack normally, then
+# run `docker compose --profile migrate run --rm migrator` as an explicit,
+# post-backup operator step. See scripts/verify-compose.mjs.
+
+# Single source of truth for the runtime environment of both long-running `web`
+# and the one-shot `migrator`. An explicit DATABASE_URL wins; otherwise it is
+# derived from the same POSTGRES_* values that initialise the database below.
+# Use URL-safe characters in POSTGRES_PASSWORD (see .env.example), or set a
+# URL-encoded DATABASE_URL explicitly when the password needs reserved chars.
+x-app-environment: &app-environment
+  DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-hay2010}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@hay2010-postgres:5432/${POSTGRES_DB:-hay2010}}
+  PAYLOAD_SECRET: ${PAYLOAD_SECRET:?PAYLOAD_SECRET is required}
+  NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is required}
+  NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:?NEXT_PUBLIC_SERVER_URL is required}
+  # APP_VERSION falls back to Coolify's SOURCE_COMMIT, then to "dev".
+  APP_VERSION: ${APP_VERSION:-${SOURCE_COMMIT:-dev}}
+  CONTENT_SOURCE: ${CONTENT_SOURCE:-cms}
+  SITE_ENV: ${SITE_ENV:-production}
+  FORMS_ENABLED: ${FORMS_ENABLED:-false}
+  # Optional and phase-gated: empty is valid, nothing here blocks a boot.
+  REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+  S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_SECURE: ${SMTP_SECURE:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  MAIL_TO_CONTACT: ${MAIL_TO_CONTACT:-}
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        # Public, build-time values only; secrets are runtime variables.
+        NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:?NEXT_PUBLIC_SERVER_URL is required}
+        APP_VERSION: ${APP_VERSION:-${SOURCE_COMMIT:-dev}}
+    environment: *app-environment
+    expose:
+      - "3000"
+    depends_on:
+      hay2010-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    # No healthcheck override: the runner stage's own HEALTHCHECK probes
+    # /api/health, including the live `SELECT 1` against Postgres.
+
+  hay2010-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hay2010}
+      POSTGRES_DB: ${POSTGRES_DB:-hay2010}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-hay2010} -d ${POSTGRES_DB:-hay2010}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    # No `ports`: the service is reachable only as hay2010-postgres:5432 on the
+    # Compose network, never from the host or the public internet.
+
+  migrator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+      args:
+        NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:?NEXT_PUBLIC_SERVER_URL is required}
+        APP_VERSION: ${APP_VERSION:-${SOURCE_COMMIT:-dev}}
+    profiles:
+      - migrate
+    environment: *app-environment
+    depends_on:
+      hay2010-postgres:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  postgres_data:
