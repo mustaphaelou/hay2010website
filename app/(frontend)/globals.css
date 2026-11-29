@@ -343,6 +343,191 @@ html:has(dialog:modal) {
 }
 
 /*
+ * Touch ergonomics (#60). The drawer is full-screen, so on a notched phone the
+ * close button would sit under the notch and the contact line under the home
+ * indicator. `max()` keeps the 20 px gutter the drawer already had wherever the
+ * inset is zero (`env()` is 0 outside a `viewport-fit=cover` viewport).
+ */
+dialog.site-drawer > .site-drawer-surface {
+  padding-block-start: max(1.25rem, env(safe-area-inset-top));
+  padding-block-end: max(1.25rem, env(safe-area-inset-bottom));
+  padding-inline-start: max(1.25rem, env(safe-area-inset-left));
+  padding-inline-end: max(1.25rem, env(safe-area-inset-right));
+}
+
+/*
+ * Drawer links. Colour and press feedback are not motion, so they stay outside
+ * the reduced-motion query: a visitor who asks for less motion still gets a
+ * pressed state. The clock is the brand §2.7 interface budget (200–300 ms).
+ */
+dialog.site-drawer nav[aria-label="Navigation mobile"] > a {
+  -webkit-tap-highlight-color: transparent;
+  transition: color 200ms var(--ease-out);
+}
+
+dialog.site-drawer nav[aria-label="Navigation mobile"] > a:active {
+  color: var(--color-copper);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  dialog.site-drawer nav[aria-label="Navigation mobile"] > a:hover {
+    color: var(--color-copper);
+  }
+}
+
+/*
+ * Utility links are full-row targets: 44 px minimum block size, the same
+ * pointer target as the trigger and the close button (WCAG 2.5.8).
+ */
+dialog.site-drawer nav[aria-label="Informations"] > a {
+  display: flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-block: 0.25rem;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 200ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+/* A tinted row is a press state that does not touch the text contrast. */
+dialog.site-drawer nav[aria-label="Informations"] > a:active {
+  background-color: color-mix(in oklch, var(--color-line) 70%, transparent);
+}
+
+dialog.site-drawer .site-drawer-logo {
+  transition: opacity 160ms var(--ease-out);
+}
+
+dialog.site-drawer .site-drawer-logo:active {
+  opacity: 0.72;
+}
+
+/*
+ * Drawer motion (#60, brand direction §2.7): the native dialog and its
+ * backdrop fade and rise together on open (240 ms) and leave faster (160 ms).
+ * `display` and `overlay` transition discretely so the dialog stays rendered —
+ * and in the top layer — until the exit finishes; `@starting-style` supplies
+ * the before-open state. Never `scale(0)`: the surface starts 12 px low, which
+ * reads as moving into place rather than growing from nothing.
+ *
+ * Everything is declared inside `no-preference`: under `reduce` no transition
+ * or animation exists, so the drawer opens and closes in one frame. The
+ * rubrique links cascade in 35 ms steps, and only when the dialog is open, so
+ * the no-JS fallback renders them at once. The animation touches opacity and
+ * translate only, so the links stay clickable from the first frame.
+ */
+@keyframes site-drawer-link-in {
+  from {
+    opacity: 0;
+    translate: 0 0.375rem;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.site-drawer {
+    opacity: 0;
+    translate: 0 12px;
+    transition-property: opacity, translate, display, overlay;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.site-drawer[open] {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 240ms;
+  }
+
+  dialog.site-drawer::backdrop {
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.site-drawer[open]::backdrop {
+    opacity: 1;
+    transition-duration: 240ms;
+  }
+
+  @starting-style {
+    dialog.site-drawer[open] {
+      opacity: 0;
+      translate: 0 12px;
+    }
+
+    dialog.site-drawer[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > a {
+    animation: site-drawer-link-in 160ms var(--ease-out) backwards;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(2) {
+    animation-delay: 35ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(3) {
+    animation-delay: 70ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(4) {
+    animation-delay: 105ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(5) {
+    animation-delay: 140ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(6) {
+    animation-delay: 175ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(7) {
+    animation-delay: 210ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(8) {
+    animation-delay: 245ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(9) {
+    animation-delay: 280ms;
+  }
+
+  dialog.site-drawer .site-drawer-logo {
+    transition:
+      opacity 160ms var(--ease-out),
+      scale 120ms var(--ease-out);
+  }
+
+  dialog.site-drawer .site-drawer-logo:active {
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.site-drawer,
+  dialog.site-drawer::backdrop {
+    animation: none;
+    transition: none;
+  }
+
+  dialog.site-drawer nav[aria-label="Navigation mobile"] > a {
+    animation: none;
+  }
+}
+
+/*
  * Homepage hero motion (brand direction §2.7): one Ken Burns pass on the hero
  * photograph (22 s) and a staggered rise of the hero copy lines (#61). Motion
  * is opt-in: the animations are only declared inside `prefers-reduced-motion:
