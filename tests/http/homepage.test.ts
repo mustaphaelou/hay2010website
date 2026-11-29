@@ -116,6 +116,87 @@ async function fetchHomepage() {
   return { page, canonical, main: canonical.main }
 }
 
+/** The CSS the homepage ships, as one document. */
+async function homepageCss(): Promise<string> {
+  const page = await fetchPage(HOMEPAGE)
+  return (await fetchStylesheets(page))
+    .map((stylesheet) => stylesheet.text)
+    .join("\n")
+}
+
+/** The brace-balanced body of the CSS block that opens at `openBrace`. */
+function blockBody(css: string, openBrace: number): string {
+  let depth = 0
+  for (let index = openBrace; index < css.length; index += 1) {
+    if (css[index] === "{") depth += 1
+    else if (css[index] === "}") {
+      depth -= 1
+      if (depth === 0) return css.slice(openBrace + 1, index)
+    }
+  }
+  throw new Error("the served stylesheet contains an unbalanced block")
+}
+
+/** Bodies of every `@media (prefers-reduced-motion: <preference>)` block. */
+function reducedMotionBlocks(
+  css: string,
+  preference: "no-preference" | "reduce"
+): string[] {
+  const pattern = new RegExp(
+    `@media\\s*\\(\\s*prefers-reduced-motion\\s*:\\s*${preference}\\s*\\)\\s*\\{`,
+    "gu"
+  )
+  const blocks: string[] = []
+  for (const match of css.matchAll(pattern)) {
+    blocks.push(blockBody(css, match.index + match[0].length - 1))
+  }
+  return blocks
+}
+
+/** One flat CSS rule; `selector` is whitespace-insensitive. */
+interface CssRule {
+  readonly selector: string
+  readonly body: string
+}
+
+function cssRules(block: string): CssRule[] {
+  return [...block.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((match) => ({
+    selector: match[1].replace(/\s+/gu, ""),
+    body: match[2],
+  }))
+}
+
+/** A rule whose selector list contains `selector`, minifier-tolerant. */
+function findRule(
+  rules: readonly CssRule[],
+  selector: string
+): CssRule | undefined {
+  const wanted = selector.replace(/\s+/gu, "")
+  return rules.find((rule) => rule.selector.split(",").includes(wanted))
+}
+
+/** One declaration's value from a rule body, tolerant of minified spacing. */
+function cssDeclaration(body: string, property: string): string | null {
+  const pattern = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "u")
+  return pattern.exec(body)?.[1]?.trim() ?? null
+}
+
+/** A CSS time (`500ms`, `.5s`) in milliseconds. */
+function cssTimeMs(value: string): number {
+  const match = /^(-?\d*\.?\d+)(ms|s)$/u.exec(value.trim())
+  if (!match) throw new Error(`not a CSS time: ${value}`)
+  const amount = Number(match[1])
+  return match[2] === "s" ? amount * 1000 : amount
+}
+
+/** A CSS length (`12px`, `.75rem`) in pixels. */
+function cssLengthPx(value: string): number {
+  const match = /^(-?\d*\.?\d+)(px|rem)$/u.exec(value.trim())
+  if (!match) throw new Error(`not a CSS length: ${value}`)
+  const amount = Number(match[1])
+  return match[2] === "rem" ? amount * 16 : amount
+}
+
 describe(`accueil — composition (${scenario.name})`, () => {
   it("serves a French homepage with exactly one h1 outside the shell", async () => {
     const { canonical } = await fetchHomepage()
@@ -488,6 +569,139 @@ describe(`accueil — motion and metadata (${scenario.name})`, () => {
     )
     expect(css, "reduced motion must disable the animation").toMatch(
       /animation:\s*none/
+    )
+  })
+
+  it("stages the hero copy into a 50 ms cascade within the 700 ms budget", async () => {
+    const css = await homepageCss()
+
+    // The cascade is motion, so it is declared only for visitors who accept it.
+    const motionBlocks = reducedMotionBlocks(css, "no-preference")
+    expect(motionBlocks, "hero motion must be opted in").not.toHaveLength(0)
+    const motion = motionBlocks.join("\n")
+    const rules = cssRules(motion)
+
+    const staged = findRule(rules, ".accueil-hero-copy > *")
+    expect(
+      staged,
+      "the hero copy must stage its own lines instead of rising as one slab"
+    ).toBeDefined()
+    const shorthand = cssDeclaration(staged?.body ?? "", "animation") ?? ""
+    expect(shorthand, "the staged lines run the rise animation").toMatch(
+      /accueil-rise/u
+    )
+    expect(shorthand, "the brand ease-out curve drives the rise").toContain(
+      "var(--ease-out)"
+    )
+    const duration = /(\d*\.?\d+(?:ms|s))/u.exec(shorthand)
+    expect(duration, "the rise declares an explicit duration").not.toBeNull()
+    const riseMs = cssTimeMs(duration?.[1] ?? "")
+
+    // The eyebrow leads at 0 ms; the other three lines follow in 50 ms steps.
+    const delays = rules
+      .filter((rule) =>
+        /^\.accueil-hero-copy>:nth-child\(\d+\)$/u.test(rule.selector)
+      )
+      .map((rule) => ({
+        order: Number(/nth-child\((\d+)\)/u.exec(rule.selector)?.[1]),
+        delay: cssTimeMs(cssDeclaration(rule.body, "animation-delay") ?? "0ms"),
+      }))
+      .sort((left, right) => left.order - right.order)
+
+    expect(delays.map((entry) => entry.order)).toEqual([2, 3, 4])
+    for (const [index, entry] of delays.entries()) {
+      const previous = index === 0 ? 0 : delays[index - 1].delay
+      const step = entry.delay - previous
+      expect(
+        step,
+        "each line follows the previous one by about 50 ms"
+      ).toBeGreaterThanOrEqual(40)
+      expect(
+        step,
+        "each line follows the previous one by about 50 ms"
+      ).toBeLessThanOrEqual(60)
+    }
+
+    const lastDelay = delays[delays.length - 1].delay
+    expect(
+      lastDelay + riseMs,
+      "the cascade must finish inside the 700 ms hero budget"
+    ).toBeLessThanOrEqual(700)
+
+    // Transform and opacity only: the entrance cannot move layout.
+    const keyframes = /@keyframes\s+accueil-rise\s*\{/u.exec(css)
+    expect(keyframes, "the rise is a named keyframe animation").not.toBeNull()
+    const rise = blockBody(
+      css,
+      (keyframes?.index ?? 0) + (keyframes?.[0].length ?? 0) - 1
+    )
+    const properties = new Set(
+      [...rise.matchAll(/([a-z-]+)\s*:/gu)].map((match) => match[1])
+    )
+    expect([...properties].sort()).toEqual(["opacity", "transform"])
+
+    const riseFrom =
+      /(?:^|\})\s*(?:from|0%)\s*\{([^{}]*)\}/u.exec(rise)?.[1] ?? ""
+    const offset = /translateY\(([^)]+)\)/u.exec(riseFrom)?.[1]
+    expect(offset, "the rise starts below its resting place").toBeDefined()
+    const risePx = cssLengthPx(offset ?? "")
+    expect(risePx, "the rise is a restrained ~12 px").toBeGreaterThanOrEqual(10)
+    expect(risePx, "the rise is a restrained ~12 px").toBeLessThanOrEqual(14)
+
+    // Nothing in the entrance suppresses the pointer or hides the actions.
+    expect(motion, "the entrance must not suppress pointer events").not.toMatch(
+      /pointer-events:\s*none/u
+    )
+    expect(motion, "the entrance must not hide the copy").not.toMatch(
+      /(?:visibility:\s*hidden|display:\s*none)/u
+    )
+  })
+
+  it("keeps the hero actions non-inert from the first frame", async () => {
+    const { main } = await fetchHomepage()
+    const actions = heroOf(main).querySelectorAll("a[href]")
+    expect(
+      actions.length,
+      "the hero must expose its action links"
+    ).toBeGreaterThanOrEqual(2)
+    for (const anchor of actions) {
+      expect(anchor.hasAttribute("inert"), "no inert action").toBe(false)
+      expect(
+        anchor.getAttribute("aria-hidden"),
+        "no action is hidden from assistive technology"
+      ).not.toBe("true")
+      expect(
+        anchor.getAttribute("tabindex"),
+        "no action is removed from the tab order"
+      ).not.toBe("-1")
+    }
+  })
+
+  it("switches every hero animation off under reduced motion", async () => {
+    const css = await homepageCss()
+    const reduceBlocks = reducedMotionBlocks(css, "reduce")
+    expect(reduceBlocks, "reduced motion must be handled").not.toHaveLength(0)
+    const reduce = reduceBlocks.join("\n")
+    const rules = cssRules(reduce)
+
+    const copy = findRule(rules, ".accueil-hero-copy")
+    expect(copy, "the copy container must be switched off").toBeDefined()
+    expect(cssDeclaration(copy?.body ?? "", "animation")).toBe("none")
+
+    const staged = findRule(rules, ".accueil-hero-copy > *")
+    expect(
+      staged,
+      "the staggered copy lines must be switched off"
+    ).toBeDefined()
+    expect(cssDeclaration(staged?.body ?? "", "animation")).toBe("none")
+
+    const photograph = findRule(rules, ".accueil-hero-media img")
+    expect(photograph, "the Ken Burns pass must be switched off").toBeDefined()
+    expect(cssDeclaration(photograph?.body ?? "", "animation")).toBe("none")
+
+    // No line stays parked at opacity 0 once the animation is off.
+    expect(reduce, "reduced motion must not hide the hero").not.toMatch(
+      /opacity:\s*0(?:[;}]|$)/u
     )
   })
 

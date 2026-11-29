@@ -267,9 +267,9 @@ html:has(dialog:modal) {
 
 /*
  * Homepage hero motion (brand direction §2.7): one Ken Burns pass on the hero
- * photograph (22 s) and a single rise on the hero copy (700 ms). Motion is
- * opt-in: the animation is only declared inside `prefers-reduced-motion:
- * no-preference`, and the reduce query switches it off, so the content is
+ * photograph (22 s) and a staggered rise of the hero copy lines (#61). Motion
+ * is opt-in: the animations are only declared inside `prefers-reduced-motion:
+ * no-preference`, and the reduce query switches them off, so the content is
  * visible immediately for visitors who ask for reduced motion. There is no
  * global "set every duration to 0.01 ms" rule: that strips the transitions
  * components declare on purpose.
@@ -286,7 +286,7 @@ html:has(dialog:modal) {
 @keyframes accueil-rise {
   from {
     opacity: 0;
-    transform: translateY(1rem);
+    transform: translateY(0.75rem);
   }
   to {
     opacity: 1;
@@ -299,14 +299,40 @@ html:has(dialog:modal) {
     animation: accueil-ken-burns 22s var(--ease-out) 1 both;
   }
 
-  .accueil-hero-copy {
-    animation: accueil-rise 700ms var(--ease-out) 1 both;
+  /*
+   * The copy rises line by line, not as one slab: the eyebrow leads, then the
+   * headline, the tagline and the action bar follow 50 ms apart. Three steps
+   * plus the 500 ms rise finish at 650 ms, inside the 700 ms hero budget. Only
+   * `transform` and `opacity` animate, so the entrance cannot move layout and
+   * the links stay clickable and focusable from the first frame.
+   */
+  .accueil-hero-copy > * {
+    animation: accueil-rise 500ms var(--ease-out) 1 both;
+  }
+
+  .accueil-hero-copy > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+
+  .accueil-hero-copy > :nth-child(3) {
+    animation-delay: 100ms;
+  }
+
+  .accueil-hero-copy > :nth-child(4) {
+    animation-delay: 150ms;
   }
 }
 
+/*
+ * Reduced motion: the photograph keeps still and every copy line is visible
+ * immediately. The animations are opt-in above, so this is the explicit
+ * statement of the contract; with no animation running, no fill mode can hold
+ * a line at `opacity: 0`.
+ */
 @media (prefers-reduced-motion: reduce) {
   .accueil-hero-media img,
-  .accueil-hero-copy {
+  .accueil-hero-copy,
+  .accueil-hero-copy > * {
     animation: none;
   }
 }
