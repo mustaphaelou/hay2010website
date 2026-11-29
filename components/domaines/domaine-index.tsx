@@ -9,6 +9,10 @@ import { DomaineList } from "@/components/domaines/domaine-list"
  * The index deliberately carries no card grid, no calls to action that the
  * content does not define, and no mention of a gated domain: the list is
  * whatever the seam publishes (docs/build/content-seam.md §5).
+ *
+ * The page uses the shared shell (`max-w-page` + `px-gutter` + `py-section`)
+ * and the shared type roles, so moving between Accueil and this index never
+ * shifts a margin or rescales a paragraph (#57).
  */
 export function DomaineIndex({
   page,
@@ -23,21 +27,17 @@ export function DomaineIndex({
   const showsDomainList = page.blocks.some((block) => block.kind === "domaines")
 
   return (
-    <article className="mx-auto max-w-[1440px] px-5 pt-16 pb-24 lg:px-10 lg:pt-24 lg:pb-32">
+    <article className="mx-auto max-w-page px-gutter py-section">
       <div className="max-w-[46rem]">
-        <h1 className="font-heading text-[clamp(2.5rem,6vw,4.5rem)] leading-[1.02] font-light tracking-[-0.03em] text-ink">
-          {page.title}
-        </h1>
+        <h1 className="text-display text-balance">{page.title}</h1>
 
         {paragraphs.length > 0 ? (
-          <div className="mt-8 space-y-5">
+          <div className="mbs-8 flex flex-col gap-5">
             {paragraphs.map((paragraph, index) => (
               <p
                 key={paragraph}
                 className={
-                  index === 0
-                    ? "text-lg leading-relaxed text-ink lg:text-xl"
-                    : "text-lg leading-relaxed text-body"
+                  index === 0 ? "text-lead text-ink" : "text-copy text-body"
                 }
               >
                 {paragraph}
