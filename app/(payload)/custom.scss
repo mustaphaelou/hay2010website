@@ -5,3 +5,32 @@
  * never by copying component styles. Empty overrides are valid; #30 adds the
  * brand accent and the "Company facts" panel styles.
  */
+
+/*
+ * Live homepage preview of the Logo client form (#72).
+ *
+ * The admin deliberately never loads the site's Tailwind stylesheet (see the
+ * layout comment), so the Accueil mark box is mirrored here with plain CSS.
+ * Source of truth: `components/home/home-client-logos.tsx` —
+ * `h-8 md:h-10` (2rem / 2.5rem from 48rem), `max-w-[140px]`, `object-contain`,
+ * `grayscale`, `opacity-55`, and the full-opacity hover reference.
+ */
+.hay-logo-preview__mark {
+  display: block;
+  height: 2rem; /* h-8 */
+  width: auto;
+  max-width: 140px; /* max-w-[140px] */
+  object-fit: contain; /* object-contain */
+  filter: grayscale(1); /* grayscale */
+  opacity: 0.55; /* opacity-55 */
+}
+
+.hay-logo-preview__mark--hover {
+  opacity: 1; /* hover:opacity-100 reference */
+}
+
+@media (min-width: 48rem) {
+  .hay-logo-preview__mark {
+    height: 2.5rem; /* md:h-10 */
+  }
+}
