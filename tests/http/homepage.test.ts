@@ -9,6 +9,7 @@ import {
   findAnalyticsSignals,
   findConsentBanners,
   isFrench,
+  mediaBlockBodies,
   textOf,
 } from "./helpers"
 import { scenario } from "./scenarios"
@@ -331,6 +332,36 @@ describe(`accueil — domain blocks (${scenario.name})`, () => {
       "the domain block may only link domain pages"
     ).toEqual([])
   })
+
+  it("renders each domain as one row that carries a trailing decorative arrow", async () => {
+    const { main } = await fetchHomepage()
+    const section = sectionByHeading(main, "Nos domaines d’activité")
+    const rows = section.querySelectorAll('[data-slot="domain-row"]')
+
+    expect(
+      rows,
+      `one row per published domain of ${scenario.name}`
+    ).toHaveLength(scenario.publishedDomains.length)
+
+    for (const row of rows) {
+      // The row is one link: the heading carries it and an overlay extends the
+      // target, so the accessible name is the domain name alone.
+      expect(
+        row.querySelectorAll("a[href]"),
+        "a domain row must expose exactly one link"
+      ).toHaveLength(1)
+
+      const arrow = row.querySelector('[data-icon="inline-end"]')
+      expect(
+        arrow,
+        "the row must carry its trailing vector arrow"
+      ).not.toBeNull()
+      expect(
+        arrow?.getAttribute("aria-hidden"),
+        "the arrow is decorative, not part of the link name"
+      ).toBe("true")
+    }
+  })
 })
 
 describe(`accueil — repères (${scenario.name})`, () => {
@@ -467,6 +498,81 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     expect(links.map((link) => link.href)).toEqual(["/contact"])
     expect(links[0].label.length, "the CTA link needs a label").toBeGreaterThan(
       0
+    )
+
+    // On the orange band the shared pill must use the accent-surface variant:
+    // its ink field reads at rest and flips to a white field with ink text on a
+    // fine pointer, instead of the default orange hover that melts into the band.
+    const button = cta.querySelector('a[data-slot="button"]')
+    expect(
+      button,
+      "the closing CTA must be the shared Button primitive"
+    ).not.toBeNull()
+    expect(
+      button?.getAttribute("data-variant"),
+      "the orange contact band needs the accent-surface pill variant"
+    ).toBe("on-accent")
+  })
+})
+
+describe(`accueil — interaction contract (${scenario.name})`, () => {
+  it("compiles the domain row hover as a gated 150 ms colour and transform response", async () => {
+    const page = await fetchPage(HOMEPAGE)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    // The row answers a fine pointer only, like every hover state of the site.
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(fineHover, "hovering a domain row must tint it").toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s*\{[^}]*background-color:/
+    )
+    expect(
+      fineHover,
+      "the domain row arrow must brighten on fine-pointer hover"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*color:/
+    )
+    expect(
+      fineHover,
+      "the domain row arrow must move forward on fine-pointer hover"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*(?:translateX|translate)\(2px\)/
+    )
+
+    // Colour and transform share one 150 ms ease-out transition, opt-in.
+    const motionSafe = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    expect(
+      motionSafe,
+      "the row arrow animates colour and transform over 150 ms ease-out"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\][^{]*\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transition:[^}]*color[^}]*transform[^}]*\.15s[^}]*var\(--ease-out\)/
+    )
+    expect(motionSafe, "the row tint eases in over 150 ms ease-out").toMatch(
+      /\[data-slot=["']?domain-row["']?\]\s*\{[^}]*transition:[^}]*background-color[^}]*\.15s[^}]*var\(--ease-out\)/
+    )
+
+    // Reduced motion keeps the arrow stationary.
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    expect(
+      reduced,
+      "the domain row arrow must stand still under reduced motion"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
+    )
+
+    // Press feedback: the row tints while its overlay link is pressed.
+    expect(css, "the row must answer a press").toMatch(
+      /\[data-slot=["']?domain-row["']?\]:has\(a:active\)\s*\{[^}]*background-color:/
     )
   })
 })

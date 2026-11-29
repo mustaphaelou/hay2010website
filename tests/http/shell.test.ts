@@ -10,6 +10,8 @@ import {
   findTrackingCookies,
   fontPreloadUrls,
   isFrench,
+  mediaBlockBodies,
+  mediaBlocks,
   textOf,
 } from "./helpers"
 import { scenario } from "./scenarios"
@@ -322,6 +324,79 @@ describe("brand and accessibility styling", () => {
       css,
       /prefers-reduced-motion:\s*reduce/,
       "motion must respect reduced-motion"
+    )
+  })
+
+  it("keeps button motion named, 150 ms, capability-gated and reduced-motion safe", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    // One blanket `transition-property: all` repaints every property and can
+    // never be reasoned about (good-css `motion`); the button names its list.
+    expect(css, "no transition may name `all`").not.toMatch(
+      /transition-property:\s*all\b/i
+    )
+
+    // Hover is a pointer capability, not a viewport size (#57/F4): every hover
+    // query pairs `(hover: hover)` with `(pointer: fine)`, so a tap cannot leave
+    // a state stuck.
+    const hoverBlocks = mediaBlocks(css).filter((block) =>
+      /\(hover:/.test(block.condition)
+    )
+    expect(
+      hoverBlocks.length,
+      "the stylesheet must gate its hover states"
+    ).toBeGreaterThan(0)
+    for (const block of hoverBlocks) {
+      expect(
+        block.condition,
+        `hover query without a fine pointer: @media ${block.condition}`
+      ).toMatch(/\(pointer:\s*fine\)/)
+    }
+
+    // The pill responds within the 150 ms press budget, on the brand curve.
+    expect(css, "the pill transition must run in 150 ms").toMatch(
+      /[;{]transition-duration:\s*\.15s/
+    )
+    expect(css, "the brand ease-out curve is its timing function").toMatch(
+      /--ease-out:\s*cubic-bezier\(\.?0?\.23,\s*1,\s*\.?0?\.32,\s*1\)/
+    )
+
+    // A trailing vector arrow gets its own 2 px forward nudge on a fine pointer
+    // — at 150 ms on the same curve ...
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(
+      fineHover,
+      "trailing button arrows must nudge 2 px on fine-pointer hover"
+    ).toMatch(
+      /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*(?:translateX|translate)\(2px\)/
+    )
+    const motionSafe = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    expect(
+      motionSafe,
+      "the arrow nudge is its own 150 ms brand ease-out transform transition"
+    ).toMatch(
+      /\[data-slot=["']?button["']?\][^{]*\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transition:\s*transform\s+\.15s\s+var\(--ease-out\)/
+    )
+
+    // ... and stays put for visitors who ask for reduced motion.
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    expect(
+      reduced,
+      "the arrow nudge must be stationary under reduced motion"
+    ).toMatch(
+      /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
     )
   })
 })
