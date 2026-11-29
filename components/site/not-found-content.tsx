@@ -1,5 +1,8 @@
+import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
+import { Button } from "@/components/ui/button"
 import { getPublishedNavigation } from "@/lib/site/rubriques"
 import { NOT_FOUND_MESSAGE, NOT_FOUND_TITLE } from "@/lib/site/site"
 
@@ -15,33 +18,44 @@ import { NOT_FOUND_MESSAGE, NOT_FOUND_TITLE } from "@/lib/site/site"
  *
  * Links come from the published set through the content seam, so a gated
  * rubrique can never appear on the 404 page.
+ *
+ * The way-back links use the shared Button `link` shape (#67, audit F12) —
+ * rendered as elements of Next's `Link`, never a `<button>` — with a 44 px hit
+ * target, the brand's 1.4-stroke arrow and the press/hover response every
+ * button on the site already has. The document itself takes the same fluid
+ * shell and type roles as the legal pages (`max-w-page`, `px-gutter`,
+ * `py-section`, `text-*`), so the 404 reads as a page of the site rather than a
+ * bare error screen.
  */
 export async function NotFoundContent() {
   const navigation = await getPublishedNavigation()
 
   return (
-    <section className="mx-auto max-w-[1440px] px-5 py-24 lg:px-10 lg:py-32">
-      <p className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase">
-        Erreur 404
+    <section className="mx-auto max-w-page px-gutter py-section">
+      <p className="text-label text-copper uppercase">Erreur 404</p>
+      <h1 className="mbs-4 text-title text-ink">{NOT_FOUND_TITLE}</h1>
+      <p className="mbs-6 max-w-[52ch] text-copy text-body">
+        {NOT_FOUND_MESSAGE}
       </p>
-      <h1 className="mt-4 font-heading text-[clamp(2.25rem,6vw,4rem)] leading-[1.05] text-ink">
-        {NOT_FOUND_TITLE}
-      </h1>
-      <p className="mt-6 max-w-[52ch] text-body">{NOT_FOUND_MESSAGE}</p>
 
-      <nav aria-label="Retour aux rubriques" className="mt-12">
-        <p className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase">
-          Rubriques
-        </p>
-        <ul className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
+      <nav aria-label="Retour aux rubriques" className="mbs-12">
+        <p className="text-label text-copper uppercase">Rubriques</p>
+        <ul className="mbs-5 flex flex-wrap gap-x-2 gap-y-1">
           {navigation.map((item) => (
             <li key={item.key}>
-              <Link
-                href={item.href}
-                className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+              <Button
+                render={<Link href={item.href} />}
+                nativeButton={false}
+                variant="link"
               >
                 {item.label}
-              </Link>
+                <HugeiconsIcon
+                  icon={ArrowRight02Icon}
+                  strokeWidth={1.4}
+                  data-icon="inline-end"
+                  aria-hidden="true"
+                />
+              </Button>
             </li>
           ))}
         </ul>

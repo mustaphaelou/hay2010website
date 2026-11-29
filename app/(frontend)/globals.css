@@ -251,6 +251,55 @@
 }
 
 /*
+ * Skip link — the first tab stop of every document (#59).
+ *
+ * The previous implementation paired `sr-only` with `focus:not-sr-only`, and
+ * `not-sr-only` restores `position: static`: focusing the link injected it into
+ * the header flow and pushed the whole page down. The link is fixed from the
+ * start instead, and only its clipped, visually-hidden state changes on focus.
+ * A fixed box never participates in flow, so revealing it cannot shift the
+ * sticky header or `<main>`.
+ *
+ * It floats over the sticky header (which paints at z 40) at the page gutter as
+ * an ink pill. The global `:focus-visible` ring supplies the 2 px width and
+ * 2 px offset; only its colour is overridden, because the pill's own
+ * `currentColor` is paper and a paper ring would disappear on the white bar.
+ */
+[data-skip-link] {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: var(--spacing-gutter);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-skip-link]:focus-visible {
+  inline-size: auto;
+  block-size: auto;
+  min-block-size: 2.75rem;
+  margin: 0;
+  padding-block: 0.75rem;
+  padding-inline: 1.25rem;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  border-radius: 9999px;
+  background-color: var(--color-ink);
+  color: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  outline-color: var(--color-ink);
+}
+
+/*
  * Full-screen mobile drawer: native <dialog> styled to cover the viewport.
  *
  * Opening a modal locks the page by CSS, not by a script writing
@@ -266,10 +315,223 @@ html:has(dialog:modal) {
 }
 
 /*
+ * Trailing CTA arrows (components/ui/button.tsx, shared by every page).
+ *
+ * The arrow repeats the direction of the link, so it nudges 2 px forward on a
+ * fine pointer. It is its own interaction: only `transform` moves, at the same
+ * 150 ms brand ease-out as the pill, and the button keeps its named
+ * colour/scale transition. The motion is opt-in — the transform transition is
+ * declared inside `prefers-reduced-motion: no-preference` and the nudge is
+ * reset under `reduce` — so reduced-motion visitors keep the arrow still.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="button"]:hover [data-icon="inline-end"] {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="button"] [data-icon="inline-end"] {
+    transition: transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
+}
+
+/*
+ * Touch ergonomics (#60). The drawer is full-screen, so on a notched phone the
+ * close button would sit under the notch and the contact line under the home
+ * indicator. `max()` keeps the 20 px gutter the drawer already had wherever the
+ * inset is zero (`env()` is 0 outside a `viewport-fit=cover` viewport).
+ */
+dialog.site-drawer > .site-drawer-surface {
+  padding-block-start: max(1.25rem, env(safe-area-inset-top));
+  padding-block-end: max(1.25rem, env(safe-area-inset-bottom));
+  padding-inline-start: max(1.25rem, env(safe-area-inset-left));
+  padding-inline-end: max(1.25rem, env(safe-area-inset-right));
+}
+
+/*
+ * Drawer links. Colour and press feedback are not motion, so they stay outside
+ * the reduced-motion query: a visitor who asks for less motion still gets a
+ * pressed state. The clock is the brand §2.7 interface budget (200–300 ms).
+ */
+dialog.site-drawer nav[aria-label="Navigation mobile"] > a {
+  -webkit-tap-highlight-color: transparent;
+  transition: color 200ms var(--ease-out);
+}
+
+dialog.site-drawer nav[aria-label="Navigation mobile"] > a:active {
+  color: var(--color-copper);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  dialog.site-drawer nav[aria-label="Navigation mobile"] > a:hover {
+    color: var(--color-copper);
+  }
+}
+
+/*
+ * Utility links are full-row targets: 44 px minimum block size, the same
+ * pointer target as the trigger and the close button (WCAG 2.5.8).
+ */
+dialog.site-drawer nav[aria-label="Informations"] > a {
+  display: flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-block: 0.25rem;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 200ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+/* A tinted row is a press state that does not touch the text contrast. */
+dialog.site-drawer nav[aria-label="Informations"] > a:active {
+  background-color: color-mix(in oklch, var(--color-line) 70%, transparent);
+}
+
+dialog.site-drawer .site-drawer-logo {
+  transition: opacity 160ms var(--ease-out);
+}
+
+dialog.site-drawer .site-drawer-logo:active {
+  opacity: 0.72;
+}
+
+/*
+ * Drawer motion (#60, brand direction §2.7): the native dialog and its
+ * backdrop fade and rise together on open (240 ms) and leave faster (160 ms).
+ * `display` and `overlay` transition discretely so the dialog stays rendered —
+ * and in the top layer — until the exit finishes; `@starting-style` supplies
+ * the before-open state. Never `scale(0)`: the surface starts 12 px low, which
+ * reads as moving into place rather than growing from nothing.
+ *
+ * Everything is declared inside `no-preference`: under `reduce` no transition
+ * or animation exists, so the drawer opens and closes in one frame. The
+ * rubrique links cascade in 35 ms steps, and only when the dialog is open, so
+ * the no-JS fallback renders them at once. The animation touches opacity and
+ * translate only, so the links stay clickable from the first frame.
+ */
+@keyframes site-drawer-link-in {
+  from {
+    opacity: 0;
+    translate: 0 0.375rem;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.site-drawer {
+    opacity: 0;
+    translate: 0 12px;
+    transition-property: opacity, translate, display, overlay;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.site-drawer[open] {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 240ms;
+  }
+
+  dialog.site-drawer::backdrop {
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.site-drawer[open]::backdrop {
+    opacity: 1;
+    transition-duration: 240ms;
+  }
+
+  @starting-style {
+    dialog.site-drawer[open] {
+      opacity: 0;
+      translate: 0 12px;
+    }
+
+    dialog.site-drawer[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > a {
+    animation: site-drawer-link-in 160ms var(--ease-out) backwards;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(2) {
+    animation-delay: 35ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(3) {
+    animation-delay: 70ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(4) {
+    animation-delay: 105ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(5) {
+    animation-delay: 140ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(6) {
+    animation-delay: 175ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(7) {
+    animation-delay: 210ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(8) {
+    animation-delay: 245ms;
+  }
+
+  dialog.site-drawer[open] nav[aria-label="Navigation mobile"] > :nth-child(9) {
+    animation-delay: 280ms;
+  }
+
+  dialog.site-drawer .site-drawer-logo {
+    transition:
+      opacity 160ms var(--ease-out),
+      scale 120ms var(--ease-out);
+  }
+
+  dialog.site-drawer .site-drawer-logo:active {
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.site-drawer,
+  dialog.site-drawer::backdrop {
+    animation: none;
+    transition: none;
+  }
+
+  dialog.site-drawer nav[aria-label="Navigation mobile"] > a {
+    animation: none;
+  }
+}
+
+/*
  * Homepage hero motion (brand direction §2.7): one Ken Burns pass on the hero
- * photograph (22 s) and a single rise on the hero copy (700 ms). Motion is
- * opt-in: the animation is only declared inside `prefers-reduced-motion:
- * no-preference`, and the reduce query switches it off, so the content is
+ * photograph (22 s) and a staggered rise of the hero copy lines (#61). Motion
+ * is opt-in: the animations are only declared inside `prefers-reduced-motion:
+ * no-preference`, and the reduce query switches them off, so the content is
  * visible immediately for visitors who ask for reduced motion. There is no
  * global "set every duration to 0.01 ms" rule: that strips the transitions
  * components declare on purpose.
@@ -286,7 +548,7 @@ html:has(dialog:modal) {
 @keyframes accueil-rise {
   from {
     opacity: 0;
-    transform: translateY(1rem);
+    transform: translateY(0.75rem);
   }
   to {
     opacity: 1;
@@ -299,14 +561,40 @@ html:has(dialog:modal) {
     animation: accueil-ken-burns 22s var(--ease-out) 1 both;
   }
 
-  .accueil-hero-copy {
-    animation: accueil-rise 700ms var(--ease-out) 1 both;
+  /*
+   * The copy rises line by line, not as one slab: the eyebrow leads, then the
+   * headline, the tagline and the action bar follow 50 ms apart. Three steps
+   * plus the 500 ms rise finish at 650 ms, inside the 700 ms hero budget. Only
+   * `transform` and `opacity` animate, so the entrance cannot move layout and
+   * the links stay clickable and focusable from the first frame.
+   */
+  .accueil-hero-copy > * {
+    animation: accueil-rise 500ms var(--ease-out) 1 both;
+  }
+
+  .accueil-hero-copy > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+
+  .accueil-hero-copy > :nth-child(3) {
+    animation-delay: 100ms;
+  }
+
+  .accueil-hero-copy > :nth-child(4) {
+    animation-delay: 150ms;
   }
 }
 
+/*
+ * Reduced motion: the photograph keeps still and every copy line is visible
+ * immediately. The animations are opt-in above, so this is the explicit
+ * statement of the contract; with no animation running, no fill mode can hold
+ * a line at `opacity: 0`.
+ */
 @media (prefers-reduced-motion: reduce) {
   .accueil-hero-media img,
-  .accueil-hero-copy {
+  .accueil-hero-copy,
+  .accueil-hero-copy > * {
     animation: none;
   }
 }
@@ -333,4 +621,159 @@ html:has(dialog:modal) {
       color-mix(in oklch, var(--color-ink) 74%, transparent) 68%,
       color-mix(in oklch, var(--color-ink) 32%, transparent) 100%
     );
+}
+
+/*
+ * Accueil domaine rows (components/home/home-sections.tsx).
+ *
+ * Each row is one link: the heading carries it and its `::after` overlay makes
+ * the whole row the target, so the hover and press feedback belong to the row.
+ * The arrow brightens from 40 % to full surface and slides 2 px forward on a
+ * fine pointer; colour and transform share one 150 ms brand ease-out
+ * transition, and the transform is opt-in motion. The row's keyboard ring is
+ * drawn by its `has-[a:focus-visible]` utilities and is never touched here.
+ *
+ * The hooks are `data-slot="domain-row"` and `data-icon="inline-end"` so the
+ * contract is observable in the served stylesheet without class-name lists.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="domain-row"]:hover {
+    background-color: color-mix(in oklch, var(--color-surface) 4%, transparent);
+  }
+
+  [data-slot="domain-row"]:hover [data-icon="inline-end"] {
+    color: var(--color-surface);
+    transform: translateX(2px);
+  }
+}
+
+/* Press: the overlay link is being pressed, so the row answers in place. */
+[data-slot="domain-row"]:has(a:active) {
+  background-color: color-mix(in oklch, var(--color-surface) 8%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="domain-row"] {
+    transition: background-color 150ms var(--ease-out);
+  }
+
+  [data-slot="domain-row"] [data-icon="inline-end"] {
+    transition:
+      color 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="domain-row"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
+}
+
+/*
+ * Contact copy-address crossfade (components/site/contact-copy-button.tsx,
+ * ticket #65).
+ *
+ * The secondary pill copies the mailbox and confirms in place. Both labels are
+ * pre-rendered in one grid cell, so the button keeps the width of its longest
+ * label while the confirmation fades in: only `opacity` and a 2 px `filter:
+ * blur()` move, over 200 ms on the brand ease-out curve, and only for visitors
+ * who accept motion. Under `prefers-reduced-motion: reduce` the blur is
+ * removed explicitly and the layers swap with a clean opacity/text change — no
+ * transform, no motion.
+ *
+ * The hooks are `data-copy-button` + `data-copy-state` on the button root and
+ * `data-copy-layer` on each stacked label, so the contract is observable in the
+ * served stylesheet without class-name lists.
+ */
+[data-copy-button] [data-copy-layer] {
+  opacity: 0;
+}
+
+[data-copy-button][data-copy-state="idle"] [data-copy-layer="idle"],
+[data-copy-button][data-copy-state="copied"] [data-copy-layer="copied"],
+[data-copy-button][data-copy-state="manual"] [data-copy-layer="idle"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-copy-button] [data-copy-layer] {
+    transition:
+      opacity 200ms var(--ease-out),
+      filter 200ms var(--ease-out);
+    filter: blur(2px);
+  }
+
+  [data-copy-button][data-copy-state="idle"] [data-copy-layer="idle"],
+  [data-copy-button][data-copy-state="copied"] [data-copy-layer="copied"],
+  [data-copy-button][data-copy-state="manual"] [data-copy-layer="idle"] {
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-copy-button] [data-copy-layer] {
+    transition: opacity 200ms var(--ease-out);
+    filter: none;
+  }
+}
+
+/*
+ * Domaines d'activité index rows (components/domaines/domaine-list.tsx, #62).
+ *
+ * The same whole-row link as the Accueil domain rows, on the paper page rather
+ * than the ink band, so it has its own hook: the tints and the arrow colour are
+ * mixed from `--color-ink` and `--color-copper` and read on light grey, where
+ * the ink-band hook's surface colours would disappear. The heading link's
+ * `::after` overlay makes the whole row the target; the keyboard ring is drawn
+ * on the row because that is the unit that is focused, and the arrow keeps the
+ * 150 ms colour + transform response, opt-in and reset under reduced motion.
+ *
+ * Hooks: `data-slot="domaines-index-row"`, `data-slot="domaines-index-numeral"`
+ * and `data-icon="inline-end"`, so the contract is observable in the served
+ * stylesheet without a class list.
+ */
+[data-slot="domaines-index-row"] a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+[data-slot="domaines-index-row"]:has(a:focus-visible) {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="domaines-index-row"]:hover {
+    background-color: color-mix(in oklch, var(--color-ink) 3%, transparent);
+  }
+
+  [data-slot="domaines-index-row"]:hover [data-icon="inline-end"] {
+    color: var(--color-copper);
+    transform: translateX(2px);
+  }
+}
+
+/* Press: the overlay link is being pressed, so the row answers in place. */
+[data-slot="domaines-index-row"]:has(a:active) {
+  background-color: color-mix(in oklch, var(--color-ink) 6%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="domaines-index-row"] {
+    transition: background-color 150ms var(--ease-out);
+  }
+
+  [data-slot="domaines-index-row"] [data-icon="inline-end"] {
+    transition:
+      color 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="domaines-index-row"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
 }

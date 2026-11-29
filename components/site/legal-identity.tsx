@@ -4,7 +4,13 @@ import { legalLinkClassName } from "@/components/site/legal-text"
 import type { ReactNode } from "react"
 
 /** One label/value row of the identity block; the label keeps its colon. */
-function IdentityRow({ label, children }: { label: string; children: ReactNode }) {
+function IdentityRow({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) {
   return (
     <div className="flex flex-wrap gap-x-2">
       <dt className="font-medium text-ink">{frenchTypography(`${label} :`)}</dt>
@@ -27,6 +33,10 @@ function MailboxValue({ email }: { email: string }) {
  * register §2.1). Values come from `LEGAL_IDENTITY` and are never part of the
  * content source; the editor variant adds the site and general mailbox of
  * §4.2, the controller variant the two §4.3 contacts.
+ *
+ * The block shares the legal page's type roles and logical spacing (#67): the
+ * orange rule sits on the inline-start edge and the mailboxes reuse the one
+ * copper link style, so both pages stay identical.
  */
 export function LegalIdentityBlock({
   variant,
@@ -34,14 +44,14 @@ export function LegalIdentityBlock({
   readonly variant: "editor" | "controller"
 }) {
   return (
-    <div className="mt-6 border-l-2 border-orange pl-5 sm:pl-6">
-      <p className="text-lg font-medium text-ink">{LEGAL_IDENTITY.legalName}</p>
-      <p className="mt-1 text-[15px] leading-relaxed text-body">
-        {LEGAL_IDENTITY.legalForm}
-      </p>
+    <div className="mbs-6 border-s-2 border-orange ps-5 sm:ps-6">
+      <p className="text-heading text-ink">{LEGAL_IDENTITY.legalName}</p>
+      <p className="mbs-1 text-copy text-body">{LEGAL_IDENTITY.legalForm}</p>
 
-      <dl className="mt-4 space-y-2 text-[15px] leading-relaxed text-body">
-        <IdentityRow label="Capital social">{LEGAL_IDENTITY.capital}</IdentityRow>
+      <dl className="mbs-4 flex flex-col gap-2 text-copy text-body">
+        <IdentityRow label="Capital social">
+          {LEGAL_IDENTITY.capital}
+        </IdentityRow>
         <IdentityRow label="Siège social">
           {LEGAL_IDENTITY.registeredAddress}
         </IdentityRow>
@@ -52,7 +62,7 @@ export function LegalIdentityBlock({
       </dl>
 
       {variant === "editor" ? (
-        <dl className="mt-4 space-y-2 text-[15px] leading-relaxed text-body">
+        <dl className="mbs-4 flex flex-col gap-2 text-copy text-body">
           <IdentityRow label="E-mail">
             <MailboxValue email={LEGAL_IDENTITY.email} />
           </IdentityRow>
@@ -63,7 +73,7 @@ export function LegalIdentityBlock({
           </IdentityRow>
         </dl>
       ) : (
-        <dl className="mt-4 space-y-2 text-[15px] leading-relaxed text-body">
+        <dl className="mbs-4 flex flex-col gap-2 text-copy text-body">
           <IdentityRow label="Contact général">
             <MailboxValue email={LEGAL_IDENTITY.email} />
           </IdentityRow>

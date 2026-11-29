@@ -4,12 +4,16 @@ import type { HTMLElement } from "node-html-parser"
 import {
   assertCanonicalDocument,
   visibleTextOf,
+  elementDeclarations,
   fetchPage,
+  fetchStylesheets,
   findAnalyticsSignals,
   findConsentBanners,
   findTrackingCookies,
   getSetCookies,
   isFrench,
+  mediaBlockBodies,
+  resolveCssVars,
   textOf,
   type CanonicalDocument,
 } from "./helpers"
@@ -39,7 +43,8 @@ const PUBLIC_MAILBOX = "contact@hay2010.ma"
 const PUBLIC_MAILTO = `mailto:${PUBLIC_MAILBOX}`
 
 /** The cleared registered address, register wording (facts register §2.1). */
-const REGISTERED_ADDRESS = "Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc"
+const REGISTERED_ADDRESS =
+  "Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc"
 
 /** The contact page's approved metadata (docs/seo/seo-metadata.md §3.3). */
 const CONTACT_TITLE = "Contact à Rabat — HAY2010"
@@ -87,12 +92,15 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     const canonical = await fetchContact()
 
     expect(canonical.html.getAttribute("lang")).toBe("fr")
-    expect(isFrench(canonical.title), `title is not French: ${canonical.title}`).toBe(
-      true
-    )
+    expect(
+      isFrench(canonical.title),
+      `title is not French: ${canonical.title}`
+    ).toBe(true)
 
     const headings = canonical.main.querySelectorAll("h1")
-    expect(headings, "the contact page must carry exactly one h1").toHaveLength(1)
+    expect(headings, "the contact page must carry exactly one h1").toHaveLength(
+      1
+    )
     expect(textOf(headings[0])).toBe("Contact")
   })
 
@@ -116,12 +124,14 @@ describe(`contact page: email-first (${scenario.name})`, () => {
 
   it("never links a gated or private mailbox from the page", async () => {
     const canonical = await fetchContact()
-    const hrefs = mainAnchors(canonical, (href) => href.startsWith("mailto:")).map(
-      (anchor) => anchor.getAttribute("href") ?? ""
-    )
+    const hrefs = mainAnchors(canonical, (href) =>
+      href.startsWith("mailto:")
+    ).map((anchor) => anchor.getAttribute("href") ?? "")
 
     for (const href of hrefs) {
-      expect(href, "only the cleared public mailbox may be linked").toBe(PUBLIC_MAILTO)
+      expect(href, "only the cleared public mailbox may be linked").toBe(
+        PUBLIC_MAILTO
+      )
     }
 
     // Private fallback, rights mailbox and careers mailbox are not contact
@@ -166,7 +176,9 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     expect(text).not.toMatch(/plan d’accès|carte interactive|nous trouver/i)
 
     // Social profiles (gated: no official account confirmed).
-    expect(text).not.toMatch(/linkedin|facebook|instagram|twitter|youtube|tiktok/i)
+    expect(text).not.toMatch(
+      /linkedin|facebook|instagram|twitter|youtube|tiktok/i
+    )
     expect(
       hrefs.filter((href) => /social|profile|share/i.test(href)),
       "no social or share link may render"
@@ -189,7 +201,9 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     ).toHaveLength(0)
 
     // No client-side store is wired from this document (no form state to keep).
-    expect(page.html).not.toMatch(/\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b/i)
+    expect(page.html).not.toMatch(
+      /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b/i
+    )
   })
 
   it("loads no analytics, sets no tracking cookie and shows no consent banner", async () => {
@@ -211,9 +225,10 @@ describe(`contact page: email-first (${scenario.name})`, () => {
       canonical,
       (href) => href === "/politique-de-confidentialite"
     )
-    expect(privacyLinks, "the privacy policy must be linked from the page").toHaveLength(
-      1
-    )
+    expect(
+      privacyLinks,
+      "the privacy policy must be linked from the page"
+    ).toHaveLength(1)
     expect(textOf(privacyLinks[0])).toContain("Politique de confidentialité")
 
     // The approved short contact notice (legal decision §4.5), minus the CNDP
@@ -284,7 +299,9 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     expect(text).not.toMatch(
       /agrément|ONEE|\bISO\b|certifié|entreprise agréée|leader|n°\s*1|meilleur/i
     )
-    expect(text).not.toMatch(/depuis\s+(?:2004|2011)|créée en\s+2004|plus de 20 ans/i)
+    expect(text).not.toMatch(
+      /depuis\s+(?:2004|2011)|créée en\s+2004|plus de 20 ans/i
+    )
     expect(text).not.toMatch(/\bRC\s*\d+|\bICE\b|capital social/i)
 
     // No invented response time, quote or intervention promise.
@@ -312,7 +329,9 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     // this scenario (a scenario may close one of them, e.g. p1-gates-closed).
     const comparableRoutes = [
       "/",
-      ...scenario.openRoutes.filter((route) => route !== "/" && route !== "/contact"),
+      ...scenario.openRoutes.filter(
+        (route) => route !== "/" && route !== "/contact"
+      ),
     ].slice(0, 3)
     for (const route of comparableRoutes) {
       const other = await fetchPage(route)
@@ -340,5 +359,254 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     const gated = new Set(scenario.gatedRoutes)
 
     expect(hrefs.filter((href) => gated.has(href))).toEqual([])
+  })
+})
+
+/** The compiled CSS the Contact page ships, as one document. */
+async function contactCss(): Promise<string> {
+  const page = await fetchPage("/contact")
+  return (await fetchStylesheets(page))
+    .map((stylesheet) => stylesheet.text)
+    .join("\n")
+}
+
+/** Visible text of one label layer inside the copy button. */
+function copyLayerText(button: HTMLElement, layer: "idle" | "copied"): string {
+  const element = button.querySelector(`[data-copy-layer="${layer}"]`)
+  expect(element, `the ${layer} copy label layer must render`).not.toBeNull()
+  return element ? textOf(element) : ""
+}
+
+/**
+ * Contact interaction polish and fluid tokens — ticket #65 acceptance.
+ *
+ * The copy-address state machine itself is verified in the browser audit; over
+ * HTTP we assert what the served production document and its compiled
+ * stylesheet promise: the primary action is still a bare `mailto:` anchor on
+ * the shared Button primitive, the secondary copy control is a non-submit
+ * button with a polite live region, the crossfade is blur/opacity only under
+ * `prefers-reduced-motion: no-preference`, and every band reads the shared
+ * layout/type tokens instead of per-page clamps.
+ */
+describe(`contact page: copy-address micro-interaction (${scenario.name})`, () => {
+  it("renders the primary mailbox action as a bare mailto through the shared Button", async () => {
+    const canonical = await fetchContact()
+    const mailtos = mainAnchors(canonical, (href) => href.startsWith("mailto:"))
+    expect(mailtos, "exactly one mailbox action must render").toHaveLength(1)
+
+    const action = mailtos[0]
+    expect(
+      action.tagName,
+      "the mailbox action must stay an anchor, never a form control"
+    ).toBe("A")
+    expect(action.getAttribute("href")).toBe(PUBLIC_MAILTO)
+    expect(textOf(action), "the visible text must be the mailbox alone").toBe(
+      PUBLIC_MAILBOX
+    )
+    // Bare and native: no tracking, no script interception, no new tab.
+    expect(
+      action.getAttribute("target"),
+      "never open a new tab"
+    ).toBeUndefined()
+    expect(
+      action.getAttribute("onclick"),
+      "never intercept the mailto with a script"
+    ).toBeUndefined()
+    expect(action.getAttribute("rel")).toBeUndefined()
+
+    // The pill is the site's one Button primitive, rendered as an anchor. Its
+    // 44 px height, named 150 ms ease-out transition and press scale come from
+    // components/ui/button.tsx; the rendered target is measured by the browser
+    // audit, so this suite keeps only the primitive's semantic hook.
+    expect(action.getAttribute("data-slot")).toBe("button")
+    expect(action.getAttribute("data-variant")).toBe("inverse")
+  })
+
+  it("offers a non-submit copy button beside it with a polite live region", async () => {
+    const canonical = await fetchContact()
+    const buttons = canonical.main.querySelectorAll("button")
+    expect(buttons, "the copy action is the page's only button").toHaveLength(1)
+
+    const button = buttons[0]
+    expect(button.getAttribute("type"), "never a submit button").toBe("button")
+    expect(button.getAttribute("data-slot")).toBe("button")
+    expect(button.getAttribute("data-variant")).toBe("outline")
+    expect(button.getAttribute("data-copy-state")).toBe("idle")
+
+    // The accessible name is stable and says both the action and the mailbox;
+    // it must never flip to the confirmation copy, which would make the button
+    // announce success a second time, alongside the polite status region.
+    const accessibleName = button.getAttribute("aria-label") ?? ""
+    expect(accessibleName, "the copy button names its action").toContain(
+      "Copier l’adresse"
+    )
+    expect(
+      accessibleName,
+      "the copy button names the mailbox it copies"
+    ).toContain(PUBLIC_MAILBOX)
+    expect(
+      accessibleName,
+      "the confirmation must live in the status region, not the button name"
+    ).not.toContain("Adresse copiée")
+
+    // Both labels are pre-rendered so the confirmation can crossfade in place;
+    // only the idle layer is visible at rest, and the copied layer carries the
+    // exact confirmation copy.
+    expect(copyLayerText(button, "idle")).toBe("Copier l’adresse")
+    expect(copyLayerText(button, "copied")).toBe("Adresse copiée")
+
+    const statuses = canonical.main.querySelectorAll("[aria-live]")
+    expect(
+      statuses,
+      "one live region must announce the copy state"
+    ).toHaveLength(1)
+    expect(statuses[0].getAttribute("aria-live")).toBe("polite")
+    expect(statuses[0].getAttribute("role")).toBe("status")
+    expect(statuses[0].getAttribute("aria-atomic")).toBe("true")
+    expect(statuses[0].getAttribute("data-copy-status")).toBe("true")
+    expect(
+      textOf(statuses[0]),
+      "the live region starts silent and only speaks after a copy"
+    ).toBe("")
+  })
+
+  it("keeps the copy action form-free, storage-free and cookie-free", async () => {
+    const page = await fetchPage("/contact")
+
+    for (const selector of ["form", "input", "textarea", "select"]) {
+      expect(
+        page.document.querySelectorAll(selector),
+        `the copy action must not introduce a <${selector}>`
+      ).toHaveLength(0)
+    }
+    expect(
+      page.document.querySelectorAll('button[type="submit"]'),
+      "no submit button may render"
+    ).toHaveLength(0)
+
+    // Clipboard state is ephemeral React state: nothing is persisted and no
+    // cookie is written by the page or by the copy interaction.
+    expect(page.html).not.toMatch(
+      /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|document\.cookie/i
+    )
+  })
+
+  it("compiles a 2 px blur crossfade that is motion-safe and reduced-motion safe", async () => {
+    const css = await contactCss()
+
+    expect(css, "no transition may name `all`").not.toMatch(
+      /transition-property:\s*all\b/i
+    )
+
+    // The crossfade moves opacity and a 2 px blur, at 200 ms on the brand
+    // ease-out curve, and only for visitors who accept motion.
+    const motionSafe = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    expect(
+      motionSafe,
+      "the copy labels must crossfade opacity and filter on the brand curve"
+    ).toMatch(
+      /\[data-copy-button\][^{]*\[data-copy-layer\][^{]*\{[^}]*transition:[^}]*opacity[^}]*filter[^}]*var\(--ease-out\)/
+    )
+    expect(motionSafe, "the crossfade must run at 200 ms").toMatch(
+      /\[data-copy-button\][^{]*\[data-copy-layer\][^{]*\{[^}]*transition:[^}]*\.2s/
+    )
+    expect(motionSafe, "the hidden label must blur 2 px").toMatch(
+      /\[data-copy-button\][^{]*\[data-copy-layer\][^{]*\{[^}]*filter:\s*blur\(2px\)/
+    )
+
+    // Reduced motion keeps a clean text/opacity change: no blur, no transform.
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    expect(
+      reduced,
+      "reduced motion must switch the copy blur off explicitly"
+    ).toMatch(
+      /\[data-copy-button\][^{]*\[data-copy-layer\][^{]*\{[^}]*filter:\s*none/
+    )
+    expect(
+      /\[data-copy-button\][^{]*\[data-copy-layer\][^{]*\{[^}]*transform:/.test(
+        reduced
+      ),
+      "the copy confirmation must not transform under reduced motion"
+    ).toBe(false)
+  })
+})
+
+describe(`contact page: fluid layout and typography (${scenario.name})`, () => {
+  it("adopts the shared page width, gutters, rhythm and type scale", async () => {
+    const canonical = await fetchContact()
+    const css = await contactCss()
+    const markup = canonical.main.outerHTML
+
+    // No per-page fluid maths survives: one token per role, in one place.
+    expect(markup, "Contact must not carry its own vw clamps").not.toMatch(
+      /\[clamp\(/
+    )
+
+    // The type scale and the layout rhythm are compiled contracts: the 15 px
+    // body floor and one token per role. (The rendered sizes themselves are
+    // measured by the browser audit, so this suite does not read class names.)
+    expect(css, "the type scale must keep a 15 px body floor").toMatch(
+      /--text-copy:\s*clamp\(0?\.9375rem/
+    )
+    expect(css, "the page width must be a token").toMatch(
+      /\.max-w-page\s*\{[^}]*max-width:\s*var\(--container-page\)/
+    )
+    expect(css, "the gutter must be a token").toMatch(
+      /\.px-gutter\s*\{[^}]*padding-inline:\s*var\(--spacing-gutter\)/
+    )
+    expect(css, "the section rhythm must be a token").toMatch(
+      /\.py-section\s*\{[^}]*padding-block:\s*var\(--spacing-section\)/
+    )
+  })
+
+  it("renders the ordered next steps with tabular numerals", async () => {
+    const canonical = await fetchContact()
+    const css = await contactCss()
+    const numerals = canonical.main.querySelectorAll("[data-step-number]")
+
+    expect(
+      numerals.length,
+      "the next-steps block must expose its step numerals"
+    ).toBeGreaterThan(0)
+    for (const numeral of numerals) {
+      expect(textOf(numeral), "step indices stay two-digit").toMatch(/^\d{2}$/)
+      const declarations = elementDeclarations(css, numeral)
+      const declared = declarations.get("font-variant-numeric")
+      expect(
+        declared,
+        "step numerals must declare a numeric variant"
+      ).toBeDefined()
+      expect(
+        resolveCssVars(css, declared ?? "", declarations),
+        "step numerals must not shift when their digits change"
+      ).toContain("tabular-nums")
+    }
+  })
+
+  it("keeps `pretty` wrapping on the e-mail heading", async () => {
+    const canonical = await fetchContact()
+    const css = await contactCss()
+    const heading = canonical.main
+      .querySelectorAll("h2")
+      .find((element) => textOf(element).includes("e-mail"))
+
+    expect(heading, "the e-mail guidance heading must render").toBeDefined()
+    // `text-balance` would break "e-mail" at its hyphen; the page keeps the
+    // global `pretty` wrapping for headings that contain a French compound.
+    // The assertion reads the compiled declaration, not the utility name.
+    expect(
+      elementDeclarations(css, heading as HTMLElement).get("text-wrap"),
+      "the e-mail heading must not opt into balanced wrapping"
+    ).not.toBe("balance")
+
+    expect(css, "the document must keep wrapping prose as pretty").toMatch(
+      /text-wrap:\s*pretty/
+    )
   })
 })

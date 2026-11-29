@@ -1,6 +1,9 @@
+import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import { Button } from "@/components/ui/button"
 import { getLiveClaimsForDomain, type ApprovedClaim } from "@/lib/site/claims"
 import type {
   ContactCtaBlock,
@@ -24,6 +27,11 @@ import type {
  *
  * Section headings come from the page content (`title`), with the CDC trame
  * wording as a code-owned fallback for interface labels.
+ *
+ * The page and every trame section use the shared fluid shell and type roles
+ * (`max-w-page`, `px-gutter`, `py-section`, `text-*`); the closing contact CTA
+ * is the shared orange band with the shared accent-surface Button, exactly like
+ * Accueil, so the two pages never drift apart (#57).
  */
 const FALLBACK_LABELS = {
   presentation: "Présentation et besoins",
@@ -43,30 +51,23 @@ function TrameSection({
   return (
     <section
       aria-labelledby={id}
-      className="border-t border-line pt-8 lg:grid lg:grid-cols-12 lg:gap-6 lg:pt-10"
+      className="border-bs border-line pbs-8 lg:grid lg:grid-cols-12 lg:gap-6 lg:pbs-10"
     >
-      <h2
-        id={id}
-        className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase lg:col-span-3"
-      >
+      <h2 id={id} className="text-label text-copper uppercase lg:col-span-3">
         {label}
       </h2>
-      <div className="mt-5 lg:col-span-9 lg:mt-0">{children}</div>
+      <div className="mbs-5 lg:col-span-9 lg:mbs-0">{children}</div>
     </section>
   )
 }
 
 function Presentation({ block }: { readonly block: PresentationBlock }) {
   return (
-    <div className="max-w-[62ch] space-y-5">
+    <div className="flex max-w-[62ch] flex-col gap-5">
       {block.paragraphs.map((paragraph, index) => (
         <p
           key={paragraph}
-          className={
-            index === 0
-              ? "text-lg leading-relaxed text-ink lg:text-xl"
-              : "text-base leading-relaxed text-body lg:text-lg"
-          }
+          className={index === 0 ? "text-lead text-ink" : "text-copy text-body"}
         >
           {paragraph}
         </p>
@@ -77,24 +78,25 @@ function Presentation({ block }: { readonly block: PresentationBlock }) {
 
 function Prestations({ block }: { readonly block: PrestationsBlock }) {
   return (
-    <ol className="border-t border-line/70">
+    <ol className="border-bs border-line/70">
       {block.items.map((item, index) => (
         <li
           key={item.label}
-          className="grid gap-2 border-b border-line/70 py-6 sm:grid-cols-[2.5rem_1fr] sm:gap-4"
+          className="grid gap-2 border-be border-line/70 pbs-6 pbe-6 sm:grid-cols-[2.5rem_1fr] sm:gap-4"
         >
           <p
+            data-slot="prestation-step"
             aria-hidden="true"
-            className="font-heading text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase sm:pt-1"
+            className="text-meta text-copper uppercase tabular-nums sm:pbs-1"
           >
             {String(index + 1).padStart(2, "0")}
           </p>
           <div>
-            <h3 className="font-heading text-lg font-medium text-ink lg:text-xl">
-              {item.label}
-            </h3>
+            <h3 className="text-heading text-ink">{item.label}</h3>
             {item.description ? (
-              <p className="mt-2 max-w-[56ch] text-body">{item.description}</p>
+              <p className="mbs-2 max-w-[56ch] text-copy text-body">
+                {item.description}
+              </p>
             ) : null}
           </div>
         </li>
@@ -107,12 +109,12 @@ function Methods({ block }: { readonly block: MethodsBlock }) {
   return (
     <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
       {block.items.map((item) => (
-        <li key={item.title} className="border-t border-line/70 pt-4">
-          <h3 className="font-heading text-base font-medium text-ink lg:text-lg">
-            {item.title}
-          </h3>
+        <li key={item.title} className="border-bs border-line/70 pbs-4">
+          <h3 className="text-heading text-ink">{item.title}</h3>
           {item.body ? (
-            <p className="mt-2 max-w-[48ch] text-body">{item.body}</p>
+            <p className="mbs-2 max-w-[48ch] text-copy text-body">
+              {item.body}
+            </p>
           ) : null}
         </li>
       ))}
@@ -120,7 +122,11 @@ function Methods({ block }: { readonly block: MethodsBlock }) {
   )
 }
 
-function ApprovedClaims({ claims }: { readonly claims: readonly ApprovedClaim[] }) {
+function ApprovedClaims({
+  claims,
+}: {
+  readonly claims: readonly ApprovedClaim[]
+}) {
   return (
     <>
       {claims.map((claim) => (
@@ -129,36 +135,55 @@ function ApprovedClaims({ claims }: { readonly claims: readonly ApprovedClaim[] 
           id={`domaine-${claim.key}`}
           label={claim.title}
         >
-          <p className="max-w-[62ch] text-body">{claim.wording}</p>
+          <p className="max-w-[62ch] text-copy text-body">{claim.wording}</p>
         </TrameSection>
       ))}
     </>
   )
 }
 
+/**
+ * The closing orange band. Full-bleed like the Accueil and Réalisations bands,
+ * with the shared accent-surface pill: an ink field at rest, a white field with
+ * ink label on a fine pointer, 44 px minimum height and a vector arrow. Its
+ * label is a real link, never a page button.
+ */
 function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
-    <section aria-labelledby="domaine-contact" className="bg-orange px-6 py-10 sm:px-10 lg:px-12 lg:py-14">
-      <h2
-        id="domaine-contact"
-        className="max-w-[24ch] font-heading text-[clamp(1.75rem,3.4vw,2.75rem)] leading-tight font-light tracking-[-0.02em] text-ink"
-      >
-        {block.title}
-      </h2>
+    <section aria-labelledby="domaine-contact" className="bg-orange text-ink">
+      <div className="mx-auto flex max-w-page flex-col gap-8 px-gutter py-section md:flex-row md:items-center md:justify-between">
+        <div>
+          <h2
+            id="domaine-contact"
+            className="max-w-[24ch] text-title-sm text-balance"
+          >
+            {block.title}
+          </h2>
 
-      {block.body ? (
-        <p className="mt-4 max-w-[52ch] text-ink">{block.body}</p>
-      ) : null}
+          {block.body ? (
+            <p className="mbs-4 max-w-[52ch] text-copy text-ink">
+              {block.body}
+            </p>
+          ) : null}
+        </div>
 
-      {block.link ? (
-        <Link
-          href={block.link.href}
-          className="mt-8 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-ink/90"
-        >
-          {block.link.label}
-          <span aria-hidden="true">→</span>
-        </Link>
-      ) : null}
+        {block.link ? (
+          <Button
+            render={<Link href={block.link.href} />}
+            nativeButton={false}
+            variant="on-accent"
+            className="w-fit"
+          >
+            {block.link.label}
+            <HugeiconsIcon
+              icon={ArrowRight02Icon}
+              strokeWidth={1.4}
+              aria-hidden="true"
+              data-icon="inline-end"
+            />
+          </Button>
+        ) : null}
+      </div>
     </section>
   )
 }
@@ -167,6 +192,7 @@ function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
 export function DomainePage({ domain }: { readonly domain: DomainDocument }) {
   const claims = getLiveClaimsForDomain(domain.slug)
   const blocks: ReactNode[] = []
+  let contactCta: ContactCtaBlock | null = null
 
   for (const block of domain.blocks) {
     switch (block.kind) {
@@ -204,9 +230,10 @@ export function DomainePage({ domain }: { readonly domain: DomainDocument }) {
         )
         break
       case "contact-cta":
-        // Gated claims sit with the qualifications, before the closing CTA.
+        // Gated claims sit with the qualifications, before the closing CTA;
+        // the band itself closes the page full-bleed, outside the article shell.
         blocks.push(<ApprovedClaims key="claims" claims={claims} />)
-        blocks.push(<ContactCta key="contact" block={block} />)
+        contactCta = block
         break
       default:
         // The CDC photo and associated-réalisations blocks are omitted at P1
@@ -216,12 +243,18 @@ export function DomainePage({ domain }: { readonly domain: DomainDocument }) {
   }
 
   return (
-    <article className="mx-auto max-w-[1440px] px-5 pt-16 pb-24 lg:px-10 lg:pt-24 lg:pb-32">
-      <h1 className="max-w-[20ch] font-heading text-[clamp(2.5rem,7vw,5rem)] leading-[0.98] font-light tracking-[-0.035em] text-ink">
-        {domain.title}
-      </h1>
+    <>
+      <article className="mx-auto max-w-page px-gutter py-section">
+        <h1 className="max-w-[20ch] text-display text-balance">
+          {domain.title}
+        </h1>
 
-      <div className="mt-14 space-y-14 lg:mt-20 lg:space-y-20">{blocks}</div>
-    </article>
+        <div className="mbs-14 flex flex-col gap-14 lg:mbs-20 lg:gap-20">
+          {blocks}
+        </div>
+      </article>
+
+      {contactCta ? <ContactCta block={contactCta} /> : null}
+    </>
   )
 }

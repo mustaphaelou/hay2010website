@@ -9,6 +9,7 @@ import {
   findAnalyticsSignals,
   findConsentBanners,
   isFrench,
+  mediaBlockBodies,
   textOf,
 } from "./helpers"
 import { scenario } from "./scenarios"
@@ -114,6 +115,71 @@ async function fetchHomepage() {
   ).toBe(200)
   const canonical = assertCanonicalDocument(page)
   return { page, canonical, main: canonical.main }
+}
+
+/** The CSS the homepage ships, as one document. */
+async function homepageCss(): Promise<string> {
+  const page = await fetchPage(HOMEPAGE)
+  return (await fetchStylesheets(page))
+    .map((stylesheet) => stylesheet.text)
+    .join("\n")
+}
+
+/** The brace-balanced body of the CSS block that opens at `openBrace`. */
+function blockBody(css: string, openBrace: number): string {
+  let depth = 0
+  for (let index = openBrace; index < css.length; index += 1) {
+    if (css[index] === "{") depth += 1
+    else if (css[index] === "}") {
+      depth -= 1
+      if (depth === 0) return css.slice(openBrace + 1, index)
+    }
+  }
+  throw new Error("the served stylesheet contains an unbalanced block")
+}
+
+/** One flat CSS rule; `selector` is whitespace-insensitive. */
+interface CssRule {
+  readonly selector: string
+  readonly body: string
+}
+
+function cssRules(block: string): CssRule[] {
+  return [...block.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((match) => ({
+    selector: match[1].replace(/\s+/gu, ""),
+    body: match[2],
+  }))
+}
+
+/** A rule whose selector list contains `selector`, minifier-tolerant. */
+function findRule(
+  rules: readonly CssRule[],
+  selector: string
+): CssRule | undefined {
+  const wanted = selector.replace(/\s+/gu, "")
+  return rules.find((rule) => rule.selector.split(",").includes(wanted))
+}
+
+/** One declaration's value from a rule body, tolerant of minified spacing. */
+function cssDeclaration(body: string, property: string): string | null {
+  const pattern = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "u")
+  return pattern.exec(body)?.[1]?.trim() ?? null
+}
+
+/** A CSS time (`500ms`, `.5s`) in milliseconds. */
+function cssTimeMs(value: string): number {
+  const match = /^(-?\d*\.?\d+)(ms|s)$/u.exec(value.trim())
+  if (!match) throw new Error(`not a CSS time: ${value}`)
+  const amount = Number(match[1])
+  return match[2] === "s" ? amount * 1000 : amount
+}
+
+/** A CSS length (`12px`, `.75rem`) in pixels. */
+function cssLengthPx(value: string): number {
+  const match = /^(-?\d*\.?\d+)(px|rem)$/u.exec(value.trim())
+  if (!match) throw new Error(`not a CSS length: ${value}`)
+  const amount = Number(match[1])
+  return match[2] === "rem" ? amount * 16 : amount
 }
 
 describe(`accueil — composition (${scenario.name})`, () => {
@@ -331,6 +397,36 @@ describe(`accueil — domain blocks (${scenario.name})`, () => {
       "the domain block may only link domain pages"
     ).toEqual([])
   })
+
+  it("renders each domain as one row that carries a trailing decorative arrow", async () => {
+    const { main } = await fetchHomepage()
+    const section = sectionByHeading(main, "Nos domaines d’activité")
+    const rows = section.querySelectorAll('[data-slot="domain-row"]')
+
+    expect(
+      rows,
+      `one row per published domain of ${scenario.name}`
+    ).toHaveLength(scenario.publishedDomains.length)
+
+    for (const row of rows) {
+      // The row is one link: the heading carries it and an overlay extends the
+      // target, so the accessible name is the domain name alone.
+      expect(
+        row.querySelectorAll("a[href]"),
+        "a domain row must expose exactly one link"
+      ).toHaveLength(1)
+
+      const arrow = row.querySelector('[data-icon="inline-end"]')
+      expect(
+        arrow,
+        "the row must carry its trailing vector arrow"
+      ).not.toBeNull()
+      expect(
+        arrow?.getAttribute("aria-hidden"),
+        "the arrow is decorative, not part of the link name"
+      ).toBe("true")
+    }
+  })
 })
 
 describe(`accueil — repères (${scenario.name})`, () => {
@@ -468,6 +564,81 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     expect(links[0].label.length, "the CTA link needs a label").toBeGreaterThan(
       0
     )
+
+    // On the orange band the shared pill must use the accent-surface variant:
+    // its ink field reads at rest and flips to a white field with ink text on a
+    // fine pointer, instead of the default orange hover that melts into the band.
+    const button = cta.querySelector('a[data-slot="button"]')
+    expect(
+      button,
+      "the closing CTA must be the shared Button primitive"
+    ).not.toBeNull()
+    expect(
+      button?.getAttribute("data-variant"),
+      "the orange contact band needs the accent-surface pill variant"
+    ).toBe("on-accent")
+  })
+})
+
+describe(`accueil — interaction contract (${scenario.name})`, () => {
+  it("compiles the domain row hover as a gated 150 ms colour and transform response", async () => {
+    const page = await fetchPage(HOMEPAGE)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    // The row answers a fine pointer only, like every hover state of the site.
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(fineHover, "hovering a domain row must tint it").toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s*\{[^}]*background-color:/
+    )
+    expect(
+      fineHover,
+      "the domain row arrow must brighten on fine-pointer hover"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*color:/
+    )
+    expect(
+      fineHover,
+      "the domain row arrow must move forward on fine-pointer hover"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*(?:translateX|translate)\(2px\)/
+    )
+
+    // Colour and transform share one 150 ms ease-out transition, opt-in.
+    const motionSafe = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    expect(
+      motionSafe,
+      "the row arrow animates colour and transform over 150 ms ease-out"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\][^{]*\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transition:[^}]*color[^}]*transform[^}]*\.15s[^}]*var\(--ease-out\)/
+    )
+    expect(motionSafe, "the row tint eases in over 150 ms ease-out").toMatch(
+      /\[data-slot=["']?domain-row["']?\]\s*\{[^}]*transition:[^}]*background-color[^}]*\.15s[^}]*var\(--ease-out\)/
+    )
+
+    // Reduced motion keeps the arrow stationary.
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    expect(
+      reduced,
+      "the domain row arrow must stand still under reduced motion"
+    ).toMatch(
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
+    )
+
+    // Press feedback: the row tints while its overlay link is pressed.
+    expect(css, "the row must answer a press").toMatch(
+      /\[data-slot=["']?domain-row["']?\]:has\(a:active\)\s*\{[^}]*background-color:/
+    )
   })
 })
 
@@ -488,6 +659,145 @@ describe(`accueil — motion and metadata (${scenario.name})`, () => {
     )
     expect(css, "reduced motion must disable the animation").toMatch(
       /animation:\s*none/
+    )
+  })
+
+  it("stages the hero copy into a 50 ms cascade within the 700 ms budget", async () => {
+    const css = await homepageCss()
+
+    // The cascade is motion, so it is declared only for visitors who accept it.
+    const motionBlocks = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    )
+    expect(motionBlocks, "hero motion must be opted in").not.toHaveLength(0)
+    const motion = motionBlocks.join("\n")
+    const rules = cssRules(motion)
+
+    const staged = findRule(rules, ".accueil-hero-copy > *")
+    expect(
+      staged,
+      "the hero copy must stage its own lines instead of rising as one slab"
+    ).toBeDefined()
+    const shorthand = cssDeclaration(staged?.body ?? "", "animation") ?? ""
+    expect(shorthand, "the staged lines run the rise animation").toMatch(
+      /accueil-rise/u
+    )
+    expect(shorthand, "the brand ease-out curve drives the rise").toContain(
+      "var(--ease-out)"
+    )
+    const duration = /(\d*\.?\d+(?:ms|s))/u.exec(shorthand)
+    expect(duration, "the rise declares an explicit duration").not.toBeNull()
+    const riseMs = cssTimeMs(duration?.[1] ?? "")
+
+    // The eyebrow leads at 0 ms; the other three lines follow in 50 ms steps.
+    const delays = rules
+      .filter((rule) =>
+        /^\.accueil-hero-copy>:nth-child\(\d+\)$/u.test(rule.selector)
+      )
+      .map((rule) => ({
+        order: Number(/nth-child\((\d+)\)/u.exec(rule.selector)?.[1]),
+        delay: cssTimeMs(cssDeclaration(rule.body, "animation-delay") ?? "0ms"),
+      }))
+      .sort((left, right) => left.order - right.order)
+
+    expect(delays.map((entry) => entry.order)).toEqual([2, 3, 4])
+    for (const [index, entry] of delays.entries()) {
+      const previous = index === 0 ? 0 : delays[index - 1].delay
+      const step = entry.delay - previous
+      expect(
+        step,
+        "each line follows the previous one by about 50 ms"
+      ).toBeGreaterThanOrEqual(40)
+      expect(
+        step,
+        "each line follows the previous one by about 50 ms"
+      ).toBeLessThanOrEqual(60)
+    }
+
+    const lastDelay = delays[delays.length - 1].delay
+    expect(
+      lastDelay + riseMs,
+      "the cascade must finish inside the 700 ms hero budget"
+    ).toBeLessThanOrEqual(700)
+
+    // Transform and opacity only: the entrance cannot move layout.
+    const keyframes = /@keyframes\s+accueil-rise\s*\{/u.exec(css)
+    expect(keyframes, "the rise is a named keyframe animation").not.toBeNull()
+    const rise = blockBody(
+      css,
+      (keyframes?.index ?? 0) + (keyframes?.[0].length ?? 0) - 1
+    )
+    const properties = new Set(
+      [...rise.matchAll(/([a-z-]+)\s*:/gu)].map((match) => match[1])
+    )
+    expect([...properties].sort()).toEqual(["opacity", "transform"])
+
+    const riseFrom =
+      /(?:^|\})\s*(?:from|0%)\s*\{([^{}]*)\}/u.exec(rise)?.[1] ?? ""
+    const offset = /translateY\(([^)]+)\)/u.exec(riseFrom)?.[1]
+    expect(offset, "the rise starts below its resting place").toBeDefined()
+    const risePx = cssLengthPx(offset ?? "")
+    expect(risePx, "the rise is a restrained ~12 px").toBeGreaterThanOrEqual(10)
+    expect(risePx, "the rise is a restrained ~12 px").toBeLessThanOrEqual(14)
+
+    // Nothing in the entrance suppresses the pointer or hides the actions.
+    expect(motion, "the entrance must not suppress pointer events").not.toMatch(
+      /pointer-events:\s*none/u
+    )
+    expect(motion, "the entrance must not hide the copy").not.toMatch(
+      /(?:visibility:\s*hidden|display:\s*none)/u
+    )
+  })
+
+  it("keeps the hero actions non-inert from the first frame", async () => {
+    const { main } = await fetchHomepage()
+    const actions = heroOf(main).querySelectorAll("a[href]")
+    expect(
+      actions.length,
+      "the hero must expose its action links"
+    ).toBeGreaterThanOrEqual(2)
+    for (const anchor of actions) {
+      expect(anchor.hasAttribute("inert"), "no inert action").toBe(false)
+      expect(
+        anchor.getAttribute("aria-hidden"),
+        "no action is hidden from assistive technology"
+      ).not.toBe("true")
+      expect(
+        anchor.getAttribute("tabindex"),
+        "no action is removed from the tab order"
+      ).not.toBe("-1")
+    }
+  })
+
+  it("switches every hero animation off under reduced motion", async () => {
+    const css = await homepageCss()
+    const reduceBlocks = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    )
+    expect(reduceBlocks, "reduced motion must be handled").not.toHaveLength(0)
+    const reduce = reduceBlocks.join("\n")
+    const rules = cssRules(reduce)
+
+    const copy = findRule(rules, ".accueil-hero-copy")
+    expect(copy, "the copy container must be switched off").toBeDefined()
+    expect(cssDeclaration(copy?.body ?? "", "animation")).toBe("none")
+
+    const staged = findRule(rules, ".accueil-hero-copy > *")
+    expect(
+      staged,
+      "the staggered copy lines must be switched off"
+    ).toBeDefined()
+    expect(cssDeclaration(staged?.body ?? "", "animation")).toBe("none")
+
+    const photograph = findRule(rules, ".accueil-hero-media img")
+    expect(photograph, "the Ken Burns pass must be switched off").toBeDefined()
+    expect(cssDeclaration(photograph?.body ?? "", "animation")).toBe("none")
+
+    // No line stays parked at opacity 0 once the animation is off.
+    expect(reduce, "reduced motion must not hide the hero").not.toMatch(
+      /opacity:\s*0(?:[;}]|$)/u
     )
   })
 

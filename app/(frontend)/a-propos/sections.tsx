@@ -1,5 +1,8 @@
+import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
+import { Button } from "@/components/ui/button"
 import { COMPANY } from "@/lib/site/company"
 import type {
   ContactCtaBlock,
@@ -7,7 +10,6 @@ import type {
   IntroBlock,
   TitledItem,
 } from "@/lib/content/types"
-import { cn } from "@/lib/utils"
 
 /**
  * À propos — the institutional trame.
@@ -16,6 +18,12 @@ import { cn } from "@/lib/utils"
  * cleared claims around it (experience line, gérant line) are code-owned. No
  * section is ever rendered empty: a block without copy is omitted rather than
  * filled with a placeholder (spec rule DEV-006).
+ *
+ * Ticket #63 puts every band on the same system as Accueil: one shell
+ * (`max-w-page` + `px-gutter` + `py-section`), one type scale (`text-display`,
+ * `text-title`, `text-lead`, `text-copy`…), and the shared `Button` for the
+ * closing CTA and the future certifications link. The sizes and the rhythm are
+ * therefore set once in `globals.css`, never re-derived per section.
  */
 
 /** Stable section heading ids, used by `aria-labelledby` on each landmark. */
@@ -43,26 +51,19 @@ export function AProposIdentity({
 
   return (
     <section aria-labelledby="a-propos-titre" className="bg-surface">
-      <div className="mx-auto grid max-w-[1440px] gap-12 px-5 py-16 md:grid-cols-12 md:gap-8 md:px-10 md:py-24">
+      <div className="mx-auto grid max-w-page gap-12 px-gutter py-section md:grid-cols-12 md:gap-8">
         <div className="md:col-span-4">
           <div className="h-px w-12 bg-ink" aria-hidden="true" />
-          <h1
-            id="a-propos-titre"
-            className="mt-6 text-[clamp(42px,6vw,84px)] leading-[0.96] font-light tracking-[-0.035em] text-ink"
-          >
+          <h1 id="a-propos-titre" className="mbs-6 text-display text-ink">
             {title}
           </h1>
         </div>
 
         <div className="md:col-span-7 md:col-start-6">
-          {lead ? (
-            <p className="text-[clamp(22px,2.6vw,34px)] leading-[1.24] font-light tracking-[-0.02em] text-ink">
-              {lead}
-            </p>
-          ) : null}
+          {lead ? <p className="text-lead text-ink">{lead}</p> : null}
 
           {body.length > 0 ? (
-            <div className="mt-8 space-y-5 text-[15px] leading-relaxed text-body md:text-base">
+            <div className="mbs-6 flex flex-col gap-5 text-copy text-body">
               {body.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
@@ -73,7 +74,7 @@ export function AProposIdentity({
            * Cleared facts rail: both strings are code-owned and approved
            * (facts register §2.1/§2.2), so they can never drift with copy edits.
            */}
-          <p className="mt-10 border-t border-line pt-6 text-[13.5px] font-medium text-ink">
+          <p className="mbs-10 border-bs border-line pbs-6 text-copy font-medium text-ink">
             {COMPANY.experienceLine} · {COMPANY.base}
           </p>
 
@@ -81,9 +82,7 @@ export function AProposIdentity({
            * Direction line, exactly as cleared. It stays a plain sentence, never
            * a card: no photo, quote, biography or "mot du gérant" page exists.
            */}
-          <p className="mt-2 text-[13.5px] leading-relaxed text-body">
-            {COMPANY.gerantLine}
-          </p>
+          <p className="mbs-2 text-copy text-body">{COMPANY.gerantLine}</p>
         </div>
       </div>
     </section>
@@ -96,7 +95,9 @@ export function AProposIdentity({
  *
  * Tones alternate across the trame (ink / paper / ink) to reuse the site's
  * section rhythm; the tone and the column count are design-owned and passed by
- * the page, never stored in the content source.
+ * the page, never stored in the content source. The chapter index is tabular so
+ * it does not shift between values, and the chapter heading opts into
+ * `text-balance` because it is short interface copy rather than prose.
  */
 export function AProposChapter({
   title,
@@ -125,57 +126,47 @@ export function AProposChapter({
   return (
     <section
       aria-labelledby={id}
-      className={cn(ink ? "bg-ink text-surface" : "bg-background text-ink")}
+      className={ink ? "bg-ink text-surface" : "bg-background text-ink"}
     >
-      <div className="mx-auto max-w-[1440px] px-5 py-20 md:px-10 md:py-28">
+      <div className="mx-auto max-w-page px-gutter py-section">
         <div className="grid gap-10 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
             <p
               aria-hidden="true"
-              className={cn(
-                "text-[10.5px] font-semibold tracking-[0.2em] uppercase",
-                ink ? "text-orange" : "text-copper"
-              )}
+              className={`text-meta tabular-nums ${ink ? "text-orange" : "text-copper"}`}
             >
               {String(index + 1).padStart(2, "0")}
             </p>
-            <h2
-              id={id}
-              className="mt-4 max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em]"
-            >
+            <h2 id={id} className="mbs-4 max-w-[18ch] text-title text-balance">
               {title}
             </h2>
           </div>
 
           <div className="md:col-span-7 md:col-start-6">
             <ul
-              className={cn(
-                twoColumns ? "grid gap-x-10 gap-y-8 sm:grid-cols-2" : "space-y-8"
-              )}
+              className={
+                twoColumns
+                  ? "grid gap-x-10 gap-y-8 sm:grid-cols-2"
+                  : "flex flex-col gap-8"
+              }
             >
               {items.map((item, itemIndex) => (
                 <li
                   key={item.title}
-                  className={cn(
-                    "border-t pt-5",
-                    twoColumns && itemIndex === 0 && "sm:col-span-2",
-                    ink ? "border-surface/15" : "border-line"
-                  )}
+                  className={`border-bs pbs-5 ${ink ? "border-surface/15" : "border-line"}${
+                    twoColumns && itemIndex === 0 ? " sm:col-span-2" : ""
+                  }`}
                 >
                   <h3
-                    className={cn(
-                      "text-[17px] font-medium tracking-[-0.01em] md:text-[18px]",
-                      ink ? "text-surface" : "text-ink"
-                    )}
+                    className={`text-heading ${ink ? "text-surface" : "text-ink"}`}
                   >
                     {item.title}
                   </h3>
                   {item.body ? (
                     <p
-                      className={cn(
-                        "mt-3 max-w-[52ch] text-[14px] leading-relaxed",
+                      className={`mbs-3 max-w-[52ch] text-copy ${
                         ink ? "text-surface/65" : "text-body"
-                      )}
+                      }`}
                     >
                       {item.body}
                     </p>
@@ -185,20 +176,19 @@ export function AProposChapter({
             </ul>
 
             {certifications ? (
-              <p className="mt-10">
-                <Link
-                  href={certifications.href}
-                  className={cn(
-                    "inline-flex items-center gap-2 border-b pb-1 text-[13px] font-medium transition-colors",
-                    ink
-                      ? "border-surface/40 text-surface hover:border-surface"
-                      : "border-ink/30 text-ink hover:border-ink"
-                  )}
-                >
-                  {certifications.label}
-                  <span aria-hidden="true">→</span>
-                </Link>
-              </p>
+              <Button
+                render={<Link href={certifications.href} />}
+                nativeButton={false}
+                variant={ink ? "link-inverse" : "link"}
+                className="mbs-10"
+              >
+                {certifications.label}
+                <HugeiconsIcon
+                  icon={ArrowRight02Icon}
+                  strokeWidth={1.4}
+                  data-icon="inline-end"
+                />
+              </Button>
             ) : null}
           </div>
         </div>
@@ -207,35 +197,45 @@ export function AProposChapter({
   )
 }
 
-/** Closing call to the cleared contact channel (Contact is published at P1). */
+/**
+ * Closing call to the cleared contact channel (Contact is published at P1).
+ *
+ * The orange band is the one large accent surface, so its CTA is the shared
+ * accent-surface pill: an ink field with a white label at rest, flipping to a
+ * white field with an ink label on a fine pointer, inside the 150 ms press
+ * budget. Rendering it as a link keeps it a real navigation.
+ */
 export function AProposContactCta({ block }: { block: ContactCtaBlock }) {
   const id = "a-propos-contact"
 
   return (
     <section aria-labelledby={id} className="bg-orange text-ink">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-8 px-5 py-16 md:flex-row md:items-end md:justify-between md:px-10 md:py-20">
+      <div className="mx-auto flex max-w-page flex-col gap-8 px-gutter py-section md:flex-row md:items-center md:justify-between">
         <div>
-          <h2
-            id={id}
-            className="max-w-[22ch] text-[clamp(28px,3.4vw,46px)] leading-[1.05] font-light tracking-[-0.03em]"
-          >
+          <h2 id={id} className="max-w-[24ch] text-title-sm text-balance">
             {block.title}
           </h2>
           {block.body ? (
-            <p className="mt-4 max-w-[48ch] text-[14px] leading-relaxed text-ink">
+            <p className="mbs-4 max-w-[48ch] text-copy text-ink">
               {block.body}
             </p>
           ) : null}
         </div>
 
         {block.link ? (
-          <Link
-            href={block.link.href}
-            className="inline-flex w-fit items-center gap-2 rounded-full bg-ink px-6 py-3 text-[13px] font-medium text-surface transition-colors hover:bg-surface hover:text-ink"
+          <Button
+            render={<Link href={block.link.href} />}
+            nativeButton={false}
+            variant="on-accent"
+            className="w-fit"
           >
             {block.link.label}
-            <span aria-hidden="true">→</span>
-          </Link>
+            <HugeiconsIcon
+              icon={ArrowRight02Icon}
+              strokeWidth={1.4}
+              data-icon="inline-end"
+            />
+          </Button>
         ) : null}
       </div>
     </section>
