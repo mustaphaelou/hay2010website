@@ -63,6 +63,38 @@ describe("Payload schema (#30)", () => {
     expect(config).not.toContain("Pages")
   })
 
+  it("registers the client-logos upload collection with native ordering (#69)", () => {
+    const config = read("payload.config.ts")
+    expect(
+      config,
+      "payload.config.ts must import the ClientLogos collection"
+    ).toMatch(/import\s+\{\s*ClientLogos\s*\}\s+from\s+["']\.\/collections\/ClientLogos["']/)
+    expect(
+      config,
+      "ClientLogos must be part of the collections array"
+    ).toMatch(/collections:\s*\[[^\]]*\bClientLogos\b/)
+
+    const collection = read("collections/ClientLogos.ts")
+    expect(collection, "the collection slug is client-logos").toContain(
+      'slug: "client-logos"'
+    )
+    expect(
+      collection,
+      "native drag-and-drop ordering must be enabled"
+    ).toMatch(/\borderable:\s*true/)
+    expect(collection, "the collection is an upload collection").toMatch(
+      /\bupload:\s*\{/
+    )
+    // Logos are served as uploaded: no sharp photo derivatives (#68).
+    expect(
+      collection,
+      "client logos must not declare photographic image sizes"
+    ).not.toMatch(/\bimageSizes\s*:/)
+    for (const mime of ["image/svg+xml", "image/png", "image/webp"]) {
+      expect(collection, `the upload must accept ${mime}`).toContain(mime)
+    }
+  })
+
   it("commits a storage-independent migration that applies from an empty database", () => {
     const migrationsDir = path.join(ROOT, "migrations")
     const sqlFiles = readdirSync(migrationsDir).filter((file) => file.endsWith(".ts"))
@@ -90,6 +122,37 @@ describe("Payload schema (#30)", () => {
     ]) {
       expect(sql, `the committed migration must create ${table}`).toContain(`CREATE TABLE ${table}`)
     }
+  })
+
+  it("creates the client_logos table with its storage and ordering columns (#69)", () => {
+    const migrationsDir = path.join(ROOT, "migrations")
+    const sqlFiles = readdirSync(migrationsDir).filter((file) => file.endsWith(".ts"))
+    const sql = sqlFiles.map((file) => read(path.join("migrations", file))).join("\n")
+
+    const table = /CREATE TABLE "client_logos" \(([\s\S]*?)\n  \);/.exec(sql)?.[1]
+    expect(
+      table,
+      "the committed migration must create the client_logos table"
+    ).toBeTruthy()
+    // Same #29 rule as `media`: `alwaysInsertFields` keeps the S3 column in the
+    // schema whether or not object storage is configured for the environment.
+    expect(
+      table,
+      "the client_logos migration must carry the S3 _objectkey column"
+    ).toContain('"_objectkey"')
+    // `orderable: true` adds Payload's fractional index column.
+    expect(
+      table,
+      "the client_logos migration must carry the native _order column"
+    ).toContain('"_order"')
+    expect(
+      sql,
+      "the anonymous isActive filter must be indexed"
+    ).toContain('CREATE INDEX "client_logos_is_active_idx"')
+    expect(
+      sql,
+      "the display order must be indexed"
+    ).toContain('CREATE INDEX "client_logos__order_idx"')
   })
 
   it("renders admin labels and tier gates derived from the rubrique registry", () => {

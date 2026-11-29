@@ -1,9 +1,15 @@
 import * as migration_20261126_214945_initial_cms_content_types from './20261126_214945_initial_cms_content_types';
+import * as migration_20261129_170238_client_logos from './20261129_170238_client_logos';
 
 export const migrations = [
   {
     up: migration_20261126_214945_initial_cms_content_types.up,
     down: migration_20261126_214945_initial_cms_content_types.down,
-    name: '20261126_214945_initial_cms_content_types'
+    name: '20261126_214945_initial_cms_content_types',
+  },
+  {
+    up: migration_20261129_170238_client_logos.up,
+    down: migration_20261129_170238_client_logos.down,
+    name: '20261129_170238_client_logos'
   },
 ];

@@ -52,6 +52,24 @@ export const ownerOrDeveloper: Access = ({ req: { user } }) => {
 }
 
 /**
+ * Admin-panel access for the Logo client collection: owner and developer only
+ * (#68/#69, ADR-0003).
+ *
+ * Same roles as `ownerOrDeveloper`, but the collection `access.admin`
+ * signature takes no query constraint — and an editor must not even see the
+ * Logos client section. When this returns false, Payload's admin list route
+ * does not render the collection at all.
+ */
+export const ownerOrDeveloperAdmin = ({
+  req,
+}: {
+  req: PayloadRequest
+}): boolean => {
+  const role = userRole(req.user)
+  return role === "developer" || role === "owner"
+}
+
+/**
  * Content creation: owner and developer, plus the future editor who may only
  * create drafts (publishing is blocked by a hook).
  */
