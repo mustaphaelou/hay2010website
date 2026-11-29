@@ -17,7 +17,8 @@
  * tests restore what they changed so the suite stays re-runnable on one seed.
  */
 import { parse } from "node-html-parser"
-import { beforeAll, describe, expect, it } from "vitest"
+import type { HTMLElement } from "node-html-parser"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
 
@@ -306,6 +307,142 @@ async function findMedia(filename: string): Promise<RestMedia> {
   return found
 }
 
+/* ------------------------------------------------------------------------- *
+ * Logo client helpers (#68/#69, ADR-0003)
+ * ------------------------------------------------------------------------- */
+
+interface RestClientLogo {
+  id: number
+  name: string
+  isActive?: boolean | null
+  _order?: string | null
+  url?: string | null
+  filename?: string | null
+  mimeType?: string | null
+}
+
+/** The heading of the Accueil trust strip (code-owned French copy). */
+const CLIENT_LOGOS_HEADING = "Ils nous font confiance"
+
+/**
+ * Real, tiny uploads — no binary fixtures are checked in. The bytes are valid
+ * images (a 1×1 PNG, a 1×1 WebP, a minimal SVG): #69 uploads them as-is, and
+ * #70 owns the magic-byte and SVG-safety checks.
+ */
+const PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+)
+const WEBP_BYTES = Buffer.from(
+  "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/vuUAAA=",
+  "base64"
+)
+const SVG_TEXT =
+  '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><text x="4" y="28" font-family="sans-serif" font-size="20">Acme</text></svg>'
+const JPEG_BYTES = Buffer.from(
+  "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AfwD/2Q==",
+  "base64"
+)
+
+/** A Blob-safe copy of an upload payload (Node's Buffer is ArrayBufferLike). */
+function blobPart(bytes: Uint8Array | string): BlobPart {
+  if (typeof bytes === "string") return bytes
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return copy
+}
+
+/**
+ * Upload a Logo client through the REST API exactly like the admin does:
+ * `multipart/form-data` with the fields in `_payload` and the file in `file`.
+ */
+async function uploadClientLogo(
+  session: Session,
+  {
+    name,
+    filename,
+    bytes,
+    mimeType,
+    isActive = true,
+  }: {
+    name: string
+    filename: string
+    bytes: Uint8Array | string
+    mimeType: string
+    isActive?: boolean
+  }
+): Promise<Response> {
+  const form = new FormData()
+  form.set("_payload", JSON.stringify({ name, isActive }))
+  form.set("file", new Blob([blobPart(bytes)], { type: mimeType }), filename)
+  return fetch(`${BASE_URL}/api/client-logos`, {
+    method: "POST",
+    headers: headers(session),
+    body: form,
+  })
+}
+
+/** Replace the file of an existing Logo client (multipart PATCH, like the admin). */
+async function replaceClientLogoFile(
+  session: Session,
+  id: number,
+  {
+    filename,
+    bytes,
+    mimeType,
+  }: { filename: string; bytes: Uint8Array | string; mimeType: string }
+): Promise<Response> {
+  const form = new FormData()
+  // An explicit empty payload keeps the update a pure file replacement.
+  form.set("_payload", JSON.stringify({}))
+  form.set("file", new Blob([blobPart(bytes)], { type: mimeType }), filename)
+  return fetch(`${BASE_URL}/api/client-logos/${id}`, {
+    method: "PATCH",
+    headers: headers(session),
+    body: form,
+  })
+}
+
+/** Payload's native drag-and-drop endpoint (config-level, `/api/reorder`). */
+async function reorderClientLogos(
+  session: Session | null,
+  body: unknown
+): Promise<Response> {
+  return rest(session, "/api/reorder", { method: "POST", body })
+}
+
+/** Direct `section` children of the served `<main>` (the Accueil trame is flat). */
+function sectionsOf(html: string): HTMLElement[] {
+  const document = parse(html)
+  const main = document.querySelector("main")
+  if (!main) throw new Error("the served document has no <main>")
+  return main.childNodes.filter(
+    (node): node is HTMLElement =>
+      node.nodeType === 1 && (node as HTMLElement).tagName === "SECTION"
+  )
+}
+
+function sectionByHeading(html: string, heading: string): HTMLElement {
+  const section = sectionsOf(html).find(
+    (candidate) => candidate.querySelector("h2")?.text.trim() === heading
+  )
+  if (!section) throw new Error(`the homepage must render « ${heading} »`)
+  return section
+}
+
+/** The `<img alt>` values of the trust strip, in document order. */
+function logoAlts(html: string): string[] {
+  return sectionByHeading(html, CLIENT_LOGOS_HEADING)
+    .querySelectorAll("img")
+    .map((image) => image.getAttribute("alt") ?? "")
+}
+
+async function listClientLogos(
+  session: Session | null
+): Promise<RestClientLogo[]> {
+  return listCollection<RestClientLogo>(session, "client-logos")
+}
+
 let developer: Session
 let owner: Session
 let editor: Session
@@ -499,7 +636,11 @@ describe("the owner edits, publishes and unpublishes content", () => {
 
     // No rebuild happened between the PATCH and this GET: the Payload
     // afterChange hook invalidated the route (revalidatePath/revalidateTag).
-    const home = await page("/")
+    // Revalidation is asynchronous (the hook fires before Next's re-render
+    // lands), so poll with the shared bounded helper rather than race it.
+    const home = await waitForPage("/", (result) =>
+      result.html.includes(marker)
+    )
     expect(home.status).toBe(200)
     expect(home.html).toContain(marker)
 
@@ -509,7 +650,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       _status: "published",
     })
     expect(restore.status).toBe(200)
-    expect((await page("/")).html).not.toContain(marker)
+    const restored = await waitForPage("/", (result) =>
+      !result.html.includes(marker)
+    )
+    expect(restored.html).not.toContain(marker)
   })
 
   it("uses the owner's metadata title in the head, not in the heading, on all six P1 rubriques (#42)", async () => {
@@ -636,7 +780,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { prestations: { items: editedItems }, _status: "published" },
     })
     expect(edit.status).toBe(200)
-    const editedPage = await page("/domaines-activite/installations-electriques")
+    const editedPage = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 200 && result.html.includes(marker)
+    )
     expect(editedPage.status).toBe(200)
     expect(editedPage.html).toContain(marker)
 
@@ -646,7 +793,11 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "draft" },
     })
     expect(unpublish.status).toBe(200)
-    expect((await page("/domaines-activite/installations-electriques")).status).toBe(404)
+    const gated = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 404
+    )
+    expect(gated.status).toBe(404)
 
     // Republish and restore the seeded prestations.
     const restore = await rest(owner, `/api/domaines/${domain.id}`, {
@@ -659,7 +810,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       },
     })
     expect(restore.status).toBe(200)
-    const restored = await page("/domaines-activite/installations-electriques")
+    const restored = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 200 && !result.html.includes(marker)
+    )
     expect(restored.status).toBe(200)
     expect(restored.html).not.toContain(marker)
   })
@@ -667,7 +821,8 @@ describe("the owner edits, publishes and unpublishes content", () => {
   it("unpublishes a page and republishes it, keeping the record", async () => {
     const unpublish = await patchGlobal(owner, "homepage", { _status: "draft" })
     expect(unpublish.status).toBe(200)
-    expect((await page("/")).status).toBe(404)
+    const gated = await waitForPage("/", (result) => result.status === 404)
+    expect(gated.status).toBe(404)
 
     // The draft is still there (nothing was deleted) but is not public.
     const draft = await getGlobal<GlobalHomepage>(developer, "homepage?draft=true")
@@ -675,7 +830,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
 
     const republish = await patchGlobal(owner, "homepage", { _status: "published" })
     expect(republish.status).toBe(200)
-    const home = await page("/")
+    const home = await waitForPage(
+      "/",
+      (result) => result.status === 200 && result.html.includes(FIXTURE.homepageTitle)
+    )
     expect(home.status).toBe(200)
     expect(home.html).toContain(FIXTURE.homepageTitle)
   })
@@ -701,7 +859,9 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "published" },
     })
     expect(publish.status).toBe(200)
-    const carrieres = await page("/carrieres")
+    const carrieres = await waitForPage("/carrieres", (result) =>
+      result.html.includes("Contrôle #30 — offre publiée")
+    )
     expect(carrieres.html).toContain("Contrôle #30 — offre publiée")
 
     const unpublish = await rest(owner, `/api/jobs/${doc.id}`, {
@@ -709,7 +869,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "draft" },
     })
     expect(unpublish.status).toBe(200)
-    expect((await page("/carrieres")).html).not.toContain("Contrôle #30 — offre publiée")
+    const closed = await waitForPage("/carrieres", (result) =>
+      !result.html.includes("Contrôle #30 — offre publiée")
+    )
+    expect(closed.html).not.toContain("Contrôle #30 — offre publiée")
 
     // A published opening past its closing date is not an opening any more:
     // the content provider filters it even if the record stays published.
@@ -1134,6 +1297,923 @@ describe("gated families cannot be opened from the admin", () => {
       expect((await page("/realisations/controle-30-etude")).status).toBe(404)
     } finally {
       expect((await rest(developer, `/api/projects/${doc.id}`, { method: "DELETE" })).status).toBe(200)
+    }
+  })
+})
+
+/**
+ * Logo client — the operational Accueil trust strip (#68/#69, ADR-0003).
+ *
+ * The fixture corpus and the seed publish **zero** Logo client on purpose, so
+ * this suite is where the presence side is proven: an Administrateur (`owner`)
+ * or `developer` uploads SVG/PNG/WebP marks, names them, replaces a file,
+ * reorders through Payload's native endpoint, hides and deletes them; the
+ * editor has no access at all; anonymous REST reads return active records in
+ * display order only; and the served `/` document reflects every change without
+ * a rebuild (the afterChange/afterDelete hooks invalidate the route).
+ *
+ * Records are removed in `afterAll`, so the suite stays re-runnable on one seed
+ * and a failed assertion never leaves a demo mark in the corpus.
+ */
+describe("the Administrateur manages Logos client (#68/#69)", () => {
+  const ALPHA = "Alpha Énergie"
+  const ALPHA_RENAMED = "Alpha Énergie Renouvelée"
+  const BETA = "Bêta Réseaux"
+  const GAMMA = "Gamma Travaux"
+
+  let alpha: RestClientLogo
+  let beta: RestClientLogo
+  let gamma: RestClientLogo
+  let alphaOrder = ""
+  const createdIds: number[] = []
+
+  afterAll(async () => {
+    for (const id of createdIds) {
+      await rest(developer, `/api/client-logos/${id}`, { method: "DELETE" })
+    }
+  })
+
+  it("serves the Logos client admin view to the owner and the developer, never the editor", async () => {
+    for (const [role, session] of [
+      ["owner", owner],
+      ["developer", developer],
+    ] as const) {
+      const response = await fetch(`${BASE_URL}/admin/collections/client-logos`, {
+        headers: headers(session),
+      })
+      expect(
+        response.status,
+        `${role} must open the Logos client admin view`
+      ).toBe(200)
+      expect(
+        await response.text(),
+        "the admin view must use the French collection label"
+      ).toContain("Logos client")
+    }
+
+    // access.admin is owner+developer: Payload does not render the collection
+    // for the editor at all (the list view interrupts in notFound()).
+    const denied = await fetch(`${BASE_URL}/admin/collections/client-logos`, {
+      headers: headers(editor),
+    })
+    expect(
+      denied.status,
+      "the editor must not open the Logos client admin view"
+    ).toBe(404)
+  })
+
+  it("uploads a PNG and renders the band between Réalisations and Nos engagements immediately", async () => {
+    // Fail closed: the seeded corpus has no Logo client at all.
+    expect(await listClientLogos(null)).toEqual([])
+    expect((await page("/")).html).not.toContain(CLIENT_LOGOS_HEADING)
+
+    const created = await uploadClientLogo(owner, {
+      name: ALPHA,
+      filename: "client-logo-alpha.png",
+      bytes: PNG_BYTES,
+      mimeType: "image/png",
+    })
+    expect(
+      [200, 201],
+      "the owner must be able to upload a Logo client"
+    ).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestClientLogo }>(created)
+    alpha = doc
+    alphaOrder = doc._order ?? ""
+    createdIds.push(doc.id)
+    expect(doc.isActive, "a Logo client defaults to active").toBe(true)
+    expect(doc.filename).toBe("client-logo-alpha.png")
+
+    // Anonymous REST: active records only.
+    expect((await listClientLogos(null)).map((logo) => logo.name)).toEqual([
+      ALPHA,
+    ])
+    // Staff read sees the same active record.
+    expect((await listClientLogos(developer)).map((logo) => logo.name)).toEqual([
+      ALPHA,
+    ])
+
+    // No rebuild happened between the POST and this GET: the afterChange hook
+    // invalidated `/`, and the band must be there within the bounded poll.
+    const home = await waitForPage("/", (result) =>
+      result.html.includes(CLIENT_LOGOS_HEADING)
+    )
+    expect(home.status).toBe(200)
+
+    // Directly between Réalisations and Nos engagements, nowhere else.
+    const headings = sectionsOf(home.html).map(
+      (section) => section.querySelector("h2")?.text.trim() ?? ""
+    )
+    const realisations = headings.indexOf("Réalisations")
+    const engagements = headings.indexOf("Nos engagements")
+    const clients = headings.indexOf(CLIENT_LOGOS_HEADING)
+    expect(clients, "the band must be a top-level section").toBeGreaterThan(-1)
+    expect(clients, "the band sits after Réalisations").toBe(realisations + 1)
+    expect(clients, "the band sits before Nos engagements").toBe(engagements - 1)
+
+    const section = sectionByHeading(home.html, CLIENT_LOGOS_HEADING)
+    // Pure white surface with the subtle top rule of the Accueil rhythm.
+    const sectionClasses = section.getAttribute("class") ?? ""
+    expect(sectionClasses).toContain("bg-surface")
+    expect(sectionClasses).toContain("border-t")
+    expect(sectionClasses).toContain("border-line")
+    // The eyebrow heading names the section for assistive technology.
+    const labelledBy = section.getAttribute("aria-labelledby") ?? ""
+    expect(labelledBy).toBeTruthy()
+    expect(section.querySelector(`#${labelledBy}`)?.text.trim()).toBe(
+      CLIENT_LOGOS_HEADING
+    )
+
+    // One non-clickable mark, exact company name as alt, uniform box.
+    expect(section.querySelectorAll("a")).toHaveLength(0)
+    expect(section.querySelectorAll("svg")).toHaveLength(0)
+    const images = section.querySelectorAll("img")
+    expect(images).toHaveLength(1)
+    const image = images[0]
+    expect(image.getAttribute("alt")).toBe(ALPHA)
+    const imageClasses = (image.getAttribute("class") ?? "").split(/\s+/)
+    for (const token of [
+      "h-8",
+      "md:h-10",
+      "max-w-[140px]",
+      "object-contain",
+      "grayscale",
+      "opacity-55",
+      "hover:opacity-100",
+    ]) {
+      expect(
+        imageClasses,
+        `the mark must carry the shared sizing/style token ${token}`
+      ).toContain(token)
+    }
+
+    // The uploaded file is publicly served (the mark is active).
+    const src = image.getAttribute("src") ?? ""
+    expect(src).toContain("client-logo-alpha.png")
+    expect((await page(src)).status).toBe(200)
+
+    // The editor is denied read and every write.
+    expect((await rest(editor, "/api/client-logos")).status).toBe(403)
+    expect(
+      (
+        await uploadClientLogo(editor, {
+          name: "Pirate",
+          filename: "client-logo-pirate.png",
+          bytes: PNG_BYTES,
+          mimeType: "image/png",
+        })
+      ).status
+    ).toBe(403)
+    expect(
+      (
+        await rest(editor, `/api/client-logos/${alpha.id}`, {
+          method: "PATCH",
+          body: { name: "Logo piraté" },
+        })
+      ).status
+    ).toBe(403)
+    expect(
+      (await rest(editor, `/api/client-logos/${alpha.id}`, { method: "DELETE" }))
+        .status
+    ).toBe(403)
+    expect(
+      (
+        await reorderClientLogos(editor, {
+          collectionSlug: "client-logos",
+          docsToMove: [alpha.id],
+          newKeyWillBe: "greater",
+          orderableFieldName: "_order",
+          target: { id: alpha.id, key: alphaOrder },
+        })
+      ).status
+    ).toBe(403)
+    // Anonymous callers cannot write either.
+    expect(
+      (
+        await rest(null, "/api/client-logos", {
+          method: "POST",
+          body: { name: "Anonyme" },
+        })
+      ).status
+    ).toBe(403)
+  })
+
+  it("accepts SVG and WebP marks, refuses other formats, and renders each once", async () => {
+    // The developer uploads this one: both roles own the collection.
+    const webp = await uploadClientLogo(developer, {
+      name: BETA,
+      filename: "client-logo-beta.webp",
+      bytes: WEBP_BYTES,
+      mimeType: "image/webp",
+    })
+    expect([200, 201], "a WebP mark must upload").toContain(webp.status)
+    beta = (await restJson<{ doc: RestClientLogo }>(webp)).doc
+    createdIds.push(beta.id)
+
+    const svg = await uploadClientLogo(owner, {
+      name: GAMMA,
+      filename: "client-logo-gamma.svg",
+      bytes: SVG_TEXT,
+      mimeType: "image/svg+xml",
+    })
+    expect([200, 201], "an SVG mark must upload").toContain(svg.status)
+    gamma = (await restJson<{ doc: RestClientLogo }>(svg)).doc
+    createdIds.push(gamma.id)
+    expect(gamma.mimeType).toBe("image/svg+xml")
+
+    // The static row renders every active mark once, in display order, with no
+    // duplicated DOM entry (#71 owns the marquee; #69 renders the plain row).
+    const home = await waitForPage("/", (result) => result.html.includes(GAMMA))
+    expect(logoAlts(home.html)).toEqual([ALPHA, BETA, GAMMA])
+    const section = sectionByHeading(home.html, CLIENT_LOGOS_HEADING)
+    expect(section.querySelectorAll('[data-slot="client-logo"]')).toHaveLength(
+      3
+    )
+    expect(section.querySelectorAll("img")).toHaveLength(3)
+
+    // The allow-list is SVG/PNG/WebP: a real JPG is refused by the collection.
+    // Payload sniffs image content, so the bytes must really be a JPEG: a PNG
+    // renamed to .jpg is detected as PNG and accepted (#70 owns stricter
+    // magic-byte enforcement).
+    const jpg = await uploadClientLogo(owner, {
+      name: "Photo JPG",
+      filename: "client-logo.jpg",
+      bytes: JPEG_BYTES,
+      mimeType: "image/jpeg",
+    })
+    expect(jpg.status, "a JPG must be rejected by the upload allow-list").toBe(
+      400
+    )
+    expect(await listClientLogos(null)).toHaveLength(3)
+  })
+
+  it("renames, replaces the file, reorders through Payload's endpoint and hides a mark", async () => {
+    // Rename: the alt text follows the exact company name.
+    const rename = await rest(owner, `/api/client-logos/${alpha.id}`, {
+      method: "PATCH",
+      body: { name: ALPHA_RENAMED },
+    })
+    expect(rename.status).toBe(200)
+    const renamed = await waitForPage("/", (result) =>
+      result.html.includes(ALPHA_RENAMED)
+    )
+    expect(logoAlts(renamed.html)).toEqual([ALPHA_RENAMED, BETA, GAMMA])
+
+    // Replace the uploaded file: the served mark points at the new file.
+    const replace = await replaceClientLogoFile(owner, alpha.id, {
+      filename: "client-logo-alpha.svg",
+      bytes: SVG_TEXT,
+      mimeType: "image/svg+xml",
+    })
+    expect(replace.status).toBe(200)
+    const replaced = await waitForPage("/", (result) =>
+      (sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
+        .querySelector("img")
+        ?.getAttribute("src") ?? "").includes("client-logo-alpha.svg")
+    )
+    expect(logoAlts(replaced.html)[0]).toBe(ALPHA_RENAMED)
+
+    // Reorder through Payload's native endpoint: Gamma moves before Alpha.
+    const order = await reorderClientLogos(owner, {
+      collectionSlug: "client-logos",
+      docsToMove: [gamma.id],
+      newKeyWillBe: "less",
+      orderableFieldName: "_order",
+      target: { id: alpha.id, key: alpha._order },
+    })
+    expect(order.status, "the owner must be able to reorder").toBe(200)
+    expect((await listClientLogos(null)).map((logo) => logo.name)).toEqual([
+      GAMMA,
+      ALPHA_RENAMED,
+      BETA,
+    ])
+    const reordered = await waitForPage("/", (result) => {
+      const alts = sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
+        .querySelectorAll("img")
+        .map((image) => image.getAttribute("alt") ?? "")
+      return alts[0] === GAMMA
+    })
+    expect(logoAlts(reordered.html)).toEqual([GAMMA, ALPHA_RENAMED, BETA])
+
+    // Hide: the developer toggles it off — gone from the anonymous API and
+    // from `/`, without a rebuild.
+    const hide = await rest(developer, `/api/client-logos/${beta.id}`, {
+      method: "PATCH",
+      body: { isActive: false },
+    })
+    expect(hide.status).toBe(200)
+    const hidden = await waitForPage("/", (result) => !result.html.includes(BETA))
+    expect(logoAlts(hidden.html)).toEqual([GAMMA, ALPHA_RENAMED])
+    expect((await listClientLogos(null)).map((logo) => logo.name)).toEqual([
+      GAMMA,
+      ALPHA_RENAMED,
+    ])
+    // Staff still see the hidden record (active and hidden are both staff-visible).
+    expect((await listClientLogos(developer)).map((logo) => logo.name)).toContain(
+      BETA
+    )
+
+    // Show it again: the band returns immediately.
+    const show = await rest(owner, `/api/client-logos/${beta.id}`, {
+      method: "PATCH",
+      body: { isActive: true },
+    })
+    expect(show.status).toBe(200)
+    const shown = await waitForPage("/", (result) => result.html.includes(BETA))
+    expect(logoAlts(shown.html)).toEqual([GAMMA, ALPHA_RENAMED, BETA])
+  })
+
+  it("deletes permanently (owner and developer) and hides the band when the last mark is gone", async () => {
+    // ADR-0003: the Administrateur may delete a Logo client permanently — the
+    // one deliberate exception to the developer-only deletion rule.
+    expect(
+      (await rest(developer, `/api/client-logos/${gamma.id}`, { method: "DELETE" }))
+        .status,
+      "the developer may delete a Logo client"
+    ).toBe(200)
+    for (const logo of [alpha, beta]) {
+      expect(
+        (await rest(owner, `/api/client-logos/${logo.id}`, { method: "DELETE" }))
+          .status,
+        `the owner may delete ${logo.name}`
+      ).toBe(200)
+    }
+    createdIds.length = 0
+
+    expect(await listClientLogos(null)).toEqual([])
+
+    // The band is omitted completely: no heading, no section, no orphan mark.
+    const home = await waitForPage("/", (result) =>
+      !result.html.includes(CLIENT_LOGOS_HEADING)
+    )
+    expect(home.status).toBe(200)
+    expect(home.html).not.toContain(CLIENT_LOGOS_HEADING)
+    const headings = sectionsOf(home.html).map(
+      (section) => section.querySelector("h2")?.text.trim() ?? ""
+    )
+    expect(headings).not.toContain(CLIENT_LOGOS_HEADING)
+    // The rest of the trame is untouched: Réalisations is directly followed by
+    // Nos engagements again.
+    expect(headings.indexOf("Nos engagements")).toBe(
+      headings.indexOf("Réalisations") + 1
+    )
+  })
+})
+
+/**
+ * Accueil marquee for four or more Logos client (#68/#71).
+ *
+ * The band is a centered, clone-free static row for 1–3 marks; from four it
+ * upgrades to Magic UI's CSS-only marquee (local source under
+ * `components/ui/marquee.tsx`, no runtime package). Both shapes are rendered on
+ * the server and revalidated by the collection hooks, so every assertion below
+ * reads the served `/` document — no rebuild, no client JavaScript.
+ *
+ * This describe owns the four marks it uploads and removes them in `afterAll`,
+ * so it stays independent of the #69 state machine above and re-runnable on one
+ * seed.
+ */
+describe("the Accueil band becomes a marquee at four Logos client (#71)", () => {
+  const DELTA = "Delta Éclairage"
+  const EPSILON = "Epsilon Réseaux"
+  const ZETA = "Zeta Infrastructures"
+  const ETA = "Êta Signalisation"
+
+  const createdIds: number[] = []
+
+  afterAll(async () => {
+    for (const id of createdIds) {
+      await rest(developer, `/api/client-logos/${id}`, { method: "DELETE" })
+    }
+  })
+
+  /** Element-only children of an element (`node-html-parser` exposes text nodes). */
+  function elementChildren(element: HTMLElement): HTMLElement[] {
+    return element.childNodes.filter(
+      (node): node is HTMLElement => node.nodeType === 1
+    )
+  }
+
+  /** The band container of the served document (static row or marquee wrapper). */
+  function bandOf(html: string): HTMLElement {
+    const band = sectionByHeading(html, CLIENT_LOGOS_HEADING).querySelector(
+      '[data-slot="client-logos"]'
+    )
+    if (!band) throw new Error("the band must expose data-slot=client-logos")
+    return band
+  }
+
+  function classTokens(element: HTMLElement): string[] {
+    return (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean)
+  }
+
+  function altsOf(element: HTMLElement): string[] {
+    return element
+      .querySelectorAll("img")
+      .map((image) => image.getAttribute("alt") ?? "")
+  }
+
+  /** Upload one mark, remember it for cleanup, and return its REST record. */
+  async function upload(
+    name: string,
+    filename: string,
+    bytes: Uint8Array | string,
+    mimeType: string
+  ): Promise<RestClientLogo> {
+    const response = await uploadClientLogo(owner, {
+      name,
+      filename,
+      bytes,
+      mimeType,
+    })
+    expect([200, 201], `uploading ${name}`).toContain(response.status)
+    const { doc } = await restJson<{ doc: RestClientLogo }>(response)
+    createdIds.push(doc.id)
+    return doc
+  }
+
+  it("keeps three marks in a clone-free static row and starts the marquee at four", async () => {
+    // 1–3 active marks: the #69 static row, no marquee markup at all.
+    await upload(DELTA, "client-logo-delta.png", PNG_BYTES, "image/png")
+    await upload(EPSILON, "client-logo-epsilon.png", PNG_BYTES, "image/png")
+    await upload(ZETA, "client-logo-zeta.png", PNG_BYTES, "image/png")
+
+    const staticPage = await waitForPage("/", (result) =>
+      result.html.includes(ZETA)
+    )
+    expect(staticPage.status).toBe(200)
+    const staticBand = bandOf(staticPage.html)
+    expect(staticBand.tagName, "1–3 marks are a static list").toBe("UL")
+    expect(staticBand.querySelectorAll("[data-marquee-track]")).toHaveLength(0)
+    expect(staticBand.querySelectorAll("img")).toHaveLength(3)
+    expect(
+      staticBand.querySelectorAll('[data-slot="client-logo"]')
+    ).toHaveLength(3)
+    expect(
+      staticBand.querySelectorAll('[data-slot="client-logos-fade"]')
+    ).toHaveLength(0)
+    expect(altsOf(staticBand)).toEqual([DELTA, EPSILON, ZETA])
+
+    // The fourth mark upgrades the same band to the infinite marquee.
+    await upload(ETA, "client-logo-eta.svg", SVG_TEXT, "image/svg+xml")
+
+    const marqueePage = await waitForPage(
+      "/",
+      (result) =>
+        result.html.includes(ETA) &&
+        result.html.includes('data-marquee-track="clone"')
+    )
+    expect(marqueePage.status).toBe(200)
+    const band = bandOf(marqueePage.html)
+    expect(band.tagName).toBe("DIV")
+
+    // The root is the Magic UI marquee: one clipped, hover-pausing flex row.
+    const root = elementChildren(band)[0]
+    expect(root, "the band must wrap the marquee root").toBeTruthy()
+    const rootClasses = classTokens(root)
+    for (const token of [
+      "group",
+      "flex",
+      "overflow-hidden",
+      "p-0",
+      "[--gap:3rem]",
+      "[--duration:60s]",
+    ]) {
+      expect(rootClasses, `the marquee root must carry ${token}`).toContain(
+        token
+      )
+    }
+
+    // The first track is the real one; every duplicate is decorative and hidden
+    // from assistive technology, so each client is announced exactly once.
+    const tracks = band.querySelectorAll("[data-marquee-track]")
+    expect(tracks, "one real track plus one decorative copy").toHaveLength(2)
+    const primary = band.querySelector('[data-marquee-track="primary"]')
+    expect(primary, "the marquee needs a real first track").not.toBeNull()
+    expect(primary?.getAttribute("aria-hidden")).toBeUndefined()
+    const clones = band.querySelectorAll('[data-marquee-track="clone"]')
+    expect(
+      clones,
+      "one clone is enough once the track fills the band"
+    ).toHaveLength(1)
+    for (const clone of clones) {
+      expect(
+        clone.getAttribute("aria-hidden"),
+        "every duplicated track must be aria-hidden"
+      ).toBe("true")
+    }
+
+    const primaryClasses = classTokens(primary as HTMLElement)
+    for (const token of [
+      "shrink-0",
+      "animate-marquee",
+      "flex-row",
+      "group-hover:[animation-play-state:paused]",
+    ]) {
+      expect(
+        primaryClasses,
+        `the animated track must carry ${token}`
+      ).toContain(token)
+    }
+
+    // Each unique client appears once in the real track, in display order; the
+    // clones repeat the same marks without adding an accessible name.
+    expect(altsOf(primary as HTMLElement)).toEqual([DELTA, EPSILON, ZETA, ETA])
+    for (const clone of clones) {
+      expect(altsOf(clone)).toEqual([DELTA, EPSILON, ZETA, ETA])
+    }
+    expect(band.querySelectorAll("img")).toHaveLength(4 * tracks.length)
+    expect(band.querySelectorAll("a")).toHaveLength(0)
+    expect(band.querySelectorAll("svg")).toHaveLength(0)
+
+    // Soft edge fades on the pure-white surface, never intercepting the pointer
+    // (otherwise they would swallow the hover pause at the edges).
+    const fades = band.querySelectorAll('[data-slot="client-logos-fade"]')
+    expect(fades).toHaveLength(2)
+    const fadeClasses = fades.map((fade) => classTokens(fade))
+    for (const tokens of fadeClasses) {
+      for (const token of [
+        "pointer-events-none",
+        "absolute",
+        "inset-y-0",
+        "w-16",
+        "to-transparent",
+      ]) {
+        expect(tokens, `an edge fade must carry ${token}`).toContain(token)
+      }
+    }
+    expect(fadeClasses[0]).toEqual(
+      expect.arrayContaining(["start-0", "bg-linear-to-r", "from-surface"])
+    )
+    expect(fadeClasses[1]).toEqual(
+      expect.arrayContaining(["end-0", "bg-linear-to-l", "from-surface"])
+    )
+  })
+
+  it("reorders and hides marks without a rebuild, falling back to the static row below four", async () => {
+    const [delta, epsilon, zeta, eta] = await listClientLogos(developer)
+    // `listClientLogos` returns display order: Delta, Epsilon, Zeta, Eta.
+    expect([delta, epsilon, zeta, eta].map((logo) => logo.name)).toEqual([
+      DELTA,
+      EPSILON,
+      ZETA,
+      ETA,
+    ])
+
+    // Payload's native drag-and-drop: Êta moves before Delta.
+    const order = await reorderClientLogos(owner, {
+      collectionSlug: "client-logos",
+      docsToMove: [eta.id],
+      newKeyWillBe: "less",
+      orderableFieldName: "_order",
+      target: { id: delta.id, key: delta._order },
+    })
+    expect(order.status, "the owner must reorder the marquee").toBe(200)
+
+    const reordered = await waitForPage("/", (result) => {
+      const primary = bandOf(result.html).querySelector(
+        '[data-marquee-track="primary"]'
+      )
+      return (
+        primary !== null &&
+        (primary.querySelector("img")?.getAttribute("alt") ?? "") === ETA
+      )
+    })
+    expect(
+      altsOf(
+        bandOf(reordered.html).querySelector(
+          '[data-marquee-track="primary"]'
+        ) as HTMLElement
+      ),
+      "the marquee follows the back-office order"
+    ).toEqual([ETA, DELTA, EPSILON, ZETA])
+
+    // Hide one mark: 3 remain, so the band drops back to the static row and the
+    // cloned tracks disappear with the animation.
+    const hide = await rest(developer, `/api/client-logos/${zeta.id}`, {
+      method: "PATCH",
+      body: { isActive: false },
+    })
+    expect(hide.status).toBe(200)
+    const staticPage = await waitForPage(
+      "/",
+      (result) => !result.html.includes(ZETA)
+    )
+    const staticBand = bandOf(staticPage.html)
+    expect(staticBand.tagName).toBe("UL")
+    expect(staticBand.querySelectorAll("[data-marquee-track]")).toHaveLength(0)
+    expect(
+      staticBand.querySelectorAll('[data-slot="client-logos-fade"]')
+    ).toHaveLength(0)
+    expect(staticBand.querySelectorAll("img")).toHaveLength(3)
+    expect(altsOf(staticBand)).toEqual([ETA, DELTA, EPSILON])
+
+    // Show it again: the marquee returns immediately, still clone-safe.
+    const show = await rest(owner, `/api/client-logos/${zeta.id}`, {
+      method: "PATCH",
+      body: { isActive: true },
+    })
+    expect(show.status).toBe(200)
+    const marqueeAgain = await waitForPage("/", (result) =>
+      result.html.includes(ZETA)
+    )
+    const primaryAgain = bandOf(marqueeAgain.html).querySelector(
+      '[data-marquee-track="primary"]'
+    ) as HTMLElement
+    expect(altsOf(primaryAgain)).toEqual([ETA, DELTA, EPSILON, ZETA])
+    expect(
+      bandOf(marqueeAgain.html).querySelectorAll(
+        '[data-marquee-track="clone"][aria-hidden="true"]'
+      ).length
+    ).toBeGreaterThan(0)
+  })
+
+  it("deletes marks down to the static row and finally hides the whole section", async () => {
+    // Deleting one of four falls back to the static row…
+    const zeta = (await listClientLogos(developer)).find(
+      (logo) => logo.name === ZETA
+    )
+    expect(zeta, "the hidden-then-shown mark must still exist").toBeTruthy()
+    expect(
+      (
+        await rest(owner, `/api/client-logos/${(zeta as RestClientLogo).id}`, {
+          method: "DELETE",
+        })
+      ).status
+    ).toBe(200)
+    createdIds.splice(createdIds.indexOf((zeta as RestClientLogo).id), 1)
+
+    const staticPage = await waitForPage(
+      "/",
+      (result) => !result.html.includes('data-marquee-track="clone"')
+    )
+    const staticBand = bandOf(staticPage.html)
+    expect(staticBand.tagName).toBe("UL")
+    expect(staticBand.querySelectorAll("img")).toHaveLength(3)
+    expect(altsOf(staticBand)).toEqual([ETA, DELTA, EPSILON])
+
+    // …and deleting the last three removes the section entirely.
+    for (const logo of await listClientLogos(owner)) {
+      expect(
+        (
+          await rest(owner, `/api/client-logos/${logo.id}`, {
+            method: "DELETE",
+          })
+        ).status
+      ).toBe(200)
+    }
+    createdIds.length = 0
+
+    const home = await waitForPage(
+      "/",
+      (result) => !result.html.includes(CLIENT_LOGOS_HEADING)
+    )
+    expect(home.status).toBe(200)
+    expect(home.html).not.toContain(CLIENT_LOGOS_HEADING)
+    const headings = sectionsOf(home.html).map(
+      (section) => section.querySelector("h2")?.text.trim() ?? ""
+    )
+    expect(headings).not.toContain(CLIENT_LOGOS_HEADING)
+    expect(headings.indexOf("Nos engagements")).toBe(
+      headings.indexOf("Réalisations") + 1
+    )
+  })
+})
+
+/* ------------------------------------------------------------------------- *
+ * Logo client admin form — bilingual guidelines and live preview (#72)
+ * ------------------------------------------------------------------------- */
+
+/** The admin document as one authenticated role, in the requested admin language. */
+async function adminDocument(
+  path: string,
+  session: Session,
+  language: "fr" | "en"
+): Promise<{ status: number; html: string }> {
+  const response = await fetch(`${BASE_URL}${path}`, {
+    // Payload resolves the admin language from the `payload-lng` cookie first,
+    // then Accept-Language, then its floor (`fr`). No cookie here, so the
+    // header is the mechanism to exercise.
+    headers: headers(session, { "Accept-Language": language }),
+  })
+  return { status: response.status, html: await response.text() }
+}
+
+/** The concatenated CSS of every stylesheet the admin document links. */
+async function linkedStyles(html: string): Promise<string> {
+  const document = parse(html)
+  const hrefs = document
+    .querySelectorAll('link[rel="stylesheet"]')
+    .map((link) => link.getAttribute("href") ?? "")
+    .filter((href) => href.length > 0)
+  let css = ""
+  for (const href of hrefs) {
+    const response = await fetch(new URL(href, BASE_URL).toString())
+    if (response.ok) css += await response.text()
+  }
+  return css
+}
+
+/**
+ * The two custom field components of the Logo client Add/Edit form (#72):
+ * the always-visible bilingual guidelines box and the live Accueil preview.
+ *
+ * Everything is observed on the server-rendered admin document, the same seam
+ * the rest of this suite uses: the guidelines copy must be in the HTML for the
+ * language Payload resolved, the preview must render the stored mark on the
+ * exact `#ffffff` Accueil surface with its default/hover references, and the
+ * editor must never reach the form.
+ */
+describe("the Logo client admin form guides and previews the mark (#72)", () => {
+  const CREATE_ROUTE = "/admin/collections/client-logos/create"
+  const PREVIEW_NAME = "Delta Éclairage"
+  const PREVIEW_FILENAME = "client-logo-preview.png"
+  let preview: RestClientLogo | null = null
+
+  afterAll(async () => {
+    if (preview) {
+      await rest(developer, `/api/client-logos/${preview.id}`, { method: "DELETE" })
+    }
+  })
+
+  it("renders the French Logo Guidelines box in the create form for the owner and the developer", async () => {
+    for (const [role, session] of [
+      ["owner", owner],
+      ["developer", developer],
+    ] as const) {
+      const create = await adminDocument(CREATE_ROUTE, session, "fr")
+      expect(
+        create.status,
+        `${role} must open the Logo client create form`
+      ).toBe(200)
+      expect(
+        create.html,
+        `the ${role} admin document defaults to French`
+      ).toMatch(/<html[^>]*\blang="fr"/)
+
+      const box = parse(create.html).querySelector("[data-hay-logo-guidelines]")
+      expect(
+        box,
+        "the Logo Guidelines box must be server-rendered inside the form"
+      ).toBeTruthy()
+      expect(box!.getAttribute("data-language")).toBe("fr")
+
+      // Exactly the four rules the ticket requires, under stable markers.
+      for (const rule of ["format", "dimensions", "color", "naming"]) {
+        expect(
+          box!.querySelector(`[data-guideline="${rule}"]`),
+          `the ${rule} rule must be present`
+        ).toBeTruthy()
+      }
+
+      const text = box!.text
+      expect(text).toContain("Guide des logos")
+      expect(text).toContain("Format")
+      expect(text).toContain("Dimensions")
+      expect(text).toContain("Couleur")
+      expect(text).toContain("Nommage")
+      // The four meanings of the required copy.
+      expect(text).toContain("SVG")
+      expect(text).toContain("PNG/WebP")
+      expect(text).toContain("3:1")
+      expect(text).toContain("monochrome")
+      expect(text).toContain("nom exact de l’entreprise")
+    }
+  })
+
+  it("switches the guidelines box to English with the admin language", async () => {
+    const french = await adminDocument(CREATE_ROUTE, owner, "fr")
+    const english = await adminDocument(CREATE_ROUTE, owner, "en")
+    expect(
+      french.html,
+      "the default admin language is French"
+    ).toMatch(/<html[^>]*\blang="fr"/)
+    expect(
+      english.html,
+      "the admin document follows Accept-Language"
+    ).toMatch(/<html[^>]*\blang="en"/)
+
+    const frenchBox = parse(french.html).querySelector("[data-hay-logo-guidelines]")
+    const englishBox = parse(english.html).querySelector("[data-hay-logo-guidelines]")
+    expect(frenchBox!.getAttribute("data-language")).toBe("fr")
+    expect(englishBox!.getAttribute("data-language")).toBe("en")
+
+    const text = englishBox!.text
+    expect(text).toContain("Logo guidelines")
+    for (const rule of ["Format", "Dimensions", "Color", "Naming"]) {
+      expect(text, `the English guidelines must cover ${rule}`).toContain(rule)
+    }
+    expect(text).toContain("transparent PNG/WebP")
+    expect(text).toContain("3:1")
+    expect(text).toContain("grayscale")
+    expect(text).toContain("exact company name")
+    // Only the resolved language is rendered: no French copy alongside it.
+    expect(text).not.toContain("Guide des logos")
+    expect(text).not.toContain("Nommage")
+    expect(text).not.toContain("Couleur")
+
+    // The live preview labels switch with the same admin language.
+    const frenchPreview = parse(french.html).querySelector("[data-hay-logo-preview]")
+    const englishPreview = parse(english.html).querySelector("[data-hay-logo-preview]")
+    expect(frenchPreview!.getAttribute("data-language")).toBe("fr")
+    expect(frenchPreview!.text).toContain("Aperçu sur l’Accueil")
+    expect(englishPreview!.getAttribute("data-language")).toBe("en")
+    expect(englishPreview!.text).toContain("Homepage preview")
+  })
+
+  it("keeps the Logo client form out of the editor's reach", async () => {
+    const denied = await adminDocument(CREATE_ROUTE, editor, "fr")
+    expect(
+      denied.status,
+      "the editor must not open the Logo client create form"
+    ).toBe(404)
+    expect(denied.html).not.toContain("data-hay-logo-guidelines")
+  })
+
+  it("shows the empty preview on the create form", async () => {
+    const create = await adminDocument(CREATE_ROUTE, owner, "fr")
+    expect(create.status).toBe(200)
+    const box = parse(create.html).querySelector("[data-hay-logo-preview]")
+    expect(
+      box,
+      "the live homepage preview must be server-rendered inside the form"
+    ).toBeTruthy()
+    expect(box!.getAttribute("data-state")).toBe("empty")
+    expect(
+      box!.querySelector("[data-hay-logo-preview-empty]"),
+      "an empty form shows the guidance instead of a broken image"
+    ).toBeTruthy()
+    expect(box!.querySelectorAll("img")).toHaveLength(0)
+    expect(box!.text).toContain("Sélectionnez un fichier")
+  })
+
+  it("previews the stored mark on the exact #ffffff Accueil tone, default and hover", async () => {
+    const upload = await uploadClientLogo(owner, {
+      name: PREVIEW_NAME,
+      filename: PREVIEW_FILENAME,
+      bytes: PNG_BYTES,
+      mimeType: "image/png",
+    })
+    expect([200, 201], "the owner must upload the previewed logo").toContain(
+      upload.status
+    )
+    preview = (await restJson<{ doc: RestClientLogo }>(upload)).doc
+
+    for (const [role, session] of [
+      ["owner", owner],
+      ["developer", developer],
+    ] as const) {
+      const edit = await adminDocument(
+        `/admin/collections/client-logos/${preview!.id}`,
+        session,
+        "fr"
+      )
+      expect(edit.status, `${role} must open the Logo client edit form`).toBe(
+        200
+      )
+
+      const box = parse(edit.html).querySelector("[data-hay-logo-preview]")
+      expect(
+        box,
+        "the live homepage preview must be server-rendered inside the edit form"
+      ).toBeTruthy()
+      expect(box!.getAttribute("data-state")).toBe("ready")
+      expect(box!.querySelectorAll("svg")).toHaveLength(0)
+
+      // The exact Accueil surface tone: pure white, not an admin theme colour.
+      const surface = box!.querySelector("[data-hay-logo-preview-surface]")
+      expect(surface, "the preview needs the Accueil surface").toBeTruthy()
+      expect(
+        (surface!.getAttribute("style") ?? "").replace(/\s+/gu, "").toLowerCase()
+      ).toContain("background:#ffffff")
+
+      // Both references: default 55 % opacity and the full-opacity hover.
+      const defaultState = box!.querySelector(
+        '[data-hay-logo-preview-state="default"]'
+      )
+      const hoverState = box!.querySelector(
+        '[data-hay-logo-preview-state="hover"]'
+      )
+      expect(defaultState, "the default 55 % reference must render").toBeTruthy()
+      expect(hoverState, "the full-opacity hover reference must render").toBeTruthy()
+
+      const image = defaultState!.querySelector("img")
+      expect(image, "the preview must use a standard <img>").toBeTruthy()
+      expect(image!.getAttribute("src")).toContain(PREVIEW_FILENAME)
+      expect(image!.getAttribute("alt")).toBe(PREVIEW_NAME)
+      expect(image!.getAttribute("class")).toContain("hay-logo-preview__mark")
+      const hoverImage = hoverState!.querySelector("img")
+      expect(hoverImage!.getAttribute("src")).toContain(PREVIEW_FILENAME)
+      expect(hoverImage!.getAttribute("class")).toContain(
+        "hay-logo-preview__mark--hover"
+      )
+
+      // The mark box metrics are served by the admin stylesheet.
+      const css = await linkedStyles(edit.html)
+      expect(
+        css,
+        "the admin stylesheet must ship the preview mark classes"
+      ).toContain(".hay-logo-preview__mark")
     }
   })
 })

@@ -59,6 +59,7 @@ migrations/                        GENERATED — commit (npm run migrate:create)
   index.ts                        `migrations` array (not wired to prodMigrations, see §5)
 collections/Users.ts               accounts + roles (developer / owner / editor)
 collections/Media.ts               uploads + rights evidence + revocation revalidation
+collections/ClientLogos.ts         operational Logo client uploads of the Accueil trust strip (#68, ADR-0003)
 collections/Domaines.ts            domain pages + prestations (one record per domain)
 collections/Projects.ts            named case studies, permission-gated publishing
 collections/Jobs.ts                job openings rendered inline on /carrieres
@@ -82,6 +83,8 @@ lib/payload/revalidate.ts          publish hooks: revalidatePath/revalidateTag(t
 lib/payload/storage.ts             S3/R2 options with local-disk fallback
 lib/payload/seed-accounts.ts       dev/test account identities (shared with test:cms)
 lib/site/facts.ts                  code-owned « repères » (approved facts, never CMS)
+lib/site/client-logos.ts           Accueil trust strip seam read (#69, one read per render pass)
+components/home/home-client-logos.tsx  the Accueil Logo client band (static row, code-owned heading)
 lib/content/providers/cms.ts       the ContentSource implementation (only Payload client)
 components/admin/dashboard-panels.tsx  read-only gate + code-owned constants panels
 scripts/seed.ts                    idempotent seed reproducing the fixture corpus
@@ -163,12 +166,52 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | `projects` | none at P1 (gated family) | Case studies: `clientName` requires `clientPermission` + reference; an anonymized card requires `evidenceReference`; images pass the media-rights gate; a testimonial requires its permission. Publishable only when the permission fields are recorded |
 | `communiques` | none at P1 (gated actualités) | `publishedAt`, `excerpt`, `cover`, `body`, `legalReviewed`/`legalReviewRef` (developer-only), maximum six per calendar year, publish refused without the legal review |
 | `media` | rights-cleared files only | #29 rights evidence; the owner may clear only company-owned images with no people/marks |
+| `client-logos` | Accueil trust strip | #69 operational Logo client: `name` (required, admin title + image `alt`), `isActive` (default `true`, indexed), native `orderable` `_order`; uploads limited to SVG, PNG and WebP and served as uploaded (no `imageSizes`), capped at 500 KB with Payload's magic-byte and SVG-safety rejection (#70); `owner` + `developer` full CRUD **including delete** (ADR-0003); `editor` has no access; anonymous reads return active records only |
 | `users` | none | #29 roles: `developer` / `owner` / `editor` |
 
 **Field name note:** the jobs opening state is `openingStatus`, not `status`.
 A drafts-enabled Payload collection reserves the `enum_<collection>_status` enum
 for its `_status` column, so a field literally named `status` produces a broken
 migration (verified). The content model's "status" semantics are unchanged.
+
+### 4.2.1 Logo client (#68/#69, ADR-0003)
+
+`client-logos` is deliberately **not** an editorial type and not a block of the
+`homepage` global: it is a small operational upload collection the
+**Administrateur** manages on its own, and the Accueil reads it through the
+content seam (`getClientLogos()` → `HomeClientLogos`).
+
+- **Fields:** `name` (required; admin title and the image `alt`), `isActive`
+  (checkbox, default `true`, indexed) plus Payload's native upload metadata and
+  the `_order` fractional index added by `orderable: true` (drag-and-drop list
+  view and `/api/reorder`). Bilingual labels/descriptions (`fr` default, `en`);
+  admin group « Accueil ».
+- **Uploads:** allowed MIME types are `image/svg+xml`, `image/png` and
+  `image/webp`; no `imageSizes`, so a vector mark stays vector. One
+  `beforeOperation` hook in `lib/payload/client-logo-upload.ts` owns every
+  user-facing upload error (#70, story 22): a logo over **500 KB (512,000
+  bytes)**, a declared MIME outside the allow-list or magic bytes that do not
+  match it (a renamed JPG), and an SVG containing `<script>`, `on*` handlers,
+  `<foreignObject>` or `javascript:` URIs. Each rule has its own concrete
+  message, French by default and English when the admin UI language is English,
+  attached to `path: "file"` so it lands on the upload input and in the REST
+  validation body. It runs before Payload core's own file checks (3.94 calls
+  `generateFileData → checkFileRestrictions` after `beforeOperation` but before
+  `beforeValidate`), so Payload's English core messages never reach the user —
+  its magic-byte sniffing and SVG sanitiser still run as defence in depth. A
+  metadata-only rename/toggle carries no file and is untouched, while replacing
+  a file re-runs the same checks before Payload deletes the file it replaces.
+- **Access:** `admin`, `create`, `update`, `delete` = `ownerOrDeveloper` (and
+  `ownerOrDeveloperAdmin` for the panel); `read` = anonymous active-only,
+  staff all, `editor` denied. `owner` deletion is the deliberate ADR-0003
+  carve-out from `deleteDeveloperOnly`.
+- **Revalidation:** `afterChange`/`afterDelete` invalidate `/` and the
+  `homepage` + `clientLogos` tags, so creating, renaming, reordering, toggling
+  or deleting a mark shows on the live Accueil without a rebuild.
+- **Display:** zero active marks → no section at all; any non-zero count → the
+  centered static row between **Réalisations** and **Nos engagements** under
+  the code-owned heading « Ils nous font confiance ». The marquee is #71's
+  scope; the row stays the fallback for small sets and reduced motion.
 
 ### 4.3 Code-owned, never CMS-editable
 
@@ -322,7 +365,7 @@ versions. #31 owns the pipeline wiring; this document is the contract.
 | Role | Admin label | Can | Cannot |
 | --- | --- | --- | --- |
 | `developer` | Développeur | everything: accounts, schema-adjacent fields, rights clearance, permanent deletion, code-owned permission references | — |
-| `owner` | Éditeur | edit/publish/unpublish page copy, domain content and prestations, create/publish/close jobs, upload media, clear company-owned media with no people/marks | delete documented content, manage users, write rights evidence, edit a domain route key or a job application address |
+| `owner` | Éditeur | edit/publish/unpublish page copy, domain content and prestations, create/publish/close jobs, upload media, clear company-owned media with no people/marks, **manage Logos client end to end including permanent delete** (ADR-0003) | delete any other documented content, manage users, write rights evidence, edit a domain route key or a job application address |
 | `editor` | Contributeur | create/edit drafts | publish (enforced by `preventEditorPublish`/`preventEditorPublishGlobal`, not just a query constraint), clear rights, delete published content |
 
 Implementation notes:
@@ -340,6 +383,10 @@ Implementation notes:
   content reads only return published documents.
 - The seed and the admin write through the same hooks; `overrideAccess: true`
   is only used by the seed (no authenticated user).
+- **ADR-0003 carve-out:** `client-logos` is the one collection where `owner`
+  may permanently delete, and it carries no **Preuve documentaire** / Loi 17-97
+  workflow. Do not "fix" either: both are deliberate (see
+  [`docs/adr/0003-operational-client-logos-without-cms-evidence-gate.md`](../adr/0003-operational-client-logos-without-cms-evidence-gate.md)).
 
 ---
 
@@ -404,6 +451,10 @@ field is developer-only.
   `forcePathStyle: true`, uploads to `S3_ENDPOINT`, public URLs generated from
   `S3_PUBLIC_URL`, `disablePayloadAccessControl: true` (R2 buckets are private;
   the custom domain is the public origin).
+- Logo client uploads (#69) use the same plugin with their own `client-logos`
+  key prefix (`client-logos/<filename>`), `disablePayloadAccessControl: true`
+  and the public CDN URL; the local-disk fallback is the `./media` directory
+  too.
 - Dev/CI: `S3_BUCKET` unset ⇒ Payload local disk under `./media` (gitignored).
   `npm run test:cms` exercises this fallback end to end, including the generated
   image sizes (`thumbnail 400`, `card 800`, `hero 1920`, `og 1200×630`).
@@ -427,7 +478,7 @@ of every global and collection:
   few per quarter — content model §8.4);
 - `revalidateTag(tag, "max")` with the Next 16 two-argument signature for the
   documented content tags (`homepage`, `page:entreprise`, `domains`, `jobs`,
-  `media`, …);
+  `media`, `clientLogos`, …);
 - the helper swallows the "no Next request store" case: the seed runs through
   `payload run` (outside Next), where `revalidatePath` throws; a seed does not
   need cache invalidation and a write must not fail because of it.
@@ -537,11 +588,21 @@ normalised and compared field by field.
 | publish the `actualites` global | route stays 404 (`actualitesLive` false) |
 | publish a communiqué without `legalReviewed` | 400; with review 200, route still 404 |
 | publish a named case study without permissions | 400; with permissions 200, detail route still 404 |
+| owner/developer admin `/admin/collections/client-logos` | 200 with the French label; editor → 404 (no access) |
+| owner uploads a PNG/WebP/SVG Logo client | 201; anonymous `/api/client-logos` returns it; `/` renders the band immediately |
+| JPG (or any non-allowed MIME) Logo client upload | 400 `path: "file"` with the localized format message; a JPG renamed `.png` is refused by its magic bytes too |
+| Logo client over 500 KB | 400 `path: "file"` with the limit in French (default) or English (`Accept-Language: en`); exactly 512,000 bytes is accepted |
+| unsafe SVG Logo client (`<script>`, `on*`, `<foreignObject>`, `javascript:`) | 400 with the localized SVG security message, `path: "file"` |
+| replace a Logo client file with an invalid or oversized one | 400 and the stored file (filename, URL, bytes) is unchanged; a valid replacement still applies |
+| owner renames/replaces/toggles a Logo client | `/` shows the new `alt`, the new file and hides the inactive mark without a rebuild |
+| owner reorders via `/api/reorder` | anonymous list and `/` follow the new `_order`; editor reorder → 403 |
+| owner/developer delete a Logo client | 200; removing the last active mark hides the band again |
 
 Non-HTTP checks (`tests/cms/schema.test.ts`): no `localization` config at P1; the
-committed migration creates every table and keeps `_objectkey`; the code-owned
-content map matches the rubrique registry (tiers/labels); the seed reads the
-fixture files and uses no raw SQL. Plus the pure object-storage unit checks
+committed migration creates every table (including `client_logos` with
+`_objectkey` and `_order`) and keeps `_objectkey`; the code-owned content map
+matches the rubrique registry (tiers/labels); the seed reads the fixture files
+and uses no raw SQL. Plus the pure object-storage unit checks
 (`storage-config.test.ts`).
 
 ---

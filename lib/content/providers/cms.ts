@@ -42,6 +42,7 @@ import type { Config } from "@/payload-types"
 import type {
   ActualiteDocument,
   CareersChannel,
+  ClientLogo,
   ContentBlock,
   ContentLink,
   ContentSource,
@@ -841,6 +842,37 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       } catch {
         return null
       }
+    },
+
+    async getClientLogos(): Promise<readonly ClientLogo[]> {
+      // Deliberate deviation from the spec's "cache/tag results" wording: this
+      // read is intentionally NOT wrapped in `unstable_cache`. The Accueil must
+      // show the Administrateur's next upload immediately (story 28), and
+      // `revalidateTag(tag, "max")` is stale-while-revalidate — a cache here
+      // would serve the previous set once after each write. We still invalidate
+      // the `clientLogos` tag on every create/update/delete; the read stays
+      // uncached against Postgres so the tag describes downstream caches only.
+      // Active marks only, in the admin's drag-and-drop order. `_order` is
+      // Payload's fractional index (`orderable: true`); `createdAt` is the
+      // stable fallback for a record that predates ordering. `overrideAccess`
+      // is safe because the provider applies the public filter itself.
+      const result = await payload.find({
+        collection: "client-logos",
+        where: { isActive: { equals: true } },
+        depth: 0,
+        limit: 0,
+        pagination: false,
+        sort: ["_order", "createdAt"],
+        overrideAccess: true,
+      })
+      return result.docs.flatMap((doc) => {
+        // An upload always has a URL; a half-written record must never ship a
+        // broken <img>. The local-disk fallback is normalised like any media.
+        const logoUrl = normalizeMediaUrl(doc.url)
+        const name = text(doc.name)
+        if (!logoUrl || !name) return []
+        return [{ id: String(doc.id), name, logoUrl }]
+      })
     },
   }
 }

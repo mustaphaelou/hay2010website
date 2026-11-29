@@ -54,6 +54,7 @@ a database driver or `payload.config.ts`.
 | `getOpenJobs()` | `JobOpening[]` | Published **and** still open (`status=open`, closing date absent/future), ordered `featured` first then `postedAt` descending (forms doc §4.2). Powers the inline `/carrieres` cards; no detail route exists. |
 | `getCareersChannel()` | `CareersChannel` | The F-113 gate: `recruitmentMailboxLive` plus the real CNDP reference. Fails closed. Never CMS-editable (#30). |
 | `getMedia(id)` | `MediaRecord \| null` | Only rights-cleared records leave the seam. |
+| `getClientLogos()` | `ClientLogo[]` | Active **Logos client** only, in display order (`_order` ascending, `createdAt` fallback). `[]` in fixture mode and on a fresh database, so the Accueil band is omitted. |
 
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
@@ -67,6 +68,18 @@ predates the jobs collection: jobs are content documents returned by
 `PageDocument` / `DomainDocument` carry `title` and `description` for the page
 h1 and metadata; page tickets add the decided copy, #32 wires metadata.
 
+**Logo client (#68/#69, ADR-0003).** The Accueil trust strip is an
+operational collection, not a block of the homepage document: `getClientLogos()`
+returns the active marks (`{ id, name, logoUrl }`) in display order, and the
+page passes them to `HomeClientLogos` as a prop (the page reads the seam once
+per render pass through `lib/site/client-logos.ts`). The heading « Ils nous font
+confiance » is code-owned interface copy; the marks and their order are
+content-owned. The fixture provider returns `[]` and the seed writes none, so
+the merge gate and a fresh database render no band at all — never a placeholder.
+Unlike `getMedia()`, the record carries no rights gate: ADR-0003 deliberately
+exempts **Logo client** from the ADR-0002 evidence workflow, so it is modelled
+as its own seam record rather than a `MediaRecord`.
+
 ---
 
 ## 2. Code-owned vs content-owned
@@ -77,6 +90,7 @@ h1 and metadata; page tickets add the decided copy, #32 wires metadata.
 | Rubrique keys, CDC titles, nav labels, routes, tiers: `rubriques.ts` | Publish state per scenario (then per document in the CMS) |
 | Domain route prefix: `domaines.ts` | Domain documents and their titles |
 | Gate plumbing: `gates.ts`, `route-gate.ts` | Utility page copy |
+| Accueil trust-strip heading (`home-client-logos.tsx`) | **Logo client** records and their display order (`client-logos`) |
 | Careers channel gate, approved careers behaviour strings and metadata: `careers.ts` | Job opening records |
 | Canonical origin (until #32): `site.ts` | Actualités documents |
 

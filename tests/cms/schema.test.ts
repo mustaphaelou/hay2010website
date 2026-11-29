@@ -16,7 +16,7 @@
  *   `content/fixtures/site.json` + the `p1` scenario), which is what makes the
  *   parity comparison meaningful.
  */
-import { readFileSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 
 import { describe, expect, it } from "vitest"
@@ -63,6 +63,47 @@ describe("Payload schema (#30)", () => {
     expect(config).not.toContain("Pages")
   })
 
+  it("registers the client-logos upload collection with native ordering (#69)", () => {
+    const config = read("payload.config.ts")
+    expect(
+      config,
+      "payload.config.ts must import the ClientLogos collection"
+    ).toMatch(/import\s+\{\s*ClientLogos\s*\}\s+from\s+["']\.\/collections\/ClientLogos["']/)
+    expect(
+      config,
+      "ClientLogos must be part of the collections array"
+    ).toMatch(/collections:\s*\[[^\]]*\bClientLogos\b/)
+
+    const collection = read("collections/ClientLogos.ts")
+    expect(collection, "the collection slug is client-logos").toContain(
+      'slug: "client-logos"'
+    )
+    expect(
+      collection,
+      "native drag-and-drop ordering must be enabled"
+    ).toMatch(/\borderable:\s*true/)
+    expect(collection, "the collection is an upload collection").toMatch(
+      /\bupload:\s*\{/
+    )
+    // Logos are served as uploaded: no sharp photo derivatives (#68).
+    expect(
+      collection,
+      "client logos must not declare photographic image sizes"
+    ).not.toMatch(/\bimageSizes\s*:/)
+    for (const mime of ["image/svg+xml", "image/png", "image/webp"]) {
+      expect(collection, `the upload must accept ${mime}`).toContain(mime)
+    }
+  })
+
+  it("shows the upload/thumbnail column in the client-logos admin list by default", () => {
+    const collection = read("collections/ClientLogos.ts")
+    const columns = /defaultColumns:\s*\[([^\]]*)\]/u.exec(collection)?.[1]
+    expect(columns, "the admin list must declare defaultColumns").toBeTruthy()
+    const names = columns!.split(",").map((column) => column.trim().replace(/["']/gu, ""))
+    // Same pattern as Media: name, the upload thumbnail, active state and date.
+    expect(names).toEqual(["name", "filename", "isActive", "updatedAt"])
+  })
+
   it("commits a storage-independent migration that applies from an empty database", () => {
     const migrationsDir = path.join(ROOT, "migrations")
     const sqlFiles = readdirSync(migrationsDir).filter((file) => file.endsWith(".ts"))
@@ -90,6 +131,37 @@ describe("Payload schema (#30)", () => {
     ]) {
       expect(sql, `the committed migration must create ${table}`).toContain(`CREATE TABLE ${table}`)
     }
+  })
+
+  it("creates the client_logos table with its storage and ordering columns (#69)", () => {
+    const migrationsDir = path.join(ROOT, "migrations")
+    const sqlFiles = readdirSync(migrationsDir).filter((file) => file.endsWith(".ts"))
+    const sql = sqlFiles.map((file) => read(path.join("migrations", file))).join("\n")
+
+    const table = /CREATE TABLE "client_logos" \(([\s\S]*?)\n  \);/.exec(sql)?.[1]
+    expect(
+      table,
+      "the committed migration must create the client_logos table"
+    ).toBeTruthy()
+    // Same #29 rule as `media`: `alwaysInsertFields` keeps the S3 column in the
+    // schema whether or not object storage is configured for the environment.
+    expect(
+      table,
+      "the client_logos migration must carry the S3 _objectkey column"
+    ).toContain('"_objectkey"')
+    // `orderable: true` adds Payload's fractional index column.
+    expect(
+      table,
+      "the client_logos migration must carry the native _order column"
+    ).toContain('"_order"')
+    expect(
+      sql,
+      "the anonymous isActive filter must be indexed"
+    ).toContain('CREATE INDEX "client_logos_is_active_idx"')
+    expect(
+      sql,
+      "the display order must be indexed"
+    ).toContain('CREATE INDEX "client_logos__order_idx"')
   })
 
   it("renders admin labels and tier gates derived from the rubrique registry", () => {
@@ -133,5 +205,165 @@ describe("Payload schema (#30)", () => {
     // The seed writes through the Local API, not raw SQL, so hooks run.
     expect(seed).toContain("payload.create")
     expect(seed).not.toMatch(/INSERT\s+INTO/i)
+  })
+})
+
+/**
+ * Static guards for the Logo client admin form (#72) — the parts no HTTP
+ * document can prove on its own:
+ *
+ * - the two custom field components are registered on the collection and
+ *   resolved through the generated import map (a wrong key renders nothing,
+ *   silently);
+ * - the guidelines copy keeps the four required rules in French and English;
+ * - the live preview reads the Payload form state (`file` pending upload,
+ *   `url` stored file) and revokes the object URL it creates, never injecting
+ *   an `<svg>`;
+ * - the admin stylesheet mirrors the Accueil mark constraints, because the
+ *   admin deliberately never loads the site's Tailwind stylesheet.
+ */
+describe("Logo client admin form (#72)", () => {
+  const GUIDELINES_PATH = "/components/admin/client-logos/logo-guidelines#LogoGuidelines"
+  const PREVIEW_PATH = "/components/admin/client-logos/logo-preview#LogoPreview"
+
+  it("registers both custom field components through the generated import map", () => {
+    const collection = read("collections/ClientLogos.ts")
+    expect(
+      (collection.match(/type:\s*"ui"/gu) ?? []).length,
+      "the Add/Edit form carries two always-visible ui fields"
+    ).toBe(2)
+    expect(
+      collection,
+      "the guidelines box renders above the fields"
+    ).toContain("LogoGuidelines")
+    expect(collection, "the live preview renders inside the form").toContain(
+      "LogoPreview"
+    )
+
+    const importMap = read("app/(payload)/admin/importMap.js")
+    for (const [componentPath, componentName] of [
+      [GUIDELINES_PATH, "LogoGuidelines"],
+      [PREVIEW_PATH, "LogoPreview"],
+    ] as const) {
+      expect(
+        collection,
+        `ClientLogos.ts must point ${componentName} at ${componentPath}`
+      ).toContain(componentPath)
+      expect(
+        importMap,
+        `the generated import map must resolve ${componentPath}`
+      ).toContain(`"${componentPath}"`)
+    }
+
+    // The import map can only resolve files that exist at the configured path.
+    for (const file of [
+      "components/admin/client-logos/logo-guidelines.tsx",
+      "components/admin/client-logos/logo-preview.tsx",
+    ]) {
+      expect(existsSync(path.join(ROOT, file)), `${file} must exist`).toBe(true)
+    }
+  })
+
+  it("keeps the guidelines copy bilingual with the four required rules", () => {
+    const guidelines = read("components/admin/client-logos/logo-guidelines.tsx")
+    // Four rule keys, one per language record: exactly the ticket's list.
+    for (const key of ["format", "dimensions", "color", "naming"]) {
+      expect(
+        (guidelines.match(new RegExp(`key: "${key}",`, "gu")) ?? []).length,
+        `the ${key} rule must exist in French and in English`
+      ).toBe(2)
+    }
+    expect(guidelines, "French is the default copy").toContain("Guide des logos")
+    expect(guidelines, "English copy ships with it").toContain("Logo guidelines")
+    expect(guidelines).toContain("Nommage")
+    expect(guidelines).toContain("Naming")
+    expect(guidelines).toContain("3:1")
+    expect(guidelines).toContain("monochrome")
+    expect(guidelines).toContain("grayscale")
+    // A server component reads the admin language from `req.i18n`; a client
+    // component would never receive it and would stay French forever.
+    expect(guidelines).not.toContain('"use client"')
+    expect(guidelines).toContain("i18n")
+  })
+
+  it("previews the pending upload through the Payload form state", () => {
+    const preview = read("components/admin/client-logos/logo-preview.tsx")
+    expect(preview, "the preview reacts to form state").toContain('"use client"')
+    expect(
+      preview,
+      "the pending upload lives at the form state path `file`"
+    ).toMatch(/useField<[^>]*>\(\{\s*path:\s*"file"/u)
+    expect(
+      preview,
+      "the stored file URL lives at the form state path `url`"
+    ).toMatch(/useField<[^>]*>\(\{\s*path:\s*"url"/u)
+    expect(preview, "a selected file becomes a local object URL").toContain(
+      "URL.createObjectURL"
+    )
+    expect(preview, "the object URL is revoked on cleanup").toContain(
+      "URL.revokeObjectURL"
+    )
+    // Standard <img> only: the upload is SVG-capable, and inline SVG would be
+    // an XSS surface (spec #68).
+    expect(preview).toContain("<img")
+    expect(preview).not.toContain("dangerouslySetInnerHTML")
+    expect(preview).not.toMatch(/<svg/u)
+  })
+
+  it("mirrors the Accueil mark constraints in the admin stylesheet", () => {
+    const scss = read("app/(payload)/custom.scss")
+    expect(scss).toContain(".hay-logo-preview__mark")
+    // `h-8 md:h-10`: 2rem, then 2.5rem from the 48rem breakpoint.
+    expect(scss).toMatch(/height:\s*2rem/u)
+    expect(scss).toMatch(/height:\s*2\.5rem/u)
+    expect(scss).toMatch(/max-width:\s*140px/u)
+    expect(scss).toMatch(/object-fit:\s*contain/u)
+    expect(scss).toMatch(/filter:\s*grayscale\(1\)/u)
+    expect(scss).toMatch(/opacity:\s*0\.55/u)
+    expect(scss).toContain(".hay-logo-preview__mark--hover")
+    // The reference token string stays documented in the source.
+    expect(scss).toContain("h-8 md:h-10")
+  })
+
+  it("keeps the admin mark constraints literally in step with ClientLogoMark", () => {
+    const mark = read("components/home/home-client-logos.tsx")
+    const scss = read("app/(payload)/custom.scss")
+    const preview = read("components/admin/client-logos/logo-preview.tsx")
+
+    // The Accueil component is the source of truth: pin its Tailwind literals
+    // so changing a constraint here cannot silently leave the mirror behind.
+    for (const token of [
+      "h-8",
+      "md:h-10",
+      "max-w-[140px]",
+      "object-contain",
+      "opacity-55",
+      "grayscale",
+    ]) {
+      expect(mark, `ClientLogoMark must keep ${token}`).toContain(token)
+    }
+
+    // The admin never loads the site's Tailwind stylesheet, so custom.scss
+    // restates the same six constraints as literal CSS.
+    expect(scss, "the mirrored mark box must exist").toContain(".hay-logo-preview__mark")
+    for (const constraint of [
+      "max-width: 140px",
+      "object-fit: contain",
+      "grayscale(1)",
+      "0.55",
+      "2rem",
+      "2.5rem",
+    ]) {
+      expect(scss, `custom.scss must mirror ${constraint}`).toContain(constraint)
+    }
+
+    // The mirrored rules are only real if the preview renders them: the two
+    // <img> marks (default and hover) carry the class names.
+    expect(preview, "the preview mark must use the mirrored class").toContain(
+      "hay-logo-preview__mark"
+    )
+    expect(preview, "the hover reference must use the mirrored class").toContain(
+      "hay-logo-preview__mark--hover"
+    )
   })
 })

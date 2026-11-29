@@ -45,11 +45,29 @@ export const isStaff: Access = ({ req: { user } }) => Boolean(user)
 /** Developer-only: accounts, rights clearance, permanent deletion. */
 export const isDeveloper: Access = ({ req: { user } }) => userRole(user) === "developer"
 
-/** Owner and developer — routine content and media edits (never the editor). */
-export const ownerOrDeveloper: Access = ({ req: { user } }) => {
+/** The owner/developer capability, shared by the `Access` and admin signatures. */
+function isOwnerOrDeveloper(user: unknown): boolean {
   const role = userRole(user)
   return role === "developer" || role === "owner"
 }
+
+/** Owner and developer — routine content and media edits (never the editor). */
+export const ownerOrDeveloper: Access = ({ req: { user } }) => isOwnerOrDeveloper(user)
+
+/**
+ * Admin-panel access for the Logo client collection: owner and developer only
+ * (#68/#69, ADR-0003).
+ *
+ * Same roles as `ownerOrDeveloper`, but the collection `access.admin`
+ * signature takes no query constraint — and an editor must not even see the
+ * Logos client section. When this returns false, Payload's admin list route
+ * does not render the collection at all.
+ */
+export const ownerOrDeveloperAdmin = ({
+  req,
+}: {
+  req: PayloadRequest
+}): boolean => isOwnerOrDeveloper(req.user)
 
 /**
  * Content creation: owner and developer, plus the future editor who may only

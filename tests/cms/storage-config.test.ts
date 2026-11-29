@@ -52,4 +52,32 @@ describe("object storage configuration", () => {
       media.generateFileURL?.({ collection: COLLECTION, filename: "photo.png", prefix: "hero" })
     ).toBe("https://media.hay2010.ma/hero/photo.png")
   })
+
+  it("stores client logos under their own prefix, with public CDN URLs (#69)", () => {
+    const options = s3StorageOptions({
+      S3_BUCKET: "hay2010-media",
+      S3_PUBLIC_URL: "https://media.hay2010.ma",
+    })
+
+    const logos = options.collections["client-logos"]
+    if (!logos || logos === true)
+      throw new Error("client-logos storage options must be configured")
+
+    // The upload is served straight from the public CDN: the R2 bucket is
+    // private, so the Payload file route must never be used (ADR-0003 keeps
+    // logos operational, not rights-evidenced).
+    expect(logos.disablePayloadAccessControl).toBe(true)
+    expect(logos.prefix).toBe("client-logos")
+    expect(
+      logos.generateFileURL?.({
+        collection: COLLECTION,
+        filename: "acme.svg",
+        prefix: logos.prefix ?? "client-logos",
+      })
+    ).toBe("https://media.hay2010.ma/client-logos/acme.svg")
+
+    // The local-disk fallback and the storage-independent schema are unchanged.
+    expect(options.alwaysInsertFields).toBe(true)
+    expect(s3StorageOptions({}).enabled).toBe(false)
+  })
 })

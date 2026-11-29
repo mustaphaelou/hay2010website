@@ -23,6 +23,7 @@ import { mediaRightsCleared } from "@/lib/content/media-rights"
 import type {
   ActualiteDocument,
   CareersChannel,
+  ClientLogo,
   ContentBlock,
   ContentSource,
   DomainDocument,
@@ -286,6 +287,13 @@ const fixtureSource: ContentSource = {
       SITE.media.find((candidate) => candidate.id === id)
     if (!media || !mediaRightsCleared(media.rights)) return null
     return media
+  },
+
+  async getClientLogos(): Promise<readonly ClientLogo[]> {
+    // Fail closed: the fixture corpus, every scenario and the seed publish no
+    // Logo client (#68/#69). A scenario must never invent client marks, so the
+    // merge gate and a fresh database both render no trust strip at all.
+    return []
   },
 }
 

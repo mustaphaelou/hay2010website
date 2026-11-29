@@ -45,6 +45,8 @@ export const CONTENT_TAGS = {
   jobs: "jobs",
   communiques: "communiques",
   media: "media",
+  /** Logo client uploads of the Accueil trust strip (#68/#69, ADR-0003). */
+  clientLogos: "clientLogos",
 } as const
 
 export interface Invalidation {

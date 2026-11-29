@@ -38,6 +38,13 @@ function objectKey(filename: string, prefix?: string | null): string {
 }
 
 /**
+ * Collection prefix of the Logo client uploads (#69). Kept next to the `media`
+ * mapping so both upload collections live under their own key space in the
+ * bucket (`client-logos/<filename>`).
+ */
+export const CLIENT_LOGOS_PREFIX = "client-logos"
+
+/**
  * The exact `s3Storage()` options for this environment.
  *
  * R2 specifics (deployment decision §6.2): `region: 'auto'`, `forcePathStyle`,
@@ -59,6 +66,20 @@ export function s3StorageOptions(env: StorageEnv = process.env): S3StorageOption
         disablePayloadAccessControl: true,
         generateFileURL: ({ filename, prefix }) =>
           baseUrl ? `${baseUrl}/${objectKey(filename, prefix)}` : objectKey(filename, prefix),
+      },
+      // Logo client uploads (#68/#69) live under their own prefix so the
+      // operational trust-strip marks never mix with editorial photography.
+      // Same rules as `media`: private R2 bucket, public CDN URL, no Payload
+      // file route (`disablePayloadAccessControl: true`).
+      "client-logos": {
+        prefix: CLIENT_LOGOS_PREFIX,
+        disablePayloadAccessControl: true,
+        generateFileURL: ({ filename, prefix }) => {
+          // A document prefix may already carry the collection prefix; an empty
+          // one falls back to it, matching the plugin's storage-path rules.
+          const key = objectKey(filename, prefix || CLIENT_LOGOS_PREFIX)
+          return baseUrl ? `${baseUrl}/${key}` : key
+        },
       },
     },
     config: {
