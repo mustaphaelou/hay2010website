@@ -18,12 +18,21 @@
  * Storage: object storage through `lib/payload/storage.ts` in production
  * (prefix `client-logos`, public CDN URL), Payload's local disk under `media/`
  * otherwise. The schema is identical in both environments.
+ *
+ * Uploads are validated before they are stored (#70): Payload's magic-byte
+ * sniffing and SVG sanitiser own the format/security checks (they run before
+ * collection hooks), and `lib/payload/client-logo-upload.ts` adds the 500 KB
+ * ceiling on the uploaded buffer.
  */
 import path from "node:path"
 
 import type { CollectionConfig } from "payload"
 
 import { ownerOrDeveloper, ownerOrDeveloperAdmin, userRole } from "../access/roles"
+import {
+  validateClientLogoReplacement,
+  validateClientLogoUpload,
+} from "../lib/payload/client-logo-upload"
 import {
   CONTENT_TAGS,
   RUBRIQUE_ROUTES,
@@ -88,6 +97,12 @@ export const ClientLogos: CollectionConfig = {
     delete: ownerOrDeveloper,
   },
   hooks: {
+    // 500 KB ceiling on the incoming buffer (#70). Payload already refused
+    // unsupported formats and unsafe SVG content before these hooks run.
+    // `beforeOperation` guards the update path before Payload deletes the file
+    // being replaced; `beforeValidate` guards creation.
+    beforeOperation: [validateClientLogoReplacement],
+    beforeValidate: [validateClientLogoUpload],
     // The band is part of `/`: every write must invalidate the Accueil route
     // and both content tags immediately (no rebuild, no stale cached HTML).
     afterChange: [

@@ -166,7 +166,7 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | `projects` | none at P1 (gated family) | Case studies: `clientName` requires `clientPermission` + reference; an anonymized card requires `evidenceReference`; images pass the media-rights gate; a testimonial requires its permission. Publishable only when the permission fields are recorded |
 | `communiques` | none at P1 (gated actualités) | `publishedAt`, `excerpt`, `cover`, `body`, `legalReviewed`/`legalReviewRef` (developer-only), maximum six per calendar year, publish refused without the legal review |
 | `media` | rights-cleared files only | #29 rights evidence; the owner may clear only company-owned images with no people/marks |
-| `client-logos` | Accueil trust strip | #69 operational Logo client: `name` (required, admin title + image `alt`), `isActive` (default `true`, indexed), native `orderable` `_order`; uploads limited to SVG, PNG and WebP and served as uploaded (no `imageSizes`); `owner` + `developer` full CRUD **including delete** (ADR-0003); `editor` has no access; anonymous reads return active records only |
+| `client-logos` | Accueil trust strip | #69 operational Logo client: `name` (required, admin title + image `alt`), `isActive` (default `true`, indexed), native `orderable` `_order`; uploads limited to SVG, PNG and WebP and served as uploaded (no `imageSizes`), capped at 500 KB with Payload's magic-byte and SVG-safety rejection (#70); `owner` + `developer` full CRUD **including delete** (ADR-0003); `editor` has no access; anonymous reads return active records only |
 | `users` | none | #29 roles: `developer` / `owner` / `editor` |
 
 **Field name note:** the jobs opening state is `openingStatus`, not `status`.
@@ -187,8 +187,16 @@ content seam (`getClientLogos()` → `HomeClientLogos`).
   view and `/api/reorder`). Bilingual labels/descriptions (`fr` default, `en`);
   admin group « Accueil ».
 - **Uploads:** allowed MIME types are `image/svg+xml`, `image/png` and
-  `image/webp`; no `imageSizes`, so a vector mark stays vector. The 500 KB
-  limit, magic-byte checks and SVG XSS inspection are #70's scope.
+  `image/webp`; no `imageSizes`, so a vector mark stays vector. A logo over
+  **500 KB (512,000 bytes)** is refused by a `beforeValidate` hook with a
+  French message by default and English when the admin UI language is English
+  (`path: "file"`, so the error lands on the upload input and in the REST
+  validation body); a metadata-only rename/toggle carries no file and is
+  untouched, while replacing a file re-runs the same check (#70). Payload 3.94
+  already sniffs magic bytes and sanitises SVG XML before collection hooks run,
+  so a JPG, a renamed/spoofed file and an SVG containing `<script>`, `on*`
+  handlers, `<foreignObject>` or `javascript:` URIs are refused at HTTP 400
+  (see `lib/payload/client-logo-upload.ts`).
 - **Access:** `admin`, `create`, `update`, `delete` = `ownerOrDeveloper` (and
   `ownerOrDeveloperAdmin` for the panel); `read` = anonymous active-only,
   staff all, `editor` denied. `owner` deletion is the deliberate ADR-0003
@@ -578,7 +586,10 @@ normalised and compared field by field.
 | publish a named case study without permissions | 400; with permissions 200, detail route still 404 |
 | owner/developer admin `/admin/collections/client-logos` | 200 with the French label; editor → 404 (no access) |
 | owner uploads a PNG/WebP/SVG Logo client | 201; anonymous `/api/client-logos` returns it; `/` renders the band immediately |
-| JPG (or any non-allowed MIME) Logo client upload | 400 from the upload allow-list |
+| JPG (or any non-allowed MIME) Logo client upload | 400 from the upload allow-list; a JPG renamed `.png` is detected by its magic bytes and refused too |
+| Logo client over 500 KB | 400 `path: "file"` with the limit in French (default) or English (`Accept-Language: en`); exactly 512,000 bytes is accepted |
+| unsafe SVG Logo client (`<script>`, `on*`, `<foreignObject>`, `javascript:`) | 400 security error from Payload's SVG inspection, `path: "file"` |
+| replace a Logo client file with an invalid or oversized one | 400 and the stored file (filename, URL, bytes) is unchanged; a valid replacement still applies |
 | owner renames/replaces/toggles a Logo client | `/` shows the new `alt`, the new file and hides the inactive mark without a rebuild |
 | owner reorders via `/api/reorder` | anonymous list and `/` follow the new `_order`; editor reorder → 403 |
 | owner/developer delete a Logo client | 200; removing the last active mark hides the band again |
