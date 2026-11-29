@@ -7,6 +7,7 @@ import {
   assertCanonicalDocument,
   assertNotFoundDocument,
   fetchPage,
+  fetchStylesheets,
   findAnalyticsSignals,
   findTrackingCookies,
   textOf,
@@ -81,7 +82,9 @@ function findBannerSignals(page: PageDocument): string[] {
         markers
       )
     ) {
-      signals.push(`consent component <${element.tagName.toLowerCase()} ${markers}>`)
+      signals.push(
+        `consent component <${element.tagName.toLowerCase()} ${markers}>`
+      )
     }
   }
   const body = page.document.querySelector("body")
@@ -98,9 +101,150 @@ function findBannerSignals(page: PageDocument): string[] {
 
 /** Every heading text of the main landmark, in document order. */
 function headingTexts(canonical: CanonicalDocument): string[] {
-  return canonical.main
-    .querySelectorAll("h2")
-    .map((heading) => textOf(heading))
+  return canonical.main.querySelectorAll("h2").map((heading) => textOf(heading))
+}
+
+/*
+ * Compiled-CSS helpers for the #67 interaction and typography contracts.
+ *
+ * The seam stays the served document: a class only means something once the
+ * stylesheet that ships with the page declares behaviour a browser acts on.
+ * Each helper reads the class attribute of a served element and resolves the
+ * rules Tailwind generated for it, so renaming a utility while keeping the
+ * declaration keeps the test green — and a page that stops shipping the
+ * declaration goes red.
+ */
+
+interface CssRule {
+  readonly selector: string
+  readonly body: string
+}
+
+/** Every flat rule of the served stylesheet. */
+function cssRules(css: string): CssRule[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((match) => ({
+    selector: match[1].replace(/\s+/gu, ""),
+    body: match[2],
+  }))
+}
+
+/** The class tokens of a served element. */
+function classTokens(element: HTMLElement): string[] {
+  return (element.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean)
+}
+
+/** One class token escaped the way the compiled selector escapes it. */
+function escapedClass(token: string): string {
+  return token.replace(/[^a-zA-Z0-9_-]/gu, (character) => `\\${character}`)
+}
+
+/**
+ * The served rules generated for any of `classes`. A variant class compiles to
+ * a suffixed pseudo-class (`.active\:opacity-70:active`), so a rule matches the
+ * class itself or a selector starting with the class and a `:`.
+ */
+function rulesForClasses(css: string, classes: readonly string[]): CssRule[] {
+  const bases = classes.map((token) => `.${escapedClass(token)}`)
+  return cssRules(css).filter((rule) =>
+    rule.selector
+      .split(/(?<!\\),/u)
+      .map((selector) => selector.trim())
+      .some((selector) =>
+        bases.some(
+          (base) => selector === base || selector.startsWith(`${base}:`)
+        )
+      )
+  )
+}
+
+/** Every declaration of the rules generated for `classes`, joined. */
+function declarationsForClasses(
+  css: string,
+  classes: readonly string[]
+): string {
+  return rulesForClasses(css, classes)
+    .map((rule) => rule.body)
+    .join(";")
+}
+
+/** Every value a property takes inside a declaration block. */
+function declarations(block: string, property: string): string[] {
+  const pattern = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "gu")
+  return [...block.matchAll(pattern)].map((match) => match[1].trim())
+}
+
+/** The value a CSS custom property is declared with. */
+function cssVariable(css: string, name: string): string {
+  const pattern = new RegExp(`(?:^|[{;])\\s*${name}\\s*:\\s*([^;}]+)`, "u")
+  const value = pattern.exec(css)?.[1]?.trim()
+  if (!value) throw new Error(`the served stylesheet does not declare ${name}`)
+  return value
+}
+
+/**
+ * Resolve a length to pixels: `px`, `rem`, a `var()` token, one edge of a
+ * `clamp()` token, or Tailwind's `calc(var(--spacing) * n)` scale.
+ */
+function lengthPx(
+  value: string,
+  css: string,
+  edge: "min" | "max" = "min"
+): number {
+  const trimmed = value.trim()
+  const variable = /^var\((--[a-z0-9-]+)\)$/iu.exec(trimmed)
+  if (variable) return lengthPx(cssVariable(css, variable[1]), css, edge)
+  const spacing = /^calc\(var\(--spacing\)\s*\*\s*([0-9.]+)\)$/u.exec(trimmed)
+  if (spacing) {
+    return Number(spacing[1]) * lengthPx(cssVariable(css, "--spacing"), css)
+  }
+  const clamp = /^clamp\(([\s\S]+)\)$/u.exec(trimmed)
+  if (clamp) {
+    const parts = clamp[1].split(",").map((part) => part.trim())
+    if (parts.length !== 3) throw new Error(`unexpected clamp(): ${value}`)
+    return lengthPx(edge === "max" ? parts[2] : parts[0], css)
+  }
+  const length = /^(-?[0-9.]+)(rem|px)$/u.exec(trimmed)
+  if (!length) throw new Error(`cannot resolve a CSS length: ${value}`)
+  return Number(length[1]) * (length[2] === "rem" ? 16 : 1)
+}
+
+/**
+ * The type role of a served element. The font size must come from the shared
+ * `--text-*` scale, and the token must be a `rem`-bounded clamp with a
+ * `rem + vw` preferred value (WCAG 1.4.4, audit F6).
+ */
+function typeRoleOf(
+  element: HTMLElement,
+  css: string
+): { token: string; min: number; max: number } {
+  const block = declarationsForClasses(css, classTokens(element))
+  const [fontSize] = declarations(block, "font-size")
+  if (!fontSize) {
+    throw new Error(
+      `the served element declares no font size: ${element.toString().slice(0, 120)}`
+    )
+  }
+  const token = /^var\((--text-[a-z-]+)\)$/u.exec(fontSize)
+  if (!token) {
+    throw new Error(
+      `the font size must come from the shared --text-* scale, got ${fontSize}`
+    )
+  }
+  const value = cssVariable(css, token[1])
+  const clamp = /^clamp\(([^,]+),\s*([^,]+),\s*([^)]+)\)$/u.exec(value)
+  if (!clamp) throw new Error(`${token[1]} is not a clamp(): ${value}`)
+  const [, min, preferred, max] = clamp.map((part) => part.trim())
+  expect(min, `${token[1]} must bound its minimum in rem`).toMatch(/rem$/)
+  expect(max, `${token[1]} must bound its maximum in rem`).toMatch(/rem$/)
+  expect(
+    preferred,
+    `${token[1]} must carry a rem term so zoom and the reader font size scale it`
+  ).toMatch(/rem/)
+  return {
+    token: token[1],
+    min: lengthPx(min, css),
+    max: lengthPx(max, css),
+  }
 }
 
 /**
@@ -162,9 +306,10 @@ describe("/mentions-legales — ticket #28", () => {
     const text = mainTextOf(canonical)
 
     for (const value of IDENTITY_VALUES) {
-      expect(text, `the identity block must publish exactly "${value}"`).toContain(
-        value
-      )
+      expect(
+        text,
+        `the identity block must publish exactly "${value}"`
+      ).toContain(value)
     }
 
     for (const label of IDENTITY_LABELS) {
@@ -257,10 +402,16 @@ describe("/mentions-legales — ticket #28", () => {
 
     // Cookies are a section of the policy, not a second detailed notice here;
     // the mentions légales only summarise and link to it (§4.2).
-    for (const cookie of ["__cf_bm", "cf_clearance", "_cfuvid", "payload-token"]) {
-      expect(text, `the cookie table belongs to the policy, not here`).not.toContain(
-        cookie
-      )
+    for (const cookie of [
+      "__cf_bm",
+      "cf_clearance",
+      "_cfuvid",
+      "payload-token",
+    ]) {
+      expect(
+        text,
+        `the cookie table belongs to the policy, not here`
+      ).not.toContain(cookie)
     }
 
     expect(findBannerSignals(page)).toEqual([])
@@ -367,7 +518,9 @@ describe("/politique-de-confidentialite — ticket #28", () => {
     expect(subsections[4]).toMatch(/^2\.5\s+administration du site/i)
     expect(subsections[5]).toMatch(/^2\.6\s+cookies/i)
 
-    expect(bodyTextOf(canonical)).toMatch(/dernière mise à jour\s*:\s*\d{1,2}\s+\S+\s+\d{4}/i)
+    expect(bodyTextOf(canonical)).toMatch(
+      /dernière mise à jour\s*:\s*\d{1,2}\s+\S+\s+\d{4}/i
+    )
   })
 
   it("carries cookies as a section of this page, with the launch-state table", async () => {
@@ -376,23 +529,34 @@ describe("/politique-de-confidentialite — ticket #28", () => {
 
     // §4.1: the anchor `/politique-de-confidentialite#cookies` must resolve.
     const cookiesSection = canonical.main.querySelector("#cookies")
-    expect(cookiesSection, "the cookies section must carry its anchor").not.toBeNull()
+    expect(
+      cookiesSection,
+      "the cookies section must carry its anchor"
+    ).not.toBeNull()
     if (!cookiesSection) return
 
     expect(textOf(cookiesSection)).toMatch(/^7\.\s*cookies/i)
 
     const cookiesText = textOf(cookiesSection)
-    for (const cookie of ["__cf_bm", "cf_clearance", "_cfuvid", "payload-token"]) {
-      expect(cookiesText, `the launch cookie table must list ${cookie}`).toContain(
-        cookie
-      )
+    for (const cookie of [
+      "__cf_bm",
+      "cf_clearance",
+      "_cfuvid",
+      "payload-token",
+    ]) {
+      expect(
+        cookiesText,
+        `the launch cookie table must list ${cookie}`
+      ).toContain(cookie)
     }
     expect(cookiesText).toMatch(/aucun cookie de mesure d’audience/i)
     expect(cookiesText).toMatch(/ne requièrent pas de consentement/i)
     expect(cookiesText).toMatch(/ne bloque pas l’accès/i)
 
     // The analytics activation paragraph is state 2 of §4.4: not at launch.
-    expect(cookiesText).not.toMatch(/lorsque cloudflare web analytics est activé/i)
+    expect(cookiesText).not.toMatch(
+      /lorsque cloudflare web analytics est activé/i
+    )
 
     // No separate cookie page: the page tree fixes cookies inside the policy.
     assertNotFoundDocument(await fetchPage("/cookies"))
@@ -410,7 +574,9 @@ describe("/politique-de-confidentialite — ticket #28", () => {
       "Compte d’administration",
       "Durée légale de conservation applicable",
     ]) {
-      expect(text, `the retention table must state "${period}"`).toContain(period)
+      expect(text, `the retention table must state "${period}"`).toContain(
+        period
+      )
     }
 
     const mailtos = canonical.main
@@ -488,7 +654,10 @@ describe("/politique-de-confidentialite — ticket #28", () => {
 
 describe("legal pages across the P1 site — ticket #28", () => {
   it("links both legal pages from the footer of every published page", async () => {
-    const routes = ["/", ...scenario.openRoutes.filter((route) => route !== "/")]
+    const routes = [
+      "/",
+      ...scenario.openRoutes.filter((route) => route !== "/"),
+    ]
 
     for (const route of routes) {
       const page = await fetchPage(route)
@@ -531,18 +700,23 @@ describe("legal pages across the P1 site — ticket #28", () => {
     const titles = [home.title, mentions.title, policy.title]
     expect(new Set(titles).size, "titles must be unique").toBe(titles.length)
 
-    const descriptions = [home.description, mentions.description, policy.description]
-    expect(
-      new Set(descriptions).size,
-      "descriptions must be unique"
-    ).toBe(descriptions.length)
+    const descriptions = [
+      home.description,
+      mentions.description,
+      policy.description,
+    ]
+    expect(new Set(descriptions).size, "descriptions must be unique").toBe(
+      descriptions.length
+    )
 
     for (const canonical of [mentions, policy]) {
       const href = canonicalHrefOf(canonical)
       expect(href, "canonical must be absolute on the apex origin").toMatch(
         /^https:\/\/hay2010\.ma\/[a-z-]+$/
       )
-      const count = canonical.head.querySelectorAll('link[rel="canonical"]').length
+      const count = canonical.head.querySelectorAll(
+        'link[rel="canonical"]'
+      ).length
       expect(count, "exactly one canonical per legal page").toBe(1)
     }
   })
@@ -558,6 +732,221 @@ describe("legal pages across the P1 site — ticket #28", () => {
         (location) => new URL(location).pathname === path
       )
       expect(matches, `${path} must appear once in the sitemap`).toHaveLength(1)
+    }
+  })
+})
+
+describe("legal pages — interaction and typography (#67)", () => {
+  it("shares one copper link style with a 150 ms ease-out response", async () => {
+    const mentions = assertCanonicalDocument(await fetchPage(MENTIONS_PATH))
+    const policy = assertCanonicalDocument(await fetchPage(POLICY_PATH))
+
+    // One link from each surface the ticket names: an inline body link and the
+    // identity block's mailboxes on both pages.
+    const policyLink = mentions.main.querySelector(`a[href="${POLICY_PATH}"]`)
+    const mentionsMailbox = mentions.main.querySelector('a[href^="mailto:"]')
+    const policyMailbox = policy.main.querySelector('a[href^="mailto:"]')
+    if (!policyLink || !mentionsMailbox || !policyMailbox) {
+      throw new Error("both legal pages must render their copper links")
+    }
+
+    const classes = classTokens(policyLink)
+    expect(classes.length, "the legal link must be styled").toBeGreaterThan(0)
+    expect(
+      classTokens(mentionsMailbox),
+      "one shared copper-link style across both legal pages"
+    ).toEqual(classes)
+    expect(classTokens(policyMailbox)).toEqual(classes)
+
+    const css = (await fetchStylesheets(mentions.page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const block = declarationsForClasses(css, classes)
+
+    const namedTransition = declarations(block, "transition-property").find(
+      (value) =>
+        value.includes("color") && value.includes("text-decoration-color")
+    )
+    expect(
+      namedTransition,
+      "the link must transition its colour and its rule, as a named list"
+    ).toBeDefined()
+    expect(
+      namedTransition,
+      "a transition must name its properties, never `all`"
+    ).not.toMatch(/\ball\b/)
+
+    expect(
+      declarations(block, "transition-duration"),
+      "the brand 150 ms budget"
+    ).toContain(".15s")
+    expect(
+      declarations(block, "transition-timing-function"),
+      "the brand ease-out curve drives it"
+    ).toContain("var(--ease-out)")
+    expect(
+      declarations(block, "-webkit-tap-highlight-color"),
+      "a tap on a phone must not flash the browser highlight"
+    ).toContain("transparent")
+
+    const hoverRule = rulesForClasses(css, classes).find((rule) =>
+      rule.selector
+        .split(/(?<!\\),/u)
+        .some((selector) => selector.trim().endsWith(":hover"))
+    )
+    expect(hoverRule, "the underline must answer a fine pointer").toBeDefined()
+    expect(
+      declarations(hoverRule?.body ?? "", "text-decoration-color"),
+      "hover deepens the rule to the full copper"
+    ).toContain("var(--color-copper)")
+
+    const activeRule = rulesForClasses(css, classes).find((rule) =>
+      rule.selector
+        .split(/(?<!\\),/u)
+        .some((selector) => selector.trim().endsWith(":active"))
+    )
+    expect(activeRule, "the link must answer a press").toBeDefined()
+    const pressed = Number(declarations(activeRule?.body ?? "", "opacity")[0])
+    expect(pressed, "press feedback is a tactile opacity").toBeGreaterThan(0)
+    expect(pressed).toBeLessThan(1)
+  })
+
+  it("keeps the legal tables scrollable, focusable and framed away from the ring", async () => {
+    const policy = assertCanonicalDocument(await fetchPage(POLICY_PATH))
+    const css = (await fetchStylesheets(policy.page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    // The retention table and the cookie table are the two scrollable regions.
+    const regions = policy.main.querySelectorAll(
+      '[role="region"][tabindex="0"]'
+    )
+    expect(
+      regions,
+      "each legal table is a keyboard-reachable scroll region"
+    ).toHaveLength(2)
+
+    const table = policy.main.querySelector("table")
+    const region = table?.parentNode as HTMLElement | null
+    if (!table || !region) throw new Error("the policy must render its tables")
+
+    const caption = table.querySelector("caption")
+    expect(region.getAttribute("role")).toBe("region")
+    expect(region.getAttribute("tabindex")).toBe("0")
+    expect(
+      region.getAttribute("aria-label"),
+      "the region is named by its caption"
+    ).toBe(textOf(caption as HTMLElement))
+
+    const regionBlock = declarationsForClasses(css, classTokens(region))
+    expect(
+      declarations(regionBlock, "overflow-x"),
+      "the table scrolls sideways instead of clipping"
+    ).toContain("auto")
+    expect(
+      declarations(regionBlock, "overflow-x"),
+      "a scroll region must not hide its overflow"
+    ).not.toContain("hidden")
+
+    // The one ring is 2 px at a 2 px offset (globals.css, audit F1); the
+    // region's padding must clear it so the outline frames the table, not the
+    // first letters. 8 px is the design value on both axes.
+    // `outline: 2px solid` is the brand ring: the minifier drops the explicit
+    // `currentColor`, which is the initial outline colour anyway.
+    expect(css, "the site focus ring is the brand 2 px ring").toMatch(
+      /:focus-visible\{[^}]*outline:\s*2px solid\b/
+    )
+    expect(css).toMatch(/:focus-visible\{[^}]*outline-offset:\s*2px/)
+    const padding = lengthPx(declarations(regionBlock, "padding")[0] ?? "", css)
+    expect(
+      padding,
+      "the focus ring must frame the scroll region, not hug the text"
+    ).toBeGreaterThanOrEqual(8)
+
+    const tableBlock = declarationsForClasses(css, classTokens(table))
+    expect(
+      declarations(tableBlock, "min-width"),
+      "the table keeps its minimum width and scroll contract"
+    ).toContain("34rem")
+    expect(declarations(tableBlock, "width")).toContain("100%")
+  })
+
+  it("adopts the fluid shell, the rem-bounded type scale and tabular section numbers", async () => {
+    const mentions = assertCanonicalDocument(await fetchPage(MENTIONS_PATH))
+    const policy = assertCanonicalDocument(await fetchPage(POLICY_PATH))
+    const css = (await fetchStylesheets(mentions.page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    for (const canonical of [mentions, policy]) {
+      const article = canonical.main.querySelector("article")
+      if (!article) throw new Error("the legal copy must sit in one article")
+
+      const shell = declarationsForClasses(css, classTokens(article))
+      const maxWidth = declarations(shell, "max-width")[0] ?? ""
+      expect(maxWidth, "the shared page width token").toBe(
+        "var(--container-page)"
+      )
+      expect(lengthPx(maxWidth, css), "1440 px page (§2.4)").toBe(1440)
+
+      const gutter = declarations(shell, "padding-inline")[0] ?? ""
+      expect(
+        lengthPx(gutter, css, "min"),
+        "20 px gutter at 390 px (§2.4)"
+      ).toBe(20)
+      expect(
+        lengthPx(gutter, css, "max"),
+        "40 px gutter at 1440 px (§2.4)"
+      ).toBe(40)
+
+      const rhythm = declarations(shell, "padding-block")[0] ?? ""
+      expect(lengthPx(rhythm, css, "min"), "64 px section rhythm").toBe(64)
+      expect(lengthPx(rhythm, css, "max"), "112 px section rhythm").toBe(112)
+
+      const h1 = canonical.main.querySelector("h1")
+      if (!h1) throw new Error("a legal page carries one h1")
+      const title = typeRoleOf(h1, css)
+      expect(title.token).toBe("--text-title")
+      expect(title.min, "the approved H2 floor").toBe(30)
+      expect(title.max, "the approved H2 ceiling").toBe(54)
+
+      // Body prose: every real paragraph clears the 15 px floor (audit F6) and
+      // reads through the shared type tokens. The eyebrow label is short and
+      // intentionally uses the small --text-label role.
+      for (const paragraph of canonical.main.querySelectorAll("p")) {
+        if (textOf(paragraph).length <= 25) continue
+        const role = typeRoleOf(paragraph, css)
+        expect(
+          role.min,
+          `body copy must meet the 15 px floor: ${textOf(paragraph).slice(0, 48)}`
+        ).toBeGreaterThanOrEqual(15)
+      }
+    }
+
+    // The policy's tables are body copy too, not a 14 px annexe.
+    for (const table of policy.main.querySelectorAll("table")) {
+      const role = typeRoleOf(table, css)
+      expect(role.token).toBe("--text-copy")
+      expect(role.min).toBeGreaterThanOrEqual(15)
+      expect(role.max).toBe(17)
+    }
+
+    // Section numbers are derived in code; tabular figures keep them aligned
+    // with the heading text instead of shifting with the numeral width.
+    for (const canonical of [mentions, policy]) {
+      const numbered = canonical.main
+        .querySelectorAll("h2, h3")
+        .filter((heading) => /^\d+\./u.test(textOf(heading)))
+      expect(
+        numbered.length,
+        "the renderer numbers sections in code"
+      ).toBeGreaterThan(0)
+      for (const heading of numbered) {
+        expect(
+          declarationsForClasses(css, classTokens(heading)),
+          `numbered headings keep their figures on one grid: ${textOf(heading)}`
+        ).toContain("tabular-nums")
+      }
     }
   })
 })
