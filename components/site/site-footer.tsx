@@ -20,8 +20,10 @@ import { cn } from "@/lib/utils"
  * #27/#28 publish them in the fixture corpus; until then the utility column is
  * omitted rather than rendered empty.
  *
- * Every list is a flex column with `gap`, not a stack of `space-y-*` margins:
- * the gap ignores hidden children and cannot collapse into the border above.
+ * Every list is a flex column whose rhythm comes from the links themselves, not
+ * from a stack of `space-y-*` margins: the links carry the vertical padding
+ * that gives them a 32 px tap target (#59), and the list start offset absorbs
+ * the first link's padding so the visible text positions are unchanged.
  */
 const LABEL = "text-label text-surface/50 uppercase"
 
@@ -36,7 +38,7 @@ function FooterList({
   return (
     <div>
       <p className={LABEL}>{label}</p>
-      <ul className="mbs-5 flex flex-col gap-3">{children}</ul>
+      <ul className="mbs-3.5 flex flex-col">{children}</ul>
     </div>
   )
 }
@@ -66,7 +68,7 @@ export async function SiteFooter() {
             <li key={item.key}>
               <Link
                 href={item.href}
-                className="text-sm font-medium text-surface/80 transition-colors hover:text-surface"
+                className="flex items-center py-1.5 text-sm font-medium text-surface/80 transition-[color,opacity] duration-150 ease-out hover:text-surface active:text-surface active:opacity-70"
               >
                 {item.label}
               </Link>
@@ -80,7 +82,7 @@ export async function SiteFooter() {
               <li key={item.key}>
                 <Link
                   href={item.href}
-                  className="text-sm font-medium text-surface/80 transition-colors hover:text-surface"
+                  className="flex items-center py-1.5 text-sm font-medium text-surface/80 transition-[color,opacity] duration-150 ease-out hover:text-surface active:text-surface active:opacity-70"
                 >
                   {item.label}
                 </Link>
@@ -100,7 +102,7 @@ export async function SiteFooter() {
             <p className={LABEL}>Contact</p>
             <a
               href={CONTACT_MAILTO}
-              className="mbs-5 inline-block text-sm font-medium text-surface underline decoration-surface/30 underline-offset-4 transition-colors hover:decoration-surface"
+              className="mbs-2 -mbe-3 flex min-h-11 items-center text-sm font-medium text-surface underline decoration-surface/30 underline-offset-4 transition-[color,text-decoration-color,opacity] duration-150 ease-out hover:decoration-surface active:opacity-70"
             >
               {COMPANY.email}
             </a>
