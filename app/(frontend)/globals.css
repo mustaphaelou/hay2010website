@@ -266,6 +266,34 @@ html:has(dialog:modal) {
 }
 
 /*
+ * Trailing CTA arrows (components/ui/button.tsx, shared by every page).
+ *
+ * The arrow repeats the direction of the link, so it nudges 2 px forward on a
+ * fine pointer. It is its own interaction: only `transform` moves, at the same
+ * 150 ms brand ease-out as the pill, and the button keeps its named
+ * colour/scale transition. The motion is opt-in — the transform transition is
+ * declared inside `prefers-reduced-motion: no-preference` and the nudge is
+ * reset under `reduce` — so reduced-motion visitors keep the arrow still.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="button"]:hover [data-icon="inline-end"] {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="button"] [data-icon="inline-end"] {
+    transition: transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
+}
+
+/*
  * Homepage hero motion (brand direction §2.7): one Ken Burns pass on the hero
  * photograph (22 s) and a staggered rise of the hero copy lines (#61). Motion
  * is opt-in: the animations are only declared inside `prefers-reduced-motion:
@@ -359,4 +387,51 @@ html:has(dialog:modal) {
       color-mix(in oklch, var(--color-ink) 74%, transparent) 68%,
       color-mix(in oklch, var(--color-ink) 32%, transparent) 100%
     );
+}
+
+/*
+ * Accueil domaine rows (components/home/home-sections.tsx).
+ *
+ * Each row is one link: the heading carries it and its `::after` overlay makes
+ * the whole row the target, so the hover and press feedback belong to the row.
+ * The arrow brightens from 40 % to full surface and slides 2 px forward on a
+ * fine pointer; colour and transform share one 150 ms brand ease-out
+ * transition, and the transform is opt-in motion. The row's keyboard ring is
+ * drawn by its `has-[a:focus-visible]` utilities and is never touched here.
+ *
+ * The hooks are `data-slot="domain-row"` and `data-icon="inline-end"` so the
+ * contract is observable in the served stylesheet without class-name lists.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="domain-row"]:hover {
+    background-color: color-mix(in oklch, var(--color-surface) 4%, transparent);
+  }
+
+  [data-slot="domain-row"]:hover [data-icon="inline-end"] {
+    color: var(--color-surface);
+    transform: translateX(2px);
+  }
+}
+
+/* Press: the overlay link is being pressed, so the row answers in place. */
+[data-slot="domain-row"]:has(a:active) {
+  background-color: color-mix(in oklch, var(--color-surface) 8%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="domain-row"] {
+    transition: background-color 150ms var(--ease-out);
+  }
+
+  [data-slot="domain-row"] [data-icon="inline-end"] {
+    transition:
+      color 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="domain-row"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
 }

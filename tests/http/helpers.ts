@@ -190,6 +190,50 @@ export async function fetchStylesheets(
   return stylesheets
 }
 
+/** A CSS `@media` block: its query and the text inside its braces. */
+export interface MediaBlock {
+  readonly condition: string
+  readonly body: string
+}
+
+/**
+ * Read every `@media` block of a served stylesheet, nested queries included.
+ *
+ * A declaration only means something inside the right query — a `transform` in
+ * a hover block, a transition in a `prefers-reduced-motion` block — and the
+ * production stylesheet is minified to one line, so a regular expression cannot
+ * tell whether a declaration sits inside the query or after it. Brace counting
+ * can. Tests use this to assert the capability and motion policy of a rule
+ * instead of a list of class names.
+ */
+export function mediaBlocks(css: string): MediaBlock[] {
+  const blocks: MediaBlock[] = []
+  const opener = /@media\s*([^{]+)\{/g
+  let match: RegExpExecArray | null
+  while ((match = opener.exec(css)) !== null) {
+    const start = match.index + match[0].length - 1
+    let depth = 1
+    let index = start + 1
+    while (index < css.length && depth > 0) {
+      if (css[index] === "{") depth += 1
+      else if (css[index] === "}") depth -= 1
+      index += 1
+    }
+    blocks.push({
+      condition: match[1].trim(),
+      body: css.slice(start + 1, index - 1),
+    })
+  }
+  return blocks
+}
+
+/** Body text of every media block whose query matches `condition`. */
+export function mediaBlockBodies(css: string, condition: RegExp): string[] {
+  return mediaBlocks(css)
+    .filter((block) => condition.test(block.condition))
+    .map((block) => block.body)
+}
+
 /** Font files the document preloads (`rel="preload" as="font"`). */
 export function fontPreloadUrls(page: PageDocument): string[] {
   return page.document
