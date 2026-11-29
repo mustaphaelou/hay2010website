@@ -173,6 +173,32 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /*
+   * Marquee (Magic UI, added through the shadcn registry as local source).
+   * The animation is pure CSS: the component keeps the `animate-marquee`
+   * literal, so Tailwind emits these keyframes in every build that compiles
+   * that file — including the fixture build, which renders no logo.
+   */
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(calc(-100% - var(--gap)));
+    }
+  }
+
+  @keyframes marquee-vertical {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(calc(-100% - var(--gap)));
+    }
+  }
 }
 
 @layer base {
@@ -775,5 +801,51 @@ dialog.site-drawer .site-drawer-logo:active {
 @media (prefers-reduced-motion: reduce) {
   [data-slot="domaines-index-row"]:hover [data-icon="inline-end"] {
     transform: none;
+  }
+}
+
+/*
+ * The loop must never show a gap. Two copies of the track are enough once each
+ * track fills the band: with few or narrow marks the free space is distributed
+ * evenly by the track's `justify-around` instead of leaving a hole mid-loop,
+ * and with many or wide marks the content itself is wider than the band.
+ */
+[data-slot="client-logos"] [data-marquee-track] {
+  min-inline-size: 100%;
+}
+
+/*
+ * Accueil client logos (#68/#71). The marquee is pure CSS, and every track
+ * after the first repeats the same client names. Under reduced motion the
+ * scroll stops, the decorative clones and edge fades are removed, and the
+ * single unique set is centred and allowed to wrap, so no mark is clipped and
+ * every client name is painted (and announced) exactly once.
+ *
+ * The keyframes live in the `@theme` block above because Tailwind tree-shakes
+ * them unless a scanned source keeps the `animate-marquee` utility literal.
+ */
+@media (prefers-reduced-motion: reduce) {
+  [data-marquee-track] {
+    animation: none;
+  }
+
+  [data-marquee-track="clone"] {
+    display: none;
+  }
+
+  [data-slot="client-logos-fade"] {
+    display: none;
+  }
+
+  /* One centred, wrapping row of the unique marks (the root is the marquee). */
+  [data-slot="client-logos"] > div {
+    justify-content: center;
+  }
+
+  [data-slot="client-logos"] > div > [data-marquee-track="primary"] {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    inline-size: 100%;
+    justify-content: center;
   }
 }
