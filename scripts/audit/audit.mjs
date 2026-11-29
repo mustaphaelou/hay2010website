@@ -1722,9 +1722,10 @@ async function contactCopyPass(browser, publishedRoutes) {
       })
     }
 
-    // The confirmation must be observable through the accessible name, not
-    // through text that is pre-rendered for the crossfade: #65 keeps both
-    // labels in the DOM and moves the state into `aria-label`.
+    // The confirmation is observable through the polite status region, not
+    // through the accessible name: #65 keeps both labels in the DOM for the
+    // crossfade, and the review fix keeps the name stable so the button is not
+    // announced twice.
     const initial = await page.evaluate(() => {
       const nameOf = (element) =>
         (element.getAttribute("aria-label") ?? element.textContent ?? "")
@@ -1781,20 +1782,13 @@ async function contactCopyPass(browser, publishedRoutes) {
         .click()
       await page.waitForFunction(
         () => {
-          const nameOf = (element) =>
-            (element.getAttribute("aria-label") ?? element.textContent ?? "")
-              .trim()
-              .replace(/\s+/gu, " ")
-          return [...document.querySelectorAll("main button")].some(
-            (candidate) => {
-              const name = nameOf(candidate)
-              const copied =
-                /Adresse copi[ée]e/iu.test(name) &&
-                !/Copier l['’]adresse/iu.test(name)
-              return (
-                copied || candidate.getAttribute("data-copy-state") === "copied"
-              )
-            }
+          const button = document.querySelector(
+            "main button[data-copy-button]"
+          )
+          const region = document.querySelector("main [data-copy-status]")
+          return (
+            button?.getAttribute("data-copy-state") === "copied" &&
+            /Adresse copi[ée]e/iu.test(region?.textContent ?? "")
           )
         },
         undefined,
@@ -1816,10 +1810,12 @@ async function contactCopyPass(browser, publishedRoutes) {
           )
         })
         const label = button ? nameOf(button) : null
-        const copied =
+        const stableName =
           Boolean(label) &&
-          /Adresse copi[ée]e/iu.test(label) &&
-          !/Copier l['’]adresse/iu.test(label)
+          /Copier l['’]adresse/iu.test(label) &&
+          !/Adresse copi[ée]e/iu.test(label)
+        const namesMailbox = Boolean(label && label.includes(address))
+        const copyState = button?.getAttribute("data-copy-state") ?? null
         const liveRegions = [...document.querySelectorAll("[aria-live]")].map(
           (element) => ({
             politeness: element.getAttribute("aria-live"),
@@ -1834,7 +1830,9 @@ async function contactCopyPass(browser, publishedRoutes) {
         }
         return {
           label,
-          copied,
+          stableName,
+          namesMailbox,
+          copyState,
           liveRegions,
           clipboard,
           address,
@@ -1847,11 +1845,11 @@ async function contactCopyPass(browser, publishedRoutes) {
       const politeRegion = state.liveRegions.find(
         (region) => region.politeness === "polite"
       )
-      if (!state.copied) {
+      if (!state.stableName || !state.namesMailbox) {
         findings.push({
           route: CONTACT_ROUTE,
           key: "confirmation-label",
-          detail: `the button must expose « Adresse copiée » as its accessible name, got « ${state.label} »`,
+          detail: `the accessible name must stay stable and name the mailbox after the click (the polite region owns the confirmation), got « ${state.label} »`,
         })
       }
       if (
@@ -1899,49 +1897,41 @@ async function contactCopyPass(browser, publishedRoutes) {
 
       await page.waitForFunction(
         () => {
-          const nameOf = (element) =>
-            (element.getAttribute("aria-label") ?? element.textContent ?? "")
-              .trim()
-              .replace(/\s+/gu, " ")
-          return [...document.querySelectorAll("main button")].some(
-            (candidate) => {
-              const name = nameOf(candidate)
-              return (
-                /Copier l['’]adresse/iu.test(name) &&
-                !/Adresse copi[ée]e/iu.test(name)
-              )
-            }
+          const button = document.querySelector(
+            "main button[data-copy-button]"
+          )
+          const region = document.querySelector("main [data-copy-status]")
+          return (
+            button?.getAttribute("data-copy-state") === "idle" &&
+            (region?.textContent ?? "").trim() === ""
           )
         },
         undefined,
         { timeout: 4_000 }
       )
       const resetAfter = Date.now() - clickedAt
-      const resetLabel = await page.evaluate(() => {
+      const afterReset = await page.evaluate(() => {
         const nameOf = (element) =>
           (element.getAttribute("aria-label") ?? element.textContent ?? "")
             .trim()
             .replace(/\s+/gu, " ")
-        const button = [...document.querySelectorAll("main button")].find(
-          (candidate) => {
-            const name = nameOf(candidate)
-            return (
-              /Copier l['’]adresse/iu.test(name) ||
-              candidate.hasAttribute("data-copy-button")
-            )
-          }
-        )
-        return button ? nameOf(button) : null
+        const button = document.querySelector("main button[data-copy-button]")
+        const region = document.querySelector("main [data-copy-status]")
+        return {
+          label: button ? nameOf(button) : null,
+          status: (region?.textContent ?? "").trim().replace(/\s+/gu, " "),
+        }
       })
       if (
         resetAfter > 2_600 ||
-        !resetLabel ||
-        !/Copier l['’]adresse/iu.test(resetLabel)
+        !afterReset.label ||
+        !/Copier l['’]adresse/iu.test(afterReset.label) ||
+        afterReset.status !== ""
       ) {
         findings.push({
           route: CONTACT_ROUTE,
           key: "reset",
-          detail: `the confirmation must reset within ~2.2 s, got ${resetAfter} ms and « ${resetLabel} »`,
+          detail: `the confirmation must clear within ~2.2 s without renaming the button, got ${resetAfter} ms, name « ${afterReset.label} » and status « ${afterReset.status} »`,
         })
       }
       byRoute[CONTACT_ROUTE] = {
@@ -1950,7 +1940,8 @@ async function contactCopyPass(browser, publishedRoutes) {
         state,
         shownAfter,
         resetAfter,
-        resetLabel,
+        resetLabel: afterReset.label,
+        resetStatus: afterReset.status,
       }
     }
 

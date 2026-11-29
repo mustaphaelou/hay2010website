@@ -23,6 +23,10 @@ import { COMPANY } from "@/lib/site/company"
  * opacity, opt-in under `prefers-reduced-motion: no-preference`); the copied
  * layer is pre-rendered so the button never changes width mid-confirmation.
  * The two-second reset is cleaned up when the component unmounts.
+ *
+ * The accessible name stays stable — it names the action and the mailbox — so
+ * the button does not announce itself twice. The polite status region below is
+ * the single confirmation announcement; the visible crossfade is `aria-hidden`.
  */
 const CONFIRMATION_MS = 2000
 
@@ -74,8 +78,6 @@ export function ContactCopyButton({
     scheduleReset()
   }
 
-  const copied = state === "copied"
-
   return (
     <>
       <Button
@@ -83,7 +85,7 @@ export function ContactCopyButton({
         variant="outline"
         data-copy-button="true"
         data-copy-state={state}
-        aria-label={copied ? COPIED_LABEL : IDLE_LABEL}
+        aria-label={`${IDLE_LABEL} ${COMPANY.email}`}
         className="border-surface/50 text-surface hover:border-surface focus-visible:outline-surface"
         onClick={copyAddress}
       >

@@ -5,6 +5,7 @@ import {
   assertCanonicalDocument,
   assertNotFoundDocument,
   elementChildren,
+  elementDeclarations,
   fetchPage,
   fetchSitemapPaths,
   fetchStylesheets,
@@ -13,6 +14,7 @@ import {
   findTrackingCookies,
   isFrench,
   mediaBlockBodies,
+  resolveCssVars,
   textOf,
   type CanonicalDocument,
 } from "./helpers"
@@ -983,13 +985,16 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
     ).toBeGreaterThanOrEqual(9)
 
     for (const index of numbers) {
-      const declarations = tokensOf(index)
-        .flatMap((token) => declarationsFor(css, token))
-        .join(";")
+      const declarations = elementDeclarations(css, index)
+      const numeric = declarations.get("font-variant-numeric")
       expect(
-        declarations,
+        numeric,
+        `the « ${textOf(index)} » numeral must declare a numeric variant`
+      ).toBeDefined()
+      expect(
+        resolveCssVars(css, numeric ?? "", declarations),
         `the « ${textOf(index)} » numeral must use tabular figures`
-      ).toMatch(/tabular-nums/)
+      ).toContain("tabular-nums")
     }
   })
 })

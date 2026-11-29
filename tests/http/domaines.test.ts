@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest"
 
 import {
   assertCanonicalDocument,
+  elementDeclarations,
   fetchPage,
   fetchSitemapPaths,
   fetchStylesheets,
   isFrench,
   mediaBlockBodies,
+  resolveCssVars,
   SITEMAP_ORIGIN,
   textOf,
 } from "./helpers"
@@ -471,6 +473,9 @@ describe(`domaines d’activité — index rows (${scenario.name})`, () => {
   it("makes each row one full-area heading link with a vector arrow and tabular numeral", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
     const { main } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
     const rows = main.querySelectorAll('[data-slot="domaines-index-row"]')
 
     expect(
@@ -527,8 +532,16 @@ describe(`domaines d’activité — index rows (${scenario.name})`, () => {
       expect(textOf(numeral as HTMLElement)).toBe(
         String(index + 1).padStart(2, "0")
       )
+      const numeralDeclarations = elementDeclarations(
+        css,
+        numeral as HTMLElement
+      )
       expect(
-        classTokens(numeral as HTMLElement),
+        resolveCssVars(
+          css,
+          numeralDeclarations.get("font-variant-numeric") ?? "",
+          numeralDeclarations
+        ),
         "index numerals are tabular"
       ).toContain("tabular-nums")
     })
@@ -633,22 +646,15 @@ describe(`domaines d’activité — index rows (${scenario.name})`, () => {
 
 describe(`domaine pages — closing CTA (${scenario.name})`, () => {
   it("closes every detail page on the shared accent-surface link button", async () => {
+    // The default pill height is 44 px: `--spacing` is .25 rem, × 11. The
+    // rendered target is measured by the browser audit; over HTTP the spacing
+    // unit itself is the observable contract.
     const indexPage = await fetchPage(DOMAINES_INDEX)
     const css = (await fetchStylesheets(indexPage))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-
-    // The default pill height is 44 px: `--spacing` is .25 rem, × 11.
     expect(css, "the spacing unit must be .25 rem").toMatch(
       /--spacing:\s*(?:0?\.25rem|4px)/
-    )
-    const height = ruleBody(css, /\.min-h-11\s*\{/)
-    expect(
-      height,
-      "the default pill must declare a minimum height"
-    ).not.toBeNull()
-    expect(height, "the default pill is 44 px (11 × .25 rem)").toMatch(
-      /min-height:\s*(?:2\.75rem|44px|calc\(var\(--spacing\)\s*\*\s*11\))/
     )
 
     for (const slug of publishedContentDomains()) {
@@ -674,10 +680,6 @@ describe(`domaine pages — closing CTA (${scenario.name})`, () => {
       ).toBe("on-accent")
       expect(cta?.getAttribute("href")).toBe("/contact")
       expect(cta?.rawTagName, `${slug} CTA must stay a semantic link`).toBe("a")
-      expect(
-        classTokens(cta as HTMLElement),
-        `${slug} CTA must keep the 44 px pill height`
-      ).toContain("min-h-11")
 
       // A vector arrow, not the retired text glyph.
       const arrow = cta?.querySelector('svg[data-icon="inline-end"]')
@@ -709,26 +711,36 @@ describe(`domaines d’activité — shared fluid shell (${scenario.name})`, () 
       const page = await fetchPage(path)
       const { main } = assertCanonicalDocument(page)
       const html = main.outerHTML
+      const css = (await fetchStylesheets(page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
 
       // One shared shell: the page width, the fluid gutter, the section rhythm.
+      // The element's compiled declarations are the contract; the utility names
+      // it happens to use are not.
       const article = main.querySelector("article")
       expect(article, `${path} must keep its page article`).not.toBeNull()
-      const shell = classTokens(article as HTMLElement)
-      expect(shell, `${path} must use the shared page width`).toContain(
-        "max-w-page"
-      )
-      expect(shell, `${path} must use the fluid gutter`).toContain("px-gutter")
-      expect(shell, `${path} must use the section rhythm`).toContain(
-        "py-section"
-      )
+      const shell = elementDeclarations(css, article as HTMLElement)
+      expect(
+        shell.get("max-width"),
+        `${path} must use the shared page width`
+      ).toBe("var(--container-page)")
+      expect(
+        shell.get("padding-inline"),
+        `${path} must use the fluid gutter`
+      ).toBe("var(--spacing-gutter)")
+      expect(
+        shell.get("padding-block"),
+        `${path} must use the section rhythm`
+      ).toBe("var(--spacing-section)")
 
       // The page title belongs to the shared display role.
       const h1 = main.querySelector("h1")
       expect(h1, `${path} must carry one h1`).not.toBeNull()
       expect(
-        classTokens(h1 as HTMLElement),
+        elementDeclarations(css, h1 as HTMLElement).get("font-size"),
         `${path} h1 must use the shared display role`
-      ).toContain("text-display")
+      ).toBe("var(--text-display)")
 
       // No return to the retired hard-coded ladder, bare-vw clamps or 14 px
       // prose: every size comes from a rem-bounded role token (or the Button).
@@ -749,14 +761,22 @@ describe(`domaines d’activité — shared fluid shell (${scenario.name})`, () 
     for (const slug of publishedContentDomains()) {
       const page = await fetchPage(domainPath(slug))
       const { main } = assertCanonicalDocument(page)
+      const css = (await fetchStylesheets(page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
       const steps = main.querySelectorAll('[data-slot="prestation-step"]')
       expect(
         steps.length,
         `${slug} must number each confirmed prestation`
       ).toBeGreaterThanOrEqual(3)
       for (const step of steps) {
+        const stepDeclarations = elementDeclarations(css, step)
         expect(
-          classTokens(step),
+          resolveCssVars(
+            css,
+            stepDeclarations.get("font-variant-numeric") ?? "",
+            stepDeclarations
+          ),
           `${slug} prestation step numerals are tabular`
         ).toContain("tabular-nums")
       }

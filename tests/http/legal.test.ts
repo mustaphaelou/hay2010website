@@ -8,8 +8,10 @@ import {
   assertNotFoundDocument,
   fetchPage,
   fetchStylesheets,
+  elementDeclarations,
   findAnalyticsSignals,
   findTrackingCookies,
+  resolveCssVars,
   textOf,
   type CanonicalDocument,
   type PageDocument,
@@ -942,8 +944,14 @@ describe("legal pages — interaction and typography (#67)", () => {
         "the renderer numbers sections in code"
       ).toBeGreaterThan(0)
       for (const heading of numbered) {
+        const declarations = elementDeclarations(css, heading)
+        const numeric = declarations.get("font-variant-numeric")
         expect(
-          declarationsForClasses(css, classTokens(heading)),
+          numeric,
+          `numbered headings declare a numeric variant: ${textOf(heading)}`
+        ).toBeDefined()
+        expect(
+          resolveCssVars(css, numeric ?? "", declarations),
           `numbered headings keep their figures on one grid: ${textOf(heading)}`
         ).toContain("tabular-nums")
       }

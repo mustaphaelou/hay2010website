@@ -154,7 +154,7 @@ export function AProposChapter({
                 <li
                   key={item.title}
                   className={`border-bs pbs-5 ${ink ? "border-surface/15" : "border-line"}${
-                    twoColumns && itemIndex === 0 ? "sm:col-span-2" : ""
+                    twoColumns && itemIndex === 0 ? " sm:col-span-2" : ""
                   }`}
                 >
                   <h3
