@@ -15,12 +15,77 @@ import {
   textOf,
 } from "./helpers"
 import { scenario } from "./scenarios"
+import { mobileDrawer } from "./surfaces"
 
 /** Assert a regex against a large served artifact without dumping it on failure. */
 function expectMatch(haystack: string, pattern: RegExp, description: string) {
   expect(pattern.test(haystack), `${description} (missing ${pattern})`).toBe(
     true
   )
+}
+
+/**
+ * Every balanced block opened by an at-rule whose prelude matches `atRule`.
+ *
+ * The compiled stylesheet nests rules and other at-rules inside the motion
+ * query, so a flat regex cannot see the declarations it contains. Scanning the
+ * braces returns the block itself, and the assertion stays a CSS contract
+ * rather than a snapshot of Tailwind's minified output.
+ */
+function cssBlocks(css: string, atRule: RegExp): string[] {
+  const blocks: string[] = []
+  const scanner = new RegExp(atRule.source, "g")
+  let match: RegExpExecArray | null
+
+  while ((match = scanner.exec(css)) !== null) {
+    const open = css.indexOf("{", match.index)
+    if (open === -1) break
+
+    let depth = 0
+    let end = -1
+    for (let index = open; index < css.length; index += 1) {
+      if (css[index] === "{") depth += 1
+      else if (css[index] === "}") {
+        depth -= 1
+        if (depth === 0) {
+          end = index
+          break
+        }
+      }
+    }
+    if (end === -1) break
+
+    blocks.push(css.slice(open, end + 1))
+    scanner.lastIndex = end + 1
+  }
+
+  return blocks
+}
+
+/**
+ * The bodies of every `@media` block whose header matches `query`, in order.
+ * The served stylesheet is minified and holds nested at-rules (`@starting-style`
+ * inside a motion query), so the scan is brace-balanced, not line-based.
+ */
+function mediaBodies(css: string, query: string): string[] {
+  const matcher = new RegExp(query)
+  const bodies: string[] = []
+  const opener = /@media[^{]*\{/g
+  let match: RegExpExecArray | null
+  while ((match = opener.exec(css)) !== null) {
+    const bodyStart = opener.lastIndex
+    let depth = 1
+    let index = bodyStart
+    while (index < css.length && depth > 0) {
+      if (css[index] === "{") depth += 1
+      else if (css[index] === "}") depth -= 1
+      index += 1
+    }
+    const body = css.slice(bodyStart, index - 1)
+    opener.lastIndex = index
+    if (matcher.test(match[0])) bodies.push(body)
+  }
+  return bodies
 }
 
 /**
@@ -208,7 +273,6 @@ describe(`root shell over HTTP (${scenario.name})`, () => {
     expect(html.getAttribute("class") ?? "").not.toMatch(/(^|\s)dark(\s|$)/)
     expect(page.html).not.toContain("next-themes")
   })
-
 })
 
 describe("privacy surface over HTTP", () => {
@@ -397,6 +461,285 @@ describe("brand and accessibility styling", () => {
       "the arrow nudge must be stationary under reduced motion"
     ).toMatch(
       /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
+    )
+  })
+})
+
+/**
+ * Shared chrome interactions (#59).
+ *
+ * These are compiled-CSS contracts, not class-name lists: the skip link's
+ * positioning strategy is read from the rule that the served element opts into
+ * with `data-skip-link`, and the interaction guards are read from the media
+ * queries Tailwind emits around the hover and press utilities.
+ */
+describe("shared chrome interaction styling", () => {
+  it("keeps the skip link a fixed first tab stop above the sticky header", async () => {
+    const page = await fetchPage("/")
+    // `assertCanonicalDocument` fails if the skip link is not the first
+    // focusable element of the document.
+    const canonical = assertCanonicalDocument(page)
+    const skipLink = canonical.skipLink
+
+    expect(
+      skipLink.getAttribute("data-skip-link"),
+      "the skip link must carry the position hook"
+    ).not.toBeNull()
+
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    // The hidden state is clipped, never removed from flow: the link is
+    // `position: fixed` from the start, so revealing it on Tab cannot push the
+    // sticky header or <main> down (the #59 layout-shift defect).
+    const hidden = css.match(/\[data-skip-link\]\s*\{[^}]*\}/)?.[0] ?? ""
+    expect(hidden, "the skip link must have a base rule").not.toBe("")
+    expectMatch(
+      hidden,
+      /position:\s*fixed/,
+      "the skip link must stay out of flow"
+    )
+    expect(hidden, "a hidden skip link must still be focusable").not.toMatch(
+      /display:\s*none/
+    )
+    expect(hidden, "a hidden skip link must stay in the a11y tree").not.toMatch(
+      /visibility:\s*hidden/
+    )
+
+    // The sticky header paints at z-index 40; the pill must sit above it.
+    const zIndex = Number(hidden.match(/z-index:\s*(-?\d+)/)?.[1] ?? NaN)
+    expect(
+      Number.isFinite(zIndex) && zIndex > 40,
+      `the skip link must paint above the header, got z-index ${zIndex}`
+    ).toBe(true)
+
+    const focus =
+      css.match(/\[data-skip-link\]:focus-visible\s*\{[^}]*\}/)?.[0] ?? ""
+    expect(
+      focus,
+      "the skip link must reveal itself on keyboard focus"
+    ).not.toBe("")
+    expectMatch(focus, /clip-path:\s*none/, "focus must un-clip the skip link")
+  })
+
+  it("gates hover on a fine pointer and press motion on the motion preference", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    expectMatch(
+      css,
+      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/,
+      "hover must be reserved for a fine pointer"
+    )
+    const motionBlocks = cssBlocks(
+      css,
+      /@media\s*\(prefers-reduced-motion:\s*no-preference\)/
+    )
+    expect(
+      motionBlocks.some((block) => /\bscale:\s*0?\.97\b/.test(block)),
+      "press scale must live inside a no-preference query"
+    ).toBe(true)
+    expect(css, "transitions must name their properties").not.toMatch(
+      /transition-property:\s*all/
+    )
+  })
+})
+
+/**
+ * Mobile drawer (#60) over HTTP.
+ *
+ * The drawer stays the native modal `<dialog>` from #21/F10: closed by default,
+ * opened with `showModal()`, locked by CSS and dismissed by Escape with focus
+ * returned to the trigger. #60 only adds progressive motion, so the contract is
+ * asserted where it is observable — the served markup and the compiled CSS —
+ * never through class-name lists.
+ */
+describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
+  it("keeps the served drawer a closed native dialog with the published links", async () => {
+    const page = await fetchPage("/")
+    const drawer = mobileDrawer(page)
+
+    expect(drawer.tagName.toLowerCase()).toBe("dialog")
+    expect(drawer.getAttribute("open")).toBeFalsy()
+    expect(drawer.getAttribute("aria-label")).toBe("Menu")
+
+    // Same link set as the row plus the drawer-only logo, utilities and contact
+    // channel: no gated route, no duplicate, no added navigation.
+    const hrefs = drawer
+      .querySelectorAll("a[href]")
+      .map((anchor) => anchor.getAttribute("href"))
+    expect(hrefs).toEqual([
+      "/",
+      ...scenario.navigation.map((item) => item.href),
+      ...scenario.utilities.map((item) => item.href),
+      "mailto:contact@hay2010.ma",
+    ])
+
+    const utilityHrefs = drawer
+      .querySelectorAll('nav[aria-label="Informations"] a[href]')
+      .map((anchor) => anchor.getAttribute("href"))
+    expect(utilityHrefs).toEqual(scenario.utilities.map((item) => item.href))
+
+    expect(
+      drawer.querySelectorAll('button[aria-label="Fermer le menu"]'),
+      "the drawer keeps one explicit close button"
+    ).toHaveLength(1)
+  })
+
+  it("serves guarded native entry/exit transitions for the drawer", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const motion = mediaBodies(
+      css,
+      "prefers-reduced-motion:\\s*no-preference"
+    ).join("\n")
+
+    expect(
+      motion,
+      "drawer motion must live inside prefers-reduced-motion: no-preference"
+    ).toContain("dialog.site-drawer")
+    expect(
+      motion,
+      "the entry state must be declared with @starting-style"
+    ).toContain("@starting-style")
+    expectMatch(
+      motion,
+      /dialog\.site-drawer\{[^}]*transition-behavior:\s*allow-discrete/,
+      "display/overlay must flip discretely at the end of the transition"
+    )
+    for (const property of ["display", "overlay", "opacity", "translate"]) {
+      expectMatch(
+        motion,
+        new RegExp(`transition-property:[^;]*\\b${property}\\b`),
+        `the drawer must transition ${property}`
+      )
+    }
+
+    // 240 ms on the way in (the [open] destination state) and 160 ms back out
+    // (the closed base state) — never longer than the drawer budget.
+    expectMatch(
+      motion,
+      /dialog\.site-drawer\[open\]\{[^}]*transition-duration:\s*(?:240ms|\.24s)/,
+      "opening must take 240 ms"
+    )
+    expectMatch(
+      motion,
+      /dialog\.site-drawer\{[^}]*transition-duration:\s*(?:160ms|\.16s)/,
+      "closing must take 160 ms"
+    )
+    expectMatch(
+      motion,
+      /dialog\.site-drawer\{[^}]*translate:\s*0\s+12px/,
+      "the surface must rise from a subtle 12 px offset"
+    )
+    expect(motion, "the drawer must never scale in from zero").not.toMatch(
+      /scale\(\s*0\s*\)/
+    )
+
+    // Link entrances cascade in 35 ms steps and stay non-blocking. The
+    // minifier hoists `@keyframes` to the top level; only its *use* must be
+    // inside the motion query, so the reduce path never runs it.
+    expectMatch(
+      css,
+      /@keyframes\s+site-drawer-link-in/,
+      "the rubrique links must have their own entrance animation"
+    )
+    expectMatch(
+      motion,
+      /animation:\s*site-drawer-link-in/,
+      "the rubrique entrance animation must only exist under no-preference"
+    )
+    expectMatch(
+      motion,
+      /animation-delay:\s*35ms/,
+      "the second link must start 35 ms after the first"
+    )
+    expectMatch(
+      motion,
+      /animation-delay:\s*70ms/,
+      "the third link must start 70 ms after the first"
+    )
+
+    // Hover is a fine-pointer capability, not a viewport size.
+    const hover = mediaBodies(
+      css,
+      "hover:\\s*hover\\)\\s*and\\s*\\(pointer:\\s*fine"
+    ).join("\n")
+    expectMatch(
+      hover,
+      /dialog\.site-drawer[^{}]*:hover/,
+      "drawer hover feedback must require a fine pointer"
+    )
+  })
+
+  it("switches drawer motion and stagger off under reduce", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const reduce = mediaBodies(css, "prefers-reduced-motion:\\s*reduce").join(
+      "\n"
+    )
+
+    expectMatch(
+      reduce,
+      /dialog\.site-drawer[^{}]*\{[^{}]*transition:\s*none/,
+      "the reduced path must open and close instantly, with no transition left"
+    )
+    expectMatch(
+      reduce,
+      /dialog\.site-drawer[^{}]*\{[^{}]*animation:\s*none/,
+      "the reduced path must carry an explicit animation: none"
+    )
+    expectMatch(
+      reduce,
+      /dialog\.site-drawer[^{}]*nav\[[^{}]*\{[^{}]*animation:\s*none/,
+      "the rubrique stagger must be disabled under reduce"
+    )
+  })
+
+  it("keeps the 44 px utility targets and the safe-area padding", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    expectMatch(
+      css,
+      /dialog\.site-drawer[^{}]*\[aria-label=Informations\][^{}]*\{[^{}]*min-block-size:\s*(?:2\.75rem|44px)/,
+      "drawer utility links must keep a 44 px minimum block size"
+    )
+    const safeAreaPadding = {
+      top: "padding-block-start",
+      bottom: "padding-block-end",
+      left: "padding-inline-start",
+      right: "padding-inline-end",
+    } as const
+    for (const [inset, property] of Object.entries(safeAreaPadding)) {
+      expectMatch(
+        css,
+        new RegExp(
+          `${property}:\\s*max\\(1\\.25rem,\\s*env\\(safe-area-inset-${inset}\\)\\)`
+        ),
+        `the drawer must pad ${property} for the ${inset} safe-area inset`
+      )
+    }
+
+    // The scroll lock stays CSS-only and keeps the page width stable.
+    expectMatch(
+      css,
+      /html:has\(dialog:modal\)\{[^{}]*overflow:\s*hidden/,
+      "the modal must lock scrolling by CSS"
+    )
+    expectMatch(
+      css,
+      /scrollbar-gutter:\s*stable/,
+      "the page must reserve the scrollbar while the drawer locks scroll"
     )
   })
 })
