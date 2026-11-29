@@ -5,7 +5,9 @@ import {
   assertCanonicalDocument,
   fetchPage,
   fetchSitemapPaths,
+  fetchStylesheets,
   isFrench,
+  mediaBlockBodies,
   SITEMAP_ORIGIN,
   textOf,
 } from "./helpers"
@@ -393,6 +395,371 @@ describe(`domaines d’activité — gates, claims and metadata (${scenario.name
       expect(text, `${route} must not mention Solaire while gated`).not.toMatch(
         /solaire|photovoltaïque|énergies renouvelables/i
       )
+    }
+  })
+})
+
+/* ------------------------------------------------------------------------- *
+ * #62 — rows, closing CTA and the shared fluid shell.
+ *
+ * These assertions read the served document and the compiled stylesheet. The
+ * stylesheet is minified to a few long lines, so the local helpers below count
+ * braces instead of guessing which rule a declaration belongs to; that is what
+ * lets a test say "the arrow glides inside a fine-pointer block, under the
+ * reduced-motion opt-in" rather than assert a class list.
+ * ------------------------------------------------------------------------- */
+
+/** Attribute selector for a `data-slot` hook, quoted or not in the minified CSS. */
+function slotSelector(slot: string): string {
+  return `\\[data-slot=["']?${slot}["']?\\]`
+}
+
+/** Class tokens of a served element. */
+function classTokens(element: HTMLElement): string[] {
+  return (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean)
+}
+
+/** The utility a responsive/state token applies (`lg:pt-24` → `pt-24`). */
+function baseUtility(token: string): string {
+  return token.split(":").pop() ?? token
+}
+
+/** Declarations of the first rule whose selector matches, wherever it sits. */
+function ruleBody(css: string, selector: RegExp): string | null {
+  const match = selector.exec(css)
+  if (!match) return null
+  const open = css.indexOf("{", match.index)
+  if (open === -1) return null
+  let depth = 1
+  let index = open + 1
+  while (index < css.length && depth > 0) {
+    if (css[index] === "{") depth += 1
+    else if (css[index] === "}") depth -= 1
+    index += 1
+  }
+  return css.slice(open + 1, index - 1)
+}
+
+/** Class tokens of `<main>` that bypass the shared layout and type scale. */
+function legacyUtilities(main: HTMLElement): string[] {
+  const legacy: string[] = []
+  for (const element of main.querySelectorAll("[class]")) {
+    // The shared Button primitive owns its own label size and hit area.
+    if (element.closest('[data-slot="button"]')) continue
+    for (const token of classTokens(element)) {
+      const utility = baseUtility(token)
+      if (
+        // Hard-coded page width or inline gutter from the retired ladder.
+        /^max-w-\[1440px\]$/.test(utility) ||
+        /^px-(?:\d|\[)/.test(utility) ||
+        // Block/side spacing and rules must be logical (mbs/pbs/border-bs…).
+        /^(?:m[trbl]|p[trbl])-/.test(utility) ||
+        /^border-[trbl](?:-|$)/.test(utility) ||
+        /^(?:top|right|bottom|left)-/.test(utility) ||
+        // Arbitrary or small text sizes bypass the zoom-safe role tokens.
+        /^text-\[/.test(utility) ||
+        /^text-(?:sm|xs)$/.test(utility)
+      ) {
+        legacy.push(token)
+      }
+    }
+  }
+  return legacy
+}
+
+describe(`domaines d’activité — index rows (${scenario.name})`, () => {
+  it("makes each row one full-area heading link with a vector arrow and tabular numeral", async () => {
+    const page = await fetchPage(DOMAINES_INDEX)
+    const { main } = assertCanonicalDocument(page)
+    const rows = main.querySelectorAll('[data-slot="domaines-index-row"]')
+
+    expect(
+      rows,
+      `one row per published domain of ${scenario.name}`
+    ).toHaveLength(scenario.publishedDomains.length)
+
+    rows.forEach((row, index) => {
+      const slug = scenario.publishedDomains[index]
+
+      // One link, on the title, extended across the row by a pseudo-element:
+      // the accessible name stays the domain title alone.
+      const links = row.querySelectorAll("a[href]")
+      expect(
+        links,
+        `the ${slug} row must expose exactly one link`
+      ).toHaveLength(1)
+      expect(links[0].getAttribute("href")).toBe(domainPath(slug))
+      expect(
+        textOf(links[0]),
+        `the ${slug} row link must be named by the domain title`
+      ).toBe(DOMAIN_TITLES[slug])
+      expect(
+        row.querySelector("h2 a"),
+        `the ${slug} row link must sit on the title heading`
+      ).not.toBeNull()
+
+      // The glyph is gone: the arrow is the brand's stroke-matched vector.
+      const arrow = row.querySelector('svg[data-icon="inline-end"]')
+      expect(
+        arrow,
+        `the ${slug} row must carry its vector arrow`
+      ).not.toBeNull()
+      expect(
+        arrow?.getAttribute("aria-hidden"),
+        "the arrow is decorative, never part of the link name"
+      ).toBe("true")
+      expect(
+        arrow?.getAttribute("stroke-width"),
+        "the arrow uses the brand's 1.4 grid stroke"
+      ).toBe("1.4")
+      expect(
+        textOf(row),
+        `the ${slug} row must not fall back to a text arrow glyph`
+      ).not.toMatch(/[→➔➜⟶]/)
+
+      // The index numeral is decorative but tabular, so the rows align.
+      const numeral = row.querySelector('[data-slot="domaines-index-numeral"]')
+      expect(
+        numeral,
+        `the ${slug} row must carry its index numeral`
+      ).not.toBeNull()
+      expect(numeral?.getAttribute("aria-hidden")).toBe("true")
+      expect(textOf(numeral as HTMLElement)).toBe(
+        String(index + 1).padStart(2, "0")
+      )
+      expect(
+        classTokens(numeral as HTMLElement),
+        "index numerals are tabular"
+      ).toContain("tabular-nums")
+    })
+  })
+
+  it("compiles the row hover, press, focus ring and arrow motion as gated states", async () => {
+    const page = await fetchPage(DOMAINES_INDEX)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const row = slotSelector("domaines-index-row")
+
+    // The whole row is the target: the heading link's pseudo-element covers it.
+    const overlay = ruleBody(css, new RegExp(`${row}\\s+a:{1,2}after\\s*\\{`))
+    expect(
+      overlay,
+      "the row link must paint an overlay pseudo-element"
+    ).not.toBeNull()
+    expect(overlay, "the overlay must be positioned").toMatch(
+      /position:\s*absolute/
+    )
+    expect(overlay, "the overlay must cover the whole row").toMatch(
+      /inset:\s*0/
+    )
+    expect(overlay, "the overlay must render").toMatch(/content:\s*["']{2}/)
+
+    // A row-level keyboard ring, on the row rather than the link box.
+    const ring = ruleBody(
+      css,
+      new RegExp(`${row}\\s*:has\\(a:focus-visible\\)\\s*\\{`)
+    )
+    expect(ring, "the row must draw its own keyboard focus ring").not.toBeNull()
+    expect(ring, "the row ring is 2 px").toMatch(/outline:\s*2px/)
+    expect(ring, "the row ring is offset by 2 px").toMatch(
+      /outline-offset:\s*2px/
+    )
+
+    // Hover belongs to a fine pointer only, and tints the row plus the arrow.
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(fineHover, "hovering the row must tint it").toMatch(
+      new RegExp(`${row}:hover\\s*\\{[^}]*background-color:`)
+    )
+    expect(
+      fineHover,
+      "the row arrow must brighten to copper on fine-pointer hover"
+    ).toMatch(
+      new RegExp(
+        `${row}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*color:`
+      )
+    )
+    expect(
+      fineHover,
+      "the row arrow must glide 2 px forward on fine-pointer hover"
+    ).toMatch(
+      new RegExp(
+        `${row}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*(?:translateX|translate)\\(2px\\)`
+      )
+    )
+
+    // The row answers a press, so a tap is acknowledged without hover.
+    expect(css, "the row must answer a press").toMatch(
+      new RegExp(`${row}:has\\(a:active\\)\\s*\\{[^}]*background-color:`)
+    )
+
+    // Motion is named, 150 ms, on the brand curve, and opt-in.
+    const motionSafe = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    expect(
+      motionSafe,
+      "the row arrow animates only colour and transform"
+    ).toMatch(
+      new RegExp(
+        `${row}[^{}]*\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transition:[^}]*color[^}]*transform[^}]*\\.15s[^}]*var\\(--ease-out\\)`
+      )
+    )
+    expect(motionSafe, "the row tint eases in over 150 ms").toMatch(
+      new RegExp(
+        `${row}\\s*\\{[^}]*transition:[^}]*background-color[^}]*\\.15s[^}]*var\\(--ease-out\\)`
+      )
+    )
+
+    // Reduced motion keeps the arrow stationary.
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    expect(
+      reduced,
+      "the row arrow must stand still under reduced motion"
+    ).toMatch(
+      new RegExp(
+        `${row}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*none`
+      )
+    )
+  })
+})
+
+describe(`domaine pages — closing CTA (${scenario.name})`, () => {
+  it("closes every detail page on the shared accent-surface link button", async () => {
+    const indexPage = await fetchPage(DOMAINES_INDEX)
+    const css = (await fetchStylesheets(indexPage))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    // The default pill height is 44 px: `--spacing` is .25 rem, × 11.
+    expect(css, "the spacing unit must be .25 rem").toMatch(
+      /--spacing:\s*(?:0?\.25rem|4px)/
+    )
+    const height = ruleBody(css, /\.min-h-11\s*\{/)
+    expect(
+      height,
+      "the default pill must declare a minimum height"
+    ).not.toBeNull()
+    expect(height, "the default pill is 44 px (11 × .25 rem)").toMatch(
+      /min-height:\s*(?:2\.75rem|44px|calc\(var\(--spacing\)\s*\*\s*11\))/
+    )
+
+    for (const slug of publishedContentDomains()) {
+      const page = await fetchPage(domainPath(slug))
+      const { main } = assertCanonicalDocument(page)
+      const sections = sectionsOf(main)
+      const contact = sections[sections.length - 1]
+
+      // The band keeps its accessible name and its landmark wiring.
+      expect(
+        contact.getAttribute("aria-labelledby"),
+        `${slug} closing band must stay labelled`
+      ).toBe("domaine-contact")
+
+      const cta = contact.querySelector('a[data-slot="button"]')
+      expect(
+        cta,
+        `${slug} closing CTA must be the shared Button primitive as a link`
+      ).not.toBeNull()
+      expect(
+        cta?.getAttribute("data-variant"),
+        `${slug} orange band needs the accent-surface variant`
+      ).toBe("on-accent")
+      expect(cta?.getAttribute("href")).toBe("/contact")
+      expect(cta?.rawTagName, `${slug} CTA must stay a semantic link`).toBe("a")
+      expect(
+        classTokens(cta as HTMLElement),
+        `${slug} CTA must keep the 44 px pill height`
+      ).toContain("min-h-11")
+
+      // A vector arrow, not the retired text glyph.
+      const arrow = cta?.querySelector('svg[data-icon="inline-end"]')
+      expect(arrow, `${slug} CTA must carry a vector arrow`).not.toBeNull()
+      expect(arrow?.getAttribute("stroke-width")).toBe("1.4")
+      expect(
+        arrow?.getAttribute("aria-hidden"),
+        "the CTA arrow is decorative"
+      ).toBe("true")
+      expect(
+        textOf(cta as HTMLElement),
+        `${slug} CTA must not fall back to a text arrow glyph`
+      ).not.toMatch(/[→➔➜⟶]/)
+
+      // Page main never gains a `<button>`: the CTA is a navigation link.
+      expect(
+        main.querySelectorAll("button"),
+        `${slug} main must not render page buttons`
+      ).toHaveLength(0)
+    }
+  })
+})
+
+describe(`domaines d’activité — shared fluid shell (${scenario.name})`, () => {
+  it("serves the index and every detail page on the fluid shell and type scale", async () => {
+    const paths = [DOMAINES_INDEX, ...publishedContentDomains().map(domainPath)]
+
+    for (const path of paths) {
+      const page = await fetchPage(path)
+      const { main } = assertCanonicalDocument(page)
+      const html = main.outerHTML
+
+      // One shared shell: the page width, the fluid gutter, the section rhythm.
+      const article = main.querySelector("article")
+      expect(article, `${path} must keep its page article`).not.toBeNull()
+      const shell = classTokens(article as HTMLElement)
+      expect(shell, `${path} must use the shared page width`).toContain(
+        "max-w-page"
+      )
+      expect(shell, `${path} must use the fluid gutter`).toContain("px-gutter")
+      expect(shell, `${path} must use the section rhythm`).toContain(
+        "py-section"
+      )
+
+      // The page title belongs to the shared display role.
+      const h1 = main.querySelector("h1")
+      expect(h1, `${path} must carry one h1`).not.toBeNull()
+      expect(
+        classTokens(h1 as HTMLElement),
+        `${path} h1 must use the shared display role`
+      ).toContain("text-display")
+
+      // No return to the retired hard-coded ladder, bare-vw clamps or 14 px
+      // prose: every size comes from a rem-bounded role token (or the Button).
+      expect(html, `${path} must not hard-code the 1440 px width`).not.toMatch(
+        /max-w-\[1440px\]/
+      )
+      expect(
+        html,
+        `${path} must not use a bare viewport-width clamp`
+      ).not.toMatch(/text-\[[^\]]*\bvw\b[^\]]*\]/)
+      expect(
+        legacyUtilities(main),
+        `${path} must use the shared fluid/layout and type utilities`
+      ).toEqual([])
+    }
+
+    // Prestation step numerals are tabular so the numbered lists align.
+    for (const slug of publishedContentDomains()) {
+      const page = await fetchPage(domainPath(slug))
+      const { main } = assertCanonicalDocument(page)
+      const steps = main.querySelectorAll('[data-slot="prestation-step"]')
+      expect(
+        steps.length,
+        `${slug} must number each confirmed prestation`
+      ).toBeGreaterThanOrEqual(3)
+      for (const step of steps) {
+        expect(
+          classTokens(step),
+          `${slug} prestation step numerals are tabular`
+        ).toContain("tabular-nums")
+      }
     }
   })
 })
