@@ -1,748 +1,461 @@
-# HAY2010 — Content model and update workflow
+# HAY2010 — Content model and Back-office Admin UX
 
-**Status:** resolved 2026-11-09 — ticket [#5](https://github.com/mustaphaelou/hay2010website/issues/5).
-**Amended 2026-11-09 (#10):** contact channels are `contact@`, `donnees@` and `recrutement@hay2010.ma` (careers gated by #14); the legal global carries structured CNDP references; the analytics and legal-page decision is [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md).
-**Amended 2026-11-09 (#12):** no application form and no CV upload; the contact form is optional and gated on F-211; `contactNotice` is shown even when the form is off; the form/CV flow is in [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md).
-**Platform:** **Payload 3** (MIT, self-hosted), embedded in the existing Next.js 16 app, admin at `/admin`.
-**Scope:** the website content model and authoring workflow. Hosting, forms, SEO rules, analytics and visual design stay with their own tickets.
-**Source of truth:** this document plus the schema in code. The facts register remains the source for legal identity and approved claims: [`docs/company/facts-register.md`](../company/facts-register.md).
+**Status:** re-baselined 2026-11-28 — ticket [#53](https://github.com/mustaphaelou/hay2010website/issues/53). This supersedes the developer-gated content model resolved under [#5](https://github.com/mustaphaelou/hay2010website/issues/5) and amended by [#6](https://github.com/mustaphaelou/hay2010website/issues/6), [#10](https://github.com/mustaphaelou/hay2010website/issues/10) and [#12](https://github.com/mustaphaelou/hay2010website/issues/12). The earlier decisions are retained as history, not as authority.
+**Authority:** the [Référentiel éditorial](../spec/referentiel-editorial.md) fixes the nine **Rubriques**, the three **Pages utilitaires**, the six **Domaines d'activité**, the **Trames**, the editorial voice and the **Phase 1 / Phase 2 / Phase 3** map; [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) ratifies the move from developer-owned code flags to **Administrateur**-owned, schema-enforced back-office evidence governance; the [Registre des faits](../company/facts-register.md) remains the sole authority on what may be published. All terms below follow the [root domain glossary](../../GLOSSARY.md).
+**Scope:** the Payload 3 content model and the back-office authoring/publication UX across all nine Rubriques and six Domaines d'activité. Routing, canonical slugs and navigation belong to [information architecture](information-architecture.md); the **Réalisation** publication rules belong to [réalisations strategy](realisations-strategy.md); contact/Carrières intake belongs to [contact and careers forms](../forms/contact-careers-forms.md); visual tokens belong to [brand direction](../brand/brand-direction.md). This is a documentation pass: no runtime code, Payload schema, migration or fixture changes are part of it.
+**Owner:** the **Administrateur** files **Preuves documentaires**, confirms **Éléments conditionnés** and publishes validated content in the back-office. The developer provides the schema, guardrails, fields and render logic; no publication decision requires a code change or a deployment.
+
+> **One-line rule:** every claim, figure, name, coordinate, **Qualification**, authorization or image starts fail-closed from the **Registre des faits** and becomes public only when the **Administrateur** completes its confirmation checklist and records its **Preuve documentaire** in the back-office — never by flipping a code flag.
 
 ---
 
-## 1. The decision
+## 1. Platform decision (unchanged)
 
-Use **Payload 3** as the content management system:
+Use **Payload 3** (MIT, self-hosted), embedded in the existing Next.js app, admin at `/admin` in French, with Postgres for content and S3-compatible object storage for media. Drafts, versions, live preview, field-level access control and generated image sizes remain the authoring substrate. Content lives in the database, not in Git.
 
-- Open source and MIT licensed, self-hosted, no per-seat fees.
-- Runs inside the existing Next.js 16.4.3 app, so the admin is part of the site and there is one deployment.
-- Admin at `/admin`, French UI, email/password accounts, custom roles.
-- Postgres for content and S3-compatible object storage for media.
-- Drafts, versions, live preview, field-level access control and uploads with generated image sizes.
-- Content lives in a database, not in Git; the public repo can stay public.
+Not chosen, for the same reasons as before: Sanity (proprietary hosted Content Lake), Strapi/Directus (separate, heavier apps), git-backed Keystatic/Decap, headless WordPress. Hosting remains a separate decision; this model does not depend on the runtime provider.
 
-**Not chosen:** Sanity (the Studio is open source, but the Content Lake is proprietary hosted), Strapi/Directus (open source but separate, heavier apps), Keystatic/Decap (open source but git-based — the owner would need GitHub and drafts would live in Git), and headless WordPress (the plugin and security burden we are leaving).
+Platform references: [Payload is MIT and self-hosted](https://payloadcms.com/posts/blog/open-source) · [Payload 3.73 supports Next.js 16](https://payloadcms.com/posts/releases/new-in-payload-dashboards-developer-control-and-nextjs-16) · [storage adapters](https://payloadcms.com/docs/v3/upload/storage-adapters) · [get started](https://payloadcms.com/get-started).
 
-**Hosting is not decided here.** Payload runs on Vercel with managed Postgres and object storage, or on a VPS with Postgres and MinIO. [#8](https://github.com/mustaphaelou/hay2010website/issues/8) chooses the runtime and the providers; this model does not depend on which.
+### Terms used here
 
-**Platform references:** [Payload is MIT and self-hosted](https://payloadcms.com/posts/blog/open-source) · [Payload 3.73 supports Next.js 16](https://payloadcms.com/posts/releases/new-in-payload-dashboards-developer-control-and-nextjs-16) · [storage adapters](https://payloadcms.com/docs/v3/upload/storage-adapters) · [get started](https://payloadcms.com/get-started).
-
-### Terms
+The canonical vocabulary is the [root domain glossary](../../GLOSSARY.md). The implementation-level terms below add no new domain concepts:
 
 | Term | Meaning |
 |---|---|
-| **Global** | A singleton content record: one homepage, one L'Entreprise page, one legal page set. |
-| **Collection** | A list of records: projects, jobs, communiqués, media, users. |
-| **Communiqué** | A company announcement. Not a news article, not a blog post. |
-| **Gate** | A code flag that hides a section or record until the owner and the facts register clear it. |
-| **Approved claim** | Wording approved in the facts register §2.2; it is code-owned, not CMS-editable. |
-| **Rights-cleared** | An image that may be published: ownership/licence recorded, and any people or client marks cleared. |
+| **Global** | A singleton content record: one `companyIdentity`, one `aPropos`, one `contact`, one `actualites` listing, one `legalPages` set. A Global is not a publication authority. |
+| **Collection** | A list of records: Réalisations, Qualifications, Références client, Partenaires, Moyens, Domaines d'activité, Actualités, openings, media, users. |
+| **Élément conditionné** | A fact, figure, name, coordinate, Qualification, image or surface that stays masked until its confirmation checklist is complete and its **Preuve documentaire** is recorded by the **Administrateur**. This replaces the legacy “code flag / gate” vocabulary. |
+| **libellé approuvé** | The exact wording recorded in the **Registre des faits** (for example « Plus de 10 ans d'expérience »). It is not free marketing copy and is not invented in the admin. |
+| **Preuve documentaire** | The internal certificate, contract, authorization, receipt, licence or release filed with a record. It is evidence, never a public claim by itself. |
+| **rights-cleared** | An image whose provenance, licence, site authorization, people releases and client/trademark permissions are recorded and whose `rightsStatus` is `cleared`. |
+| **Trame** | The fixed composition of a page type (Référentiel §6), not a page-by-page assembly or a page builder. |
+
+Legacy terms retired with this re-baseline: “Gate = code flag”, “approved claims are code-owned”, “Éditeur owns publication”, `communiques` as the public label for **Actualité**, “Médias” navigation group, “Médiathèque” public page, and the `0 / 1–2 / 3+` fixed thresholds for **Réalisations**.
 
 ---
 
-## 2. Principles
+## 2. Ownership boundary
 
-1. **One fact, one source.** Legal identity, contact channels and approved claims come from the facts register and live in code. The CMS never duplicates them.
-2. **Gates are enforced by the schema, not by memory.** A gated claim, an unapproved photo or a client logo cannot be published by filling a field.
-3. **Structured content, not a page builder.** The owner edits named fields; the layout remains developer-owned.
-4. **Rights before publication.** Every image carries alt text, credit and a rights status. Unclear rights block publication.
-5. **No personal data in the content database.** Contact and application data stay with [#12](https://github.com/mustaphaelou/hay2010website/issues/12); #12 decided that the app stores none of it — the mailboxes are the record. The one exception is a released photo of a person, which is gated by its release record.
-6. **Content is portable.** Collections export to JSON and media to the bucket; the frontend reads through a content adapter, so the source can be replaced without rewriting pages.
+### 2.1 Who decides what
 
----
-
-## 3. Source-of-truth split
-
-### Code-owned (developer)
-
-| Area | Where | Why |
+| Area | **Administrateur** (publication owner) | Developer (technical owner) |
 |---|---|---|
-| Legal identity: legal name, form, RC, ICE, capital, address, gérant line | `lib/company.ts` | One typo in the RC or capital is a legal error. |
-| Approved claims: `Plus de 10 ans d'expérience`, the four services, the ONEE agréments wording | `lib/company.ts` / `lib/claims.ts` | The facts register §2.2 is the only approved wording. |
-| Contact channels: `contact@hay2010.ma`, `donnees@hay2010.ma`, `recrutement@hay2010.ma` (gated), `Rabat — Maroc` | `lib/company.ts` | Owner-approved 2026-11-09; the Gmail is a private fallback. Phone and socials remain gated; `recrutement@` is public only after #14. |
-| Navigation, footer, service anchors and their order | `lib/navigation.ts` | The page tree and anchors are fixed by [#2](https://github.com/mustaphaelou/hay2010website/issues/2). |
-| Redirects and 410s | `next.config.ts` / middleware | The WordPress redirect map is code. |
-| SEO defaults, metadata patterns, JSON-LD, sitemap, robots | `lib/seo.ts` | [#11](https://github.com/mustaphaelou/hay2010website/issues/11) owns the rules. |
-| Feature gates | `lib/flags.ts` | `actualitesLive`, `mediathequeLive`, `solaireLive`, `agrementLive`, `mapLive`, `formLive`, `applicationFormLive`, `cvUploadLive`, `caseStudiesLive`, `recrutementMailboxLive`, `analyticsLive`. |
-| Form notices | `components/forms/` | `contactNotice` (shown even when the form is off), `formNotice` (form-only), the careers email notice; all code-owned from the #10 §4.5 texts and `cndpReferences`. |
+| **Registre des faits** seed and every **Élément conditionné** | Confirms the checklist, files the **Preuve documentaire**, publishes, corrects or withdraws at any time | Builds the fields, warnings and validation hooks; never decides a fact is true |
+| Company identity, key figures, coordinates, **Organisation & Direction**, brochure, CNDP receipts | Enters and unlocks values in the guarded `companyIdentity` global | Provides the guarded global, derived render logic and schema constraints |
+| **Qualifications** | Files the mandatory proof, toggles public attestation, publishes, watches the 60-day warning | Provides date/expiry logic and automatic public hiding; does not choose credentials |
+| **Références client**, **Partenaires**, **Moyens**, **Réalisations**, **Actualités** | Creates, authorizes, publishes, anonymizes, withdraws | Provides the two-level authorization fields, Mode switch and format guardrails |
+| Six **Domaines d'activité** | Confirms real capacity with proof and publishes each Domaine; keeps the others in draft | Pre-seeds the six records and their readiness checklist; adds no seventh taxonomy entry |
+| Media rights | Records provenance, licences, releases and permissions; clears or revokes | Provides the workflow and the publication filter; never supplies “stock as evidence” |
+| Statutory scoping (RC, ICE, legal form, share capital; IF/CNSS) | Respects the Mentions légales-only scope and takes the explicit decision on IF/CNSS | Restricts the fields so they cannot render in commercial body copy |
+| Users, schema, incidents | Requests an account or a schema change; uses `FORMS_ENABLED` only as an emergency override supplied by the developer | Manages users and schema, holds break-glass access, owns the incident kill switch |
 
-### Payload-owned (owner-editable)
+There is **no developer-owned publication flag**. A readiness state is back-office data read at request time, so publishing a verified fact, a qualification, an address, a form or a Rubrique is a business action, not a release. Where code constants still exist for rendering, they are derived from the guarded global and must never be edited to unlock an **Élément conditionné**. `FORMS_ENABLED=false` is the sole operational kill switch for staging and incidents ([forms §3.1](../forms/contact-careers-forms.md)); it is not a publication control.
 
-- Homepage, L'Entreprise, Nos Métiers, Réalisations, Carrières and Contact page copy and images.
-- Service copy, bullets, images and related projects.
-- Projects and case studies.
-- Job openings.
-- Communiqués (gated).
-- Media library.
-- Legal prose (draft only; the developer publishes).
-
-### The boundary rule
-
-If a value appears in the facts register §2, it is **code-owned**. If it is prose about the company, it may live in Payload, but it may not contradict the register. The admin shows a read-only **Company facts** reference panel so the owner can copy the approved wording without guessing.
-
----
-
-## 4. Roles and access
+### 2.2 Roles and field access
 
 | Role | Admin label | Can do | Cannot do |
 |---|---|---|---|
-| `developer` | Développeur | Everything: schema, users, media rights clearance, legal/claims publication, permanent deletion, first communiqué | — |
-| `owner` | Éditeur | Create/edit/publish routine page copy, service copy, projects, jobs and later communiqués; upload media; clear company-owned images with no people or marks; unpublish; close jobs; delete drafts | Manage users; edit legal identity, approved claims, navigation or SEO defaults; clear restricted media; permanently delete published items |
-| `editor` | Contributeur | Create and edit drafts | Publish; clear media rights; manage users; delete published content |
+| `administrateur` | **Administrateur** | Everything routine: file Preuves documentaires, unlock Éléments conditionnés, publish/unpublish all content, clear rights, enter CNDP receipts, publish Rubriques and Domaines | Invent a new Domaine/Rubrique taxonomy, change derived schema keys, reveal statutory identifiers in body copy, rewrite fixed legal notice templates |
+| `contributeur` | Contributeur | Draft and edit copy, upload media for review | Publish, clear rights, confirm an Élément conditionné, manage users |
+| `developer` | Développeur | Schema, migrations, users, incident override, deployment, break-glass technical repair | Required for any routine publication; does not make publication decisions |
 
-- The owner and the developer are the two launch accounts. `editor` exists for a future assistant and can stay unused.
-- Field-level restrictions:
-  - `legalReviewed`, `legalReviewRef`: developer only.
-  - `contactNotice`, `formNotice`: developer only; they carry the CNDP receipt and cannot be edited by the owner.
-  - `rightsStatus`, `releaseStatus`, `clientPermission`, `trademarkPermission`: developer only, except the owner may set `rightsStatus=cleared` on an image that is company-owned, has no people and no client/trademark marks (see §7).
-  - `services.key`, `services.order`, `services.status`: developer only.
-  - `users.role`: developer only.
-- Access functions live in `access/` and are unit-tested. The admin hides fields the role cannot edit rather than showing an error after the fact.
-- Destructive actions: the owner can unpublish, close and delete drafts. Permanent deletion of published records and media is developer-only.
+Field-level constraints (schema-owned, not editorial gates):
+
+- Derived keys and taxonomy enums (`domaines.key`, `qualifications.code` format, `canonicalSlug`, `order`, `anchor`, `users.role`) are not editable through normal content editing; changing them is a schema change with a migration.
+- `companyIdentity.identifiantsLegaux.*` is restricted to the **Page utilitaire Mentions légales** render context; the admin help text states the Law 5-96 scope, and a validation hook rejects its use in body fields.
+- `cndpReceipts.f211` / `f113` accept a verified number and date only; no blank, copied or “en cours” value can render.
+- `legalPages.notice` prose is a fixed template; only the receipt/date substitution is back-office data.
+- Rights and permission fields are editable only by the **Administrateur**, with the proof reference required before `cleared` is accepted.
+- Access functions live in `access/` and are unit-tested; the admin hides fields the role cannot edit rather than failing after save.
+
+### 2.3 The three-part guardrail on every Élément conditionné
+
+1. **Confirmation checklist** — explicit, itemized checks (for example: declaration filed, number verified against the CNDP register, mailbox tested, notice reviewed).
+2. **Source / Preuve documentaire field** — the certificate, contract, authorization, receipt, licence or release, with a reference and date.
+3. **Contextual legal warning** — shown inline at the field: OMPIC **2004 / 2011** ambiguity and the RC 517 *radiée* trap, the single verified address rule, logo/trademark (loi 17-97), people releases (loi 09-08), IF/CNSS omission, and the no-blank-CNDP rule.
+
+A publication-validation hook refuses to publish while any part is missing; the public filter hides the item everywhere (page, navigation, footer, sitemap, direct URL) until it is complete. Missing evidence resolves to the honest fallback, never to a placeholder.
 
 ---
 
-## 5. Content types
+## 3. Actionable compliance and publication-readiness dashboard
 
-### 5.1 Globals
+The back-office opens on an **action dashboard**, replacing the passive read-only gates panel. Each row is an **Élément conditionné** or readiness item with an owner action and a direct link to the exact field that resolves it; no row is merely informational.
 
-#### `homepage`
+| Group | Items surfaced | Direct action |
+|---|---|---|
+| Missing **Phase 1** validations | RC extract / detailed OMPIC record (address and gérant); the **two** ONEE certificates (EE HTA-BT, HTA-BT3); mailbox creation and send/receive tests; explicit IF/CNSS decision; verified logo ownership; confirmed Domaines d'activité capacity; current job openings or an explicit “none” | Open `companyIdentity`, the relevant Qualification or the Domaine check-list |
+| CNDP state | F-211 receipt for Contact & Devis (form activation and email route); F-113 authorization and candidate consent document for the `recrutement@` mailbox; F-214/F-118 noted but not form dependencies | Open `companyIdentity.cndpReceipts` |
+| Expiring or expired **Qualifications** | 60-day advance warning, `expired` status, missing renewal certificate (for example MHVP 4\*\*\*\* after 2026-03-03) | Open the Qualification record and file the renewal |
+| Pending media clearances | Licence/assignment, site authorization, signed people release, client permission, trademark permission, missing French alt text or credit | Open the media record and file the missing proof |
+| Draft structure | The six pre-seeded Domaines d'activité not yet confirmed; Rubriques not yet published; Réalisations in draft; Actualités awaiting counsel reference | Open the record and complete its readiness checklist |
+
+Dashboard rules:
+
+- Rows are generated from the same schema predicates as the public filter, so the dashboard cannot say “ready” while the site still hides the item, or vice versa.
+- The most severe items (wrong legal identity, missing F-211, uncleared media in a published page, expired credential still visible) appear first; an expiry countdown is shown in days.
+- A row disappears only when the underlying **Preuve documentaire** is filed and the item publishes (or an explicit omission decision is recorded), not by dismissal.
+- The dashboard includes no code flag, no “ask the developer” step and no read-only constants panel.
+
+---
+
+## 4. Globals
+
+Global field tables below list the back-office fields and the guardrails that bind them. `seo` is a group on every public surface (title, description, OG image); drafts and unpublished Rubriques are `noindex` and absent from the sitemap.
+
+### 4.1 `companyIdentity` — the guarded company global
+
+The dedicated global for company identity, key figures, contact coordinates, the optional **Organisation & Direction** block, the **Phase 2** brochure and CNDP receipts. It is seeded **fail-closed** from the verified base of the [Registre des faits](../company/facts-register.md) §3; every other value is an **Élément conditionné** with the three-part guardrail of §2.3.
+
+| Field group | Fields | Seed / rule |
+|---|---|---|
+| `identiteLegale` | `legalName` `SOCIETE HAY 2010`; `brand` `HAY2010`; `legalForm` `Société à responsabilité limitée (SARL)`; `rc` `RC 87305 — Tribunal de commerce de Rabat`; `ice` `001459327000056`; `capital` `15 000 000 MAD`; `siege` `Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc`; `gerantLine` `Rahhal Essamlali — Gérant` | Verified/confirmed seed. Name and title only for the gérant; no photo, quote or dedicated page. **Strict scope:** RC, ICE, legal form and share capital render on the **Page utilitaire Mentions légales** and the legal footer/JSON-LD fields only — never in commercial body copy, Domaine pages or **Fiches Réalisation**. Inline warning: OMPIC **2004 / 2011**, RC 517 belongs to a *radiée* El Kelaâ entity; one verified address only, historical addresses never published. |
+| `chiffresCles` | `experienceLine` « Plus de 10 ans d'expérience »; `effectif`, `ancienneteNumerique`, `anneeFondation`, `couvertureNationale`, `etatsFinanciers` | Only `experienceLine` is seeded (approved wording). Every other figure is masked until audited/internal proof and an explicit **Administrateur** decision. « +20 ans », « ≈100 collaborateurs », 2004 and 2011 are standing bans unless the register is revised first with proof. |
+| `coordonnees` | `emailPublic` `contact@hay2010.ma`; `emailDonnees` `donnees@hay2010.ma`; `base` `Rabat — Maroc`; `telephone`, `horaires`, `carte`, `reseauxSociaux` | Mailboxes and base are confirmed as decisions; creation/test evidence is filed before publication. Phone, hours, map and social accounts stay masked until verified; Gmail remains a private fallback and is never published. No contradictory address. |
+| `organisationDirection` | `enabled` (default false); `directionLines[]`; `orgChart` upload; `teamPhotos[]`; `internalValidationRef`, `imageReleaseRef[]` | Optional block on **À propos**. Inline warning: no org chart, leader name or team photo without internal validation and a signed image release for each photo. Absent when not validated; no `/mot-du-gerant` page. |
+| `brochure` | `pdf` upload (PDF only), `title`, `version`, `uploadedAt` | **Phase 2** slot. Auto-surfaces on **À propos**, **Contact** and the footer only when uploaded; completely hidden otherwise — no link, no empty placeholder, no per-page wiring. |
+| `cndpReceipts` | `f211: { number, date, declarationRef, checklist[], warning }`; `f113: { number, date, consentDocRef, checklist[], warning }`; `f214`, `f118` references | No receipt is seeded: absence is the fail-closed state. **F-211** activates the Contact & Devis form and is referenced by the email-only notice; **F-113** gates the `recrutement@` mailbox and the CV invitation on **Carrières**. F-214/F-118 are recorded as filing references, not form dependencies. No blank or placeholder number may render; withdrawal returns the surface to its safer fallback. |
+| `mentionsLegalesScope` | `showKeywords` select for `mentionsLegales` context; `ifDecision`, `cnssDecision` | RC/ICE/legal form/capital scoped to Mentions légales only. **IF** and **CNSS** are omitted unless the **Administrateur** explicitly decides to publish them with verified sources. |
+
+The global renders into the legal footer, JSON-LD Organization and the Pages utilitaires, but it is not itself a public page. Legal prose templates and `lastReviewed` live in `legalPages` (§4.9); the values above are the guarded data those templates quote.
+
+### 4.2 `homepage` (Rubrique Accueil, Phase 1)
 
 | Field | Type | Notes |
 |---|---|---|
-| `hero.eyebrow` | text | Short label above the headline. |
-| `hero.title` | text, required | The headline. |
-| `hero.subtitle` | textarea | One or two sentences. |
-| `hero.image` | upload → media | Required unless the typographic fallback is active. |
-| `hero.imageAlt` | text | Required when an image is set. |
-| `hero.primaryCtaLabel` / `primaryCtaTarget` | text / select | Target is an internal route enum, not a free URL. |
-| `hero.secondaryCtaLabel` / `secondaryCtaTarget` | text / select | Same. |
-| `intro.label`, `intro.title`, `intro.body` | text / text / rich text | The “Qui sommes-nous” split. |
-| `intro.image`, `intro.imageAlt` | upload / text | 4:3 crop per the brand plan. |
-| `intro.linkLabel`, `intro.linkTarget` | text / select | “L'Entreprise”. |
-| `servicesBand.label`, `servicesBand.title`, `servicesBand.intro` | text / text / rich text | The four cards come from the services collection. |
-| `referencesTeaser.label`, `referencesTeaser.title`, `referencesTeaser.fallbackText` | text / text / rich text | The fallback is `Références sur demande` until projects are approved. |
-| `referencesTeaser.featuredProjects` | relationship → projects, max 3 | Manual selection; empty means the fallback. |
-| `referencesTeaser.linkLabel` | text | “Voir les réalisations”. |
-| `careersTeaser.label`, `careersTeaser.title`, `careersTeaser.body` | text / text / rich text | Kept compact. |
-| `careersTeaser.featuredJobs` | relationship → jobs, max 2 | Manual selection; empty shows a single line. |
-| `careersTeaser.linkLabel` | text | “Rejoignez-nous”. |
-| `contactCta.title`, `contactCta.body` | text / rich text | Ends the page. |
-| `contactCta.ctaLabel`, `contactCta.ctaTarget` | text / select | “Nous contacter”. |
-| `seo` | group | Title, description, OG image; [#11](https://github.com/mustaphaelou/hay2010website/issues/11) patterns override. |
-
-#### `entreprise`
-
-| Field | Type | Notes |
-|---|---|---|
-| `hero.label`, `hero.title`, `hero.subtitle` | text / text / textarea | The page opener. |
-| `hero.image`, `hero.imageAlt` | upload / text | Optional. |
-| `intro.title`, `intro.body` | text / rich text | Company story; must not add a founding year. |
-| `values` | array `{ title, body }` | The page absorbs valeurs. |
-| `activities` | array `{ title, body }` | Optional; the four services are the canonical list. |
+| `hero.eyebrow`, `hero.title`, `hero.subtitle` | text / text / textarea | Institutional B2B voice; technical verbs only, no superlative. |
+| `hero.image`, `hero.imageAlt` | upload / text | Verified, true-colour, rights-cleared photograph; when absent the clean navy typographic hero renders ([brand §2.5](../brand/brand-direction.md)). No stock or monochrome stand-in. |
+| `hero.primaryCtaLabel` / `primaryCtaTarget`, `hero.secondaryCtaLabel` / `secondaryCtaTarget` | text / route enum | Internal routes from the canonical Rubrique registry; no free URL. |
+| `intro.label`, `intro.title`, `intro.body`, `intro.image`, `intro.imageAlt` | text / text / rich text / upload / text | « Qui sommes-nous » split; must not introduce a founding year. |
+| `domainesBand.label`, `domainesBand.title`, `domainesBand.intro` | text / text / rich text | Cards come from the six published **Domaines d'activité** records; no hardcoded four-service list. |
+| `realisationsTeaser.label`, `realisationsTeaser.title`, `realisationsTeaser.fallbackText` | text / text / rich text | Fallback « Références sur demande. » with zero published **Réalisations**. |
+| `realisationsTeaser.featuredRealisations` | relationship → `realisations`, max 3 | Ignored until at least one Réalisation is published; each item follows its Mode rules. No three-project threshold. |
+| `carrieresTeaser.*` | text / rich text / relationship → `jobs`, max 2 | Compact teaser for the footer-only **Page utilitaire Carrières**. |
+| `contactCta.*` | text / rich text / route enum | Ends the page. |
 | `seo` | group | — |
 
-Code-rendered on this page: the approved positioning line, `Plus de 10 ans d'expérience`, `Gérant : Rahhal Essamlali`, and the ONEE agréments block — the last only when `agrementLive` is true and both certificates are filed. The owner cannot edit or publish these.
-
-#### `metiers`
+### 4.3 `aPropos` (Rubrique À propos, Phase 1)
 
 | Field | Type | Notes |
 |---|---|---|
-| `hero.label`, `hero.title`, `hero.subtitle` | text / text / textarea | — |
-| `hero.image`, `hero.imageAlt` | upload / text | Optional. |
-| `intro.title`, `intro.body` | text / rich text | The one-page introduction. |
-| `servicesIntro` | rich text | Copy above the four anchored blocks. |
-| `cta.title`, `cta.body`, `cta.label` | text / rich text / text | Contact band. |
+| `hero.*`, `intro.*` | text / rich text / upload | Page opener and company story, using the **libellés approuvés** from the Registre des faits. |
+| `mission`, `vision` | rich text | Fixed by the Référentiel §2; precise verbs, no unverifiable promise. |
+| `values` | array of four fixed `{ title, body }` | **Fiabilité, Qualité, Engagement, Sécurité**; order and labels are schema-fixed. |
+| `agrementsBlock` | relationship → `qualifications` + `proofRef[]` | OnEE EE HTA-BT (02/10/2023 – 30/09/2028) and HTA-BT3 (25/03/2026 – 31/03/2029) only after **both** certificates are filed as **Preuves documentaires**; exact wording from the Registre des faits; no HTA-BT0 and no generic « entreprise agréée ». Cross-links to the **Phase 2 Qualifications** Rubrique; credentials are not duplicated in body copy. |
+| `organisationDirection` | reference → `companyIdentity.organisationDirection` | Optional block; inherits the validation and signed-release guardrails. |
+| `brochure` | derived from `companyIdentity.brochure` | Auto-surfaces in **Phase 2** when uploaded; hidden otherwise. |
 | `seo` | group | — |
 
-The four service blocks come from the `services` collection. Solaire appears only when `solaireLive` is true.
+### 4.4 `domainesActivite` (Rubrique Domaines d'activité, Phase 1)
 
-#### `realisations`
+The six **Domaines d'activité** are records in the `domaines` collection (§5.4), pre-seeded with fixed slugs and readiness checklists; this global holds only the index presentation (`hero.*`, `intro.*`, `emptyState`, `seo`). The index lists only Domaines the **Administrateur** has published; a domain without proof of capacity produces no title, link or card. **Prestations** (postes de transformation, CFO/CFA, …) are described inside their Domaine page, never as Rubriques, Domaines or navigation entries. No `solaireLive`-style flag: Énergies renouvelables is a drafted Domaine until its capacity is confirmed.
+
+### 4.5 `realisations` (Rubrique Nos réalisations, Phase 1)
+
+`hero.*`, `intro.*`, `fallbackText` (« Références sur demande. »), `listIntro`, `seo`. The page is driven by published **Réalisations**: 0 published → honest fallback; 1+ → cards and **Fiches Réalisation**; ≥2 Domaines d'activité with published projects → domain filter tabs generated from those Domaines. No threshold flag and no hardcoded credential list; see [réalisations strategy](realisations-strategy.md).
+
+### 4.6 `nosMoyens`, `qualifications`, `referencesPartenaires` (Phase 2)
+
+| Global | Fields | Notes |
+|---|---|---|
+| `nosMoyens` | `hero.*`, `intro.*`, `seo` | Lists published **Moyens**: human roles and physical assets really owned or mobilized. No public Médias group or Médiathèque. |
+| `qualifications` | `hero.*`, `intro.*`, `expiryNotice`, `seo` | Lists published **Qualifications** only; expired ones are hidden automatically and never shown as active. The Rubrique is separate from Références & partenaires. |
+| `referencesPartenaires` | `hero.*`, `intro.*`, `seo` | Two visually distinct blocks fed by separate **Référence client** and **Partenaire** collections; text-only by default when no logo authorization exists. |
+
+### 4.7 `actualites` (Rubrique Actualités, Phase 3)
+
+`hero.*`, `intro.*`, `seo` for the listing of published **Actualités**. The four guided formats are defined in §5.6. There are no authors, comments, RSS feeds, tags, categories or recurring editorial sections; no “coming soon” page — an unpublished Rubrique is absent from navigation and returns 404 at its direct URL.
+
+### 4.8 `contact` (Rubrique Contact, Phase 1)
 
 | Field | Type | Notes |
 |---|---|---|
-| `hero.label`, `hero.title`, `hero.subtitle` | text / text / textarea | — |
-| `intro.title`, `intro.body` | text / rich text | — |
-| `fallbackText` | rich text | Seeded with `Références sur demande`; used when no project is published. |
-| `listIntro` | rich text | Optional copy above the project list. |
+| `hero.*`, `intro.*` | text / rich text | Page opener. |
+| `addressBlock`, `emailBlock` | derived → `companyIdentity.coordonnees` | Verified address and `contact@hay2010.ma`; no phone, map or social icons while those remain **Éléments conditionnés**. |
+| `contactNotice`, `formNotice` | fixed templates with `{numéro}` / `{date}` substitutions | The **Administrateur** cannot rewrite the legal prose; the values come from `companyIdentity.cndpReceipts.f211`. The short notice remains on the email-only page before form activation, with no blank number. |
+| `formState` | derived → `companyIdentity.cndpReceipts.f211` + readiness checklist | Form absent until the verified F-211 receipt is filed; then active without a deploy. `FORMS_ENABLED=false` is an incident-only override, not a publication gate. The expanded intake fields and Phase 2 stateless attachments are defined in [forms §3–4](../forms/contact-careers-forms.md). |
+| `brochure` | derived from `companyIdentity.brochure` | Phase 2 auto-surface when uploaded; hidden otherwise. |
 | `seo` | group | — |
 
-#### `actualites`
+### 4.9 `carrieres` and `legalPages` (Pages utilitaires, Phase 1)
 
-The gated listing page for `communiques`.
+`carrieres` holds `hero.*`, `intro.*`, `culture.*`, `spontaneous.*`, `seo`. Openings come from the `jobs` collection; the application CTA and `recrutement@hay2010.ma` appear only from the verified F-113 state. **No web application form and no CV upload**; before F-113 the page uses `contact@` for questions and does not invite CVs.
 
-| Field | Type | Notes |
-|---|---|---|
-| `hero.label`, `hero.title`, `hero.subtitle` | text / text / textarea | Listing page opener. |
-| `intro.title`, `intro.body` | text / rich text | Short intro above the list. |
-| `seo` | group | Noindex until `actualitesLive` is true; [#11](https://github.com/mustaphaelou/hay2010website/issues/11) patterns. |
+`legalPages` holds `mentionsLegales` prose, `politiqueConfidentialite` prose, `lastReviewed`, `legalReviewed` + `legalReviewRef` and `seo`. The legal identity block is injected from `companyIdentity`, not hand-typed: `SOCIETE HAY 2010`, SARL, `15 000 000 MAD`, the verified Rabat address, `RC 87305`, `ICE 001459327000056`, `contact@hay2010.ma`, `donnees@hay2010.ma`. No publication director, phone, host line (the host is a processor in the privacy policy only) and no CNDP line before a real receipt. IF/CNSS stay omitted unless explicitly decided. Exact prose is governed by [legal §4](../legal/analytics-consent-legal-pages.md).
 
-The list is the published `communiques` collection. No authors, tags or categories.
+---
 
-#### `mediatheque`
+## 5. Collections
 
-The gated curated gallery.
+### 5.1 `qualifications` (Phase 2)
 
 | Field | Type | Notes |
 |---|---|---|
-| `hero.label`, `hero.title`, `hero.subtitle` | text / text / textarea | Page opener. |
-| `intro.title`, `intro.body` | text / rich text | Short intro. |
-| `gallery` | relationship → media, hasMany, ordered | Curated selection, not the raw library. Captions and alt come from the media record. |
-| `seo` | group | Noindex until `mediathequeLive` is true. |
+| `title`, `slug` | text, unique | Stable French label; slug changes require a redirect. |
+| `issuingBody` | text, required | Organisme émetteur (for example ONEE or the ministère). |
+| `sector`, `class`, `code` | text, required | Secteur, classe, code as printed on the certificate. |
+| `coveredDomain` | relationship → `domaines` or enum | Domaine couvert, from the six canonical Domaines; no free taxonomy. |
+| `effectiveDate`, `validityDate` | date, required | Date d'effet and date de validité. |
+| `internalProof` | upload + reference + date, required | **Preuve documentaire interne obligatoire**: the certificate or official listing. Without it the record cannot publish. |
+| `publicAttestation` | checkbox, default false | Optional public-attestation toggle: the internal proof is always filed, but showing the attestation publicly is an explicit **Administrateur** choice. |
+| `status` | derived `draft` / `pending` / `published` / `expired` | `pending` while proof or checklist is missing; `expired` once `validityDate` passes. |
+| `expiryWarningAt` | derived | 60 days before `validityDate`: dashboard warning and back-office status indicator, no public change. |
+| `featured` | checkbox | Cross-link from **Nos réalisations** / **À propos** to the dedicated Phase 2 Rubrique; no credential hardcoded in body copy. |
+| `publishedAt`, `seo` | date / group | — |
 
-The owner curates the gallery order. The rights gate filters the items: an uncleared image cannot appear even if it is selected. The page stays hidden until at least one approved photo exists.
+Publication rules: publish only with issuing body, sector, class, code, covered domain, both dates and the internal proof; a missing or expired credential is hidden from the public site automatically at its validity date, while the **Administrateur** keeps the record, the 60-day warning and the `expired` status in the back-office. The ONEE agréments are modelled as two records with the exact Registre des faits wording and dates; **HTA-BT0 belongs to another company and is never attributed to HAY2010**. A renewed MHVP remains masked until the new certificate is filed.
 
-#### `carrieres`
+### 5.2 `referencesClients` and `partenaires` (Phase 2)
+
+Two **distinct collections** — a **Référence client** is a client or maître d'ouvrage; a **Partenaire** is a supplier, manufacturer or institutional partner. Both use the same two-level authorization discipline:
 
 | Field | Type | Notes |
 |---|---|---|
-| `hero.label`, `hero.title`, `hero.subtitle` | text / text / textarea | — |
-| `hero.image`, `hero.imageAlt` | upload / text | Optional. |
-| `intro.title`, `intro.body` | text / rich text | — |
-| `culture.title`, `culture.body`, `culture.values` | text / rich text / array `{ title, body }` | Why work here. |
-| `spontaneous.title`, `spontaneous.body` | text / rich text | Spontaneous applications; the email is code-rendered. |
+| `organizationName` | text, required | The organization's exact name, published only with `nameAuthorization`. |
+| `collaborationNature` | text / select, required | Nature de la collaboration (mission, fourniture, partenariat institutionnel, …); a factual phrase, not a testimonial. |
+| `nameAuthorization` + `nameAuthorizationRef` | checkbox + reference, required for publication | First authorization level: permission to publish the name. Public procurement records are not authorization. |
+| `logoAuthorization` + `logoAuthorizationRef` | checkbox + reference | Second authorization level: permission to display the logo. Default **false** → text-only display. |
+| `logo` | upload, gated | Rendered only when both `logoAuthorization` and the trademark holder permission (loi 17-97) are recorded; no logo borrowed from a public source. |
+| `domaines`, `location`, `year` | relationships / text / number | Optional routing context, from the six canonical Domaines. |
+| `status`, `publishedAt`, `seo` | select / date / group | Draft until authorizations are filed; unpublishing leaves no placeholder. |
+
+Without name authorization the record does not publish. Without logo authorization the name alone is shown — cleanly, with no empty logo slot. The fallback « Références sur demande. » is never a disguised client list.
+
+### 5.3 `moyens` (Phase 2)
+
+| Field | Type | Notes |
+|---|---|---|
+| `kind` | select `human-role` / `physical-asset` | A **Moyen** is a human role or a real physical asset, never a Prestation or a generic stock image. |
+| `label`, `description` | text / rich text | Factual, technical wording from the Mission's verbs. |
+| `ownership` | select `owned` / `mobilized` + `proofRef` | Publish only when HAY2010 owns the asset or genuinely mobilizes it; the proof is a registration, lease or mobilization record. |
+| `assetClass` | select | Vehicle, lifting machinery, earthmoving machinery, specialized tool (or `n/a` for a human role). |
+| `gallery` | array `{ image, alt, caption }` | Rights-cleared, natural true-colour documentary photos of the real company equipment; French alt text and credit. |
+| `status`, `publishedAt`, `seo` | select / date / group | Draft until ownership and image rights are filed. |
+
+Photography guidance inline in the admin: real company-owned or mobilized equipment only; no Porto/demo assets, no stock, no AI-generated machinery, no recaptioned brand photography. An unverified *Moyen* produces no card in **Nos moyens**.
+
+### 5.4 `domaines` (Phase 1 index, records pre-seeded)
+
+Six records are pre-seeded, never invented by filling an admin field. Slugs are fixed by the Référentiel §5 / [information architecture](information-architecture.md): `/electricite-reseaux`, `/eclairage`, `/energies-renouvelables`, `/fourniture-integration-solutions-techniques`, `/froid-climatisation`, `/maintenance-renovation`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `key`, `label`, `canonicalSlug` | select / text / read-only | Fixed taxonomy; not editable in normal authoring. |
+| `readiness` | group of checkboxes | Capacity confirmed by real contracts/proof; Prestations confirmed; methods and means documented; photography cleared; associated Réalisations identified. |
+| `capacityProof` | Preuve documentaire + reference | Required before publication. |
+| `presentation`, `prestations[]`, `methodes`, `moyensAssocies` | rich text / array / relationships | Follows the fixed **Trame d'un Domaine d'activité**: présentation et besoins ; Prestations confirmées ; méthodes, moyens et compétences ; photographies documentaires ; Réalisations associées ; appel à contact. |
+| `gallery` | relationship → `media` | Rights-cleared documentary images only. |
+| `statutPublication` | `draft` / `published` | **Administrateur** decision. Confirmed core domains publish in **Phase 1**; unconfirmed ones (for example Énergies renouvelables) stay in draft until real capacity is verified and published by the Administrateur — without a code deploy. |
 | `seo` | group | — |
 
-The application email is `recrutement@hay2010.ma` when `recrutementMailboxLive` is true, and `contact@hay2010.ma` until then. The flag stays false until [#14](https://github.com/mustaphaelou/hay2010website/issues/14) confirms the F-113 authorization covers the mailbox. **No application form and no CV upload** at launch: [#12](https://github.com/mustaphaelou/hay2010website/issues/12) decided email-only, with the CV travelling to `recrutement@` and the mailbox as the record. The page does not invite CVs before F-113. The email notice is in [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) §4.5; the full flow is in [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md) §4.
+Blocks whose elements do not exist are omitted from the page, never replaced by provisional text. No seventh domain, no legacy four-service list, no navigation entry per Prestation.
 
-#### `contact`
-
-| Field | Type | Notes |
-|---|---|---|
-| `hero.label`, `hero.title`, `hero.subtitle` | text / text / textarea | — |
-| `intro.title`, `intro.body` | text / rich text | — |
-| `contactNotice` | rich text | Developer-only. Shown **even when the form is off**, because the email route is still a collection; carries the short law 09-08 notice and the `contact` CNDP reference. |
-| `formNotice` | rich text | Developer-only. Shown only when `formLive` is true; the full form notice. Until then the form is absent, not broken. |
-| `seo` | group | — |
-
-Code-rendered: address and `contact@hay2010.ma`. The Gmail is not shown. The map is hidden until `mapLive` is true and the owner confirms the address is a public reception point. The contact form is **optional** and waits on the F-211 receipt, the mailbox tests and [#12](https://github.com/mustaphaelou/hay2010website/issues/12); the email-only page still needs the short notice and the F-211 receipt. The notices are in [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) §4.5; the behaviour is in [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md) §3.
-
-#### `legal`
+### 5.5 `realisations` (Phase 1, progressive display)
 
 | Field | Type | Notes |
 |---|---|---|
-| `mentionsLegales` | rich text | Prose only; the identity block is injected by the template. |
-| `politiqueConfidentialite` | rich text | Prose only; controller, address, rights, retention and processors are injected or approved with [#10](https://github.com/mustaphaelou/hay2010website/issues/10). Cookies are a section of this page. |
-| `lastReviewed` | date | Displayed as “Dernière mise à jour”. |
-| `cndpReferences` | array `{ scope, number, date }` | Developer-only; empty until [#14](https://github.com/mustaphaelou/hay2010website/issues/14) issues a reference. Only filled entries render; no blank “n° …”. Scopes: `contact`, `careers`, `analytics`, `transfer`. |
-| `legalReviewed` | checkbox | Developer-only; required before public publication. |
-| `legalReviewRef` | text | Counsel/reviewer reference for the one-off review in #10. |
-| `seo` | group | — |
+| `object`, `slug` | text, unique | One-line French description of the ouvrage; precise technical wording, no superlative. |
+| `domaine` | relationship → `domaines` | Exactly one of the six canonical Domaines; drives the filter tab. |
+| `location`, `year` | text / number | Region by default; commune only when it cannot identify the client; year only when evidenced. |
+| `mode` | select `anonymise` / `nominatif`, required | Explicit **Administrateur** choice before publication. |
+| `internalReference` | text + proof ref, required in **both** Modes | Internal contract/dossier reference; audit trail, never published. |
+| `clientName`, `clientAuthorization` + `clientAuthorizationRef` | text / checkbox + ref | **Mode nominatif** only: written client authorization filed *before* the name or logo goes live. Silence is not consent. |
+| `contexte`, `interventions`, `resultat` | rich text | The **Trame d'une Fiche Réalisation**; technical verbs; no award or unverified figure. |
+| `technicalData` | rich text / array | Non-confidential, documented characteristics only; amounts internal by default. |
+| `gallery` | relationship → `media`, 0–5 | Rights-cleared documentary images; French alt and credit; no client marks in **Mode anonymisé**; no substitution image. |
+| `quote` + `quoteConsentRef` | text + reference | Only in Mode nominatif with written consent to the exact quote, inside the Fiche, never on the card. |
+| `status`, `publishedAt`, `featured`, `seo` | select / date / checkbox / group | Publication filter: 0 / 1+ / ≥2-domain display per [réalisations strategy](realisations-strategy.md). |
 
-The identity block is rendered from `lib/company.ts`:
+Validation: **Mode anonymisé** requires `internalReference`, hides client identity, forbids client marks in photos and renders a typographic card when no cleared cover exists; **Mode nominatif** additionally requires the written client authorization. Switching to nominatif requires the authorization first; withdrawal reverts to anonymisé or takes the record offline. A Fiche appears with the **first** published Réalisation. Standing bans (losing bids, participations, aggregator totals, stock/AI/demo imagery, expired qualifications, unverified claims) follow [réalisations strategy §7](realisations-strategy.md). Qualifications are cross-linked to the dedicated Phase 2 Rubrique, never hardcoded here.
+
+### 5.6 `actualites` (Phase 3, four guided formats)
+
+| Field | Type | Notes |
+|---|---|---|
+| `title`, `slug` | text, unique | Short institutional headline. |
+| `format` | select, required | Exactly the four **Référentiel §9** formats: **Chantier**, **Salon / Événement**, **Nouvel équipement**, **Partenariat**. No fifth format, no free category. |
+| `date` | date | Publication date; part of the **Trame d'une Actualité**. |
+| `image`, `imageAlt` | upload / text | Rights-cleared, true-colour; omitted when absent. |
+| `summary`, `body`, `links[]` | textarea / rich text / URLs | Résumé, short text, useful links; concise corporate announcement, not journalism. |
+| `legalReviewed` + `legalReviewRef` | checkbox + reference | Counsel review reference; required before publication. |
+| `status`, `publishedAt`, `seo` | select / date / group | Phase 3 publication; draft is not publicly reachable. |
+
+Loi 88-13 guardrails: no author field, comments, RSS, categories/tags, recurring editorial section, journalistic line, external contributors or advertising. Annual volume guidance stays applicable (at most six **Actualités** per year, warning at five); a real news operation would require a separate decision and counsel review. No daily/weekly cadence is modelled.
+
+### 5.7 `jobs` (Page utilitaire Carrières, Phase 1)
+
+`title`, `slug`, `status` (`draft` / `open` / `closed`), `contractType` (`CDI` / `CDD` / `Stage` / `Alternance`), `location` (default Rabat), `department`, `experienceLevel`, `summary`, `description`, `responsibilities[]`, `requirements[]`, `postedAt`, `closingAt` (auto-hides), `featured`, `seo`. `applicationEmail` is derived from `companyIdentity.cndpReceipts.f113`: `recrutement@hay2010.ma` only once verified, `contact@` for questions before that, and never an application CTA or CV invitation before F-113. No detail pages, no application form, no CV upload; no applicant data in Payload.
+
+### 5.8 `media` — rights workflow
+
+| Field | Type | Notes |
+|---|---|---|
+| `file` | upload | JPG/PNG/WebP, max 20 MB, EXIF stripped; original kept in the bucket. |
+| `alt`, `caption`, `credit` | text (French), required alt | Descriptive alt, no keyword stuffing; caption where the image is itself evidence; credit for licensed work. |
+| `rightsBasis` | select | `company-owned` (site photos owned by HAY2010), `licensed` (commissioned shoot), `client-supplied` (client marks/site), `people-release` (identifiable people), `unknown`. |
+| `rightsStatus` | select `pending` / `cleared` / `revoked` | Publication gate; only the **Administrateur** may set `cleared`, with the matching proof reference. `revoked` hides the image everywhere on the next revalidation. |
+| `rightsReference` | text | Licence, assignment, invoice, site authorization or ownership record. |
+| `peoplePresent`, `releaseStatus`, `releaseReference` | checkbox / select `not-required` / `pending` / `cleared` / text | Any identifiable person requires a specific signed authorization (loi 09-08 art. 1); employee portraits and the gérant need specific written consent, not a generic release. |
+| `clientMarks`, `clientPermission` + `clientPermissionRef` | checkbox + ref | Written client authorization for a client name, mark, site or logo in frame. |
+| `trademarkPermission` + `trademarkPermissionRef` | checkbox + ref | Trademark holder permission (loi 17-97 arts. 154/201) where a logo appears. |
+| `siteAuthorizationRef`, `takenAt`, `focalPoint` | text / date / focal point | Written site authorization for restricted installations; crop control. |
+
+Generated sizes: `thumbnail` 400 px, `card` 800 px, `hero` 1920 px, `og` 1200 × 630; WebP with JPEG fallback (AVIF where supported). Publication gate: `rightsStatus=cleared`; if `peoplePresent`, `releaseStatus=cleared`; if `clientMarks`, both client and trademark permissions filed. A missing or `unknown` basis is `pending` and blocks “use on page” and publish hooks. Stock, Porto demo, AI-generated people and monochrome desaturation are excluded: [brand direction §4–5](../brand/brand-direction.md) requires natural true-colour documentary photography, with the navy typographic hero until a verified hero photo is cleared. No image without French alt text reaches the frontend.
+
+### 5.9 `users`
+
+`name`, `email`, `password`, `role` (`administrateur` / `contributeur` / `developer`), `active`. No public sign-up; users are managed by the developer at the Administrateur's request. Administrateurs can change their own name and password.
+
+### 5.10 Deliberately not modelled
+
+Newsletter, site search, comments, blog categories/tags/authors/RSS; a free-form page builder or raw HTML field; contact submissions, CVs or applicant records (the mailboxes are the record); analytics/tag-manager configuration; a public Médiathèque or “Médias” navigation group; code flags as publication controls; a seventh Domaine or a new Rubrique invented by editing a field; testimonials as a standalone type (they stay inside an authorized **Fiche Réalisation**).
+
+---
+
+## 6. Relationships and the single publication filter
 
 ```text
-SOCIETE HAY 2010
-Société à responsabilité limitée (SARL)
-Capital social : 15 000 000 MAD
-Siège social : Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc
-Registre du commerce : RC 87305 — Tribunal de commerce de Rabat
-ICE : 001459327000056
-Contact : contact@hay2010.ma
-Droits des personnes : donnees@hay2010.ma
+domaines 1 ─── n realisations        (domaine drives the filter tab)
+domaines 1 ─── n qualifications      (covered domain)
+domaines 1 ─── n domaines.gallery    (rights-cleared documentary media)
+homepage 1 ─── n featuredRealisations (max 3, published only)
+homepage 1 ─── n featuredJobs        (max 2, open only)
+companyIdentity 1 ─── 1 legalPages / contact / aPropos (derived values)
+companyIdentity 1 ─── n cndpReceipts (F-211 form, F-113 careers)
+media 1 ─── n pages / collections    (cover, gallery, OG; cleared only)
+users n ─── 1 role
 ```
 
-No publication director, no phone, no host line in the mentions légales. The host is named as a processor in the privacy policy only. The exact prose and publication gates are in [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) §4; the legal pages are public-launch gated by #14 and #16.
+A record renders publicly only when **all** are true:
 
-### 5.2 Collections
+1. its `status` is public/published/open and its **Rubrique** is published in the current **Phase**;
+2. every **Élément conditionné** it depends on has a complete checklist and a filed **Preuve documentaire**;
+3. every referenced media item is rights-cleared;
+4. its Domaine/taxonomy reference is published (where applicable);
+5. no incident kill switch (`FORMS_ENABLED`) overrides the surface.
 
-#### `services`
-
-Four fixed records: `eclairage-public`, `reseaux-hta-mt`, `postes-de-transformation`, `cfo-cfa`. A fifth, `solaire`, stays gated.
-
-| Field | Type | Notes |
-|---|---|---|
-| `key` | select, unique | Fixed enum; developer-only. |
-| `title`, `shortTitle` | text | `Éclairage public`, `Réseaux HTA/MT & MT/BT`, etc. |
-| `anchor` | text, read-only | Derived from `key`; the nav and homepage link to `/metiers#…`. |
-| `icon` | select / media | A Hugeicons name or an approved SVG. |
-| `summary` | textarea | Card copy. |
-| `body` | rich text | The anchored block. |
-| `bullets` | array of text | Scope points. |
-| `image`, `imageAlt` | upload / text | Optional; rights-cleared. |
-| `relatedProjects` | relationship → projects, hasMany | Case studies for this service. |
-| `order` | number | Developer-only; fixed 1–4. |
-| `status` | select `published` / `gated` | Developer-only. Solaire starts gated. |
-| `seo` | group | — |
-
-The owner edits copy, bullets, image and related projects. Adding, removing, reordering or ungating a service is a developer change, because it touches the nav, anchors, homepage cards, facts register and sitemap.
-
-#### `projects`
-
-| Field | Type | Notes |
-|---|---|---|
-| `title`, `slug` | text, unique | Slug is stable; changing it needs a redirect. |
-| `status` | select `draft` / `published` / `gated` | Only published, ungated records render. |
-| `services` | relationship → services, hasMany | At least one. |
-| `location`, `year` | text / number | — |
-| `clientName` | text | Optional; gated by `clientPermission`. |
-| `clientPermission` | checkbox + `clientPermissionRef` | Written client authorization. |
-| `scope` | textarea | One-line scope. |
-| `challenge`, `solution`, `results` | rich text | The case-study body. |
-| `cover`, `coverAlt` | upload / text | Required for a named case study; **optional for an anonymized card**, which falls back to a typographic card. |
-| `gallery` | array `{ image, alt, caption }` | Rights-cleared. |
-| `peopleRelease` | checkbox + `peopleReleaseRef` | Required when an image shows identifiable people. |
-| `testimonialPermission` | checkbox + `testimonialPermissionRef` | Required if a quote is included. |
-| `evidenceReference` | text | Developer-only. Contract/réception reference for an owner-confirmed project; required for an anonymized card. |
-| `featured` | checkbox | Eligible for the homepage teaser. |
-| `publishedAt` | date | — |
-| `seo` | group | — |
-
-Publish validation:
-
-- `clientName` requires `clientPermission` and a reference.
-- A cover or gallery image with people requires `peopleRelease`.
-- A testimonial requires `testimonialPermission`.
-- Client logos require both the client permission and the trademark owner’s permission; until then, no logo.
-
-At launch there are **no published projects**. `/realisations` is a credentials-led page: it shows the two ONEE agréments, the method and `Références sur demande`; the homepage teaser falls back to the same. Case-study detail pages go live only when at least three approved named case studies exist (phase 2), per [#6](https://github.com/mustaphaelou/hay2010website/issues/6).
-
-**Amendment 2026-11-09 (#6) — réalisations references**
-
-- **Anonymized card:** `clientName` empty, `evidenceReference` required, `cover` optional; it renders a typographic card (service, object, region, year, scope) with no buyer, logo, photo, amount, testimonial or detail link.
-- **Named card:** `clientName` + `clientPermission`; a logo additionally needs `trademarkPermission`; a photo still passes the media rights gate; no detail page until the case-study gate.
-- **Detail page:** `caseStudiesLive` (default false) and at least three approved named case studies.
-- **Teaser:** `referencesTeaser.featuredProjects` is ignored until three projects are published; the fallback renders instead.
-- **Amounts:** not modelled; they stay in the owner's inventory and are not displayed by default.
-- The full strategy, page copy, evidence levels and permission campaign are in [`docs/content/realisations-strategy.md`](realisations-strategy.md).
-
-#### `jobs`
-
-| Field | Type | Notes |
-|---|---|---|
-| `title`, `slug` | text, unique | Slug reserved for phase-2 detail pages. |
-| `status` | select `draft` / `open` / `closed` | Only open records render. |
-| `contractType` | select `CDI` / `CDD` / `Stage` / `Alternance` | — |
-| `location` | text | Default `Rabat`. |
-| `department` | text | Optional. |
-| `experienceLevel` | text | Optional. |
-| `summary` | textarea | List card. |
-| `description` | rich text | — |
-| `responsibilities`, `requirements` | array of text | — |
-| `postedAt`, `closingAt` | date | `closingAt` auto-hides the job. |
-| `applicationEmail` | email, read-only | `recrutement@hay2010.ma` when `recrutementMailboxLive` is true; `contact@hay2010.ma` until then. **Not rendered as an application CTA before F-113**; it is for questions only until the gate opens. |
-| `featured` | checkbox | Homepage teaser. |
-| `seo` | group | — |
-
-No detail pages at launch: openings render inline on `/carrieres`. **No application form and no CV upload**: applications go by email after the F-113 authorization (email-only for the site, per [#12](https://github.com/mustaphaelou/hay2010website/issues/12)); `recrutement@` is not public before that authorization, and until then the page uses `contact@` and does not invite CVs. The owner creates, publishes and closes openings. See [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md) §4.
-
-#### `communiques`
-
-| Field | Type | Notes |
-|---|---|---|
-| `title`, `slug` | text, unique | — |
-| `status` | select `draft` / `published` / `gated` | Gate is `actualitesLive` plus this status. |
-| `publishedAt` | date | — |
-| `excerpt` | textarea | List card and meta description fallback. |
-| `cover`, `coverAlt` | upload / text | Optional; rights-cleared. |
-| `body` | rich text | Company announcement. |
-| `legalReviewed` | checkbox | Developer-only. Required before publication. |
-| `legalReviewRef` | text | Counsel/reviewer reference. |
-| `featured` | checkbox | Eligible for a future homepage slot; not shown at launch. |
-| `seo` | group | — |
-
-Policy:
-
-- Maximum **six per year**. A validation hook warns at five and blocks the seventh.
-- No authors, tags, categories, comments, RSS, related-post loops, advertising or external contributors.
-- The public label is `Actualités` and the route is `/actualites`; the internal type is `communiques` because these are company announcements, not journalism.
-- The first communiqué is published by the developer after counsel review. Later ones can be published by the owner only when `legalReviewed` is already set.
-- The gate `actualitesLive` stays false at launch. A public direct URL returns 404; no “coming soon” page.
-- If the owner ever wants a real news/blog operation, reopen [#5](https://github.com/mustaphaelou/hay2010website/issues/5) and take Moroccan counsel on loi 88-13 before publishing.
-
-#### `media`
-
-| Field | Type | Notes |
-|---|---|---|
-| `file` | upload | JPG/PNG/WebP; max 20 MB; EXIF stripped. |
-| `alt` | text, required | French, describes the image, not the SEO keyword. |
-| `caption` | text | Optional; shown where the design supports it. |
-| `credit` | text | Photographer/source. |
-| `rightsBasis` | select `company-owned` / `licensed` / `client-supplied` / `unknown` | Provenance; the owner may set it. |
-| `rightsStatus` | select `pending` / `cleared` / `revoked` | Clearance gate; developer-only except for company-owned images with no people or client marks. |
-| `rightsReference` | text | Licence, invoice, permission email or release reference. |
-| `peoplePresent` | checkbox | Any identifiable person. |
-| `releaseStatus` | select `not-required` / `pending` / `cleared` | Required when `peoplePresent`. |
-| `releaseReference` | text | Signed release or authorization reference. |
-| `clientMarks` | checkbox | Logo, name or identifiable site. |
-| `clientPermission` | checkbox | Written client authorization. |
-| `clientPermissionRef` | text | Client authorization reference. |
-| `trademarkPermission` | checkbox | Trademark owner permission (loi 17-97). |
-| `trademarkPermissionRef` | text | Trademark permission reference. |
-| `takenAt` | date | Optional. |
-| `focalPoint` | Payload focal point | For crops. |
-
-Generated sizes: `thumbnail` 400 px, `card` 800 px, `hero` 1920 px, `og` 1200 × 630. WebP variants with a JPEG fallback; AVIF where the pipeline supports it. The original is kept in the bucket.
-
-Publication gate:
-
-- `rightsStatus` must be `cleared`.
-- If `peoplePresent`, `releaseStatus` must be `cleared`.
-- If `clientMarks`, both `clientPermission` and `trademarkPermission` must be true.
-- `revoked` hides the image everywhere, including already-published pages, on the next revalidation.
-
-No Porto demo assets, no stock construction photography, no AI-generated people. Documentary HAY2010 photography only.
-
-#### `users`
-
-`name`, `email`, `password`, `role` (`developer` / `owner` / `editor`), `active`. The developer manages users. The owner can change their own password and name. No public sign-up.
-
-### 5.3 What is deliberately not modeled
-
-- Newsletter, site search, comments, blog categories/tags/authors/RSS.
-- A free-form page builder or block library.
-- Contact form submissions or CVs — the app stores none (see [#12](https://github.com/mustaphaelou/hay2010website/issues/12)); they are not modelled in Payload.
-- Analytics, cookie consent and tag manager configuration — decided in [#10](https://github.com/mustaphaelou/hay2010website/issues/10); no analytics script is configured in the CMS.
-- Navigation, footer, redirects, legal identity, approved claims and SEO defaults — code.
-- Testimonials as a separate type — they live inside an approved project until a permission exists.
-- Job detail pages, service child pages, case-study filters, certifications page, multilingual content — later phases.
+Navigation, footer, sitemap and direct URLs use this same filter, so a hidden item is never reachable through a back door and a published item is never silently absent. An unpublished **Rubrique** returns 404 — no “bientôt disponible” page. Revalidation (`afterChange` / `afterDelete`) updates the affected page, homepage teaser, listing, navigation and sitemap after every publish, withdrawal, expiry or rights revocation; the public site remains static/ISR and does not query Payload per request.
 
 ---
 
-## 6. Relationships and gates
+## 7. Editorial workflow
 
-```
-services 1 ─── n projects        (a project is classified by one or more services)
-homepage 1 ─── n featuredProjects (max 3)
-homepage 1 ─── n featuredJobs     (max 2)
-media    1 ─── n pages/projects/jobs/communiques (cover, gallery, OG)
-users    n ─── 1 role
-```
+### 7.1 The loop (Administrateur-owned)
 
-| Gate | Default at launch | What it hides |
+1. **Intake.** The **Administrateur** creates the record in the French admin or uploads the proof directly; no hand-off to a developer for a batch.
+2. **Draft.** Payload autosaves; the record is invisible to the public and appears on the readiness dashboard if it belongs to **Phase 1**.
+3. **Preview.** Authenticated live preview or signed preview URL renders the draft with the real **Trame**; never a public staging site.
+4. **Confirm.** The schema checks the checklist, source/**Preuve documentaire**, legal warning, authorization fields and rights; the dashboard links straight to anything missing.
+5. **Publish.** The **Administrateur** sets published status; revalidation updates all affected surfaces. No code deployment and no developer approval step.
+6. **Verify.** The **Administrateur** opens the live URL; a publish is not done until the page shows the change.
+7. **Record.** Proofs, authorization references, counsel references and decision dates stay on the record or in the Registre des faits trail.
+
+Counsel review of legal prose and the first **Actualité** is an external professional step, not a developer deployment. The developer's role is to keep the schema and UI correct.
+
+### 7.2 Expiry, withdrawal and rollback
+
+- **Qualifications** are hidden automatically when `validityDate` passes; the 60-day warning and `expired` status remain in the back-office. A daily scheduled revalidation covers the case where nobody opens the admin.
+- **Jobs** auto-hide at `closingAt`; the **Administrateur** can also close them manually.
+- **Réalisations** can revert to **Mode anonymisé** or be unpublished; **Références client** / **Partenaires** lose their name/logo rendering when an authorization is withdrawn; **media** revocation hides every reference after revalidation. No placeholder is left behind.
+- Payload keeps document versions; the **Administrateur** restores a prior version. Postgres backups/PITR and bucket versioning are technical operations owned by the developer and hosting setup, with a tested restore before launch.
+- **Incidents:** wrong content → unpublish/restore then revalidate; revoked rights → verify the image is gone everywhere; legal/claim error → unpublish, correct from the Registre des faits, republish. If the admin is down, the static public site keeps serving; the emergency `FORMS_ENABLED=false` override falls back to email contact.
+
+### 7.3 Cadence
+
+Content is updated as business needs require, not on a developer release train. **Qualifications** are checked at least quarterly and on every 60-day warning; media rights and CNDP receipt states are reviewed quarterly alongside legal pages, open jobs, coordinates and broken links. The **Administrateur** is the content owner; the developer is the technical owner named in the hosting handoff.
+
+---
+
+## 8. Legal and compliance guardrails
+
+### 8.1 Loi 88-13
+
+The site is a corporate site with occasional institutional **Actualités**, not a « journal électronique ». The four guided formats, the absence of authors/comments/RSS/categories/journalistic line, and the annual volume guidance keep it outside the journal regime. A real news operation requires a separate decision and Moroccan counsel review before any change in cadence or features.
+
+### 8.2 CNDP and personal data
+
+No contact message, CV or applicant data is stored in Payload — or in the app; the mailboxes are the record. The F-211 receipt (number + date + proof) activates Contact & Devis and is substituted into the fixed notice; the F-113 authorization gates `recrutement@` and CV invitations; F-214 remains a separate analytics filing and F-118 covers transfers. Media with identifiable people is personal data: publish only with a recorded release reference. `donnees@hay2010.ma` is the rights contact. No analytics or tag-manager script is configured in the CMS.
+
+### 8.3 Permissions and standing bans
+
+| Asset | Permission | Where filed |
 |---|---|---|
-| `actualitesLive` | false | `/actualites`, article routes, Médias > Actualités, sitemap entries, homepage news slots. |
-| `mediathequeLive` | false | `/mediatheque`, Médias > Médiathèque, sitemap entries. |
-| `solaireLive` | false | The fifth service, its nav item, homepage card, anchor and sitemap entry. |
-| `agrementLive` | false | The ONEE agrément blocks on L'Entreprise and `/realisations` until both certificates are filed. |
-| `mapLive` | false | The contact map until the address is confirmed as a reception point. |
-| `formLive` | false | The contact form until the F-211 receipt, the mailbox tests and the [#12](https://github.com/mustaphaelou/hay2010website/issues/12) gates clear. The email-only page has its own short notice and does not depend on this flag. |
-| `applicationFormLive` | false | The phase-3 application form (not built); no `/carrieres/postuler`, no application fields. |
-| `cvUploadLive` | false | The phase-3 CV upload (not built); no file input, no R2 application bucket. |
-| `recrutementMailboxLive` | false | `recrutement@` on `/carrieres`, CV invitations and the careers email CTA until the F-113 authorization covers the mailbox. |
-| `caseStudiesLive` | false | `/realisations/[slug]`, detail links and sitemap entries until three approved named case studies exist. |
+| Client name | Written authorization per **Référence client** / **Mode nominatif** | `nameAuthorizationRef` / `clientAuthorizationRef` |
+| Client or partner logo | Client + trademark holder permissions (loi 17-97) | `logoAuthorizationRef` + `trademarkPermissionRef` |
+| Identifiable person / employee / gérant photo | Specific written authorization (loi 09-08 art. 1) | `releaseStatus` + `releaseReference` |
+| Quote / testimonial | Written consent to the exact quote | `quoteConsentRef` |
+| Photographer image / site | Licence or assignment; written site authorization | `rightsReference` + `siteAuthorizationRef` |
 
-Frontend rule: a record renders only when `status` is public, its gate is true, and its media is rights-cleared. Direct URLs to gated content return 404. The sitemap and internal links use the same filter, so a gate is never a hidden link.
+Default when a permission is missing: **no publication**, with « Références sur demande. » as the fallback. Standing bans: 2004 / « depuis 2004 », « depuis 2011 », « +20 ans », « ≈100 collaborateurs », RC 517, capital 6 M / 4,7 M / 500 000 MAD, historical addresses, generic « entreprise agréée », HTA-BT0 attributed to HAY2010, losing bids, participations, aggregator totals, expired qualifications shown as active, stock/AI/demo imagery presented as HAY2010 work.
 
----
+### 8.4 Claims and statutory scoping
 
-## 7. Media and rights
-
-### 7.1 Who clears what
-
-| Image | Who can clear | What is required |
-|---|---|---|
-| Company-owned site photo, no identifiable people, no client marks | Owner | `rightsBasis=company-owned`, `rightsStatus=cleared`, `rightsReference` describing the source |
-| Company-owned photo with identifiable people | Developer | `rightsBasis=company-owned`, `rightsStatus=cleared`, `peoplePresent`, `releaseStatus=cleared`, `releaseReference` |
-| Photo by an external photographer | Developer | `rightsBasis=licensed`, `rightsStatus=cleared`, licence reference; `credit` required |
-| Client site, client logo, client name mark | Developer | `rightsBasis=client-supplied`, `rightsStatus=cleared`, `clientMarks`, client permission and reference, trademark permission and reference |
-| Employee portrait | Developer | Written specific authorization per person; `peoplePresent`, `releaseStatus=cleared`, `releaseReference` |
-| Testimonial portrait/quote | Developer | Written testimonial release; linked from the project |
-| Rights revoked | Developer | `rightsStatus=revoked`; hidden on next revalidation |
-
-### 7.2 Upload and publication flow
-
-1. The owner uploads the file and writes French alt text, a caption and a credit.
-2. The owner sets `rightsBasis` and `rightsReference`. For a company-owned image with no people and no client marks, the owner may also set `rightsStatus=cleared`.
-3. Anything with people, client marks, a licence or a testimonial stays `pending` until the developer records the evidence and clears it.
-4. The editor shows a warning and blocks “use on page” while the image is not cleared.
-5. Publishing a page or project with an uncleared image is blocked by a validation hook, not just a warning.
-6. Revoking rights hides the image and triggers revalidation of every page that references it.
-
-### 7.3 Image handling
-
-- Generate WebP variants at the sizes above (AVIF where the image pipeline supports it); keep the original for archival.
-- Strip EXIF location data; keep capture date only if the owner wants it.
-- Use `next/image` with the bucket/CDN domain allow-listed.
-- Never upscale a 500 px source to hero size. The logo is a vector; photography must meet the hero dimensions.
-- No image without alt text reaches the frontend.
+The **Registre des faits** is the only source of publishable claims; the admin's reference panel shows its **libellés approuvés**, and a content lint check rejects forbidden wording in seeded copy. RC, ICE, legal form and share capital stay on the **Page utilitaire Mentions légales** (plus the legal footer line and designated JSON-LD fields); IF/CNSS are omitted unless explicitly decided. Commercial body copy uses the brand **HAY2010**, never the legal name.
 
 ---
 
-## 8. Update workflow
+## 9. Seeding, migration and portability
 
-### 8.1 Who publishes what
+There is no legacy content to migrate: the existing WordPress site is Porto demo material (template pages, lorem-ipsum posts, demo media). Take a backup before retirement; import nothing.
 
-| Content | Drafts | Publishes | Review required |
-|---|---|---|---|
-| Page copy and images | Owner | Owner | Only if it touches a claim, legal text or a new service |
-| Service copy, bullets, image | Owner | Owner | Developer if the service itself changes |
-| Projects | Owner | Developer while permissions are missing; owner once all permission flags are true | Client name, people, testimonial, logo permissions |
-| Jobs | Owner | Owner | None; email application only |
-| Communiqués | Owner | Developer for the first; owner later if `legalReviewed` is already set | Counsel before the first; `legalReviewed` on every one |
-| Media | Owner uploads | Owner for company-owned/no-people; developer for restricted | Rights gate |
-| Legal prose | Owner may draft | Developer | Always |
-| Legal identity, approved claims, nav, SEO defaults | — | Developer | Always; code-owned |
+`scripts/seed.ts` creates the globals and the six pre-seeded **Domaines d'activité** from the verified **Registre des faits** base: legal identity, « Plus de 10 ans d'expérience », confirmed Rabat seat, confirmed contact mailboxes, and the two ONEE agréments as **pending Qualifications** until their certificates are filed. It is idempotent, leaves all media empty, seeds no CNDP receipt and no unvalidated figure, and leaves unconfirmed Domaines in draft. The **Administrateur** reviews the seeded copy before launch.
 
-### 8.2 The loop
-
-1. **Intake.** The owner writes in the admin, or sends copy/photos to the developer for a batch.
-2. **Draft.** Payload autosaves. The record is invisible to the public.
-3. **Preview.** Live preview or a signed preview URL renders the draft with the real layout. Preview is authenticated; it is not a public staging site.
-4. **Review.** The developer reviews anything on the review list: legal text, claims, new services, client names, people, client logos, the first communiqué.
-5. **Publish.** Payload sets the published status. An `afterChange` hook calls `revalidateTag`/`revalidatePath` for the affected page, the homepage, the sitemap and any listing.
-6. **Verify.** The owner opens the live URL. A publish is not done until the page shows the change.
-7. **Record.** Rights references and legal-review references stay on the record; factual approvals stay in the ticket or email trail.
-
-### 8.3 Expiry, unpublish and rollback
-
-- **Jobs** auto-hide when `closingAt` passes. A daily scheduled revalidation covers the case where nobody opens the admin; the owner can also close a job manually.
-- **Projects and communiqués** can be unpublished at any time; the record stays in the admin.
-- **Media** can be revoked; every reference disappears after revalidation.
-- **Versions.** Payload keeps document versions; the developer can restore a prior version.
-- **Backups.** Postgres point-in-time recovery or a scheduled dump, plus bucket versioning. [#8](https://github.com/mustaphaelou/hay2010website/issues/8) picks the provider; the restore is tested before launch.
-- **Code rollback** is a Vercel deployment rollback or a Git revert. Content rollback never requires a code deploy.
-
-### 8.4 Cadence and service levels
-
-- Content changes: a few per quarter, per the decision in [#5](https://github.com/mustaphaelou/hay2010website/issues/5).
-- Job opening: live within **2 business days** of the owner’s copy.
-- Page copy or image swap: within **5 business days**.
-- Legal, claim or permission change: before the next publish, never on a deadline.
-- Quarterly review: services, legal pages, contact channels, open jobs, media rights, broken links.
-- The owner is the content owner; the developer is the technical owner. Both are named in the hosting/ops handoff ([#8](https://github.com/mustaphaelou/hay2010website/issues/8)).
-
-### 8.5 Incident path
-
-- Wrong content published: unpublish or restore the prior version, then revalidate.
-- Rights revoked: set `revoked`; verify the image is gone from every page.
-- Legal/claim error: unpublish the page, correct the copy, ask the developer to review, republish.
-- Admin unavailable: the site remains static and serving; fix the admin, then resume. The public site does not depend on Payload being up at request time.
+Collections export to JSON (Local API/REST or `pg_dump`); media stays in the bucket; pages read through a content adapter, so replacing the CMS does not rewrite the design. Adding a field, a Rubrique or a Domaine is a schema change plus a migration, built by the developer; deciding when it publishes remains an **Administrateur** action. No production data is edited by hand.
 
 ---
 
-## 9. Legal and compliance guardrails
+## 10. Admin UX and implementation notes
 
-### 9.1 Loi 88-13
-
-Loi 88-13 applies to a “journal électronique” — a publication that is regularly updated, has its own domain and a professional journalistic editorial line, and names a publication director. A corporate site with occasional company announcements is not that. The model keeps it that way:
-
-- The type is `communiques`, not a blog.
-- Maximum six a year; no daily or weekly cadence.
-- No external contributors, advertising, comments, tags, categories, RSS or author pages.
-- The first communiqué is reviewed by Moroccan counsel; the review reference is stored on the record.
-- If the owner wants a real news operation, reopen [#5](https://github.com/mustaphaelou/hay2010website/issues/5) and take advice before publishing.
-
-### 9.2 CNDP and personal data
-
-- No contact-form messages, CVs or applicant data in Payload — and none in the app either, per [#12](https://github.com/mustaphaelou/hay2010website/issues/12); the mailboxes are the record.
-- Media may contain people; that is personal data. It is published only with a recorded release, and the release reference is part of the media record.
-- Employee photos need a specific written authorization, not a generic consent.
-- The privacy policy names `SOCIETE HAY 2010` as controller (`contact@hay2010.ma`, rights `donnees@hay2010.ma`); the CMS is a tool, not the controller.
-- The CNDP references are structured in `cndpReferences` and render only when a real `scope`/`number`/`date` exists. Never copy lamalif’s blank receipt.
-- No analytics, tag manager or tracking scripts are configured in Payload or the frontend at launch. The #10 decision allows a cookieless Cloudflare Web Analytics beacon after #14’s F-214; it is not a CMS field.
-
-### 9.3 Permissions
-
-| Asset | Permission | Where recorded |
-|---|---|---|
-| Client name | Written client authorization | Project `clientPermissionRef` |
-| Client logo | Client authorization + trademark owner permission (loi 17-97 arts. 154/201) | Media `clientPermission` + `trademarkPermission` |
-| Employee/person photo | Specific written authorization (loi 09-08 art. 1) | Media `releaseStatus` + `rightsReference` |
-| Testimonial | Written authorization | Project `testimonialPermissionRef` |
-| Photographer’s image | Licence or assignment | Media `rightsReference` |
-
-The default when a permission is missing is **no publication**, not a placeholder. `Références sur demande` remains the fallback.
-
-### 9.4 Claims
-
-The CMS cannot publish a claim that is not in the facts register §2.2. Approved claims are code-owned. If the owner needs new wording, the change goes through the facts register first, then code, then the page. The admin’s read-only **Company facts** panel shows the approved lines.
+- French admin (`admin.user: 'users'`, `meta.titleSuffix: '— HAY2010'`); no page builder, no raw HTML field; rich text restricted to the brand's allowed marks.
+- **Action dashboard** at `/admin` (§3) with direct links, expiry countdowns and severity ordering; help text on every field with a legal consequence (alt text, rights, client permission, people release, OMPIC warning, CNDP number, IF/CNSS, statutory scoping).
+- Access functions per global/collection/field with unit tests; validation hooks for required alt text, rights, two-level authorization, Mode-specific proof, Qualification dates/proof, Domaine readiness, no blank CNDP number, unique slug, closing date after posting date, annual Actualité volume guidance.
+- Revalidation tags: `homepage`, `page:a-propos`, `domaines`, `realisations`, `qualifications`, `references-partenaires`, `moyens`, `actualites`, `jobs`, `companyIdentity`, `media`; preview uses authenticated draft mode with `noindex`.
+- Generated image variants, EXIF stripping, bucket/CDN allow-list, no upscaling beyond source resolution.
+- `PAYLOAD_SECRET`, database URL and bucket credentials stay in environment variables; strong passwords, rate-limited login, optional 2FA/edge protection; transactional email for password reset; admin itself is `noindex`, absent from sitemap and unlinked from the marketing site.
+- Verification gate for the shipping app: `npm run typecheck`, `npm run lint`, the HTTP scenarios and the static architecture suite ([verification](../build/verification.md)). No runtime behaviour changes in this documentation pass.
 
 ---
 
-## 10. Migration and seeding
+## 11. Handoffs
 
-### 10.1 There is no legacy content
-
-The current WordPress site is a Porto demo: 12 template pages, 7 lorem-ipsum posts and 51 demo media items. Nothing is migrated. Take a backup before the host is retired, but do not import the demo.
-
-### 10.2 Initial seed
-
-A `scripts/seed.ts` script creates the globals and the four service records from:
-
-- The approved copy in the facts register §5.
-- The page copy and section order in [#2](https://github.com/mustaphaelou/hay2010website/issues/2).
-- The brand slots in [#4](https://github.com/mustaphaelou/hay2010website/issues/4).
-
-Job openings start empty; the owner enters the current role(s). The seed is idempotent, refuses to create a gated claim, and leaves all media empty. The owner reviews the seeded copy in the admin before launch.
-
-### 10.3 Export and exit path
-
-- Collections export to JSON with a script that uses the Local API or REST; the database can also be dumped with `pg_dump`. Media is already in the bucket.
-- The frontend reads through a content adapter, so pages do not import Payload directly.
-- If the CMS is ever replaced, the adapter maps the new source. If the CMS is removed, the export can be converted to MDX/JSON without rewriting the design.
-- Payload is MIT and self-hosted; there is no licence lock-in. The data lives in Postgres and the bucket, both portable.
-
-### 10.4 Growing the model
-
-Add collections or fields with Payload migrations; never edit production data by hand. A new service, a job detail page or a real news section is a schema change plus a gate change plus a ticket — not a field the owner can invent in the admin.
-
----
-
-## 11. Build notes
-
-### 11.1 Packages
-
-```text
-payload
-@payloadcms/next
-@payloadcms/db-postgres
-@payloadcms/richtext-lexical
-@payloadcms/storage-r2      # or @payloadcms/storage-s3
-sharp
-```
-
-Payload 3.73+ supports Next.js 16; this repo is on 16.4.3. Pin the Payload version and upgrade deliberately.
-
-### 11.2 File layout
-
-```text
-payload.config.ts
-collections/
-  Users.ts
-  Media.ts
-  Services.ts
-  Projects.ts
-  Jobs.ts
-  Communiques.ts
-globals/
-  Homepage.ts
-  Entreprise.ts
-  Metiers.ts
-  Realisations.ts
-  Actualites.ts
-  Mediatheque.ts
-  Carrieres.ts
-  Contact.ts
-  Legal.ts
-access/
-  roles.ts
-  content.ts
-  media.ts
-lib/
-  company.ts          # legal identity, approved claims, contact channels
-  navigation.ts       # nav/footer, anchors, gates
-  seo.ts              # metadata, JSON-LD, sitemap
-  flags.ts            # feature gates
-  content/            # content adapter used by pages
-  payload/            # Payload client helpers
-scripts/
-  seed.ts
-app/
-  (payload)/
-    admin/[[...segments]]/page.tsx
-    api/[...slug]/route.ts
-    layout.tsx
-  (frontend)/
-    page.tsx
-    entreprise/page.tsx
-    ...
-```
-
-The existing `app/page.tsx` moves into the `(frontend)` route group when the Payload routes are added. `next.config.ts` wraps the config with `withPayload`.
-
-### 11.3 Admin
-
-- `admin.user: 'users'`, French translations, `meta.titleSuffix: '— HAY2010'`.
-- Custom dashboard widgets: open jobs, drafts awaiting review, media pending rights, communiqués this year.
-- Read-only **Company facts** panel with the approved identity and claims.
-- Help text on every field that has a legal consequence: alt text, rights, client permission, release, `legalReviewed`.
-- No page builder, no raw HTML field for the owner. Rich text is restricted to the brand’s allowed marks.
-
-### 11.4 Revalidation and preview
-
-- `afterChange` / `afterDelete` hooks call `revalidateTag` for the collection tag and `revalidatePath` for the affected route, homepage, listing and sitemap.
-- Tags: `homepage`, `page:entreprise`, `services`, `projects`, `jobs`, `communiques`, `media`.
-- Preview uses Next.js draft mode with a signed URL; the preview route is authenticated and `noindex`.
-- Jobs expiry uses a daily scheduled revalidation plus the `closingAt` query filter.
-- The public site is static/ISR; it does not query Payload on every request and stays up if the admin is down.
-
-### 11.5 Access, validation and tests
-
-- Access functions per collection/global/field; unit tests for each role.
-- Validation hooks: required alt, rights gate, permission gate, max six communiqués per year, job closing date after posting date, unique slug, no gated claim in free text where the model can detect it.
-- Build/test checks: seed on an empty database, publish with each role, blocked publish with uncleared media, preview, revalidation, image sizes, 404 for gated routes.
-- A content lint script checks for forbidden claims (`depuis 2004`, `RC 517`, `6 000 000`, etc.) in seeded copy before launch.
-
-### 11.6 Security and operations
-
-- `PAYLOAD_SECRET`, database URL and bucket credentials in environment variables; never in the repo.
-- Strong passwords, least privilege, admin route behind auth; optional 2FA or edge access if the host supports it.
-- Configure a transactional email adapter (SMTP or Resend) for password reset and publish notifications; the owner must not depend on the developer to recover an account.
-- Rate-limit the admin login; keep Payload and Next.js patched.
-- Backups: database PITR or daily dump, bucket versioning, quarterly restore test.
-- Monitoring: uptime for the public site, error tracking for the admin, backup alerts.
-- The admin is not a public page: `noindex`, no sitemap entry, no links from the marketing site.
-
-### 11.7 Handoff to hosting
-
-[#8](https://github.com/mustaphaelou/hay2010website/issues/8) must provide:
-
-- A Node runtime compatible with Next.js 16 (Vercel or a VPS).
-- Postgres with backups and a connection pooler suitable for serverless, if Vercel.
-- An S3-compatible bucket with a CDN domain for media.
-- A region choice consistent with the CNDP position (EU preferred).
-- A cron/scheduled job for job expiry revalidation.
-- Secrets management and a restore procedure.
-
----
-
-## 12. Handoffs
-
-| Ticket | What it receives |
+| Destination | What this model provides |
 |---|---|
-| [#6](https://github.com/mustaphaelou/hay2010website/issues/6) réalisations | `projects` schema, permission fields, the `Références sur demande` fallback, the three-project threshold for detail pages. |
-| [#8](https://github.com/mustaphaelou/hay2010website/issues/8) hosting | Payload runtime, Postgres, object storage, backups, region, cron. |
-| [#10](https://github.com/mustaphaelou/hay2010website/issues/10) legal/analytics | **Resolved** — [`docs/legal/analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md): legal prose fields, identity block, `cndpReferences`, `legalReviewed`, no personal data in the CMS, no analytics script at launch. |
-| [#11](https://github.com/mustaphaelou/hay2010website/issues/11) SEO | SEO groups on every page/collection, noindex for drafts/gated, sitemap from published content, JSON-LD from code facts. |
-| [#12](https://github.com/mustaphaelou/hay2010website/issues/12) forms | No form submissions or CVs in Payload or the app; `contactNotice` even when the form is off; `formLive`; `applicationFormLive`/`cvUploadLive` false; email-only careers. |
-| [#13](https://github.com/mustaphaelou/hay2010website/issues/13) prototype | The field names and copy slots the prototype should exercise. |
-| [#14](https://github.com/mustaphaelou/hay2010website/issues/14) CNDP | No applicant data; releases for people; the conditional receipt field. |
-| [#15](https://github.com/mustaphaelou/hay2010website/issues/15) DNS | Canonical URL from `lib/company.ts`; admin on the same domain or a protected subdomain. |
-| [#16](https://github.com/mustaphaelou/hay2010website/issues/16) launch | Content readiness checklist, gates, backups, ownership, first communiqué review. |
+| [Information architecture](information-architecture.md) | Nine Rubriques and three Pages utilitaires backed by globals/collections; six pre-seeded Domaines; publication-driven navigation and 404 behaviour; Phase 2 brochure derived from one global field. |
+| [Réalisations strategy](realisations-strategy.md) | `realisations` fields, Mode switch, internal reference and written authorization, 0 / 1+ / ≥2-domain display, rights-cleared gallery, Qualifications cross-link. |
+| [Brand direction](../brand/brand-direction.md) | Navy typographic hero fallback, true-colour documentary media rights, no stock or desaturation, brochure PDF slot. |
+| [Registre des faits](../company/facts-register.md) | The guarded `companyIdentity` global as the place proofs are filed; Éléments conditionnés as data, not code; dashboard-linked owner actions. |
+| [Forms](../forms/contact-careers-forms.md) | F-211 / F-113 receipt fields with checklist, proof and legal warning; expanded intake consumed by the render layer; no submissions collection; no applicant data. |
+| [Editor guide](../handover/guide-editeur.md) (#54) | Self-service workflows, dashboard routine, expiry and anonymization controls, two-level authorizations, six-domain checklists. |
+| [#55 documentation guard](https://github.com/mustaphaelou/hay2010website/issues/55) | Stable relative links to the glossary, ADR-0002, Référentiel and sibling specs; authority chain intact. |
+| Hosting / #8 | Payload runtime, Postgres, object storage, backups, region, scheduled expiry revalidation and secrets. |
 
 ---
 
-## 13. Owner actions before launch
+## 12. Acceptance criteria
 
-1. Review the seeded page and service copy in the admin; correct the French.
-2. Supply photography with rights; no employee portraits until releases are signed.
-3. File both ONEE certificates (EE HTA-BT, HTA-BT3) so `agrementLive` can be switched on.
-4. Confirm the active job opening(s) and the application email; confirm that the site stays email-only (no form, no CV upload).
-5. Nominate the legal reviewer/counsel for the first communiqué.
-6. Confirm the account recovery email and who holds the owner account.
-7. Confirm whether the admin should be French (yes by default).
-8. Confirm the domain and hosting path in [#8](https://github.com/mustaphaelou/hay2010website/issues/8).
-
----
-
-## 14. Acceptance criteria
-
-- [ ] Payload admin is live at `/admin`, in French, with `developer`, `owner` and `editor` roles.
-- [ ] The owner can publish a job and see it on `/carrieres` without a developer.
-- [ ] The owner cannot edit legal identity, approved claims, navigation or SEO defaults.
-- [ ] Publishing an image with `rightsStatus != cleared` is blocked.
-- [ ] Publishing a project with a client name but no permission is blocked.
-- [ ] The owner can unpublish a page and cannot permanently delete published content.
-- [ ] The first communiqué cannot publish without `legalReviewed`; the gate hides `/actualites` until it is live.
-- [ ] `/mediatheque` stays 404 until `mediathequeLive` is true and at least one approved photo is curated.
-- [ ] The four service anchors are fixed; Solaire stays hidden until `solaireLive`.
-- [ ] `/realisations` launches with the qualifications block and `Références sur demande`, zero project cards.
-- [ ] A published project without `cover` renders a typographic card; an anonymized card has no buyer, logo, photo or amount.
-- [ ] `/realisations/[slug]` is 404 until `caseStudiesLive` and three approved case studies.
-- [ ] Revalidation updates the page, homepage, listing and sitemap after publish.
-- [ ] Preview works for drafts without exposing them publicly.
-- [ ] A restore from backup is tested before launch.
-- [ ] No contact message, CV or applicant data is stored in Payload or the app; the mailboxes are the record.
-- [ ] The contact page renders the short notice even when `formLive` is false; no blank CNDP number can render.
-- [ ] `/carrieres` has no application form, no CV upload and no `recrutement@` before F-113.
-- [ ] The public site remains available when the admin is down.
+- [ ] The **Administrateur** can file a **Preuve documentaire** and publish validated content from the back-office with no developer change or deployment.
+- [ ] Every **Élément conditionné** carries a confirmation checklist, a source/proof field and a contextual legal warning; missing proof hides the item everywhere.
+- [ ] The dashboard replaces the passive gates panel and links directly to each missing Phase 1 validation, expiring Qualification and pending media clearance.
+- [ ] `companyIdentity` is seeded fail-closed from the Registre des faits; OMPIC 2004/2011, address, logo, people-release and CNDP warnings are inline; IF/CNSS are omitted by default.
+- [ ] RC, ICE, legal form and share capital render only on **Mentions légales** (and the designated legal footer/JSON-LD fields), never in commercial body copy.
+- [ ] Qualifications record all required fields with mandatory internal proof, optional public attestation, a 60-day warning and automatic public hiding past validity.
+- [ ] Références client and Partenaires are distinct with separate name and logo authorizations, text-only by default.
+- [ ] Moyens distinguish human roles from verified physical assets with real, rights-cleared equipment photography.
+- [ ] Six Domaines d'activité are pre-seeded with readiness checklists; confirmed ones publish in Phase 1, others stay draft until the Administrateur publishes them.
+- [ ] Réalisations offer explicit **Mode anonymisé** / **Mode nominatif**, 0 / 1+ / ≥2-domain progressive display and cross-links to the Phase 2 Qualifications Rubrique.
+- [ ] Actualités offer exactly four guided formats under Loi 88-13 guardrails: no author, comments, RSS, journalistic features or daily cadence; annual volume guidance retained.
+- [ ] The Phase 2 Brochure PDF auto-surfaces on À propos, Contact and the footer only when uploaded, and is completely hidden otherwise.
+- [ ] Media rights distinguish company-owned site photos, licensed shoots, client marks and people releases; uncleared or stock visuals cannot publish.
+- [ ] All globals, collections, voice rules, Rubriques, Domaines and Phases match the Référentiel, ADR-0002 and the sibling specifications; the shipping application is unchanged.
 
 ---
 
-## 15. Change log
+## 13. Change log
 
 | Date | Change |
 |---|---|
-| 2026-11-09 | Initial decision: Payload 3, structured content, roles, workflow, media rights, communiqués policy. |
+| 2026-11-09 | Initial decision (#5): Payload 3, structured content, roles, workflow, media rights, communiqués policy. |
 | 2026-11-09 | Réalisations amendment (#6): anonymized cards, optional cover, `evidenceReference`, `caseStudiesLive`, teaser threshold. |
-| 2026-11-09 | Forms amendment (#12): no application form or CV upload; contact form optional and F-211-gated; `contactNotice` for the email-only page; `applicationFormLive`/`cvUploadLive`; `recrutementMailboxLive` in the gate table. |
+| 2026-11-09 | Forms amendment (#12): no application form or CV upload; F-211-gated contact form; `applicationFormLive` / `cvUploadLive` / `recrutementMailboxLive`. |
+| 2026-11-28 | Re-baselined (#53) on the Référentiel éditorial and ADR-0002: Administrateur self-service evidence governance; guarded `companyIdentity` global seeded fail-closed from the Registre des faits; actionable compliance dashboard; structured Qualifications, Références client / Partenaires, Moyens, six Domaines, Réalisations Modes and progressive display, four Phase 3 Actualité formats, Phase 2 brochure slot; rights-cleared natural-colour media; code-flag gates retired; terminology aligned with the root glossary and sibling specifications. |
