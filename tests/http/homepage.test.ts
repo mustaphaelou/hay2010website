@@ -923,4 +923,59 @@ describe(`accueil — client logos (${scenario.name})`, () => {
       "hovering a mark must raise it to full opacity on a fine pointer"
     ).toMatch(/\.hover\\:opacity-100:hover\s*\{[^}]*opacity:\s*(?:1|100%)/)
   })
+
+  it("ships the CSS-only marquee and its reduced-motion contract", async () => {
+    const css = await homepageCss()
+
+    // Magic UI's Marquee is copied source with pure CSS keyframes: no runtime
+    // marquee package. The component keeps the `animate-marquee` literal, so
+    // Tailwind emits the keyframes even in a build that renders zero logos.
+    expect(css, "the marquee must ship its keyframes").toMatch(
+      /@keyframes\s+marquee\s*\{/
+    )
+    expect(css, "the track must animate with the duration token").toMatch(
+      /\.animate-marquee\s*\{[^}]*animation:\s*marquee\s+var\(--duration\)/
+    )
+
+    // One real track plus one decorative copy is seamless because the track
+    // fills the band: the loop can never open a gap, whatever the mark widths.
+    const trackFill = findRule(
+      cssRules(css),
+      "[data-slot=client-logos] [data-marquee-track]"
+    )
+    expect(trackFill, "each marquee track must fill the band").toBeTruthy()
+    expect(cssDeclaration(trackFill?.body ?? "", "min-inline-size")).toBe("100%")
+
+    // Hover pause is the component's `group-hover:[animation-play-state:
+    // paused]` class, compiled behind this stylesheet's fine-pointer guard.
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(
+      fineHover,
+      "hovering the marquee must pause it on a fine pointer"
+    ).toMatch(/group-hover[^{]*\{[^}]*animation-play-state:\s*paused/)
+
+    // Reduced motion stops the scroll, removes the duplicated tracks and the
+    // decorative edge fades: only the unique, centred set is left. The
+    // minifier may merge selector lists, so read rules rather than the text.
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    const reducedRules = cssRules(reduced)
+
+    const trackRule = findRule(reducedRules, "[data-marquee-track]")
+    expect(trackRule, "the marquee must stop under reduced motion").toBeTruthy()
+    expect(cssDeclaration(trackRule?.body ?? "", "animation")).toBe("none")
+
+    const cloneRule = findRule(reducedRules, "[data-marquee-track=clone]")
+    expect(cloneRule, "the duplicated tracks must be hidden").toBeTruthy()
+    expect(cssDeclaration(cloneRule?.body ?? "", "display")).toBe("none")
+
+    const fadeRule = findRule(reducedRules, "[data-slot=client-logos-fade]")
+    expect(fadeRule, "the edge fades are decorative").toBeTruthy()
+    expect(cssDeclaration(fadeRule?.body ?? "", "display")).toBe("none")
+  })
 })
