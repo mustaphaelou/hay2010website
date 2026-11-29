@@ -428,7 +428,7 @@ status and never redirects. P2 adds English without moving French URLs:
    `null` when closed, `getPage` still returns closed documents, media only when
    rights are cleared.
 3. Wire `getPublishState` to the CMS publish state (published/draft + tier gate).
-   Tier gates stay code-owned: the admin cannot open a P2/P3 tier gate (#30).
+   **Current shipping seam — superseded by [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md).** Tier gates stay code-owned in today's build: the admin cannot open a P2/P3 tier gate (#30). Under the new baseline the **Administrateur** owns publication through guided, schema-enforced back-office workflows, without a code deploy; a follow-up implementation spec will translate this seam to that model. No runtime seam changed in #46.
 4. Build with `CONTENT_SOURCE=cms` and the database reachable: pages are
    statically prerendered from the CMS at build (the deployment pipeline from
    #31 runs `payload migrate && next build`). Call `revalidatePath` /
