@@ -1,0 +1,9 @@
+# Operational homepage client logos without a CMS evidence gate
+
+Status: accepted (2026-11-29). Narrow carve-out from [ADR-0002](0002-referentiel-editorial-and-admin-evidence-governance.md) for the homepage `Logo client` collection only.
+
+[ADR-0002](0002-referentiel-editorial-and-admin-evidence-governance.md) requires every client mark or logo to carry a recorded **Preuve documentaire** and Moroccan trademark permission (Loi 17-97) in the back-office before publication, and `access/roles.ts` restricts permanent deletion to `developer`. For the homepage **Logo client** trust strip, HAY2010 exercises direct authority over which client logos it displays and needs frictionless self-service management. We decided to model **Logo client** as a dedicated, purely operational Payload upload collection (`client-logos`) governed by a simple active/hidden toggle (`isActive`) rather than an in-CMS evidence workflow, and to allow both `owner` (Administrateur) and `developer` full CRUD including permanent deletion.
+
+Considered options. (a) Enforce ADR-0002's written authorization + Loi 17-97 checklist on every homepage logo — rejected: adds back-office friction that HAY2010 explicitly does not want for its own client trust strip. (b) Record soft/optional authorization fields — rejected: adds unused schema ceremony without enforcement. (c) Purely operational `client-logos` collection with `owner` + `developer` full CRUD — accepted.
+
+Consequences: this carve-out applies **only** to `client-logos`; editorial photography (`media`), **Réalisations**, **Qualifications**, and Phase 2 **Références client** / **Partenaires** keep their ADR-0002 evidence gates unchanged. Future engineers should not "fix" the absence of Loi 17-97 fields or `owner` delete access on `client-logos` — both are deliberate.

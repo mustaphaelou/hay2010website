@@ -60,6 +60,10 @@ _Avoid_: certification, diplôme, badge
 A client or maître d'ouvrage whose engagement HAY2010 may cite publicly, subject to a recorded authorization to publish the organization's name and a separate authorization to display its logo.
 _Avoid_: réalisation, témoignage, portfolio
 
+**Logo client**:
+A client organization's visual mark displayed in the Accueil trust strip, managed directly by HAY2010's Administrateur as an operational asset independently of a Phase 2 Référence client record.
+_Avoid_: référence client, partenaire, badge
+
 **Partenaire**:
 An organization — supplier, manufacturer or institutional partner — whose collaboration with HAY2010 may be named publicly, subject to the same two-level name-and-logo authorizations as a Référence client.
 _Avoid_: client, fournisseur on its own, sponsor
