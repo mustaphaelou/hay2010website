@@ -32,8 +32,9 @@ import type { NavigationItem } from "@/lib/site/rubriques"
  *   readers, and no-JS visitors get the drawer's links through a `<noscript>`
  *   fallback for the mobile breakpoint.
  *
- * No animation is attached to the drawer, so `prefers-reduced-motion` needs no
- * special case here.
+ * The drawer's motion (ticket #60) lives in `globals.css` inside
+ * `prefers-reduced-motion: no-preference`; under `reduce` it opens and closes
+ * in one frame and the links are never motion-gated.
  */
 
 const DRAWER_ID = "menu-mobile"
@@ -130,13 +131,13 @@ export function SiteNavigation({
         onClose={closeDrawer}
         className="site-drawer m-0 h-svh max-h-none w-screen max-w-none border-0 bg-surface p-0 text-ink"
       >
-        <div className="flex h-full flex-col px-5 py-5">
+        <div className="site-drawer-surface flex h-full flex-col">
           <div className="flex items-center justify-between">
             <Link
               href="/"
               aria-label="HAY2010 — accueil"
               onClick={closeDrawer}
-              className="flex shrink-0 items-center"
+              className="site-drawer-logo flex shrink-0 items-center"
             >
               <SiteLogo />
             </Link>
@@ -184,7 +185,7 @@ export function SiteNavigation({
                   key={item.key}
                   href={item.href}
                   onClick={closeDrawer}
-                  className="py-1 text-sm font-medium text-body transition-colors hover:text-ink"
+                  className="text-sm font-medium text-body hover:text-ink"
                 >
                   {item.label}
                 </Link>
@@ -212,7 +213,7 @@ export function SiteNavigation({
       <noscript>
         <style>{`
           @media (max-width: 1023px) {
-            #${DRAWER_ID} { display: block; position: static; width: auto; height: auto; }
+            #${DRAWER_ID} { display: block; position: static; width: auto; height: auto; opacity: 1; translate: none; }
             #${DRAWER_ID} > div { height: auto; }
             #${DRAWER_ID} button { display: none; }
           }
