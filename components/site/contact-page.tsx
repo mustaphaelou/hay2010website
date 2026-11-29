@@ -1,5 +1,7 @@
 import Link from "next/link"
 
+import { ContactCopyButton } from "@/components/site/contact-copy-button"
+import { Button } from "@/components/ui/button"
 import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
 import { CONTACT_CNDP_REFERENCE, CONTACT_NOTICE } from "@/lib/site/contact"
 import { getRubrique } from "@/lib/site/rubriques"
@@ -13,13 +15,16 @@ import type {
 } from "@/lib/content/types"
 
 /**
- * Contact page renderer — email-first, no form (ticket #26).
+ * Contact page renderer — email-first, no form (ticket #26), polished in
+ * ticket #65.
  *
  * Everything user-visible is either content from the seam (page copy, section
  * headings, ordered steps) or code-owned identity/legal copy (the mailbox, the
  * registered address, the law 09-08 notice). The primary action is a plain
  * `mailto:` to the cleared public mailbox: no form, no client-side storage, no
- * analytics, no third-party embed.
+ * analytics, no third-party embed. Beside it, the self-contained
+ * `ContactCopyButton` copies the same address for visitors without a configured
+ * mail client.
  *
  * Gated channels (phone, opening hours, map, social profiles) are modelled by
  * `ContactChannelsBlock`: while the block is absent — the P1 state — nothing
@@ -28,16 +33,29 @@ import type {
  *
  * Composition follows the decided trame (docs/forms/contact-careers-forms.md
  * §3.1): hero title + intro, the email card, what to write, what happens next,
- * the registered address, then the privacy notice. Section rhythm and colour
- * bands follow docs/brand/brand-direction.md §2.4 on the brand tokens.
+ * the registered address, then the privacy notice. Every band reads the shared
+ * fluid shell (`max-w-page` + `px-gutter` + `py-section`) and the `--text-*`
+ * role tokens (docs/build/homepage-css-audit.md §F6/F7), so the page never
+ * carries its own breakpoint ladders or `vw` clamps. Headings that contain the
+ * French compound « e-mail » keep the global `text-wrap: pretty`: balancing
+ * them would break at the hyphen.
  */
+
+/** Section shell: the 1440 px page, the fluid gutter and the section rhythm. */
+const SHELL = "mx-auto max-w-page px-gutter py-section"
+
+/** The primary `mailto:` anchor, used as the copy fallback's selection target. */
+const EMAIL_ANCHOR_ID = "contact-email-address"
+
 export function ContactPage({ page }: { readonly page: PageDocument }) {
   const intro = page.blocks.find(
     (block): block is IntroBlock => block.kind === "intro"
   )
   // The intro block is rendered inside the hero; the other blocks keep their
   // content order after it.
-  const contentBlocks = intro ? page.blocks.filter((block) => block !== intro) : page.blocks
+  const contentBlocks = intro
+    ? page.blocks.filter((block) => block !== intro)
+    : page.blocks
 
   return (
     <article>
@@ -77,55 +95,71 @@ function ContactHero({
   const [lede, ...paragraphs] = intro?.paragraphs ?? []
 
   return (
-    <section className="border-b border-line bg-paper">
-      <div className="mx-auto max-w-[1440px] px-5 pt-14 pb-12 sm:pt-16 sm:pb-14 lg:px-10 lg:pt-24 lg:pb-20">
-        <p className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase">
-          {COMPANY.brand}
-        </p>
-        <h1 className="mt-4 max-w-[20ch] font-heading text-[clamp(2.5rem,7vw,4.25rem)] leading-[1.02] tracking-[-0.02em] text-ink">
+    <section className="border-be border-line bg-paper">
+      <div className={SHELL}>
+        <p className="text-label text-copper uppercase">{COMPANY.brand}</p>
+        <h1 className="mbs-4 max-w-[20ch] text-display text-ink">
           {page.title}
         </h1>
         {lede ? (
-          <p className="mt-6 max-w-[58ch] text-lg leading-relaxed text-body lg:text-xl">
-            {lede}
-          </p>
+          <p className="mbs-6 max-w-[58ch] text-lead text-ink">{lede}</p>
         ) : null}
-        {paragraphs.map((paragraph) => (
-          <p key={paragraph} className="mt-4 max-w-[58ch] leading-relaxed text-body">
-            {paragraph}
-          </p>
-        ))}
+        {paragraphs.length > 0 ? (
+          <div className="mbs-6 flex max-w-[58ch] flex-col gap-4 text-copy text-body">
+            {paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
+        ) : null}
       </div>
     </section>
   )
 }
 
-/** The primary action: the cleared mailbox as a mailto, on the ink band. */
+/**
+ * The primary action: the cleared mailbox as a bare `mailto:` on the ink band,
+ * plus the copy-address companion for visitors without a mail client.
+ *
+ * The pill is the shared `Button` rendered as an anchor (`nativeButton={false}`)
+ * so the 44 px target, the named 150 ms ease-out transition and the press scale
+ * stay owned by `components/ui/button.tsx`. `select-text` overrides the
+ * primitive's `select-none`: the address must stay readable and copyable as
+ * plain text (docs/forms/contact-careers-forms.md §3.14), and it is also the
+ * fallback selection target when the Clipboard API is unavailable.
+ */
 function ContactEmailBand({ block }: { readonly block: ContactCtaBlock }) {
   return (
-    <section aria-labelledby="contact-email-title" className="bg-ink text-surface">
-      <div className="mx-auto grid max-w-[1440px] items-end gap-10 px-5 py-16 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-10 lg:py-24">
+    <section
+      aria-labelledby="contact-email-title"
+      className="bg-ink text-surface"
+    >
+      <div
+        className={`${SHELL} grid items-end gap-10 lg:grid-cols-[1.05fr_0.95fr]`}
+      >
         <div>
           <h2
             id="contact-email-title"
-            className="max-w-[24ch] font-heading text-[clamp(1.9rem,4vw,2.9rem)] leading-[1.06] tracking-[-0.01em] text-surface"
+            className="max-w-[24ch] text-title-sm text-surface"
           >
             {block.title}
           </h2>
           {block.body ? (
-            <p className="mt-5 max-w-[48ch] text-sm leading-relaxed text-surface/70 sm:text-base">
+            <p className="mbs-5 max-w-[48ch] text-copy text-surface/70">
               {block.body}
             </p>
           ) : null}
         </div>
 
-        <div className="lg:justify-self-end">
-          <a
-            href={CONTACT_MAILTO}
-            className="inline-flex min-h-12 max-w-full items-center rounded-full bg-orange px-6 py-3.5 font-heading text-base font-medium break-all text-ink transition-colors hover:bg-surface focus-visible:outline-surface sm:px-7 sm:text-lg"
+        <div className="flex flex-wrap items-center gap-3 lg:justify-self-end">
+          <Button
+            render={<a href={CONTACT_MAILTO} id={EMAIL_ANCHOR_ID} />}
+            nativeButton={false}
+            variant="inverse"
+            className="max-w-full break-all select-text"
           >
             {COMPANY.email}
-          </a>
+          </Button>
+          <ContactCopyButton targetId={EMAIL_ANCHOR_ID} />
         </div>
       </div>
     </section>
@@ -146,29 +180,24 @@ function ContactSection({
   return (
     <section
       aria-labelledby={block.title ? headingId : undefined}
-      className="border-b border-line"
+      className="border-be border-line"
     >
-      <div className="mx-auto max-w-[1440px] px-5 py-14 sm:py-16 lg:px-10 lg:py-20">
+      <div className={SHELL}>
         {block.title ? (
-          <h2
-            id={headingId}
-            className="max-w-[26ch] font-heading text-[clamp(1.6rem,3.4vw,2.4rem)] leading-[1.1] text-ink"
-          >
+          <h2 id={headingId} className="max-w-[26ch] text-title-sm text-ink">
             {block.title}
           </h2>
         ) : null}
 
-        <dl className="mt-8 divide-y divide-line border-y border-line">
+        <dl className="mbs-8 border-bs border-be border-line">
           {block.items.map((item) => (
             <div
               key={item.title}
-              className="grid gap-2 py-6 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10"
+              className="grid gap-2 border-be border-line py-6 last:border-be-0 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10"
             >
-              <dt className="font-heading text-base font-medium text-ink">
-                {item.title}
-              </dt>
+              <dt className="text-heading text-ink">{item.title}</dt>
               {item.body ? (
-                <dd className="max-w-[62ch] text-sm leading-relaxed text-body">
+                <dd className="max-w-[62ch] text-copy text-body">
                   {item.body}
                 </dd>
               ) : null}
@@ -194,35 +223,31 @@ function ContactSteps({
   return (
     <section
       aria-labelledby={block.title ? headingId : undefined}
-      className="border-b border-line bg-paper"
+      className="border-be border-line bg-paper"
     >
-      <div className="mx-auto max-w-[1440px] px-5 py-14 sm:py-16 lg:px-10 lg:py-20">
+      <div className={SHELL}>
         {block.title ? (
-          <h2
-            id={headingId}
-            className="max-w-[26ch] font-heading text-[clamp(1.6rem,3.4vw,2.4rem)] leading-[1.1] text-ink"
-          >
+          <h2 id={headingId} className="max-w-[26ch] text-title-sm text-ink">
             {block.title}
           </h2>
         ) : null}
 
-        <ol className="mt-8 border-y border-line">
+        <ol className="mbs-8 border-bs border-be border-line">
           {block.items.map((item, itemIndex) => (
             <li
               key={item.title}
-              className="grid gap-2 border-b border-line py-6 last:border-b-0 lg:grid-cols-[4rem_minmax(0,16rem)_1fr] lg:items-baseline lg:gap-8"
+              className="grid gap-2 border-be border-line py-6 last:border-be-0 lg:grid-cols-[4rem_minmax(0,16rem)_1fr] lg:items-baseline lg:gap-8"
             >
               <span
                 aria-hidden="true"
-                className="font-heading text-sm font-semibold tracking-[0.1em] text-copper"
+                data-step-number="true"
+                className="text-label text-copper tabular-nums"
               >
                 {String(itemIndex + 1).padStart(2, "0")}
               </span>
-              <span className="font-heading text-base font-medium text-ink">
-                {item.title}
-              </span>
+              <span className="text-heading text-ink">{item.title}</span>
               {item.body ? (
-                <span className="max-w-[62ch] text-sm leading-relaxed text-body">
+                <span className="max-w-[62ch] text-copy text-body">
                   {item.body}
                 </span>
               ) : null}
@@ -259,29 +284,24 @@ function ContactChannels({
   return (
     <section
       aria-labelledby={block.title ? headingId : undefined}
-      className="border-b border-line"
+      className="border-be border-line"
     >
-      <div className="mx-auto max-w-[1440px] px-5 py-14 sm:py-16 lg:px-10 lg:py-20">
+      <div className={SHELL}>
         {block.title ? (
-          <h2
-            id={headingId}
-            className="max-w-[26ch] font-heading text-[clamp(1.6rem,3.4vw,2.4rem)] leading-[1.1] text-ink"
-          >
+          <h2 id={headingId} className="max-w-[26ch] text-title-sm text-ink">
             {block.title}
           </h2>
         ) : null}
 
-        <dl className="mt-8 grid gap-6 sm:grid-cols-2">
+        <dl className="mbs-8 grid gap-6 sm:grid-cols-2">
           {rows.map((row) => (
             <div key={`${row.label}-${row.value}`}>
-              <dt className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase">
-                {row.label}
-              </dt>
-              <dd className="mt-2 text-base text-ink">
+              <dt className="text-label text-copper uppercase">{row.label}</dt>
+              <dd className="mbs-2 text-copy text-ink">
                 {row.href ? (
                   <a
                     href={row.href}
-                    className="underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+                    className="underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
                   >
                     {row.value}
                   </a>
@@ -294,13 +314,13 @@ function ContactChannels({
 
           {block.map ? (
             <div>
-              <dt className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase">
+              <dt className="text-label text-copper uppercase">
                 {block.map.label}
               </dt>
-              <dd className="mt-2 text-base">
+              <dd className="mbs-2 text-copy">
                 <a
                   href={block.map.href}
-                  className="text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+                  className="text-ink underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
                 >
                   {block.map.label}
                 </a>
@@ -311,14 +331,14 @@ function ContactChannels({
           {block.social?.length
             ? block.social.map((profile) => (
                 <div key={profile.href}>
-                  <dt className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase">
+                  <dt className="text-label text-copper uppercase">
                     {profile.label}
                   </dt>
-                  <dd className="mt-2 text-base">
+                  <dd className="mbs-2 text-copy">
                     <a
                       href={profile.href}
                       rel="noopener noreferrer"
-                      className="text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+                      className="text-ink underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
                     >
                       {profile.label}
                     </a>
@@ -335,15 +355,17 @@ function ContactChannels({
 /** The cleared registered address (code-owned, facts register §2.1). */
 function ContactAddress() {
   return (
-    <section aria-labelledby="contact-address-title" className="border-b border-line">
-      <div className="mx-auto grid max-w-[1440px] gap-6 px-5 py-14 sm:py-16 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10 lg:px-10 lg:py-20">
-        <h2
-          id="contact-address-title"
-          className="font-heading text-[clamp(1.6rem,3.4vw,2.4rem)] leading-[1.1] text-ink"
-        >
+    <section
+      aria-labelledby="contact-address-title"
+      className="border-be border-line"
+    >
+      <div
+        className={`${SHELL} grid gap-6 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10`}
+      >
+        <h2 id="contact-address-title" className="text-title-sm text-ink">
           Siège social
         </h2>
-        <address className="max-w-[34ch] font-heading text-lg leading-relaxed text-ink not-italic">
+        <address className="max-w-[34ch] text-copy text-ink not-italic">
           {COMPANY.registeredAddress}
         </address>
       </div>
@@ -362,27 +384,27 @@ function ContactNotice() {
 
   return (
     <section aria-labelledby="contact-notice-title">
-      <div className="mx-auto grid max-w-[1440px] gap-6 px-5 py-14 sm:py-16 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10 lg:px-10 lg:py-20">
-        <h2
-          id="contact-notice-title"
-          className="font-heading text-[clamp(1.6rem,3.4vw,2.4rem)] leading-[1.1] text-ink"
-        >
+      <div
+        className={`${SHELL} grid gap-6 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10`}
+      >
+        <h2 id="contact-notice-title" className="text-title-sm text-ink">
           {CONTACT_NOTICE.title}
         </h2>
 
-        <div className="max-w-[62ch] space-y-4 text-sm leading-relaxed text-body">
+        <div className="flex max-w-[62ch] flex-col gap-4 text-copy text-body">
           <p>{CONTACT_NOTICE.processing}</p>
           <p>{CONTACT_NOTICE.noCollection}</p>
           {CONTACT_CNDP_REFERENCE ? (
             <p>
-              Ce traitement a fait l’objet d’une déclaration auprès de la CNDP sous le
-              n° {CONTACT_CNDP_REFERENCE.number} du {CONTACT_CNDP_REFERENCE.date}.
+              Ce traitement a fait l’objet d’une déclaration auprès de la CNDP
+              sous le n° {CONTACT_CNDP_REFERENCE.number} du{" "}
+              {CONTACT_CNDP_REFERENCE.date}.
             </p>
           ) : null}
           <p>
             <Link
               href={privacy.href}
-              className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+              className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
             >
               {privacy.navLabel}
             </Link>
