@@ -17,13 +17,18 @@ import type {
  * It renders `LegalDocument` data only. The data is code-owned (`lib/legal/`),
  * never fetched from the content source, which is what makes the identity
  * block and the approved prose impossible to edit from the admin (#30).
+ *
+ * Typography follows the shared scale (#67, audit F6/F7): the page takes the
+ * fluid `max-w-page` / `px-gutter` / `py-section` shell, body copy reads at the
+ * 15–17 px `text-copy` role instead of 13/14 px, and the section numbers are
+ * tabular so they stay on one grid. Spacing and borders are logical
+ * (`mbs-*`, `ps-*`, `border-s-*`, `border-be`) so the page mirrors correctly in
+ * a right-to-left reading direction.
  */
 
-const bodyClassName = "text-[15px] leading-relaxed text-body sm:text-base"
-const sectionHeadingClassName =
-  "text-[clamp(20px,2.2vw,26px)] font-medium leading-tight tracking-[-0.01em] text-ink"
-const subsectionHeadingClassName =
-  "text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink"
+const bodyClassName = "text-copy text-body"
+const sectionHeadingClassName = "text-lead text-ink tabular-nums"
+const subsectionHeadingClassName = "text-heading text-ink tabular-nums"
 
 function LegalTable({ block }: { readonly block: LegalTableBlock }) {
   const caption = frenchTypography(block.caption)
@@ -32,22 +37,27 @@ function LegalTable({ block }: { readonly block: LegalTableBlock }) {
      * The wrapper scrolls horizontally below 34 rem; a scrollable region must
      * be reachable by keyboard (WCAG 2.1.1, axe `scrollable-region-focusable`),
      * so it is a named, focusable region. The screen-reader caption names it.
+     *
+     * The region carries its own padding: the focus ring is drawn 2 px outside
+     * the region (globals.css, 2 px / 2 px), so without the padding it would
+     * hug the first and last letters. Padding sits inside the scroll box, so it
+     * travels with the content instead of clipping it.
      */
     <div
       role="region"
       aria-label={caption}
       tabIndex={0}
-      className="mt-6 overflow-x-auto"
+      className="mbs-6 overflow-x-auto p-2"
     >
-      <table className="w-full min-w-[34rem] border-collapse text-left text-[14px] leading-relaxed text-body">
+      <table className="w-full min-w-[34rem] border-collapse text-start text-copy text-body">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-b border-line">
+          <tr className="border-be border-line">
             {block.head.map((cell) => (
               <th
                 key={cell}
                 scope="col"
-                className="py-3 pr-4 align-bottom font-medium text-ink last:pr-0"
+                className="py-3 pe-4 text-start align-bottom font-medium text-ink last:pe-0"
               >
                 {frenchTypography(cell)}
               </th>
@@ -58,10 +68,13 @@ function LegalTable({ block }: { readonly block: LegalTableBlock }) {
           {block.rows.map((row, rowIndex) => (
             <tr
               key={`row-${rowIndex}`}
-              className="border-b border-line last:border-b-0"
+              className="border-be border-line last:border-be-0"
             >
               {row.map((cell, cellIndex) => (
-                <td key={`cell-${cellIndex}`} className="py-3 pr-4 align-top last:pr-0">
+                <td
+                  key={`cell-${cellIndex}`}
+                  className="py-3 pe-4 align-top last:pe-0"
+                >
                   {frenchTypography(cell)}
                 </td>
               ))}
@@ -91,7 +104,7 @@ function SectionBlocks({
         switch (block.kind) {
           case "paragraphs":
             return (
-              <div key={index} className="mt-5 space-y-4">
+              <div key={index} className="mbs-5 flex flex-col gap-4">
                 {block.items.map((paragraph, paragraphIndex) => (
                   <p key={paragraphIndex} className={bodyClassName}>
                     <LegalParagraphText paragraph={paragraph} />
@@ -101,7 +114,10 @@ function SectionBlocks({
             )
           case "list":
             return (
-              <ul key={index} className={`mt-5 list-disc space-y-2 pl-5 ${bodyClassName}`}>
+              <ul
+                key={index}
+                className={`mbs-5 list-disc space-y-2 ps-5 ${bodyClassName}`}
+              >
                 {block.items.map((paragraph, paragraphIndex) => (
                   <li key={paragraphIndex}>
                     <LegalParagraphText paragraph={paragraph} />
@@ -111,8 +127,9 @@ function SectionBlocks({
             )
           case "last-reviewed":
             return (
-              <p key={index} className={`mt-5 ${bodyClassName}`}>
-                {frenchTypography("Dernière mise à jour :")} {LAST_REVIEWED_LABEL}.
+              <p key={index} className={`mbs-5 ${bodyClassName}`}>
+                {frenchTypography("Dernière mise à jour :")}{" "}
+                {LAST_REVIEWED_LABEL}.
               </p>
             )
           case "identity":
@@ -125,14 +142,18 @@ function SectionBlocks({
             const subsectionNumber =
               blocks
                 .slice(0, index)
-                .filter((candidate) => candidate.kind === "subsection").length + 1
+                .filter((candidate) => candidate.kind === "subsection").length +
+              1
             return (
-              <div key={index} className="mt-8">
+              <div key={index} className="mbs-8">
                 <h3 className={subsectionHeadingClassName}>
                   {`${sectionNumber}.${subsectionNumber} `}
                   {frenchTypography(block.heading)}
                 </h3>
-                <SectionBlocks blocks={block.blocks} sectionNumber={sectionNumber} />
+                <SectionBlocks
+                  blocks={block.blocks}
+                  sectionNumber={sectionNumber}
+                />
               </div>
             )
           }
@@ -145,22 +166,20 @@ function SectionBlocks({
 /** A complete legal page: title, review date, intro and numbered sections. */
 export function LegalPage({ document }: { readonly document: LegalDocument }) {
   return (
-    <article className="mx-auto w-full max-w-[1440px] px-5 py-16 sm:px-8 lg:px-10 lg:py-24">
+    <article className="mx-auto w-full max-w-page px-gutter py-section">
       <div className="max-w-[70ch]">
-        <p className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase">
-          Informations légales
-        </p>
+        <p className="text-label text-copper uppercase">Informations légales</p>
 
-        <h1 className="mt-4 text-[clamp(32px,4.6vw,56px)] font-light leading-[1.02] tracking-[-0.03em] text-ink">
+        <h1 className="mbs-4 text-title text-ink">
           {frenchTypography(document.title)}
         </h1>
 
-        <p className="mt-5 text-[13px] text-body">
+        <p className="mbs-5 text-copy text-body">
           {frenchTypography("Dernière mise à jour :")} {LAST_REVIEWED_LABEL}
         </p>
 
         {document.intro ? (
-          <div className="mt-8 space-y-4">
+          <div className="mbs-8 flex flex-col gap-4">
             {document.intro.map((paragraph, index) => (
               <p key={index} className={bodyClassName}>
                 <LegalParagraphText paragraph={paragraph} />
@@ -169,19 +188,22 @@ export function LegalPage({ document }: { readonly document: LegalDocument }) {
           </div>
         ) : null}
 
-        <hr className="mt-10 border-line" />
+        <hr className="mbs-10 border-line" />
 
-        <div className="mt-10 space-y-12">
+        <div className="mbs-10 flex flex-col gap-12">
           {document.sections.map((section, index) => (
             <section
               key={section.id ?? section.heading}
               id={section.id}
-              className="scroll-mt-28"
+              className="scroll-mbs-28"
             >
               <h2 className={sectionHeadingClassName}>
                 {index + 1}. {frenchTypography(section.heading)}
               </h2>
-              <SectionBlocks blocks={section.blocks} sectionNumber={index + 1} />
+              <SectionBlocks
+                blocks={section.blocks}
+                sectionNumber={index + 1}
+              />
             </section>
           ))}
         </div>
