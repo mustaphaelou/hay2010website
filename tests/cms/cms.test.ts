@@ -636,7 +636,11 @@ describe("the owner edits, publishes and unpublishes content", () => {
 
     // No rebuild happened between the PATCH and this GET: the Payload
     // afterChange hook invalidated the route (revalidatePath/revalidateTag).
-    const home = await page("/")
+    // Revalidation is asynchronous (the hook fires before Next's re-render
+    // lands), so poll with the shared bounded helper rather than race it.
+    const home = await waitForPage("/", (result) =>
+      result.html.includes(marker)
+    )
     expect(home.status).toBe(200)
     expect(home.html).toContain(marker)
 
@@ -646,7 +650,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       _status: "published",
     })
     expect(restore.status).toBe(200)
-    expect((await page("/")).html).not.toContain(marker)
+    const restored = await waitForPage("/", (result) =>
+      !result.html.includes(marker)
+    )
+    expect(restored.html).not.toContain(marker)
   })
 
   it("uses the owner's metadata title in the head, not in the heading, on all six P1 rubriques (#42)", async () => {
@@ -773,7 +780,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { prestations: { items: editedItems }, _status: "published" },
     })
     expect(edit.status).toBe(200)
-    const editedPage = await page("/domaines-activite/installations-electriques")
+    const editedPage = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 200 && result.html.includes(marker)
+    )
     expect(editedPage.status).toBe(200)
     expect(editedPage.html).toContain(marker)
 
@@ -783,7 +793,11 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "draft" },
     })
     expect(unpublish.status).toBe(200)
-    expect((await page("/domaines-activite/installations-electriques")).status).toBe(404)
+    const gated = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 404
+    )
+    expect(gated.status).toBe(404)
 
     // Republish and restore the seeded prestations.
     const restore = await rest(owner, `/api/domaines/${domain.id}`, {
@@ -796,7 +810,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       },
     })
     expect(restore.status).toBe(200)
-    const restored = await page("/domaines-activite/installations-electriques")
+    const restored = await waitForPage(
+      "/domaines-activite/installations-electriques",
+      (result) => result.status === 200 && !result.html.includes(marker)
+    )
     expect(restored.status).toBe(200)
     expect(restored.html).not.toContain(marker)
   })
@@ -804,7 +821,8 @@ describe("the owner edits, publishes and unpublishes content", () => {
   it("unpublishes a page and republishes it, keeping the record", async () => {
     const unpublish = await patchGlobal(owner, "homepage", { _status: "draft" })
     expect(unpublish.status).toBe(200)
-    expect((await page("/")).status).toBe(404)
+    const gated = await waitForPage("/", (result) => result.status === 404)
+    expect(gated.status).toBe(404)
 
     // The draft is still there (nothing was deleted) but is not public.
     const draft = await getGlobal<GlobalHomepage>(developer, "homepage?draft=true")
@@ -812,7 +830,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
 
     const republish = await patchGlobal(owner, "homepage", { _status: "published" })
     expect(republish.status).toBe(200)
-    const home = await page("/")
+    const home = await waitForPage(
+      "/",
+      (result) => result.status === 200 && result.html.includes(FIXTURE.homepageTitle)
+    )
     expect(home.status).toBe(200)
     expect(home.html).toContain(FIXTURE.homepageTitle)
   })
@@ -838,7 +859,9 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "published" },
     })
     expect(publish.status).toBe(200)
-    const carrieres = await page("/carrieres")
+    const carrieres = await waitForPage("/carrieres", (result) =>
+      result.html.includes("Contrôle #30 — offre publiée")
+    )
     expect(carrieres.html).toContain("Contrôle #30 — offre publiée")
 
     const unpublish = await rest(owner, `/api/jobs/${doc.id}`, {
@@ -846,7 +869,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "draft" },
     })
     expect(unpublish.status).toBe(200)
-    expect((await page("/carrieres")).html).not.toContain("Contrôle #30 — offre publiée")
+    const closed = await waitForPage("/carrieres", (result) =>
+      !result.html.includes("Contrôle #30 — offre publiée")
+    )
+    expect(closed.html).not.toContain("Contrôle #30 — offre publiée")
 
     // A published opening past its closing date is not an opening any more:
     // the content provider filters it even if the record stays published.
