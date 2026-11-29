@@ -439,6 +439,22 @@ export interface MediaRecord {
 }
 
 /**
+ * One active Logo client of the Accueil trust strip (#68/#69, ADR-0003).
+ *
+ * A purely operational record: unlike `MediaRecord` it carries no rights gate —
+ * ADR-0003 deliberately exempts `client-logos` from the ADR-0002 evidence
+ * workflow. It is never wrapped in a `ContentBlock`: the band is seam data like
+ * the domain set, not an editorial block of the page document.
+ */
+export interface ClientLogo {
+  readonly id: string
+  /** Exact company name: the only label, used as the image `alt` text. */
+  readonly name: string
+  /** Public URL of the uploaded SVG/PNG/WebP (served as uploaded, no resizing). */
+  readonly logoUrl: string
+}
+
+/**
  * The only door between rendering code and content (spec: "Single content
  * seam"). Fixture and CMS providers implement exactly this interface.
  */
@@ -466,4 +482,10 @@ export interface ContentSource {
   getCareersChannel(): Promise<CareersChannel>
   /** A media record whose rights are cleared; `null` otherwise. */
   getMedia(id: MediaId): Promise<MediaRecord | null>
+  /**
+   * Active Logos client of the Accueil trust strip, in display order (`_order`
+   * ascending). `[]` in fixture mode and on a fresh database: the launch corpus
+   * publishes no mark, so the band is omitted rather than placeholdered.
+   */
+  getClientLogos(): Promise<readonly ClientLogo[]>
 }

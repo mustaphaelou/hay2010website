@@ -859,3 +859,68 @@ describe(`accueil — motion and metadata (${scenario.name})`, () => {
     )
   })
 })
+
+/**
+ * Logo client trust strip (#68/#69).
+ *
+ * The fixture corpus, every scenario and the seed publish **zero** Logo client
+ * on purpose (ADR-0003): no demo or placeholder client marks exist in the merge
+ * gate, so the band must be absent from the served document and the CDC section
+ * order must stay untouched. The presence side (1–3 marks between Réalisations
+ * and Nos engagements) is proven over the live CMS in `tests/cms/cms.test.ts`,
+ * where an Administrateur can actually upload one.
+ */
+describe(`accueil — client logos (${scenario.name})`, () => {
+  it("omits the client logos band entirely when no logo is active", async () => {
+    const { main } = await fetchHomepage()
+
+    // No heading, no band, no orphan image: an empty strip is never rendered.
+    expect(textOf(main)).not.toContain("Ils nous font confiance")
+    expect(main.querySelector('[data-slot="client-logos"]')).toBeNull()
+    expect(main.querySelector('[data-slot="client-logo"]')).toBeNull()
+
+    // The existing trame order is unchanged: Réalisations is still directly
+    // followed by Nos engagements (the band only appears between them when a
+    // mark is published).
+    const headings = sectionsOf(main)
+      .slice(1)
+      .map((section) => textOf(section.querySelector("h2") as HTMLElement))
+    expect(headings.slice(0, TRAME_HEADINGS.length)).toEqual([
+      ...TRAME_HEADINGS,
+    ])
+    expect(headings[3], "Réalisations keeps its place").toBe("Réalisations")
+    expect(headings[4], "Nos engagements follows Réalisations").toBe(
+      "Nos engagements"
+    )
+  })
+
+  it("ships the monochrome mark sizing and the fine-pointer hover styling", async () => {
+    const css = await homepageCss()
+
+    // The shared mark box: uniform height, bounded width, contained artwork,
+    // monochrome at 55 % by default (#68 "Homepage Section").
+    expect(css, "the mark height must be shipped").toMatch(/\.h-8\s*\{/)
+    expect(css, "the desktop mark height must be shipped").toMatch(
+      /\.md\\:h-10\s*\{/
+    )
+    expect(css, "the mark width must be bounded").toMatch(
+      /max-width:\s*140px/
+    )
+    expect(css, "the artwork must stay contained").toMatch(
+      /\.object-contain\s*\{/
+    )
+    expect(css, "the marks are monochrome").toMatch(/\.grayscale\s*\{/)
+    expect(css, "the default opacity is 55 %").toMatch(/\.opacity-55\s*\{/)
+
+    // The hover brightening is capability-guarded by this stylesheet's custom
+    // `hover` variant, so a touch tap can never stick at full opacity.
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(
+      fineHover,
+      "hovering a mark must raise it to full opacity on a fine pointer"
+    ).toMatch(/\.hover\\:opacity-100:hover\s*\{[^}]*opacity:\s*(?:1|100%)/)
+  })
+})

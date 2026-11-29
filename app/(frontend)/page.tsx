@@ -4,6 +4,7 @@ import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { HomePage } from "@/components/home/home-page"
 import { getContentSource } from "@/lib/content"
 import type { ContentLink, HeroBlock } from "@/lib/content/types"
+import { getClientLogos } from "@/lib/site/client-logos"
 import { getPublishedDomains } from "@/lib/site/domaines"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
@@ -19,10 +20,11 @@ import { pageMetadata } from "@/lib/seo"
  * careers teaser, no news teaser, no video, no selected-project cards.
  *
  * Everything content-like comes through the one content seam: the page document
- * (copy and blocks), the published domain set (domain blocks) and the media
- * record (hero photograph, only when rights-cleared). The published set also
- * decides whether the intro links À propos, so a closed gate can never leak
- * from the homepage.
+ * (copy and blocks), the published domain set (domain blocks), the media
+ * record (hero photograph, only when rights-cleared) and the active Logo client
+ * set of the trust strip (#68/#69; empty at launch, so the band is omitted). The
+ * published set also decides whether the intro links À propos, so a closed gate
+ * can never leak from the homepage.
  */
 
 const KEY = "accueil" as const
@@ -41,9 +43,10 @@ export default async function Page() {
   const { page: homepage, seo } = await getPublishedRubriquePage(KEY)
 
   const source = await getContentSource()
-  const [domains, rubriques] = await Promise.all([
+  const [domains, rubriques, clientLogos] = await Promise.all([
     getPublishedDomains(),
     getPublishedRubriques(),
+    getClientLogos(),
   ])
 
   const heroBlock =
@@ -72,6 +75,7 @@ export default async function Page() {
         domains={domains}
         heroMedia={heroMedia}
         aProposLink={aProposLink}
+        clientLogos={clientLogos}
       />
     </>
   )

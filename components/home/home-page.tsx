@@ -1,4 +1,5 @@
 import type {
+  ClientLogo,
   ContactCtaBlock,
   ContentLink,
   CredentialsBlock,
@@ -12,6 +13,7 @@ import type {
   ReperesBlock,
 } from "@/lib/content/types"
 
+import { HomeClientLogos } from "@/components/home/home-client-logos"
 import { HomeHero } from "@/components/home/home-hero"
 import {
   HomeContactCta,
@@ -40,6 +42,7 @@ export function HomePage({
   domains,
   heroMedia,
   aProposLink,
+  clientLogos,
 }: {
   readonly page: PageDocument
   readonly domains: readonly DomainDocument[]
@@ -47,6 +50,8 @@ export function HomePage({
   readonly heroMedia: MediaRecord | null
   /** Published À propos link; `null` while that gate is closed. */
   readonly aProposLink: ContentLink | null
+  /** Active Logos client in display order; `[]` omits the band (#68/#69). */
+  readonly clientLogos: readonly ClientLogo[]
 }) {
   const hero =
     page.blocks.find((block): block is HeroBlock => block.kind === "hero") ??
@@ -88,6 +93,10 @@ export function HomePage({
       ) : null}
 
       {realisations ? <HomeRealisations block={realisations} /> : null}
+
+      {/* Logo client trust strip — directly between Réalisations and
+          Nos engagements (spec #68). Omitted when no active mark exists. */}
+      <HomeClientLogos logos={clientLogos} />
 
       {engagements && engagements.items.length > 0 ? (
         <HomeEngagements items={engagements.items} />

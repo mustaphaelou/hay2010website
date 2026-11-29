@@ -102,6 +102,71 @@ describe("content seam architecture", () => {
     ).toEqual([])
   })
 
+  /**
+   * The Accueil trust strip (#68/#69, ADR-0003) reads Logo client through the
+   * one content seam, like every other content family. These guards protect
+   * the structure a served document cannot show: the route and the band never
+   * import a provider or Payload, the component receives plain seam records,
+   * and the read has exactly one home in the site layer.
+   */
+  it("reads Logos client only through the site-layer seam helper", () => {
+    const helperFile = path.join("lib", "site", "client-logos.ts")
+    const pageFile = path.join("app", "(frontend)", "page.tsx")
+    const componentFile = path.join("components", "home", "home-client-logos.tsx")
+
+    const helper = readFileSync(path.join(ROOT, helperFile), "utf8")
+    expect(helper, "the helper must open the content seam").toMatch(
+      /\bgetContentSource\(/
+    )
+    expect(helper, "the helper must call the seam method").toMatch(
+      /\bsource\.getClientLogos\(/
+    )
+    expect(helper, "the site layer must not import Payload").not.toMatch(
+      CMS_IMPORT
+    )
+
+    // The Accueil route owns the single seam read of the render pass (#43).
+    const pageSource = readFileSync(path.join(ROOT, pageFile), "utf8")
+    expect(pageSource, "the route must use the site-layer helper").toMatch(
+      /from\s+["']@\/lib\/site\/client-logos["']/
+    )
+    expect(pageSource, "the route must await the seam read").toMatch(
+      /\bgetClientLogos\(\)/
+    )
+    expect(pageSource, "the route must not reach a provider").not.toMatch(
+      PROVIDER_IMPORT
+    )
+
+    // The band receives plain records: no CMS, no provider, no second read.
+    const component = readFileSync(path.join(ROOT, componentFile), "utf8")
+    expect(component, "the band must not import Payload").not.toMatch(CMS_IMPORT)
+    expect(component, "the band must not import a provider").not.toMatch(
+      PROVIDER_IMPORT
+    )
+    expect(
+      component,
+      "the band must not open the seam itself: the page passes the records"
+    ).not.toMatch(/\bgetContentSource\b/)
+    expect(
+      component,
+      "the band only imports the seam record type"
+    ).toMatch(
+      /import\s+type\s*\{[^}]*\bClientLogo\b[^}]*\}\s*from\s+["']@\/lib\/content\/types["']/
+    )
+  })
+
+  it("defines the client-logos read once", () => {
+    const definers = allSourceFiles().filter((file) =>
+      /export const getClientLogos\b/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      definers,
+      "the Logo client seam read must have exactly one definition"
+    ).toEqual([path.join("lib", "site", "client-logos.ts")])
+  })
+
   it("defines the public-media rights rule once", () => {
     // One predicate, used by both providers and by the Payload publish hook:
     // the seam and the admin must never disagree about what may be published.
@@ -427,6 +492,9 @@ describe("documentation integrity (#46/#55)", () => {
     "Qualification",
     "Référence client",
     "Partenaire",
+    // ADR-0003: the operational homepage client mark, distinct from a
+    // Phase 2 Référence client / Partenaire.
+    "Logo client",
     "Moyen",
     "Actualité",
     "Phase 1",
