@@ -4,10 +4,10 @@ import { cn } from "cn"
 
 /**
  * The one button of the site (brand direction §2.4): ink pill, outline pill and
- * underlined text link, plus the inverse pill used on the ink hero. The set is
- * shadcn's `Button` primitive retuned to the brand rather than a parallel
- * component, so every CTA on the site shares one focus ring, one press response
- * and one set of heights.
+ * underlined text link, plus the inverse pill used on the ink hero and the
+ * accent-surface pill used on the orange bands. The set is shadcn's `Button`
+ * primitive retuned to the brand rather than a parallel component, so every CTA
+ * on the site shares one focus ring, one press response and one set of heights.
  *
  * Differences from the stock base-maia button, all deliberate:
  * - `rounded-full`: §2.4 says pills are the only fully rounded shape, and the
@@ -16,14 +16,19 @@ import { cn } from "cn"
  *   the site-wide `:focus-visible` ring. The ring is drawn by `globals.css` in
  *   `currentColor`; a variant that paints its own surface picks a colour that
  *   contrasts with the page behind it;
- * - a named transition list instead of a blanket one, and the press scale only
- *   inside `motion-safe` (good-css `motion` / `interaction`);
+ * - a named transition list instead of a blanket one, at the 150 ms press
+ *   budget: the press scale and colour changes use the brand `--ease-out`
+ *   curve, and the trailing `data-icon="inline-end"` arrow gets its own 2 px
+ *   nudge from `globals.css`, guarded by `prefers-reduced-motion`;
  * - 44 px minimum height, the pointer target the drawer already assumed, and a
  *   label that may wrap instead of a `nowrap` that can push the page sideways
  *   when the CMS supplies a long one.
+ *
+ * `data-variant` is rendered so a served page can be tested and audited for the
+ * variant it chose without reading the class list.
  */
 const buttonVariants = cva(
-  "group/button relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,scale] duration-200 ease-out select-none [-webkit-tap-highlight-color:transparent] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,scale] duration-150 ease-out select-none [-webkit-tap-highlight-color:transparent] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -34,6 +39,11 @@ const buttonVariants = cva(
         // Paper pill on the ink hero: ink label, orange hover with ink label.
         inverse:
           "bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-card motion-safe:active:scale-[0.97]",
+        // The pill for an orange band (§2.2: never white on orange, never an
+        // orange field on an orange field): ink at rest, white surface with ink
+        // label on a fine pointer, and an ink ring that reads on orange.
+        "on-accent":
+          "bg-primary text-primary-foreground hover:bg-card hover:text-card-foreground focus-visible:outline-primary motion-safe:active:scale-[0.97]",
         // Secondary 1 px outline pill (§2.4).
         outline:
           "border-border text-foreground hover:border-foreground focus-visible:outline-primary motion-safe:active:scale-[0.97]",
@@ -71,6 +81,7 @@ function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
+      data-variant={variant}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />

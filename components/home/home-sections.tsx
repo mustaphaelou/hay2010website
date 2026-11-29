@@ -132,7 +132,8 @@ export function HomeDomaines({
           {domains.map((domain, index) => (
             <li
               key={domain.slug}
-              className="group/row relative border-be border-surface/15 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-surface"
+              data-slot="domain-row"
+              className="relative border-be border-surface/15 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-surface"
             >
               <div className="flex items-baseline justify-between gap-6 py-6">
                 <div className="flex items-baseline gap-5">
@@ -158,11 +159,16 @@ export function HomeDomaines({
                     ) : null}
                   </div>
                 </div>
+                {/* The row's hover/press response (arrow brightens and nudges,
+                    row tints) is declared in globals.css on
+                    `[data-slot="domain-row"]`, so the transform stays behind
+                    the fine-pointer and reduced-motion queries. */}
                 <HugeiconsIcon
                   icon={ArrowRight02Icon}
                   strokeWidth={1.4}
                   aria-hidden="true"
-                  className="shrink-0 text-surface/40 motion-safe:group-hover/row:translate-x-1"
+                  data-icon="inline-end"
+                  className="shrink-0 text-surface/40"
                 />
               </div>
             </li>
@@ -338,7 +344,7 @@ export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
           <Button
             render={<Link href={block.link.href} />}
             nativeButton={false}
-            variant="default"
+            variant="on-accent"
             className="w-fit"
           >
             {block.link.label}
