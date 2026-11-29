@@ -435,3 +435,63 @@ html:has(dialog:modal) {
     transform: none;
   }
 }
+
+/*
+ * Domaines d'activité index rows (components/domaines/domaine-list.tsx, #62).
+ *
+ * The same whole-row link as the Accueil domain rows, on the paper page rather
+ * than the ink band, so it has its own hook: the tints and the arrow colour are
+ * mixed from `--color-ink` and `--color-copper` and read on light grey, where
+ * the ink-band hook's surface colours would disappear. The heading link's
+ * `::after` overlay makes the whole row the target; the keyboard ring is drawn
+ * on the row because that is the unit that is focused, and the arrow keeps the
+ * 150 ms colour + transform response, opt-in and reset under reduced motion.
+ *
+ * Hooks: `data-slot="domaines-index-row"`, `data-slot="domaines-index-numeral"`
+ * and `data-icon="inline-end"`, so the contract is observable in the served
+ * stylesheet without a class list.
+ */
+[data-slot="domaines-index-row"] a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+[data-slot="domaines-index-row"]:has(a:focus-visible) {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="domaines-index-row"]:hover {
+    background-color: color-mix(in oklch, var(--color-ink) 3%, transparent);
+  }
+
+  [data-slot="domaines-index-row"]:hover [data-icon="inline-end"] {
+    color: var(--color-copper);
+    transform: translateX(2px);
+  }
+}
+
+/* Press: the overlay link is being pressed, so the row answers in place. */
+[data-slot="domaines-index-row"]:has(a:active) {
+  background-color: color-mix(in oklch, var(--color-ink) 6%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="domaines-index-row"] {
+    transition: background-color 150ms var(--ease-out);
+  }
+
+  [data-slot="domaines-index-row"] [data-icon="inline-end"] {
+    transition:
+      color 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="domaines-index-row"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
+}
