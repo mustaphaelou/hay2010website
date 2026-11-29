@@ -412,14 +412,6 @@ describe("code-owned legal pages (#28)", () => {
  * runs six times in the HTTP gate).
  */
 describe("documentation integrity (#46/#55)", () => {
-  const SKIPPED_DIRS = new Set([
-    ".git",
-    ".agents",
-    ".worktrees",
-    "node_modules",
-    ".next",
-    ".scratch",
-  ])
   const CANONICAL_TERMS = [
     "Référentiel éditorial",
     "Registre des faits",
@@ -445,12 +437,8 @@ describe("documentation integrity (#46/#55)", () => {
 
   /** Active Markdown documents only; root glossary and README included. */
   function activeDocFiles(): string[] {
-    const files = allFiles("docs")
-      .filter((file) => !file.split(path.sep).some((part) => SKIPPED_DIRS.has(part)))
-      .filter((file) => file.endsWith(".md"))
-    for (const rootDoc of ["GLOSSARY.md", "README.md"]) {
-      if (existsSync(path.join(ROOT, rootDoc))) files.push(rootDoc)
-    }
+    const files = allFiles("docs").filter((file) => file.endsWith(".md"))
+    files.push("GLOSSARY.md", "README.md")
     return files
   }
 
@@ -467,13 +455,14 @@ describe("documentation integrity (#46/#55)", () => {
     const glossary = path.join(ROOT, "GLOSSARY.md")
     expect(existsSync(glossary), "the root domain glossary must exist").toBe(true)
 
-    const extra = activeDocFiles().filter(
+    const legacyGlossaries = activeDocFiles().filter(
       (file) =>
         file !== "GLOSSARY.md" && /^gloss(?:ary|aire)\.md$/i.test(path.basename(file))
     )
-    expect(extra, "no second legacy glossary may coexist with the root one").toEqual(
-      []
-    )
+    expect(
+      legacyGlossaries,
+      "no second legacy glossary may coexist with the root one"
+    ).toEqual([])
 
     const content = readFileSync(glossary, "utf8")
     for (const term of CANONICAL_TERMS) {
@@ -504,6 +493,10 @@ describe("documentation integrity (#46/#55)", () => {
       expect(
         text.includes("superseded") || text.includes("supersession"),
         `${file} must carry an explicit supersession marker`
+      ).toBe(true)
+      expect(
+        text.includes("0002"),
+        `${file} must name the superseding ADR-0002, not merely say "superseded"`
       ).toBe(true)
     }
   })

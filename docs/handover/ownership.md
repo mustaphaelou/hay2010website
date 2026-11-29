@@ -82,7 +82,7 @@ MFA activée ou non, moyen de récupération, où vit le secret.
 - **Sortie possible sans le développeur** : export du contenu (`pg_dump` / JSON Payload), médias depuis
   R2, zone DNS (export des enregistrements), dépôt GitHub et images d’application. La procédure est
   décrite dans le runbook ; elle doit rester utilisable par un second opérateur seul.
-- Les sauvegardes ne contiennent **pas** de données de contact ou de candidature : le site P1 n’en
+- Les sauvegardes ne contiennent **pas** de données de contact ou de candidature : le site en Phase 1 n’en
   collecte pas (pas de formulaire, pas de CV).
 
 ## 6. Ce que ce modèle ne prouve pas encore

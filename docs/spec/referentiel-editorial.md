@@ -139,7 +139,7 @@ Les blocs dont les éléments n'existent pas sont omis, jamais remplacés par un
 
 ### 7.1 Base fail-closed
 
-Le site démarre en mode fermé, avec les seules valeurs vérifiées du **Registre des faits** : identité légale, « Plus de 10 ans d'expérience », siège confirmé à Rabat et boîte de contact confirmée. Ne sont jamais publiés sans preuve : l'année 2004, « +20 ans », « ≈100 collaborateurs », des coordonnées non confirmées, des qualifications sans certificat, ni des noms de clients sans autorisation écrite.
+Le site démarre en mode fermé, avec les seules valeurs vérifiées du **Registre des faits** : identité légale, « Plus de 10 ans d'expérience », siège confirmé à Rabat et boîte de contact confirmée. Ces valeurs de semence — identité légale vérifiée au registre (**O**) et valeurs **C** du libellé d'expérience, du siège/base à Rabat et du courriel public, dont la décision de confirmation est déjà enregistrée dans le [Registre des faits](../company/facts-register.md) (§2–§3, §11) — publient en **Phase 1** au titre de la base **fail-closed** (récit utilisateur 19), sans attendre une pièce complémentaire ni un déploiement. Les autres valeurs marquées **C** du registre restent soumises à la **Preuve documentaire** décrite dans leur ligne. Ne sont jamais publiés sans preuve : l'année 2004, « +20 ans », « ≈100 collaborateurs », des coordonnées non confirmées, des qualifications sans certificat, ni des noms de clients sans autorisation écrite.
 
 Le contexte OMPIC est explicite : 2004 vs 2011 ne peut être tranché par une supposition. Les adresses contradictoires sont évitées ; une seule adresse vérifiée est publiée.
 

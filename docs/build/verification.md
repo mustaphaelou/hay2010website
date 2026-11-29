@@ -62,10 +62,20 @@ The suite must pass from an empty `.next`; `npm test` builds it itself.
 
 ## Scenarios
 
+> **Baseline note (#46):** the scenarios below describe the **shipping Phase 1
+> application**; #46 is a documentation pass only — no runtime assertion, route,
+> slug or fixture changed. The authoritative baseline is now **nine Rubriques /
+> six Domaines d'activité** with the canonical slug `/references-partenaires`
+> ([Référentiel éditorial](../spec/referentiel-editorial.md) §3/§5,
+> [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md)).
+> The counts below are the shipped fixture scenarios, not the new baseline.
+
 `content/fixtures/scenarios/<name>.json` is a gate map (which rubriques and
 domains are open), not code. `tests/http/scenarios.ts` holds the matching
-expectations derived from the decided documents (IA, CDC tiers, SEO sitemap
-rule) — so fixture data and the spec cannot drift silently.
+expectations derived from the IA, the SEO sitemap rule and the CDC tiers as they
+were decided when those fixtures shipped — the tiers are a historical input,
+not the current structural authority — so fixture data and the spec cannot drift
+silently.
 
 | Scenario | Public shape | What it proves |
 | --- | --- | --- |
@@ -194,9 +204,13 @@ import a component and never assert class names or call order.
   agrément/certification wording, no gated solaire domain, no team/org-chart or
   quote block, no photograph and no employee name (the gérant line is the only
   person named, exactly once);
-- no link to `/references-et-partenaires` while that P2 rubrique is unpublished
-  (the page keeps a documented extension point that renders the canonical link
-  only when the rubrique is published _and_ has a page document);
+- no link to the shipping, now-retired `/references-et-partenaires` URL while
+  that Phase 2 Rubrique is unpublished (the page keeps a documented extension
+  point that renders the shipping link only when the rubrique is published _and_
+  has a page document); the authoritative canonical slug under ADR-0002 and
+  [Référentiel éditorial](../spec/referentiel-editorial.md) §3/§5 is
+  `/references-partenaires` — runtime unchanged by #46, with the follow-up
+  implementation spec to translate it;
 - unique title and description across the scenario's published routes, within
   the SEO length bounds; no form, analytics, consent banner or tracking cookie;
   no placeholder copy.
@@ -372,7 +386,16 @@ import a component and never assert class names or call order.
 - the public-media rights rule has one definition (`lib/content/media-rights.ts`)
   used by both providers and by the Payload publish hook;
 - there is no root `app/layout.tsx` (the embedded Payload admin needs its own
-  root layout) and `app/global-not-found.tsx` exists.
+  root layout) and `app/global-not-found.tsx` exists;
+- one root domain glossary (`GLOSSARY.md`) carries the canonical labels, with no
+  second legacy glossary (#46/#55);
+- the Référentiel éditorial and ADR-0002 are tracked in the repository;
+- the three retired CDC records explicitly name ADR-0002 as the superseding
+  authority (a literal reference, not merely the word "superseded");
+- every relative Markdown link in active docs resolves (#55).
+
+These last four are filesystem/documentation guards; #46 added no HTTP or
+runtime assertion.
 
 ## Gate semantics and why there is a `proxy.ts`
 
@@ -428,7 +451,7 @@ preemptively (spec: "Deferred").
 | `tests/http/robots.test.ts` | #32 production robots rules, staging posture absent in production, sitemap advertised/served |
 | `tests/http/sitemap.test.ts` | #32 exact published sitemap set, canonical 200 per entry, gated-URL guards, no fake `lastmod` |
 | `tests/http/legacy-urls.test.ts` | #32 table-driven 301/410/case/query/trailing-slash legacy WordPress map, no gated target, `/api`/`/admin` untouched |
-| `tests/architecture.test.ts` | seam/layout/legal-ownership guards: no direct CMS import, no root `app/layout.tsx`, exactly six rubrique pages through the module with every other page explicitly gated, one copy-rule definition, legal copy code-owned |
+| `tests/architecture.test.ts` | seam/layout/legal-ownership guards: no direct CMS import, no root `app/layout.tsx`, exactly six rubrique pages through the module with every other page explicitly gated, one copy-rule definition, legal copy code-owned; documentation integrity guards (#46/#55): one root glossary with canonical labels, tracked Référentiel + ADR-0002, explicit ADR-0002 supersession on retired CDC records, relative Markdown links resolve |
 | `scripts/generate-og-card.mjs` | #32 regenerates the committed typographic 1200×630 Open Graph card |
 
 ## Extending it (later tickets)

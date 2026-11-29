@@ -4,9 +4,9 @@
 
 Every divergence between the cahier des charges and what ships is recorded here and needs the structeur's written sign-off before it is built. This register covers **divergences from the CDC only**: reversals of earlier repository decisions that the CDC does not speak to (for example dropping the gated Médiathèque) are recorded in the ticket and ADRs, not here.
 
-Authority: `docs/adr/0001-cahier-des-charges-governs-structure.md`. Evidence authority: `docs/company/facts-register.md`.
+Historical authority under [ADR-0001](../adr/0001-cahier-des-charges-governs-structure.md): `docs/adr/0001-cahier-des-charges-governs-structure.md`; historical evidence authority: `docs/company/facts-register.md`. **Superseded by [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md)**: current structural authority is the [Référentiel éditorial](../spec/referentiel-editorial.md) and evidence authority is the [Registre des faits](../company/facts-register.md).
 
-Status: accepted internally, **pending structeur sign-off** on every row.
+Historical status under ADR-0001: accepted internally, **pending structeur sign-off** on every row. This status is preserved for provenance only; the rows are not implemented as written under ADR-0002.
 
 | ID | CDC clause | Deviation as implemented | Basis |
 |---|---|---|---|
