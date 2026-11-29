@@ -1,5 +1,9 @@
+import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
+import type { ReactNode } from "react"
 
+import { Button } from "@/components/ui/button"
 import type {
   ContentBlock,
   IntroBlock,
@@ -31,6 +35,12 @@ import { CONTACT_MAILTO, COMPANY } from "@/lib/site/company"
  * or from the approved code-owned behaviour strings in `lib/site/careers.ts`.
  * No form, no upload and no `JobPosting` data: the mailbox is the CV record
  * (§4.3, §4.8).
+ *
+ * Presentation follows the site-wide polish (#66): one shell
+ * (`max-w-page` + `px-gutter` + `py-section`), one type scale (`--text-*`),
+ * logical spacing and hairlines, and the shared Button primitive for every
+ * action — the primary application pill when the gate opens, an underlined
+ * link for the job, question, privacy and mailbox actions.
  */
 
 export interface CareersPageProps {
@@ -38,6 +48,50 @@ export interface CareersPageProps {
   readonly jobs: readonly JobOpening[]
   readonly application: CareersApplicationState
   readonly privacyPublished: boolean
+}
+
+/** The 1440 px page, the fluid gutter and the section rhythm, set once. */
+const SHELL = "mx-auto max-w-page px-gutter py-section"
+
+/** A section after the hero: page rhythm, a hairline and its own padding. */
+const SECTION = "mbs-section border-bs border-line pbs-8"
+
+/**
+ * A decorative trailing arrow. The button owns the icon size and the hover
+ * nudge (`globals.css`), and `aria-hidden` keeps it out of the link name.
+ */
+function TrailingArrow() {
+  return (
+    <HugeiconsIcon
+      icon={ArrowRight02Icon}
+      strokeWidth={1.4}
+      data-icon="inline-end"
+      aria-hidden
+    />
+  )
+}
+
+/** A `mailto:` action rendered as an anchor, never as a `<button>`. */
+function MailtoAction({
+  href,
+  children,
+  arrow = false,
+}: {
+  readonly href: string
+  readonly children: ReactNode
+  readonly arrow?: boolean
+}) {
+  return (
+    <Button
+      render={<a href={href} />}
+      nativeButton={false}
+      variant="link"
+      className="text-left"
+    >
+      {children}
+      {arrow ? <TrailingArrow /> : null}
+    </Button>
+  )
 }
 
 function isIntro(block: ContentBlock): block is IntroBlock {
@@ -51,16 +105,16 @@ function isSections(block: ContentBlock): block is SectionsBlock {
 function Hero({ document }: { readonly document: PageDocument }) {
   const hero = document.blocks.find((block) => block.kind === "hero")
   const headline =
-    hero && hero.kind === "hero" ? hero.headline : (document.title ?? "Carrières")
+    hero && hero.kind === "hero"
+      ? hero.headline
+      : (document.title ?? "Carrières")
   const tagline = hero && hero.kind === "hero" ? hero.tagline : undefined
 
   return (
     <div className="max-w-[62ch]">
-      <h1 className="font-heading text-[clamp(2.25rem,6vw,4rem)] leading-[1.05] text-ink">
-        {headline}
-      </h1>
+      <h1 className="font-heading text-display text-ink">{headline}</h1>
       {tagline ? (
-        <p className="mt-6 text-lg leading-relaxed text-body">{tagline}</p>
+        <p className="mbs-6 max-w-[52ch] text-lead text-body">{tagline}</p>
       ) : null}
     </div>
   )
@@ -68,7 +122,7 @@ function Hero({ document }: { readonly document: PageDocument }) {
 
 function Intro({ block }: { readonly block: IntroBlock }) {
   return (
-    <div className="mt-10 max-w-[62ch] space-y-4 text-base leading-relaxed text-body">
+    <div className="mbs-10 flex max-w-[62ch] flex-col gap-5 text-copy text-body">
       {block.paragraphs.map((paragraph) => (
         <p key={paragraph}>{paragraph}</p>
       ))}
@@ -78,16 +132,18 @@ function Intro({ block }: { readonly block: IntroBlock }) {
 
 function TitledSections({ block }: { readonly block: SectionsBlock }) {
   return (
-    <section className="mt-16 border-t border-line pt-10 lg:mt-24">
+    <section className={SECTION}>
       {block.title ? (
-        <h2 className="font-heading text-2xl font-medium text-ink">{block.title}</h2>
+        <h2 className="font-heading text-title text-ink">{block.title}</h2>
       ) : null}
-      <div className="mt-6 grid gap-8 sm:grid-cols-2">
+      <div className="mbs-6 grid gap-8 sm:grid-cols-2">
         {block.items.map((item) => (
           <div key={item.title}>
-            <h3 className="font-heading text-lg font-medium text-ink">{item.title}</h3>
+            <h3 className="font-heading text-heading text-ink">{item.title}</h3>
             {item.body ? (
-              <p className="mt-2 text-sm leading-relaxed text-body">{item.body}</p>
+              <p className="mbs-2 max-w-[62ch] text-copy text-body">
+                {item.body}
+              </p>
             ) : null}
           </div>
         ))}
@@ -113,31 +169,31 @@ function OpeningCard({
 
   return (
     <article className="border border-line bg-surface p-6 sm:p-8">
-      <h3 className="font-heading text-xl font-medium text-ink">{job.title}</h3>
-      <p className="mt-2 text-sm font-medium text-copper">{meta.join(" · ")}</p>
-      <p className="mt-4 max-w-[62ch] text-sm leading-relaxed text-body">{job.summary}</p>
+      <h3 className="font-heading text-heading text-ink">{job.title}</h3>
+      <p className="mbs-2 text-copy font-medium text-copper">
+        {meta.join(" · ")}
+      </p>
+      <p className="mbs-4 max-w-[62ch] text-copy text-body">{job.summary}</p>
       {job.postedAt || job.closingAt ? (
-        <p className="mt-4 text-xs text-body">
-          {job.postedAt ? <>Publié le {formatFrenchDate(job.postedAt)}</> : null}
+        <p className="mbs-4 text-copy text-body">
+          {job.postedAt ? (
+            <>Publié le {formatFrenchDate(job.postedAt)}</>
+          ) : null}
           {job.postedAt && job.closingAt ? " · " : null}
-          {job.closingAt ? <>Clôture le {formatFrenchDate(job.closingAt)}</> : null}
+          {job.closingAt ? (
+            <>Clôture le {formatFrenchDate(job.closingAt)}</>
+          ) : null}
         </p>
       ) : null}
-      <p className="mt-6">
+      <p className="mbs-6">
         {application.mailboxLive ? (
-          <a
-            href={buildJobApplicationMailto(job)}
-            className="text-sm font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
-          >
+          <MailtoAction href={buildJobApplicationMailto(job)} arrow>
             {CAREERS_COPY.liveCtaLabel}
-          </a>
+          </MailtoAction>
         ) : (
-          <a
-            href={CONTACT_MAILTO}
-            className="text-sm font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
-          >
+          <MailtoAction href={CONTACT_MAILTO} arrow>
             {CAREERS_COPY.questionsLabel}
-          </a>
+          </MailtoAction>
         )}
       </p>
     </article>
@@ -152,18 +208,18 @@ function Openings({
   readonly application: CareersApplicationState
 }) {
   return (
-    <section aria-labelledby="offres" className="mt-16 lg:mt-24">
-      <h2 id="offres" className="font-heading text-2xl font-medium text-ink">
+    <section aria-labelledby="offres" className="mbs-section">
+      <h2 id="offres" className="font-heading text-title text-ink">
         {CAREERS_COPY.openingsTitle}
       </h2>
       {jobs.length === 0 ? (
         // The honest empty state (§4.9): no card, no placeholder, no disabled
         // apply button.
-        <p className="mt-6 max-w-[62ch] text-base leading-relaxed text-body">
+        <p className="mbs-6 max-w-[62ch] text-copy text-body">
           {CAREERS_COPY.emptyState}
         </p>
       ) : (
-        <ul className="mt-8 grid gap-5 lg:grid-cols-2">
+        <ul className="mbs-8 grid gap-5 lg:grid-cols-2">
           {jobs.map((job) => (
             <li key={job.slug}>
               <OpeningCard job={job} application={application} />
@@ -177,7 +233,7 @@ function Openings({
 
 function ApplicationNotice({ notice }: { readonly notice: string }) {
   return (
-    <p className="mt-8 max-w-[68ch] border-t border-line pt-6 text-xs leading-relaxed text-body">
+    <p className="mbs-8 max-w-[68ch] border-bs border-line pbs-6 text-copy text-body">
       {notice}
     </p>
   )
@@ -186,17 +242,14 @@ function ApplicationNotice({ notice }: { readonly notice: string }) {
 /** F-113 pending: applications are not open on the site; questions only. */
 function PendingApplication() {
   return (
-    <section aria-label="Candidatures" className="mt-16 lg:mt-24">
-      <p className="max-w-[62ch] text-base leading-relaxed text-body">
+    <section aria-label="Candidatures" className={SECTION}>
+      <p className="max-w-[62ch] text-copy text-body">
         {CAREERS_COPY.pendingBody}
       </p>
-      <p className="mt-6 text-base leading-relaxed">
-        <a
-          href={CONTACT_MAILTO}
-          className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
-        >
+      <p className="mbs-6">
+        <MailtoAction href={CONTACT_MAILTO}>
           {CAREERS_COPY.pendingCtaLabel}
-        </a>
+        </MailtoAction>
       </p>
     </section>
   )
@@ -213,35 +266,42 @@ function LiveApplication({
   readonly privacyPublished: boolean
 }) {
   return (
-    <section aria-labelledby="candidature" className="mt-16 lg:mt-24">
-      <h2 id="candidature" className="font-heading text-2xl font-medium text-ink">
+    <section aria-labelledby="candidature" className={SECTION}>
+      <h2 id="candidature" className="font-heading text-title text-ink">
         {CAREERS_COPY.spontaneousTitle}
       </h2>
-      <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-body">
+      <p className="mbs-4 max-w-[62ch] text-copy text-body">
         {CAREERS_COPY.spontaneousBody}
       </p>
 
       {/* The address is also visible as text, for visitors without a mail client. */}
-      <p className="mt-8 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <a
-          href={buildSpontaneousApplicationMailto()}
-          className="inline-flex items-center bg-ink px-5 py-3 text-sm font-medium text-surface transition-colors hover:bg-ink/90"
+      <p className="mbs-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Button
+          render={<a href={buildSpontaneousApplicationMailto()} />}
+          nativeButton={false}
+          variant="default"
         >
           {CAREERS_COPY.liveCtaLabel}
-        </a>
-        <span className="text-sm font-medium text-body">{application.email}</span>
+          <TrailingArrow />
+        </Button>
+        <span className="text-copy font-medium text-body">
+          {application.email}
+        </span>
       </p>
 
       <ApplicationNotice notice={notice} />
 
       {privacyPublished ? (
-        <p className="mt-4 text-sm">
-          <Link
-            href="/politique-de-confidentialite"
-            className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+        <p className="mbs-4">
+          <Button
+            render={<Link href="/politique-de-confidentialite" />}
+            nativeButton={false}
+            variant="link"
+            className="text-left"
           >
             {CAREERS_COPY.privacyLinkLabel}
-          </Link>
+            <TrailingArrow />
+          </Button>
         </p>
       ) : null}
     </section>
@@ -257,7 +317,7 @@ export function CareersPage({
   const notice = renderApplicationNotice(application)
 
   return (
-    <article className="mx-auto max-w-[1440px] px-5 pt-16 pb-24 lg:px-10 lg:pt-24 lg:pb-32">
+    <article className={SHELL}>
       <Hero document={document} />
 
       {document.blocks.filter(isIntro).map((block, index) => (
@@ -281,14 +341,9 @@ export function CareersPage({
       )}
 
       {/* Contact fallback: the cleared general mailbox is always reachable. */}
-      <p className="mt-12 text-sm leading-relaxed text-body">
+      <p className="mbs-12 text-copy text-body">
         {COMPANY.brand} · {COMPANY.base} ·{" "}
-        <a
-          href={CONTACT_MAILTO}
-          className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
-        >
-          {COMPANY.email}
-        </a>
+        <MailtoAction href={CONTACT_MAILTO}>{COMPANY.email}</MailtoAction>
       </p>
     </article>
   )
