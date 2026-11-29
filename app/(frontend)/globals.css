@@ -669,3 +669,51 @@ dialog.site-drawer .site-drawer-logo:active {
     transform: none;
   }
 }
+
+/*
+ * Contact copy-address crossfade (components/site/contact-copy-button.tsx,
+ * ticket #65).
+ *
+ * The secondary pill copies the mailbox and confirms in place. Both labels are
+ * pre-rendered in one grid cell, so the button keeps the width of its longest
+ * label while the confirmation fades in: only `opacity` and a 2 px `filter:
+ * blur()` move, over 200 ms on the brand ease-out curve, and only for visitors
+ * who accept motion. Under `prefers-reduced-motion: reduce` the blur is
+ * removed explicitly and the layers swap with a clean opacity/text change — no
+ * transform, no motion.
+ *
+ * The hooks are `data-copy-button` + `data-copy-state` on the button root and
+ * `data-copy-layer` on each stacked label, so the contract is observable in the
+ * served stylesheet without class-name lists.
+ */
+[data-copy-button] [data-copy-layer] {
+  opacity: 0;
+}
+
+[data-copy-button][data-copy-state="idle"] [data-copy-layer="idle"],
+[data-copy-button][data-copy-state="copied"] [data-copy-layer="copied"],
+[data-copy-button][data-copy-state="manual"] [data-copy-layer="idle"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-copy-button] [data-copy-layer] {
+    transition:
+      opacity 200ms var(--ease-out),
+      filter 200ms var(--ease-out);
+    filter: blur(2px);
+  }
+
+  [data-copy-button][data-copy-state="idle"] [data-copy-layer="idle"],
+  [data-copy-button][data-copy-state="copied"] [data-copy-layer="copied"],
+  [data-copy-button][data-copy-state="manual"] [data-copy-layer="idle"] {
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-copy-button] [data-copy-layer] {
+    transition: opacity 200ms var(--ease-out);
+    filter: none;
+  }
+}

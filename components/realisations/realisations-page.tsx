@@ -1,5 +1,8 @@
+import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
+import { Button } from "@/components/ui/button"
 import type {
   ContactCtaBlock,
   CredentialsBlock,
@@ -36,7 +39,19 @@ import { getRubrique } from "@/lib/site/rubriques"
  *   `lib/site/claims.ts` says the claim is live, and no client name, logo,
  *   quote, amount or project photograph can render — the data does not exist
  *   and must not be invented.
+ *
+ * Layout and interaction are the site's, not this page's: every band shares the
+ * one shell (`max-w-page` + `px-gutter` + `py-section`) and the one type scale
+ * (`text-*` tokens) set in `globals.css`, and every call to action is the
+ * shared `Button` primitive rendered as a semantic link (#64). Nothing here is
+ * a hand-rolled pill, and no `<button>` element can reach this `<main>`.
  */
+
+/** Section shell: the 1440 px page, the fluid gutter and the section rhythm. */
+const SHELL = "mx-auto max-w-page px-gutter"
+
+/** The 12-column band body shared by every editorial section. */
+const BAND = `${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`
 
 /** Section heading text used when the content does not carry a title. */
 const FALLBACK_TITLES = {
@@ -46,38 +61,85 @@ const FALLBACK_TITLES = {
   method: "De l’étude à la réception",
 } as const
 
+type CtaVariant = NonNullable<React.ComponentProps<typeof Button>["variant"]>
+
+/** The trailing vector arrow of every CTA (§2.6: 1.4 px stroke). */
+function CtaArrow() {
+  return (
+    <HugeiconsIcon
+      icon={ArrowRight02Icon}
+      strokeWidth={1.4}
+      data-icon="inline-end"
+    />
+  )
+}
+
 /**
- * CTA rendering: `mailto:` links are plain anchors (they leave the site), all
- * other CTAs are internal routes handled by the Next router.
+ * One call to action, always the shared `Button` primitive.
+ *
+ * `mailto:` and external URLs leave the site, so they stay real anchors; the
+ * site's own routes go through the Next router. `nativeButton={false}` keeps
+ * the rendered element an `<a>` — the page is anchor-only by contract.
  */
 function CtaLink({
   href,
   children,
-  variant = "secondary",
+  variant = "default",
+  className,
 }: {
   readonly href: string
   readonly children: React.ReactNode
-  readonly variant?: "primary" | "secondary"
+  readonly variant?: CtaVariant
+  readonly className?: string
 }) {
-  const className =
-    variant === "primary"
-      ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-6 py-3 text-[13px] font-medium text-surface transition-colors hover:bg-ink/85"
-      : "inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/25 px-6 py-3 text-[13px] font-medium text-ink transition-colors hover:border-ink"
+  const leavesSite = href.startsWith("mailto:") || href.startsWith("http")
+  const content = (
+    <>
+      {children}
+      <CtaArrow />
+    </>
+  )
 
-  if (href.startsWith("mailto:") || href.startsWith("http")) {
+  if (leavesSite) {
     return (
-      <a href={href} className={className}>
-        {children}
-        <span aria-hidden="true">→</span>
-      </a>
+      <Button
+        render={<a href={href} />}
+        nativeButton={false}
+        variant={variant}
+        className={className}
+      >
+        {content}
+      </Button>
     )
   }
 
   return (
-    <Link href={href} className={className}>
-      {children}
-      <span aria-hidden="true">→</span>
-    </Link>
+    <Button
+      render={<Link href={href} />}
+      nativeButton={false}
+      variant={variant}
+      className={className}
+    >
+      {content}
+    </Button>
+  )
+}
+
+/** A decorative section index (`01`…), tabular so the numbers align. */
+function SectionIndex({
+  value,
+  tone,
+}: {
+  readonly value: string
+  readonly tone: "copper" | "orange"
+}) {
+  return (
+    <p
+      aria-hidden="true"
+      className={`text-label uppercase tabular-nums ${tone === "orange" ? "text-orange" : "text-copper"}`}
+    >
+      {value}
+    </p>
   )
 }
 
@@ -94,14 +156,14 @@ function RealisationsHero({
   return (
     <section
       aria-labelledby="realisations-titre"
-      className="border-b border-line bg-surface"
+      className="border-be border-line bg-surface"
     >
-      <div className="mx-auto grid max-w-[1440px] gap-12 px-5 py-16 md:grid-cols-12 md:gap-8 md:px-10 md:py-24">
+      <div className={BAND}>
         <div className="md:col-span-4">
           <div className="h-px w-12 bg-ink" aria-hidden="true" />
           <h1
             id="realisations-titre"
-            className="mt-6 font-heading text-[clamp(2.5rem,7vw,4.5rem)] leading-[1.02] font-light tracking-[-0.03em] text-ink"
+            className="mbs-6 max-w-[18ch] text-title text-balance text-ink"
           >
             {title}
           </h1>
@@ -109,18 +171,19 @@ function RealisationsHero({
 
         <div className="md:col-span-7 md:col-start-6">
           {hero?.headline ? (
-            <p className="text-[clamp(1.4rem,2.6vw,2.1rem)] leading-[1.24] font-light tracking-[-0.02em] text-ink">
-              {hero.headline}
-            </p>
+            <p className="text-lead text-ink">{hero.headline}</p>
           ) : null}
 
           {/* Hero CTAs first, then the intro prose and its text link
               (strategy §2.2: hero carries the two CTAs, the intro follows). */}
           {hero && hero.links.length > 0 ? (
-            <ul className="mt-8 flex flex-wrap gap-3">
+            <ul className="mbs-8 flex flex-wrap items-center gap-x-4 gap-y-3">
               {hero.links.map((link, index) => (
                 <li key={`${link.label}-${link.href}`}>
-                  <CtaLink href={link.href} variant={index === 0 ? "primary" : "secondary"}>
+                  <CtaLink
+                    href={link.href}
+                    variant={index === 0 ? "default" : "outline"}
+                  >
                     {link.label}
                   </CtaLink>
                 </li>
@@ -129,23 +192,19 @@ function RealisationsHero({
           ) : null}
 
           {intro && intro.paragraphs.length > 0 ? (
-            <div className="mt-10 space-y-5 text-[15px] leading-relaxed text-body md:text-base">
+            <div className="mbs-10 flex flex-col gap-5">
               {intro.paragraphs.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
+                <p key={paragraph} className="text-copy text-body">
+                  {paragraph}
+                </p>
               ))}
             </div>
           ) : null}
 
           {intro?.link ? (
-            <p className="mt-8">
-              <Link
-                href={intro.link.href}
-                className="inline-flex items-center gap-2 border-b border-ink/30 pb-1 text-[13px] font-medium text-ink transition-colors hover:border-ink"
-              >
-                {intro.link.label}
-                <span aria-hidden="true">→</span>
-              </Link>
-            </p>
+            <CtaLink href={intro.link.href} variant="link" className="mbs-8">
+              {intro.link.label}
+            </CtaLink>
           ) : null}
         </div>
       </div>
@@ -173,58 +232,49 @@ function RealisationsServices({
   return (
     <section
       aria-labelledby="realisations-domaines"
-      className="border-b border-line bg-background"
+      className="border-be border-line bg-background"
     >
-      <div className="mx-auto max-w-[1440px] px-5 py-20 md:px-10 md:py-28">
-        <div className="grid gap-10 md:grid-cols-12 md:gap-8">
-          <div className="md:col-span-4">
-            <p
-              aria-hidden="true"
-              className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase"
-            >
-              01
-            </p>
-            <h2
-              id="realisations-domaines"
-              className="mt-4 max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em] text-ink"
-            >
-              {block.title ?? FALLBACK_TITLES.domains}
-            </h2>
-          </div>
-
-          <ul className="border-t border-line md:col-span-7 md:col-start-6">
-            {domains.map((domain, index) => (
-              <li
-                key={domain.slug}
-                className="grid gap-4 border-b border-line py-6 sm:grid-cols-[3rem_1fr_auto] sm:items-baseline sm:gap-6"
-              >
-                <span
-                  aria-hidden="true"
-                  className="font-heading text-sm font-semibold tracking-[0.1em] text-copper"
-                >
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div>
-                  <h3 className="font-heading text-[17px] font-medium tracking-[-0.01em] text-ink md:text-[18px]">
-                    {domain.title}
-                  </h3>
-                  {domain.summary ? (
-                    <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-body">
-                      {domain.summary}
-                    </p>
-                  ) : null}
-                </div>
-                <Link
-                  href={getDomainPath(domain.slug)}
-                  className="w-fit border-b border-ink/30 pb-1 text-[13px] font-medium text-ink transition-colors hover:border-ink"
-                >
-                  En savoir plus
-                  <span aria-hidden="true"> →</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+      <div className={BAND}>
+        <div className="md:col-span-4">
+          <SectionIndex value="01" tone="copper" />
+          <h2
+            id="realisations-domaines"
+            className="mbs-4 max-w-[18ch] text-title text-balance text-ink"
+          >
+            {block.title ?? FALLBACK_TITLES.domains}
+          </h2>
         </div>
+
+        <ul className="border-bs border-line md:col-span-7 md:col-start-6">
+          {domains.map((domain, index) => (
+            <li
+              key={domain.slug}
+              className="grid gap-4 border-be border-line py-6 sm:grid-cols-[3rem_1fr_auto] sm:items-baseline sm:gap-6"
+            >
+              <span
+                aria-hidden="true"
+                className="text-meta text-copper tabular-nums"
+              >
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div>
+                <h3 className="text-heading text-ink">{domain.title}</h3>
+                {domain.summary ? (
+                  <p className="mbs-2 max-w-[52ch] text-copy text-body">
+                    {domain.summary}
+                  </p>
+                ) : null}
+              </div>
+              <CtaLink
+                href={getDomainPath(domain.slug)}
+                variant="link"
+                className="w-fit"
+              >
+                En savoir plus
+              </CtaLink>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   )
@@ -250,19 +300,14 @@ function RealisationsQualifications({
   return (
     <section
       aria-labelledby="realisations-qualifications"
-      className="border-b border-line bg-ink text-surface"
+      className="border-be border-line bg-ink text-surface"
     >
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-20 md:grid-cols-12 md:gap-8 md:px-10 md:py-28">
+      <div className={BAND}>
         <div className="md:col-span-4">
-          <p
-            aria-hidden="true"
-            className="text-[10.5px] font-semibold tracking-[0.2em] text-orange uppercase"
-          >
-            02
-          </p>
+          <SectionIndex value="02" tone="orange" />
           <h2
             id="realisations-qualifications"
-            className="mt-4 max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em] text-surface"
+            className="mbs-4 max-w-[18ch] text-title text-balance text-surface"
           >
             {title}
           </h2>
@@ -271,23 +316,23 @@ function RealisationsQualifications({
         <div className="md:col-span-7 md:col-start-6">
           {claim ? (
             <>
-              <p className="max-w-[58ch] text-lg leading-relaxed text-surface">
+              <p className="max-w-[58ch] text-lead text-surface">
                 {claim.wording}
               </p>
-              <p className="mt-8">
-                <Link
-                  href={getRubrique("a-propos").href}
-                  className="inline-flex items-center gap-2 border-b border-surface/40 pb-1 text-[13px] font-medium text-surface transition-colors hover:border-surface"
-                >
-                  En savoir plus sur l’entreprise
-                  <span aria-hidden="true">→</span>
-                </Link>
-              </p>
+              <CtaLink
+                href={getRubrique("a-propos").href}
+                variant="link-inverse"
+                className="mbs-8"
+              >
+                En savoir plus sur l’entreprise
+              </CtaLink>
             </>
           ) : (
-            <div className="max-w-[58ch] space-y-5 text-sm leading-relaxed text-surface/75 md:text-base">
+            <div className="flex max-w-[58ch] flex-col gap-5">
               {QUALIFICATIONS_POSITION.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
+                <p key={paragraph} className="text-copy text-surface/75">
+                  {paragraph}
+                </p>
               ))}
             </div>
           )}
@@ -301,50 +346,47 @@ function RealisationsQualifications({
  * The references block: the approved fallback wording, what a reference
  * request covers, and the mailto CTA. No card, no client name, no logo.
  */
-function RealisationsReferences({ block }: { readonly block: CredentialsBlock }) {
+function RealisationsReferences({
+  block,
+}: {
+  readonly block: CredentialsBlock
+}) {
   return (
     <section
       aria-labelledby="realisations-references"
-      className="border-b border-line bg-surface"
+      className="border-be border-line bg-surface"
     >
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-20 md:grid-cols-12 md:gap-8 md:px-10 md:py-28">
+      <div className={BAND}>
         <div className="md:col-span-4">
-          <p
-            aria-hidden="true"
-            className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase"
-          >
-            03
-          </p>
+          <SectionIndex value="03" tone="copper" />
           <h2
             id="realisations-references"
-            className="mt-4 max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em] text-ink"
+            className="mbs-4 max-w-[18ch] text-title text-balance text-ink"
           >
             {block.title ?? FALLBACK_TITLES.references}
           </h2>
         </div>
 
         <div className="md:col-span-7 md:col-start-6">
-          <p className="text-[clamp(1.4rem,2.6vw,2.1rem)] leading-[1.24] font-light tracking-[-0.02em] text-ink">
-            {block.statement}
-          </p>
+          <p className="text-lead text-ink">{block.statement}</p>
           {block.body ? (
-            <p className="mt-4 max-w-[58ch] text-base leading-relaxed text-body">
+            <p className="mbs-4 max-w-[58ch] text-copy text-body">
               {block.body}
             </p>
           ) : null}
 
           {block.items.length > 0 ? (
-            <dl className="mt-10 border-t border-line">
+            <dl className="mbs-10 border-bs border-line">
               {block.items.map((item) => (
                 <div
                   key={item.label}
-                  className="grid gap-2 border-b border-line py-5 sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-8"
+                  className="grid gap-2 border-be border-line py-5 sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-8"
                 >
-                  <dt className="font-heading text-sm font-medium text-ink">
+                  <dt className="text-copy font-medium text-ink">
                     {item.label}
                   </dt>
                   {item.description ? (
-                    <dd className="max-w-[56ch] text-sm leading-relaxed text-body">
+                    <dd className="max-w-[56ch] text-copy text-body">
                       {item.description}
                     </dd>
                   ) : null}
@@ -354,11 +396,13 @@ function RealisationsReferences({ block }: { readonly block: CredentialsBlock })
           ) : null}
 
           {block.link ? (
-            <p className="mt-10">
-              <CtaLink href={block.link.href} variant="primary">
-                {block.link.label}
-              </CtaLink>
-            </p>
+            <CtaLink
+              href={block.link.href}
+              variant="default"
+              className="mbs-10"
+            >
+              {block.link.label}
+            </CtaLink>
           ) : null}
         </div>
       </div>
@@ -383,32 +427,25 @@ function RealisationsDocumentation({
   return (
     <section
       aria-labelledby="realisations-documentation"
-      className="border-b border-line bg-background"
+      className="border-be border-line bg-background"
     >
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-20 md:grid-cols-12 md:gap-8 md:px-10 md:py-28">
+      <div className={BAND}>
         <div className="md:col-span-4">
-          <p
-            aria-hidden="true"
-            className="text-[10.5px] font-semibold tracking-[0.2em] text-copper uppercase"
-          >
-            04
-          </p>
+          <SectionIndex value="04" tone="copper" />
           <h2
             id="realisations-documentation"
-            className="mt-4 max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em] text-ink"
+            className="mbs-4 max-w-[18ch] text-title text-balance text-ink"
           >
             {block.title}
           </h2>
         </div>
 
-        <ul className="border-t border-line md:col-span-7 md:col-start-6">
+        <ul className="border-bs border-line md:col-span-7 md:col-start-6">
           {block.items.map((item) => (
-            <li key={item.title} className="border-b border-line py-6">
-              <h3 className="font-heading text-[17px] font-medium tracking-[-0.01em] text-ink md:text-[18px]">
-                {item.title}
-              </h3>
+            <li key={item.title} className="border-be border-line py-6">
+              <h3 className="text-heading text-ink">{item.title}</h3>
               {item.body ? (
-                <p className="mt-3 max-w-[56ch] text-sm leading-relaxed text-body">
+                <p className="mbs-3 max-w-[56ch] text-copy text-body">
                   {item.body}
                 </p>
               ) : null}
@@ -427,42 +464,35 @@ function RealisationsMethod({ block }: { readonly block: StepsBlock }) {
   return (
     <section
       aria-labelledby="realisations-methode"
-      className="border-b border-line bg-ink text-surface"
+      className="border-be border-line bg-ink text-surface"
     >
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-20 md:grid-cols-12 md:gap-8 md:px-10 md:py-28">
+      <div className={BAND}>
         <div className="md:col-span-4">
-          <p
-            aria-hidden="true"
-            className="text-[10.5px] font-semibold tracking-[0.2em] text-orange uppercase"
-          >
-            05
-          </p>
+          <SectionIndex value="05" tone="orange" />
           <h2
             id="realisations-methode"
-            className="mt-4 max-w-[18ch] text-[clamp(30px,4vw,54px)] leading-[1.02] font-light tracking-[-0.03em] text-surface"
+            className="mbs-4 max-w-[18ch] text-title text-balance text-surface"
           >
             {block.title}
           </h2>
         </div>
 
-        <ol className="border-t border-surface/15 md:col-span-7 md:col-start-6">
+        <ol className="border-bs border-surface/15 md:col-span-7 md:col-start-6">
           {block.items.map((item, index) => (
             <li
               key={item.title}
-              className="grid gap-3 border-b border-surface/15 py-6 sm:grid-cols-[3rem_1fr] sm:gap-6"
+              className="grid gap-3 border-be border-surface/15 py-6 sm:grid-cols-[3rem_1fr] sm:gap-6"
             >
               <span
                 aria-hidden="true"
-                className="font-heading text-sm font-semibold tracking-[0.1em] text-orange"
+                className="text-meta text-orange tabular-nums"
               >
                 {String(index + 1).padStart(2, "0")}
               </span>
               <div>
-                <h3 className="font-heading text-[17px] font-medium tracking-[-0.01em] text-surface md:text-[18px]">
-                  {item.title}
-                </h3>
+                <h3 className="text-heading text-surface">{item.title}</h3>
                 {item.body ? (
-                  <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-surface/65">
+                  <p className="mbs-2 max-w-[52ch] text-copy text-surface/65">
                     {item.body}
                   </p>
                 ) : null}
@@ -476,32 +506,37 @@ function RealisationsMethod({ block }: { readonly block: StepsBlock }) {
 }
 
 /** Closing band: the contact CTA to the cleared contact page. */
-function RealisationsContactCta({ block }: { readonly block: ContactCtaBlock }) {
+function RealisationsContactCta({
+  block,
+}: {
+  readonly block: ContactCtaBlock
+}) {
   return (
-    <section aria-labelledby="realisations-contact" className="bg-orange text-ink">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-8 px-5 py-16 md:flex-row md:items-end md:justify-between md:px-10 md:py-20">
+    <section
+      aria-labelledby="realisations-contact"
+      className="bg-orange text-ink"
+    >
+      <div
+        className={`${SHELL} flex flex-col gap-8 py-section md:flex-row md:items-end md:justify-between`}
+      >
         <div>
           <h2
             id="realisations-contact"
-            className="max-w-[24ch] text-[clamp(28px,3.4vw,46px)] leading-[1.05] font-light tracking-[-0.03em]"
+            className="max-w-[24ch] text-title-sm text-balance"
           >
             {block.title}
           </h2>
           {block.body ? (
-            <p className="mt-4 max-w-[48ch] text-[14px] leading-relaxed text-ink">
+            <p className="mbs-4 max-w-[48ch] text-copy text-ink">
               {block.body}
             </p>
           ) : null}
         </div>
 
         {block.link ? (
-          <Link
-            href={block.link.href}
-            className="inline-flex w-fit items-center gap-2 rounded-full bg-ink px-6 py-3 text-[13px] font-medium text-surface transition-colors hover:bg-surface hover:text-ink"
-          >
+          <CtaLink href={block.link.href} variant="on-accent" className="w-fit">
             {block.link.label}
-            <span aria-hidden="true">→</span>
-          </Link>
+          </CtaLink>
         ) : null}
       </div>
     </section>
@@ -516,7 +551,9 @@ export function RealisationsPage({
   readonly page: PageDocument & { readonly title: string }
   readonly domains: readonly DomainDocument[]
 }) {
-  const hero = page.blocks.find((block): block is HeroBlock => block.kind === "hero")
+  const hero = page.blocks.find(
+    (block): block is HeroBlock => block.kind === "hero"
+  )
   const intro = page.blocks.find(
     (block): block is IntroBlock => block.kind === "intro"
   )
@@ -533,17 +570,40 @@ export function RealisationsPage({
       {contentBlocks.map((block, index) => {
         switch (block.kind) {
           case "domaines":
-            return <RealisationsServices key={`domaines-${index}`} block={block} domains={domains} />
+            return (
+              <RealisationsServices
+                key={`domaines-${index}`}
+                block={block}
+                domains={domains}
+              />
+            )
           case "qualifications":
-            return <RealisationsQualifications key={`qualifications-${index}`} block={block} />
+            return (
+              <RealisationsQualifications
+                key={`qualifications-${index}`}
+                block={block}
+              />
+            )
           case "credentials":
-            return <RealisationsReferences key={`references-${index}`} block={block} />
+            return (
+              <RealisationsReferences
+                key={`references-${index}`}
+                block={block}
+              />
+            )
           case "sections":
-            return <RealisationsDocumentation key={`documentation-${index}`} block={block} />
+            return (
+              <RealisationsDocumentation
+                key={`documentation-${index}`}
+                block={block}
+              />
+            )
           case "steps":
             return <RealisationsMethod key={`methode-${index}`} block={block} />
           case "contact-cta":
-            return <RealisationsContactCta key={`contact-${index}`} block={block} />
+            return (
+              <RealisationsContactCta key={`contact-${index}`} block={block} />
+            )
           default:
             // A block this trame does not know is omitted, never replaced by a
             // placeholder (DEV-006). #30 keeps the union and the renderer in sync.

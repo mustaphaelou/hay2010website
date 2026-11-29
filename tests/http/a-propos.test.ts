@@ -1,13 +1,17 @@
+import type { HTMLElement } from "node-html-parser"
 import { describe, expect, it } from "vitest"
 
 import {
   assertCanonicalDocument,
   assertNotFoundDocument,
+  elementChildren,
   fetchPage,
+  fetchStylesheets,
   findAnalyticsSignals,
   findConsentBanners,
   findTrackingCookies,
   isFrench,
+  mediaBlocks,
   textOf,
 } from "./helpers"
 import { scenario } from "./scenarios"
@@ -21,15 +25,187 @@ import { scenario } from "./scenarios"
  *   page links to no unpublished certifications section;
  * - metadata is unique, French and carries no unverified claim.
  *
+ * Ticket #63 additionally pins the page on the shared interaction and layout
+ * system: the closing CTA is the accent-surface Button rendered as a link, the
+ * certifications extension link stays absent while its P2 rubrique is gated,
+ * every band uses the fluid page shell, the type roles come from the rem-bounded
+ * scale with body copy at 15 px or more, and the chapter indices are tabular.
+ *
  * The expected wording comes from the decided documents
  * (docs/company/facts-register.md §5.3, docs/spec/p1-website-build.md
- * "Static rubriques"), not from the fixture corpus under test.
+ * "Static rubriques"), not from the fixture corpus under test. Styles are read
+ * from the served stylesheet, never from a list of class names.
  */
 
 const A_PROPOS = "/a-propos"
 
 /** The scenario where À propos is closed proves the gate from the other side. */
 const A_PROPOS_GATED = scenario.gatedRoutes.includes(A_PROPOS)
+
+/** One rule the served stylesheet applies through a class an element carries. */
+interface AppliedRule {
+  /** The `@media` query the rule sits in, or `null` at the top level. */
+  readonly condition: string | null
+  /** The interaction state the selector targets. */
+  readonly state: "base" | "hover" | "active"
+  readonly declarations: ReadonlyMap<string, string>
+}
+
+/** Escape one class name the way the compiled selector escapes it. */
+function escapeSelector(className: string): string {
+  return className.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, "\\$1")
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+/** Parse a declaration block into a property map (values hold no `;`). */
+function declarationsOf(body: string): Map<string, string> {
+  const declarations = new Map<string, string>()
+  for (const part of body.split(";")) {
+    const separator = part.indexOf(":")
+    if (separator < 0) continue
+    declarations.set(
+      part.slice(0, separator).trim(),
+      part.slice(separator + 1).trim()
+    )
+  }
+  return declarations
+}
+
+// The production stylesheet is large; read its media blocks once per document.
+let cachedMedia: {
+  css: string
+  blocks: ReturnType<typeof mediaBlocks>
+} | null = null
+
+function mediaFor(css: string): ReturnType<typeof mediaBlocks> {
+  if (cachedMedia?.css !== css) cachedMedia = { css, blocks: mediaBlocks(css) }
+  return cachedMedia.blocks
+}
+
+/**
+ * Every rule the served stylesheet applies to an element through the classes it
+ * actually carries — at rest and in its `:hover` / `:active` states, tagged with
+ * the `@media` query each one sits in.
+ *
+ * This is the element's compiled-style contract, not a class-name list: the
+ * test reads the element the page served and the stylesheet the browser got.
+ */
+function appliedRules(css: string, element: HTMLElement): AppliedRule[] {
+  const classes = (element.getAttribute("class") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+  const media = mediaFor(css)
+  const rules: AppliedRule[] = []
+
+  for (const className of classes) {
+    const selector = escapeRegExp(escapeSelector(className))
+    const pattern = new RegExp(
+      `\\.${selector}(?::(hover|active))?\\s*\\{([^}]*)\\}`,
+      "g"
+    )
+    for (const match of css.matchAll(pattern)) {
+      const state: AppliedRule["state"] =
+        (match[1] as AppliedRule["state"] | undefined) ?? "base"
+      // Nested blocks also contain their children, so the shortest matching
+      // query is the innermost — the one whose condition actually applies.
+      const condition =
+        media
+          .filter((block) => block.body.includes(match[0]))
+          .map((block) => block.condition)
+          .sort((left, right) => left.length - right.length)[0] ?? null
+      rules.push({ condition, state, declarations: declarationsOf(match[2]) })
+    }
+  }
+
+  return rules
+}
+
+/** Declarations an element receives at rest from its own classes, last wins. */
+function baseDeclarations(
+  css: string,
+  element: HTMLElement
+): Map<string, string> {
+  const declarations = new Map<string, string>()
+  for (const rule of appliedRules(css, element)) {
+    if (rule.state !== "base" || rule.condition !== null) continue
+    for (const [property, value] of rule.declarations) {
+      declarations.set(property, value)
+    }
+  }
+  return declarations
+}
+
+/** The nearest declaration of `property`, walking up the served element tree. */
+function inheritedDeclaration(
+  css: string,
+  element: HTMLElement,
+  property: string
+): string | null {
+  let node: HTMLElement | null = element
+  while (node) {
+    const value = baseDeclarations(css, node).get(property)
+    if (value) return value
+    node = node.parentNode as HTMLElement | null
+  }
+  return null
+}
+
+/** First definition of one custom property in the served stylesheet. */
+function customProperty(css: string, name: string): string | null {
+  const pattern = new RegExp(
+    `(?:^|[;{])\\s*${escapeRegExp(name)}\\s*:\\s*([^;}]+)`
+  )
+  return pattern.exec(css)?.[1].trim() ?? null
+}
+
+/** Resolve a `var(--x)` chain against the served stylesheet. */
+function resolveValue(css: string, value: string, depth = 0): string {
+  if (depth > 8 || !value.includes("var(")) return value
+  return value.replace(/var\(\s*(--[\w-]+)\s*\)/g, (token, name: string) => {
+    const declared = customProperty(css, name)
+    return declared === null ? token : resolveValue(css, declared, depth + 1)
+  })
+}
+
+/** Evaluate a length the suite can read: `rem`, `px`, or `calc(rem * n)`. */
+function lengthInPx(value: string): number | null {
+  const trimmed = value.trim()
+  const rem = /^(-?[\d.]+)rem$/.exec(trimmed)
+  if (rem) return Number(rem[1]) * 16
+  const px = /^(-?[\d.]+)px$/.exec(trimmed)
+  if (px) return Number(px[1])
+  const scaled = /^calc\(\s*(-?[\d.]+)rem\s*\*\s*([\d.]+)\s*\)$/.exec(trimmed)
+  if (scaled) return Number(scaled[1]) * Number(scaled[2]) * 16
+  return null
+}
+
+/** The three arguments of a `clamp()`, or `null` for any other value. */
+function clampParts(value: string): [string, string, string] | null {
+  const match = /^clamp\(\s*([^,]+),\s*([^,]+),\s*([^)]+)\)$/.exec(value.trim())
+  return match ? [match[1].trim(), match[2].trim(), match[3].trim()] : null
+}
+
+/** The sections of the À propos trame, in document order. */
+function sectionsOf(main: HTMLElement): HTMLElement[] {
+  return elementChildren(main).filter(
+    (element) => element.tagName === "SECTION"
+  )
+}
+
+/** The stylesheet the À propos page ships, as one document. */
+async function aProposCss(): Promise<string> {
+  const page = await fetchPage(A_PROPOS)
+  expect(
+    page.status,
+    `À propos must be served in scenario "${scenario.name}"`
+  ).toBe(200)
+  return (await fetchStylesheets(page))
+    .map((stylesheet) => stylesheet.text)
+    .join("\n")
+}
 
 /** Required sections, in the order the spec fixes for the À propos trame. */
 const REQUIRED_SECTIONS = [
@@ -40,7 +216,10 @@ const REQUIRED_SECTIONS = [
 
 async function fetchOpenAPropos() {
   const page = await fetchPage(A_PROPOS)
-  expect(page.status, `À propos must be served in scenario "${scenario.name}"`).toBe(200)
+  expect(
+    page.status,
+    `À propos must be served in scenario "${scenario.name}"`
+  ).toBe(200)
   return { page, canonical: assertCanonicalDocument(page) }
 }
 
@@ -100,10 +279,14 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
           heading === required ? [...indexes, index] : indexes,
         []
       )
-      expect(matches, `section « ${required} » must render exactly once`).toHaveLength(1)
-      expect(matches[0], `section « ${required} » is out of order`).toBeGreaterThan(
-        previousIndex
-      )
+      expect(
+        matches,
+        `section « ${required} » must render exactly once`
+      ).toHaveLength(1)
+      expect(
+        matches[0],
+        `section « ${required} » is out of order`
+      ).toBeGreaterThan(previousIndex)
       previousIndex = matches[0]
     }
 
@@ -111,7 +294,9 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
     for (const heading of canonical.main.querySelectorAll("h2")) {
       const id = heading.getAttribute("id")
       expect(id, "every h2 must carry an id").toBeTruthy()
-      expect(heading.closest("section")?.getAttribute("aria-labelledby")).toBe(id)
+      expect(heading.closest("section")?.getAttribute("aria-labelledby")).toBe(
+        id
+      )
     }
   })
 
@@ -127,7 +312,9 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
       "Postes de transformation",
       "CFO/CFA",
     ]) {
-      expect(mainText, `the activity section must name ${service}`).toContain(service)
+      expect(mainText, `the activity section must name ${service}`).toContain(
+        service
+      )
     }
 
     // Base is Rabat (facts register §2.1); national coverage is not confirmed,
@@ -256,9 +443,10 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
       const other = await fetchPage(route)
       expect(other.status, `${route} must be served in this scenario`).toBe(200)
       const canonical = assertCanonicalDocument(other)
-      expect(canonical.title, `title of ${route} collides with À propos`).not.toBe(
-        title
-      )
+      expect(
+        canonical.title,
+        `title of ${route} collides with À propos`
+      ).not.toBe(title)
       expect(
         canonical.description,
         `description of ${route} collides with À propos`
@@ -300,8 +488,284 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
       /lorem ipsum|à venir|coming soon|bientôt disponible|placeholder|TODO/i
     )
   })
-
 })
+
+describe.skipIf(A_PROPOS_GATED)(
+  `À propos — shared CTAs, fluid shell and type (${scenario.name})`,
+  () => {
+    it("closes on the shared accent-surface Button rendered as a link", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const sections = sectionsOf(canonical.main)
+      const cta = sections[sections.length - 1]
+      if (!cta) throw new Error("the À propos trame must close on its CTA band")
+
+      // The CTA navigates to the published contact page.
+      const button = cta.querySelector('a[data-slot="button"]')
+      expect(
+        button,
+        "the closing CTA must be the shared Button primitive"
+      ).not.toBeNull()
+      expect(
+        button?.tagName,
+        "a navigational CTA must render as an anchor, not a native button"
+      ).toBe("A")
+      expect(button?.getAttribute("href")).toBe("/contact")
+      expect(
+        button?.getAttribute("data-variant"),
+        "the orange band needs the accent-surface pill variant"
+      ).toBe("on-accent")
+      expect(textOf(button as HTMLElement).length).toBeGreaterThan(0)
+
+      // The trailing arrow is the brand's vector icon, not a text glyph.
+      const arrow = button?.querySelector('svg[data-icon="inline-end"]')
+      expect(
+        arrow,
+        "the CTA must carry its trailing vector arrow"
+      ).not.toBeNull()
+      expect(
+        arrow?.getAttribute("stroke-width"),
+        "the brand arrow is drawn at a 1.4 stroke"
+      ).toBe("1.4")
+
+      // A 44 px pointer target, read back from the served stylesheet.
+      const css = await aProposCss()
+      const minHeight = baseDeclarations(css, button as HTMLElement).get(
+        "min-height"
+      )
+      expect(minHeight, "the CTA must declare a minimum height").toBeTruthy()
+      expect(
+        lengthInPx(resolveValue(css, minHeight as string)),
+        "every CTA target is at least 44 px tall"
+      ).toBe(44)
+    })
+
+    it("compiles the CTA as a white-with-ink hover and a safe press response", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const button = canonical.main.querySelector('a[data-variant="on-accent"]')
+      if (!button) throw new Error("the contact CTA must render")
+      const css = await aProposCss()
+      const rules = appliedRules(css, button)
+
+      // Hover is reachable on a fine pointer only, and it flips the ink pill to
+      // a white field with an ink label (brand §2.2: never white on orange).
+      const fineHover = /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+      const hoverRules = rules.filter(
+        (rule) =>
+          rule.state === "hover" &&
+          rule.condition !== null &&
+          fineHover.test(rule.condition)
+      )
+      const hoverBackground = hoverRules
+        .map((rule) => rule.declarations.get("background-color"))
+        .find((value): value is string => Boolean(value))
+      const hoverColor = hoverRules
+        .map((rule) => rule.declarations.get("color"))
+        .find((value): value is string => Boolean(value))
+      expect(
+        hoverBackground,
+        "the CTA must answer a fine-pointer hover"
+      ).toBeTruthy()
+      expect(
+        hoverColor,
+        "the CTA label must change with the hover field"
+      ).toBeTruthy()
+      expect(
+        resolveValue(css, hoverBackground as string),
+        "the hovered pill is the brand white field"
+      ).toBe("#fff")
+      expect(
+        resolveValue(css, hoverColor as string),
+        "the hovered label is the brand ink"
+      ).toBe("#111217")
+
+      // Press feedback is a small scale, declared only for visitors who accept
+      // motion so a reduced-motion press is not a jump.
+      const motionSafe = /\(prefers-reduced-motion:\s*no-preference\)/
+      const pressRules = rules.filter(
+        (rule) =>
+          rule.state === "active" &&
+          rule.condition !== null &&
+          motionSafe.test(rule.condition)
+      )
+      const scale = pressRules
+        .map((rule) => rule.declarations.get("scale"))
+        .find((value): value is string => Boolean(value))
+      expect(scale, "the CTA must answer a press").toBe(".97")
+
+      // The transition names its properties at the 150 ms press budget.
+      const transition = baseDeclarations(css, button).get(
+        "transition-property"
+      )
+      expect(
+        transition,
+        "the CTA transition must name its properties"
+      ).toBeTruthy()
+      expect(transition).not.toMatch(/\ball\b/)
+      for (const property of [
+        "color",
+        "background-color",
+        "border-color",
+        "box-shadow",
+        "scale",
+      ]) {
+        expect(transition, `the transition must cover ${property}`).toContain(
+          property
+        )
+      }
+    })
+
+    it("keeps the certifications extension link absent while its rubrique is gated", async () => {
+      const { canonical } = await fetchOpenAPropos()
+
+      // IA §Références et partenaires: the canonical link renders only once the
+      // P2 rubrique is published AND has a page document. Every scenario of the
+      // suite keeps that page document closed, so nothing may render.
+      expect(
+        canonical.main.querySelectorAll('a[href="/references-et-partenaires"]')
+      ).toHaveLength(0)
+      expect(textOf(canonical.main)).not.toMatch(/références et partenaires/i)
+
+      const compliance = sectionsOf(canonical.main).find((section) => {
+        const heading = section.querySelector("h2")
+        return (
+          heading !== null &&
+          textOf(heading) === "Qualité, sécurité et conformité"
+        )
+      })
+      if (!compliance)
+        throw new Error("the qualité/sécurité/conformité chapter must render")
+      expect(
+        compliance.querySelectorAll("a"),
+        "a gated certifications chapter must carry no link"
+      ).toHaveLength(0)
+      expect(compliance.querySelectorAll("button")).toHaveLength(0)
+
+      // Whatever CTAs the page does render are the shared primitive: no
+      // hand-rolled anchor survives on the page.
+      const anchors = canonical.main.querySelectorAll("a[href]")
+      expect(anchors.length).toBeGreaterThan(0)
+      for (const anchor of anchors) {
+        expect(
+          anchor.getAttribute("data-slot"),
+          "every À propos anchor must be the shared Button primitive"
+        ).toBe("button")
+      }
+    })
+
+    it("lays every band on the shared fluid page shell", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const css = await aProposCss()
+      const pageWidth = resolveValue(css, "var(--container-page)")
+      const gutter = resolveValue(css, "var(--spacing-gutter)")
+      const rhythm = resolveValue(css, "var(--spacing-section)")
+      expect(pageWidth, "the page container is the shared 1440 px token").toBe(
+        "90rem"
+      )
+
+      const sections = sectionsOf(canonical.main)
+      expect(sections.length).toBeGreaterThanOrEqual(5)
+
+      for (const section of sections) {
+        const heading = section.querySelector("h1, h2")
+        const shell = section.querySelectorAll("*").find((element) => {
+          const declarations = baseDeclarations(css, element)
+          const maxWidth = declarations.get("max-width")
+          const paddingInline = declarations.get("padding-inline")
+          const paddingBlock = declarations.get("padding-block")
+          return (
+            maxWidth !== undefined &&
+            resolveValue(css, maxWidth) === pageWidth &&
+            paddingInline !== undefined &&
+            resolveValue(css, paddingInline) === gutter &&
+            paddingBlock !== undefined &&
+            resolveValue(css, paddingBlock) === rhythm
+          )
+        })
+        expect(
+          shell,
+          `the band « ${heading ? textOf(heading) : section.tagName.toLowerCase()} » must use max-w-page, px-gutter and py-section`
+        ).toBeDefined()
+      }
+    })
+
+    it("takes every type role from the rem-bounded fluid scale, body copy at 15 px or more", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const css = await aProposCss()
+      const typed = canonical.main.querySelectorAll("h1, h2, h3, p")
+      expect(typed.length).toBeGreaterThan(8)
+
+      for (const element of typed) {
+        const declared = inheritedDeclaration(css, element, "font-size")
+        expect(
+          declared,
+          `<${element.tagName.toLowerCase()}> must take its size from the shared scale`
+        ).toBeTruthy()
+        const value = resolveValue(css, declared as string)
+        const bounds = clampParts(value)
+        if (bounds) {
+          // Zoom-safe: both ends in the reader's rem, and the preferred value
+          // keeps a rem term instead of a bare `vw` that ignores the font size.
+          expect(bounds[0], `lower bound must be rem: ${value}`).toMatch(/rem$/)
+          expect(bounds[2], `upper bound must be rem: ${value}`).toMatch(/rem$/)
+          expect(
+            bounds[1],
+            `preferred value must keep a rem term: ${value}`
+          ).toMatch(/rem/)
+        } else {
+          expect(value, `fixed sizes must be rem: ${value}`).toMatch(
+            /^-?[\d.]+rem$/
+          )
+        }
+      }
+
+      // Brand §2.3: body copy never below 15 px. The aria-hidden chapter index
+      // is a meta numeral, not body copy, so it is excluded from the floor.
+      for (const paragraph of canonical.main.querySelectorAll("p")) {
+        if (paragraph.getAttribute("aria-hidden") === "true") continue
+        const declared = inheritedDeclaration(css, paragraph, "font-size")
+        expect(declared).toBeTruthy()
+        const value = resolveValue(css, declared as string)
+        const minimum = clampParts(value)?.[0] ?? value
+        const size = lengthInPx(minimum)
+        expect(size, `unreadable font size: ${value}`).not.toBeNull()
+        expect(
+          size as number,
+          `body copy must be at least 15 px: ${textOf(paragraph).slice(0, 40)}`
+        ).toBeGreaterThanOrEqual(15)
+      }
+    })
+
+    it("sets the chapter indices as tabular numerals in the meta scale", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const css = await aProposCss()
+
+      const indices = canonical.main
+        .querySelectorAll('p[aria-hidden="true"]')
+        .filter((element) => /^\d{2}$/.test(textOf(element)))
+      expect(
+        indices,
+        "the three chapters must each carry their two-digit index"
+      ).toHaveLength(3)
+
+      for (const index of indices) {
+        const numeric = appliedRules(css, index)
+          .filter((rule) => rule.state === "base" && rule.condition === null)
+          .some(
+            (rule) =>
+              rule.declarations.get("--tw-numeric-spacing") ===
+                "tabular-nums" ||
+              (rule.declarations
+                .get("font-variant-numeric")
+                ?.includes("tabular-nums") ??
+                false)
+          )
+        expect(numeric, "chapter numerals must not shift between values").toBe(
+          true
+        )
+      }
+    })
+  }
+)
 
 describe.runIf(A_PROPOS_GATED)(`À propos gate (${scenario.name})`, () => {
   it("returns the branded 404 while the rubrique is closed", async () => {
