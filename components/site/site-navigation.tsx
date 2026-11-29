@@ -95,15 +95,22 @@ export function SiteNavigation({
               key={item.key}
               href={item.href}
               aria-current={current ? "page" : undefined}
-              className="relative inline-flex items-center py-1.5 text-sm font-medium text-body transition-colors hover:text-ink aria-[current=page]:text-ink"
+              className="relative inline-flex min-h-11 items-center text-sm font-medium text-body transition-[color,opacity] duration-150 ease-out hover:text-ink active:text-ink active:opacity-70 aria-[current=page]:text-ink"
             >
-              {item.label}
-              {current ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 -bottom-px h-px bg-ink"
-                />
-              ) : null}
+              {/*
+               * The underline is anchored to the label, not to the padded link
+               * box: the link's 44 px hit area grows around the text while the
+               * rule keeps its exact 1 px position 6 px under the label (#59).
+               */}
+              <span className="relative">
+                {item.label}
+                {current ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 -bottom-[7px] h-px bg-ink"
+                  />
+                ) : null}
+              </span>
             </Link>
           )
         })}

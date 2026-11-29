@@ -251,6 +251,55 @@
 }
 
 /*
+ * Skip link — the first tab stop of every document (#59).
+ *
+ * The previous implementation paired `sr-only` with `focus:not-sr-only`, and
+ * `not-sr-only` restores `position: static`: focusing the link injected it into
+ * the header flow and pushed the whole page down. The link is fixed from the
+ * start instead, and only its clipped, visually-hidden state changes on focus.
+ * A fixed box never participates in flow, so revealing it cannot shift the
+ * sticky header or `<main>`.
+ *
+ * It floats over the sticky header (which paints at z 40) at the page gutter as
+ * an ink pill. The global `:focus-visible` ring supplies the 2 px width and
+ * 2 px offset; only its colour is overridden, because the pill's own
+ * `currentColor` is paper and a paper ring would disappear on the white bar.
+ */
+[data-skip-link] {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: var(--spacing-gutter);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-skip-link]:focus-visible {
+  inline-size: auto;
+  block-size: auto;
+  min-block-size: 2.75rem;
+  margin: 0;
+  padding-block: 0.75rem;
+  padding-inline: 1.25rem;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  border-radius: 9999px;
+  background-color: var(--color-ink);
+  color: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  outline-color: var(--color-ink);
+}
+
+/*
  * Full-screen mobile drawer: native <dialog> styled to cover the viewport.
  *
  * Opening a modal locks the page by CSS, not by a script writing
