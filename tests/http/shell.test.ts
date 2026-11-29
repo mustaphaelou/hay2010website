@@ -24,6 +24,44 @@ function expectMatch(haystack: string, pattern: RegExp, description: string) {
 }
 
 /**
+ * Every balanced block opened by an at-rule whose prelude matches `atRule`.
+ *
+ * The compiled stylesheet nests rules and other at-rules inside the motion
+ * query, so a flat regex cannot see the declarations it contains. Scanning the
+ * braces returns the block itself, and the assertion stays a CSS contract
+ * rather than a snapshot of Tailwind's minified output.
+ */
+function cssBlocks(css: string, atRule: RegExp): string[] {
+  const blocks: string[] = []
+  const scanner = new RegExp(atRule.source, "g")
+  let match: RegExpExecArray | null
+
+  while ((match = scanner.exec(css)) !== null) {
+    const open = css.indexOf("{", match.index)
+    if (open === -1) break
+
+    let depth = 0
+    let end = -1
+    for (let index = open; index < css.length; index += 1) {
+      if (css[index] === "{") depth += 1
+      else if (css[index] === "}") {
+        depth -= 1
+        if (depth === 0) {
+          end = index
+          break
+        }
+      }
+    }
+    if (end === -1) break
+
+    blocks.push(css.slice(open, end + 1))
+    scanner.lastIndex = end + 1
+  }
+
+  return blocks
+}
+
+/**
  * The shell suite (#20, extended by #21).
  *
  * It runs for every fixture scenario, so the nav/footer assertions follow the
@@ -208,7 +246,6 @@ describe(`root shell over HTTP (${scenario.name})`, () => {
     expect(html.getAttribute("class") ?? "").not.toMatch(/(^|\s)dark(\s|$)/)
     expect(page.html).not.toContain("next-themes")
   })
-
 })
 
 describe("privacy surface over HTTP", () => {
@@ -397,6 +434,89 @@ describe("brand and accessibility styling", () => {
       "the arrow nudge must be stationary under reduced motion"
     ).toMatch(
       /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
+    )
+  })
+})
+
+/**
+ * Shared chrome interactions (#59).
+ *
+ * These are compiled-CSS contracts, not class-name lists: the skip link's
+ * positioning strategy is read from the rule that the served element opts into
+ * with `data-skip-link`, and the interaction guards are read from the media
+ * queries Tailwind emits around the hover and press utilities.
+ */
+describe("shared chrome interaction styling", () => {
+  it("keeps the skip link a fixed first tab stop above the sticky header", async () => {
+    const page = await fetchPage("/")
+    // `assertCanonicalDocument` fails if the skip link is not the first
+    // focusable element of the document.
+    const canonical = assertCanonicalDocument(page)
+    const skipLink = canonical.skipLink
+
+    expect(
+      skipLink.getAttribute("data-skip-link"),
+      "the skip link must carry the position hook"
+    ).not.toBeNull()
+
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    // The hidden state is clipped, never removed from flow: the link is
+    // `position: fixed` from the start, so revealing it on Tab cannot push the
+    // sticky header or <main> down (the #59 layout-shift defect).
+    const hidden = css.match(/\[data-skip-link\]\s*\{[^}]*\}/)?.[0] ?? ""
+    expect(hidden, "the skip link must have a base rule").not.toBe("")
+    expectMatch(
+      hidden,
+      /position:\s*fixed/,
+      "the skip link must stay out of flow"
+    )
+    expect(hidden, "a hidden skip link must still be focusable").not.toMatch(
+      /display:\s*none/
+    )
+    expect(hidden, "a hidden skip link must stay in the a11y tree").not.toMatch(
+      /visibility:\s*hidden/
+    )
+
+    // The sticky header paints at z-index 40; the pill must sit above it.
+    const zIndex = Number(hidden.match(/z-index:\s*(-?\d+)/)?.[1] ?? NaN)
+    expect(
+      Number.isFinite(zIndex) && zIndex > 40,
+      `the skip link must paint above the header, got z-index ${zIndex}`
+    ).toBe(true)
+
+    const focus =
+      css.match(/\[data-skip-link\]:focus-visible\s*\{[^}]*\}/)?.[0] ?? ""
+    expect(
+      focus,
+      "the skip link must reveal itself on keyboard focus"
+    ).not.toBe("")
+    expectMatch(focus, /clip-path:\s*none/, "focus must un-clip the skip link")
+  })
+
+  it("gates hover on a fine pointer and press motion on the motion preference", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    expectMatch(
+      css,
+      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/,
+      "hover must be reserved for a fine pointer"
+    )
+    const motionBlocks = cssBlocks(
+      css,
+      /@media\s*\(prefers-reduced-motion:\s*no-preference\)/
+    )
+    expect(
+      motionBlocks.some((block) => /\bscale:\s*0?\.97\b/.test(block)),
+      "press scale must live inside a no-preference query"
+    ).toBe(true)
+    expect(css, "transitions must name their properties").not.toMatch(
+      /transition-property:\s*all/
     )
   })
 })
