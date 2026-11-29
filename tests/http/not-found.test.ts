@@ -1,12 +1,136 @@
+import type { HTMLElement } from "node-html-parser"
 import { describe, expect, it } from "vitest"
 
 import {
   assertCanonicalDocument,
   assertNotFoundDocument,
   fetchPage,
+  fetchStylesheets,
+  mediaBlockBodies,
+  textOf,
 } from "./helpers"
 import { scenario, UNKNOWN_ROUTE } from "./scenarios"
 import { expectLinks, internalLinksIn } from "./surfaces"
+
+/*
+ * Compiled-CSS helpers for the #67 contracts. The seam is the served document:
+ * a class only counts once the stylesheet that ships with the page declares the
+ * behaviour, so these helpers read a served element's classes and resolve the
+ * rules generated for them instead of asserting a class list.
+ */
+
+interface CssRule {
+  readonly selector: string
+  readonly body: string
+}
+
+function cssRules(css: string): CssRule[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((match) => ({
+    selector: match[1].replace(/\s+/gu, ""),
+    body: match[2],
+  }))
+}
+
+function classTokens(element: HTMLElement): string[] {
+  return (element.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean)
+}
+
+function escapedClass(token: string): string {
+  return token.replace(/[^a-zA-Z0-9_-]/gu, (character) => `\\${character}`)
+}
+
+function rulesForClasses(css: string, classes: readonly string[]): CssRule[] {
+  const bases = classes.map((token) => `.${escapedClass(token)}`)
+  return cssRules(css).filter((rule) =>
+    rule.selector
+      .split(/(?<!\\),/u)
+      .map((selector) => selector.trim())
+      .some((selector) =>
+        bases.some(
+          (base) => selector === base || selector.startsWith(`${base}:`)
+        )
+      )
+  )
+}
+
+function declarationsForClasses(
+  css: string,
+  classes: readonly string[]
+): string {
+  return rulesForClasses(css, classes)
+    .map((rule) => rule.body)
+    .join(";")
+}
+
+function declarations(block: string, property: string): string[] {
+  const pattern = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "gu")
+  return [...block.matchAll(pattern)].map((match) => match[1].trim())
+}
+
+function cssVariable(css: string, name: string): string {
+  const pattern = new RegExp(`(?:^|[{;])\\s*${name}\\s*:\\s*([^;}]+)`, "u")
+  const value = pattern.exec(css)?.[1]?.trim()
+  if (!value) throw new Error(`the served stylesheet does not declare ${name}`)
+  return value
+}
+
+function lengthPx(
+  value: string,
+  css: string,
+  edge: "min" | "max" = "min"
+): number {
+  const trimmed = value.trim()
+  const variable = /^var\((--[a-z0-9-]+)\)$/iu.exec(trimmed)
+  if (variable) return lengthPx(cssVariable(css, variable[1]), css, edge)
+  const spacing = /^calc\(var\(--spacing\)\s*\*\s*([0-9.]+)\)$/u.exec(trimmed)
+  if (spacing) {
+    return Number(spacing[1]) * lengthPx(cssVariable(css, "--spacing"), css)
+  }
+  const clamp = /^clamp\(([\s\S]+)\)$/u.exec(trimmed)
+  if (clamp) {
+    const parts = clamp[1].split(",").map((part) => part.trim())
+    if (parts.length !== 3) throw new Error(`unexpected clamp(): ${value}`)
+    return lengthPx(edge === "max" ? parts[2] : parts[0], css)
+  }
+  const length = /^(-?[0-9.]+)(rem|px)$/u.exec(trimmed)
+  if (!length) throw new Error(`cannot resolve a CSS length: ${value}`)
+  return Number(length[1]) * (length[2] === "rem" ? 16 : 1)
+}
+
+/** A `--text-*` role: a rem-bounded clamp with a `rem + vw` preferred value. */
+function typeRoleOf(
+  element: HTMLElement,
+  css: string
+): { token: string; min: number; max: number } {
+  const block = declarationsForClasses(css, classTokens(element))
+  const [fontSize] = declarations(block, "font-size")
+  if (!fontSize) {
+    throw new Error(
+      `the served element declares no font size: ${element.toString().slice(0, 120)}`
+    )
+  }
+  const token = /^var\((--text-[a-z-]+)\)$/u.exec(fontSize)
+  if (!token) {
+    throw new Error(
+      `the font size must come from the shared --text-* scale, got ${fontSize}`
+    )
+  }
+  const value = cssVariable(css, token[1])
+  const clamp = /^clamp\(([^,]+),\s*([^,]+),\s*([^)]+)\)$/u.exec(value)
+  if (!clamp) throw new Error(`${token[1]} is not a clamp(): ${value}`)
+  const [, min, preferred, max] = clamp.map((part) => part.trim())
+  expect(min, `${token[1]} must bound its minimum in rem`).toMatch(/rem$/)
+  expect(max, `${token[1]} must bound its maximum in rem`).toMatch(/rem$/)
+  expect(
+    preferred,
+    `${token[1]} must carry a rem term so zoom and the reader font size scale it`
+  ).toMatch(/rem/)
+  return {
+    token: token[1],
+    min: lengthPx(min, css),
+    max: lengthPx(max, css),
+  }
+}
 
 /**
  * The 404 page over HTTP — ticket #21 acceptance:
@@ -34,10 +158,14 @@ describe(`not-found page (${scenario.name})`, () => {
     assertNotFoundDocument(page)
 
     const heading = page.document.querySelector("h1")?.text ?? ""
-    expect(heading.length, "the 404 page must explain itself").toBeGreaterThan(0)
+    expect(heading.length, "the 404 page must explain itself").toBeGreaterThan(
+      0
+    )
 
     // The links back live in the 404 content's own navigation.
-    const backNav = page.document.querySelector('main nav[aria-label="Retour aux rubriques"]')
+    const backNav = page.document.querySelector(
+      'main nav[aria-label="Retour aux rubriques"]'
+    )
     expect(backNav, "the 404 page must offer a way back").not.toBeNull()
 
     if (!backNav) throw new Error("missing 404 back navigation")
@@ -53,7 +181,9 @@ describe(`not-found page (${scenario.name})`, () => {
     if (!main) throw new Error("missing main landmark")
     const mainHrefs = internalLinksIn(main).map((link) => link.href)
     for (const gated of scenario.gatedRoutes) {
-      expect(mainHrefs, `the 404 page must not link ${gated}`).not.toContain(gated)
+      expect(mainHrefs, `the 404 page must not link ${gated}`).not.toContain(
+        gated
+      )
     }
   })
 
@@ -68,5 +198,161 @@ describe(`not-found page (${scenario.name})`, () => {
       ?.getAttribute("content")
       ?.toLowerCase()
     expect(robots ?? "").toContain("noindex")
+  })
+})
+
+describe(`404 — recovery links and fluid document (#67)`, () => {
+  it("routes back through the shared Button link primitive", async () => {
+    const page = await fetchPage(UNKNOWN_ROUTE)
+    assertNotFoundDocument(page)
+
+    const nav = page.document.querySelector(
+      'main nav[aria-label="Retour aux rubriques"]'
+    )
+    if (!nav) throw new Error("missing 404 back navigation")
+    const links = nav.querySelectorAll("a[href]")
+    expect(
+      links.length,
+      "every published rubrique gets exactly one way back"
+    ).toBe(scenario.navigation.length)
+
+    for (const link of links) {
+      expect(link.tagName, "the recovery control stays a link").toBe("A")
+      expect(
+        link.getAttribute("data-slot"),
+        "the shared Button primitive renders it"
+      ).toBe("button")
+      expect(
+        link.getAttribute("data-variant"),
+        "the underlined text-link shape"
+      ).toBe("link")
+      expect(
+        link.getAttribute("role"),
+        "Base UI's non-native button mode, as the homepage CTAs use"
+      ).toBe("button")
+
+      const arrow = link.querySelector('svg[data-icon="inline-end"]')
+      expect(arrow, "the link carries the brand vector arrow").not.toBeNull()
+      expect(
+        arrow?.getAttribute("stroke-width"),
+        "the 1.4 stroke of brand §2.6"
+      ).toBe("1.4")
+      expect(
+        arrow?.getAttribute("aria-hidden"),
+        "the arrow is decorative, not copy"
+      ).toBe("true")
+    }
+
+    expect(
+      page.document.querySelectorAll("main button"),
+      "the 404 offers links, never buttons"
+    ).toHaveLength(0)
+
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const linkClasses = classTokens(links[0])
+    const linkBlock = declarationsForClasses(css, linkClasses)
+
+    expect(
+      lengthPx(declarations(linkBlock, "min-height")[0] ?? "", css),
+      "a comfortable 44 px hit target, mobile included"
+    ).toBeGreaterThanOrEqual(44)
+    expect(
+      declarations(linkBlock, "-webkit-tap-highlight-color"),
+      "no tap-highlight flash when the link is tapped"
+    ).toContain("transparent")
+
+    const activeRule = rulesForClasses(css, linkClasses).find((rule) =>
+      rule.selector
+        .split(/(?<!\\),/u)
+        .some((selector) => selector.trim().endsWith(":active"))
+    )
+    expect(activeRule, "the recovery link must answer a press").toBeDefined()
+    const pressed = Number(declarations(activeRule?.body ?? "", "opacity")[0])
+    expect(pressed, "press feedback is a tactile opacity").toBeGreaterThan(0)
+    expect(pressed).toBeLessThan(1)
+
+    // The trailing arrow's forward nudge is the site-wide button behaviour
+    // (globals.css): fine pointers only, and switched off for reduced motion.
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(fineHover, "the arrow must move forward on a fine pointer").toMatch(
+      /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*translate(?:X)?\(2px\)/
+    )
+    const motionSafe = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    expect(motionSafe, "the arrow eases over the 150 ms brand curve").toMatch(
+      /\[data-slot=["']?button["']?\]\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transition:[^}]*transform[^}]*\.15s[^}]*var\(--ease-out\)/
+    )
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    expect(reduced, "reduced motion keeps the arrow still").toMatch(
+      /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
+    )
+  })
+
+  it("adopts the shared fluid shell and rem-bounded type scale", async () => {
+    const page = await fetchPage(UNKNOWN_ROUTE)
+    const canonical = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    const section = canonical.main.querySelector("section")
+    if (!section) throw new Error("the 404 body must be one section")
+    const shell = declarationsForClasses(css, classTokens(section))
+
+    const maxWidth = declarations(shell, "max-width")[0] ?? ""
+    expect(maxWidth, "the shared page width token").toBe(
+      "var(--container-page)"
+    )
+    expect(lengthPx(maxWidth, css), "1440 px page (§2.4)").toBe(1440)
+
+    const gutter = declarations(shell, "padding-inline")[0] ?? ""
+    expect(lengthPx(gutter, css, "min"), "20 px gutter at 390 px").toBe(20)
+    expect(lengthPx(gutter, css, "max"), "40 px gutter at 1440 px").toBe(40)
+
+    const rhythm = declarations(shell, "padding-block")[0] ?? ""
+    expect(lengthPx(rhythm, css, "min"), "64 px section rhythm").toBe(64)
+    expect(lengthPx(rhythm, css, "max"), "112 px section rhythm").toBe(112)
+
+    const heading = canonical.main.querySelector("h1")
+    if (!heading) throw new Error("the 404 page carries one h1")
+    const title = typeRoleOf(heading, css)
+    expect(title.token).toBe("--text-title")
+    expect(title.min, "the approved H2 floor").toBe(30)
+    expect(title.max, "the approved H2 ceiling").toBe(54)
+
+    const message = canonical.main
+      .querySelectorAll("p")
+      .find((paragraph) => /la page demandée/i.test(textOf(paragraph)))
+    if (!message) throw new Error("the 404 page explains itself")
+    const copy = typeRoleOf(message, css)
+    expect(copy.min, "body copy meets the 15 px floor").toBeGreaterThanOrEqual(
+      15
+    )
+
+    // The eyebrow labels are the one small role the ticket allows to stay
+    // small, and they still read through the shared scale.
+    const label = canonical.main
+      .querySelectorAll("p")
+      .find((paragraph) => /^erreur 404$/i.test(textOf(paragraph)))
+    if (!label) throw new Error("the 404 page carries its error label")
+    const labelFontSize = /^var\((--text-[a-z-]+)\)$/u.exec(
+      declarations(
+        declarationsForClasses(css, classTokens(label)),
+        "font-size"
+      )[0] ?? ""
+    )
+    expect(labelFontSize?.[1], "labels keep the small meta role").toBe(
+      "--text-label"
+    )
   })
 })

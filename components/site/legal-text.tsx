@@ -4,9 +4,17 @@ import type { ReactNode } from "react"
 import { frenchTypography } from "@/lib/legal/typography"
 import type { LegalInline, LegalParagraph } from "@/lib/legal/types"
 
-/** The one link style on a legal page (copper on paper, brand direction §2.2). */
+/**
+ * The one link style on a legal page (copper on paper, brand direction §2.2).
+ *
+ * Shared by the inline links, the identity mailboxes and the site link on both
+ * legal pages. The colour and the rule ease over the 150 ms brand budget on a
+ * fine pointer, the press drops the opacity, and a phone tap never flashes the
+ * browser's tap highlight (#67). Only the two properties the link changes are
+ * named — never `all`.
+ */
 export const legalLinkClassName =
-  "font-medium text-copper underline decoration-copper/40 underline-offset-4 transition-colors hover:decoration-copper"
+  "font-medium text-copper underline decoration-copper/40 underline-offset-4 transition-[color,text-decoration-color] duration-150 ease-out hover:decoration-copper active:opacity-70 [-webkit-tap-highlight-color:transparent]"
 
 /** Render one inline segment: a text run, a bold lead-in or a link. */
 function InlineSegment({ segment }: { segment: LegalInline }): ReactNode {
