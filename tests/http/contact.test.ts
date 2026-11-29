@@ -425,6 +425,13 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
       action.getAttribute("class") ?? "",
       "the address must stay selectable as plain text (no obfuscation)"
     ).toContain("select-text")
+
+    // The 44 px target is the shared primitive's compiled contract
+    // (`--spacing` is 0.25rem, so 11 × 0.25rem = 44 px), not a page local.
+    const css = await contactCss()
+    expect(css, "the shared pill height must compile to 44 px").toMatch(
+      /\.min-h-11\s*\{\s*min-height:\s*calc\(var\(--spacing\)\s*\*\s*11\)/
+    )
   })
 
   it("offers a non-submit copy button beside it with a polite live region", async () => {
