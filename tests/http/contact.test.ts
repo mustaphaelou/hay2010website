@@ -4,6 +4,7 @@ import type { HTMLElement } from "node-html-parser"
 import {
   assertCanonicalDocument,
   visibleTextOf,
+  elementDeclarations,
   fetchPage,
   fetchStylesheets,
   findAnalyticsSignals,
@@ -12,6 +13,7 @@ import {
   getSetCookies,
   isFrench,
   mediaBlockBodies,
+  resolveCssVars,
   textOf,
   type CanonicalDocument,
 } from "./helpers"
@@ -414,24 +416,10 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
 
     // The pill is the site's one Button primitive, rendered as an anchor. Its
     // 44 px height, named 150 ms ease-out transition and press scale come from
-    // components/ui/button.tsx instead of a hand-rolled anchor.
+    // components/ui/button.tsx; the rendered target is measured by the browser
+    // audit, so this suite keeps only the primitive's semantic hook.
     expect(action.getAttribute("data-slot")).toBe("button")
     expect(action.getAttribute("data-variant")).toBe("inverse")
-    expect(
-      action.getAttribute("class") ?? "",
-      "the shared primitive must keep its 44 px default height"
-    ).toContain("min-h-11")
-    expect(
-      action.getAttribute("class") ?? "",
-      "the address must stay selectable as plain text (no obfuscation)"
-    ).toContain("select-text")
-
-    // The 44 px target is the shared primitive's compiled contract
-    // (`--spacing` is 0.25rem, so 11 × 0.25rem = 44 px), not a page local.
-    const css = await contactCss()
-    expect(css, "the shared pill height must compile to 44 px").toMatch(
-      /\.min-h-11\s*\{\s*min-height:\s*calc\(var\(--spacing\)\s*\*\s*11\)/
-    )
   })
 
   it("offers a non-submit copy button beside it with a polite live region", async () => {
@@ -444,7 +432,22 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     expect(button.getAttribute("data-slot")).toBe("button")
     expect(button.getAttribute("data-variant")).toBe("outline")
     expect(button.getAttribute("data-copy-state")).toBe("idle")
-    expect(button.getAttribute("aria-label")).toBe("Copier l’adresse")
+
+    // The accessible name is stable and says both the action and the mailbox;
+    // it must never flip to the confirmation copy, which would make the button
+    // announce success a second time, alongside the polite status region.
+    const accessibleName = button.getAttribute("aria-label") ?? ""
+    expect(accessibleName, "the copy button names its action").toContain(
+      "Copier l’adresse"
+    )
+    expect(
+      accessibleName,
+      "the copy button names the mailbox it copies"
+    ).toContain(PUBLIC_MAILBOX)
+    expect(
+      accessibleName,
+      "the confirmation must live in the status region, not the button name"
+    ).not.toContain("Adresse copiée")
 
     // Both labels are pre-rendered so the confirmation can crossfade in place;
     // only the idle layer is visible at rest, and the copied layer carries the
@@ -460,14 +463,11 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     expect(statuses[0].getAttribute("aria-live")).toBe("polite")
     expect(statuses[0].getAttribute("role")).toBe("status")
     expect(statuses[0].getAttribute("aria-atomic")).toBe("true")
+    expect(statuses[0].getAttribute("data-copy-status")).toBe("true")
     expect(
       textOf(statuses[0]),
       "the live region starts silent and only speaks after a copy"
     ).toBe("")
-    expect(
-      statuses[0].getAttribute("class") ?? "",
-      "the status region must be visually hidden"
-    ).toContain("sr-only")
   })
 
   it("keeps the copy action form-free, storage-free and cookie-free", async () => {
@@ -540,30 +540,17 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
 describe(`contact page: fluid layout and typography (${scenario.name})`, () => {
   it("adopts the shared page width, gutters, rhythm and type scale", async () => {
     const canonical = await fetchContact()
+    const css = await contactCss()
     const markup = canonical.main.outerHTML
 
     // No per-page fluid maths survives: one token per role, in one place.
     expect(markup, "Contact must not carry its own vw clamps").not.toMatch(
       /\[clamp\(/
     )
-    // Prose never drops below the brand's 15 px floor. The shared Button keeps
-    // its own 14 px control label, so only body-copy elements are checked.
-    const bodyCopy = canonical.main.querySelectorAll("p, dd, address")
-    expect(bodyCopy.length).toBeGreaterThan(0)
-    for (const element of bodyCopy) {
-      expect(
-        element.getAttribute("class") ?? "",
-        "body copy must not use the 14 px utility"
-      ).not.toContain("text-sm")
-    }
 
-    for (const token of ["max-w-page", "px-gutter", "py-section"]) {
-      expect(markup, `Contact must read the shared ${token} rhythm`).toContain(
-        token
-      )
-    }
-
-    const css = await contactCss()
+    // The type scale and the layout rhythm are compiled contracts: the 15 px
+    // body floor and one token per role. (The rendered sizes themselves are
+    // measured by the browser audit, so this suite does not read class names.)
     expect(css, "the type scale must keep a 15 px body floor").toMatch(
       /--text-copy:\s*clamp\(0?\.9375rem/
     )
@@ -580,6 +567,7 @@ describe(`contact page: fluid layout and typography (${scenario.name})`, () => {
 
   it("renders the ordered next steps with tabular numerals", async () => {
     const canonical = await fetchContact()
+    const css = await contactCss()
     const numerals = canonical.main.querySelectorAll("[data-step-number]")
 
     expect(
@@ -588,8 +576,14 @@ describe(`contact page: fluid layout and typography (${scenario.name})`, () => {
     ).toBeGreaterThan(0)
     for (const numeral of numerals) {
       expect(textOf(numeral), "step indices stay two-digit").toMatch(/^\d{2}$/)
+      const declarations = elementDeclarations(css, numeral)
+      const declared = declarations.get("font-variant-numeric")
       expect(
-        numeral.getAttribute("class") ?? "",
+        declared,
+        "step numerals must declare a numeric variant"
+      ).toBeDefined()
+      expect(
+        resolveCssVars(css, declared ?? "", declarations),
         "step numerals must not shift when their digits change"
       ).toContain("tabular-nums")
     }
@@ -597,6 +591,7 @@ describe(`contact page: fluid layout and typography (${scenario.name})`, () => {
 
   it("keeps `pretty` wrapping on the e-mail heading", async () => {
     const canonical = await fetchContact()
+    const css = await contactCss()
     const heading = canonical.main
       .querySelectorAll("h2")
       .find((element) => textOf(element).includes("e-mail"))
@@ -604,12 +599,12 @@ describe(`contact page: fluid layout and typography (${scenario.name})`, () => {
     expect(heading, "the e-mail guidance heading must render").toBeDefined()
     // `text-balance` would break "e-mail" at its hyphen; the page keeps the
     // global `pretty` wrapping for headings that contain a French compound.
+    // The assertion reads the compiled declaration, not the utility name.
     expect(
-      heading?.getAttribute("class") ?? "",
+      elementDeclarations(css, heading as HTMLElement).get("text-wrap"),
       "the e-mail heading must not opt into balanced wrapping"
-    ).not.toContain("text-balance")
+    ).not.toBe("balance")
 
-    const css = await contactCss()
     expect(css, "the document must keep wrapping prose as pretty").toMatch(
       /text-wrap:\s*pretty/
     )

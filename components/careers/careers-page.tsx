@@ -112,7 +112,7 @@ function Hero({ document }: { readonly document: PageDocument }) {
 
   return (
     <div className="max-w-[62ch]">
-      <h1 className="font-heading text-display text-ink">{headline}</h1>
+      <h1 className="font-heading text-title text-ink">{headline}</h1>
       {tagline ? (
         <p className="mbs-6 max-w-[52ch] text-lead text-body">{tagline}</p>
       ) : null}

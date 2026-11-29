@@ -138,22 +138,6 @@ function blockBody(css: string, openBrace: number): string {
   throw new Error("the served stylesheet contains an unbalanced block")
 }
 
-/** Bodies of every `@media (prefers-reduced-motion: <preference>)` block. */
-function reducedMotionBlocks(
-  css: string,
-  preference: "no-preference" | "reduce"
-): string[] {
-  const pattern = new RegExp(
-    `@media\\s*\\(\\s*prefers-reduced-motion\\s*:\\s*${preference}\\s*\\)\\s*\\{`,
-    "gu"
-  )
-  const blocks: string[] = []
-  for (const match of css.matchAll(pattern)) {
-    blocks.push(blockBody(css, match.index + match[0].length - 1))
-  }
-  return blocks
-}
-
 /** One flat CSS rule; `selector` is whitespace-insensitive. */
 interface CssRule {
   readonly selector: string
@@ -682,7 +666,10 @@ describe(`accueil — motion and metadata (${scenario.name})`, () => {
     const css = await homepageCss()
 
     // The cascade is motion, so it is declared only for visitors who accept it.
-    const motionBlocks = reducedMotionBlocks(css, "no-preference")
+    const motionBlocks = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    )
     expect(motionBlocks, "hero motion must be opted in").not.toHaveLength(0)
     const motion = motionBlocks.join("\n")
     const rules = cssRules(motion)
@@ -785,7 +772,10 @@ describe(`accueil — motion and metadata (${scenario.name})`, () => {
 
   it("switches every hero animation off under reduced motion", async () => {
     const css = await homepageCss()
-    const reduceBlocks = reducedMotionBlocks(css, "reduce")
+    const reduceBlocks = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    )
     expect(reduceBlocks, "reduced motion must be handled").not.toHaveLength(0)
     const reduce = reduceBlocks.join("\n")
     const rules = cssRules(reduce)

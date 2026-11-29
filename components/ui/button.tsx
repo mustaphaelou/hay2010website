@@ -17,9 +17,11 @@ import { cn } from "cn"
  *   `currentColor`; a variant that paints its own surface picks a colour that
  *   contrasts with the page behind it;
  * - a named transition list instead of a blanket one, at the 150 ms press
- *   budget: the press scale and colour changes use the brand `--ease-out`
- *   curve, and the trailing `data-icon="inline-end"` arrow gets its own 2 px
- *   nudge from `globals.css`, guarded by `prefers-reduced-motion`;
+ *   budget: colour, background, border, shadow, opacity and the press scale
+ *   all use the brand `--ease-out` curve, so the ghost/link variants'
+ *   `active:opacity-70` fades instead of snapping, and the trailing
+ *   `data-icon="inline-end"` arrow gets its own 2 px nudge from `globals.css`,
+ *   guarded by `prefers-reduced-motion`;
  * - 44 px minimum height, the pointer target the drawer already assumed, and a
  *   label that may wrap instead of a `nowrap` that can push the page sideways
  *   when the CMS supplies a long one.
@@ -28,7 +30,7 @@ import { cn } from "cn"
  * variant it chose without reading the class list.
  */
 const buttonVariants = cva(
-  "group/button relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,scale] duration-150 ease-out select-none [-webkit-tap-highlight-color:transparent] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-150 ease-out select-none [-webkit-tap-highlight-color:transparent] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

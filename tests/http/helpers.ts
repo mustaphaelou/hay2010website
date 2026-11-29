@@ -234,6 +234,95 @@ export function mediaBlockBodies(css: string, condition: RegExp): string[] {
     .map((block) => block.body)
 }
 
+/**
+ * Escape a class token into the pattern the compiled selector needs.
+ *
+ * Tailwind writes every character outside `[A-Za-z0-9_-]` as a CSS escape
+ * (`sm:pbs-1` is served as `.sm\:pbs-1`), so the pattern matches a literal
+ * backslash and then the character, regex-quoted in turn.
+ */
+function classSelectorPattern(token: string): string {
+  return [...token]
+    .map((character) => {
+      if (/[A-Za-z0-9_-]/u.test(character)) return character
+      const regexSafe = character.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")
+      return `\\\\${regexSafe}`
+    })
+    .join("")
+}
+
+/**
+ * The declarations the served stylesheet applies to an element through the
+ * classes it carries, at rest; a later declaration of a property wins.
+ *
+ * Tests use this to assert the value the browser receives — a type size, a
+ * numeric variant, a padding — instead of a list of Tailwind utility names.
+ * Variant classes compile to a pseudo-class suffix (`.active\:opacity-70:active`),
+ * so a selector matches the class itself or the class followed by `:`.
+ */
+export function elementDeclarations(
+  css: string,
+  element: HTMLElement
+): Map<string, string> {
+  const declarations = new Map<string, string>()
+  const classes = (element.getAttribute("class") ?? "")
+    .split(/\s+/u)
+    .filter(Boolean)
+
+  for (const token of classes) {
+    const pattern = new RegExp(
+      `\\.${classSelectorPattern(token)}(?::[a-zA-Z-]+)?\\s*\\{([^{}]*)\\}`,
+      "gu"
+    )
+    for (const match of css.matchAll(pattern)) {
+      for (const declaration of match[1].split(";")) {
+        const separator = declaration.indexOf(":")
+        if (separator < 0) continue
+        declarations.set(
+          declaration.slice(0, separator).trim(),
+          declaration.slice(separator + 1).trim()
+        )
+      }
+    }
+  }
+  return declarations
+}
+
+/**
+ * Resolve a declaration value's `var(--name[, fallback])` references against
+ * the declarations of the rule the value came from, then the served
+ * stylesheet, so a public property such as `font-variant-numeric` is checked
+ * through the value it actually computes instead of Tailwind's private
+ * `--tw-*` plumbing.
+ *
+ * `declarations` is the element's (or the rule's) own declaration map: the
+ * reset layer seeds the `--tw-*` variables with `initial`, and the utility
+ * rule that sets `font-variant-numeric` overrides them in the same block. The
+ * stylesheet fallback is last-wins for the same reason.
+ */
+export function resolveCssVars(
+  css: string,
+  value: string,
+  declarations?: ReadonlyMap<string, string>,
+  depth = 0
+): string {
+  if (depth > 8 || !value.includes("var(")) return value
+  return value.replace(
+    /var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)/gu,
+    (token, name: string) => {
+      const local = declarations?.get(name)
+      const pattern = new RegExp(
+        `(?:^|[;{])\\s*${name}\\s*:\\s*([^;}]+)`,
+        "gu"
+      )
+      const declared = local ?? [...css.matchAll(pattern)].at(-1)?.[1]?.trim()
+      return declared
+        ? resolveCssVars(css, declared, declarations, depth + 1)
+        : token
+    }
+  )
+}
+
 /** Font files the document preloads (`rel="preload" as="font"`). */
 export function fontPreloadUrls(page: PageDocument): string[] {
   return page.document

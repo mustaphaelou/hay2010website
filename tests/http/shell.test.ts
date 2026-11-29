@@ -25,70 +25,6 @@ function expectMatch(haystack: string, pattern: RegExp, description: string) {
 }
 
 /**
- * Every balanced block opened by an at-rule whose prelude matches `atRule`.
- *
- * The compiled stylesheet nests rules and other at-rules inside the motion
- * query, so a flat regex cannot see the declarations it contains. Scanning the
- * braces returns the block itself, and the assertion stays a CSS contract
- * rather than a snapshot of Tailwind's minified output.
- */
-function cssBlocks(css: string, atRule: RegExp): string[] {
-  const blocks: string[] = []
-  const scanner = new RegExp(atRule.source, "g")
-  let match: RegExpExecArray | null
-
-  while ((match = scanner.exec(css)) !== null) {
-    const open = css.indexOf("{", match.index)
-    if (open === -1) break
-
-    let depth = 0
-    let end = -1
-    for (let index = open; index < css.length; index += 1) {
-      if (css[index] === "{") depth += 1
-      else if (css[index] === "}") {
-        depth -= 1
-        if (depth === 0) {
-          end = index
-          break
-        }
-      }
-    }
-    if (end === -1) break
-
-    blocks.push(css.slice(open, end + 1))
-    scanner.lastIndex = end + 1
-  }
-
-  return blocks
-}
-
-/**
- * The bodies of every `@media` block whose header matches `query`, in order.
- * The served stylesheet is minified and holds nested at-rules (`@starting-style`
- * inside a motion query), so the scan is brace-balanced, not line-based.
- */
-function mediaBodies(css: string, query: string): string[] {
-  const matcher = new RegExp(query)
-  const bodies: string[] = []
-  const opener = /@media[^{]*\{/g
-  let match: RegExpExecArray | null
-  while ((match = opener.exec(css)) !== null) {
-    const bodyStart = opener.lastIndex
-    let depth = 1
-    let index = bodyStart
-    while (index < css.length && depth > 0) {
-      if (css[index] === "{") depth += 1
-      else if (css[index] === "}") depth -= 1
-      index += 1
-    }
-    const body = css.slice(bodyStart, index - 1)
-    opener.lastIndex = index
-    if (matcher.test(match[0])) bodies.push(body)
-  }
-  return bodies
-}
-
-/**
  * The shell suite (#20, extended by #21).
  *
  * It runs for every fixture scenario, so the nav/footer assertions follow the
@@ -534,9 +470,9 @@ describe("shared chrome interaction styling", () => {
       /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/,
       "hover must be reserved for a fine pointer"
     )
-    const motionBlocks = cssBlocks(
+    const motionBlocks = mediaBlockBodies(
       css,
-      /@media\s*\(prefers-reduced-motion:\s*no-preference\)/
+      /\(prefers-reduced-motion:\s*no-preference\)/
     )
     expect(
       motionBlocks.some((block) => /\bscale:\s*0?\.97\b/.test(block)),
@@ -594,9 +530,9 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    const motion = mediaBodies(
+    const motion = mediaBlockBodies(
       css,
-      "prefers-reduced-motion:\\s*no-preference"
+      /prefers-reduced-motion:\s*no-preference/
     ).join("\n")
 
     expect(
@@ -666,9 +602,9 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
     )
 
     // Hover is a fine-pointer capability, not a viewport size.
-    const hover = mediaBodies(
+    const hover = mediaBlockBodies(
       css,
-      "hover:\\s*hover\\)\\s*and\\s*\\(pointer:\\s*fine"
+      /hover:\s*hover\)\s*and\s*\(pointer:\s*fine/
     ).join("\n")
     expectMatch(
       hover,
@@ -682,9 +618,10 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    const reduce = mediaBodies(css, "prefers-reduced-motion:\\s*reduce").join(
-      "\n"
-    )
+    const reduce = mediaBlockBodies(
+      css,
+      /prefers-reduced-motion:\s*reduce/
+    ).join("\n")
 
     expectMatch(
       reduce,

@@ -161,13 +161,28 @@ function customProperty(css: string, name: string): string | null {
   return pattern.exec(css)?.[1].trim() ?? null
 }
 
-/** Resolve a `var(--x)` chain against the served stylesheet. */
-function resolveValue(css: string, value: string, depth = 0): string {
+/**
+ * Resolve a `var(--x[, fallback])` chain against the rule's own declarations
+ * first, then the served stylesheet. The reset layer seeds Tailwind's private
+ * `--tw-*` variables with `initial`; the utility rule that sets the public
+ * property overrides them in its own block.
+ */
+function resolveValue(
+  css: string,
+  value: string,
+  declarations?: ReadonlyMap<string, string>,
+  depth = 0
+): string {
   if (depth > 8 || !value.includes("var(")) return value
-  return value.replace(/var\(\s*(--[\w-]+)\s*\)/g, (token, name: string) => {
-    const declared = customProperty(css, name)
-    return declared === null ? token : resolveValue(css, declared, depth + 1)
-  })
+  return value.replace(
+    /var\(\s*(--[\w-]+)\s*(?:,\s*[^)]*)?\)/g,
+    (token, name: string) => {
+      const declared = declarations?.get(name) ?? customProperty(css, name)
+      return declared === null || declared === undefined
+        ? token
+        : resolveValue(css, declared, declarations, depth + 1)
+    }
+  )
 }
 
 /** Evaluate a length the suite can read: `rem`, `px`, or `calc(rem * n)`. */
@@ -748,17 +763,21 @@ describe.skipIf(A_PROPOS_GATED)(
       ).toHaveLength(3)
 
       for (const index of indices) {
+        // Resolve the public `font-variant-numeric` declaration the element's
+        // compiled rules apply. Tailwind aliases the value through `--tw-*`
+        // custom properties, so resolving them is what proves the browser sees
+        // tabular figures; the private variable itself is never asserted.
         const numeric = appliedRules(css, index)
           .filter((rule) => rule.state === "base" && rule.condition === null)
-          .some(
-            (rule) =>
-              rule.declarations.get("--tw-numeric-spacing") ===
-                "tabular-nums" ||
-              (rule.declarations
-                .get("font-variant-numeric")
-                ?.includes("tabular-nums") ??
-                false)
-          )
+          .some((rule) => {
+            const declared = rule.declarations.get("font-variant-numeric")
+            return (
+              declared !== undefined &&
+              resolveValue(css, declared, rule.declarations).includes(
+                "tabular-nums"
+              )
+            )
+          })
         expect(numeric, "chapter numerals must not shift between values").toBe(
           true
         )
