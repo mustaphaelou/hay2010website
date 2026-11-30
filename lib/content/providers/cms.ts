@@ -57,6 +57,7 @@ import type {
   StepsBlock,
 } from "@/lib/content/types"
 import { REPERES } from "@/lib/site/facts"
+import { readRuntimeConfig } from "@/lib/runtime-config"
 import {
   DOMAIN_KEYS,
   DOMAIN_GATES,
@@ -90,7 +91,10 @@ let payloadPromise: Promise<Payload> | null = null
 async function getPayloadClient(): Promise<Payload> {
   if (!payloadPromise) {
     payloadPromise = (async () => {
-      if (!process.env.DATABASE_URL?.trim()) {
+      // Runtime Config has already failed closed in a running CMS deployment
+      // without a database; this guard keeps the provider honest if it is ever
+      // reached directly.
+      if (!readRuntimeConfig().databaseUrl) {
         throw new Error(
           "CONTENT_SOURCE=cms requires DATABASE_URL. Configure it in .env.local (see docs/build/cms.md) " +
             "or use CONTENT_SOURCE=fixture (défaut)."
@@ -135,10 +139,11 @@ function mediaId(value: unknown): string | undefined {
  * reduced to its pathname. Object-storage URLs (R2 public domain) stay
  * absolute — #32/#31 own the `images.remotePatterns` entry for that domain.
  */
-function normalizeMediaUrl(url: string | null | undefined): string | undefined {
+function normalizeMediaUrl(
+  url: string | null | undefined,
+  serverUrl: string
+): string | undefined {
   if (!url) return undefined
-  const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL?.trim()
-  if (!serverUrl) return url
   try {
     const parsed = new URL(url)
     const base = new URL(serverUrl)
@@ -164,7 +169,7 @@ function toMediaRecord(media: {
   clientMarks?: boolean | null
   clientPermission?: boolean | null
   trademarkPermission?: boolean | null
-}): MediaRecord | null {
+}, serverUrl: string): MediaRecord | null {
   const basis: MediaRecord["rights"]["basis"] =
     media.rightsBasis === "client-supplied"
       ? "authorised"
@@ -196,7 +201,7 @@ function toMediaRecord(media: {
 
   return {
     id: String(media.id),
-    src: normalizeMediaUrl(media.url),
+    src: normalizeMediaUrl(media.url, serverUrl),
     alt: media.alt,
     width: media.width ?? undefined,
     height: media.height ?? undefined,
@@ -708,6 +713,10 @@ async function publishStateOf(payload: Payload, key: RubriqueKey): Promise<Publi
 
 /** Build the `ContentSource` implementation bound to one Payload instance. */
 export function createCmsContentSource(payload: Payload): ContentSource {
+  // Resolve the canonical origin once per provider: every media comparison uses
+  // the same normalised value as SEO and Payload's `serverURL`.
+  const serverUrl = readRuntimeConfig().serverUrl
+
   return {
     async getPublishState(key: RubriqueKey): Promise<PublishState> {
       return publishStateOf(payload, key)
@@ -838,7 +847,7 @@ export function createCmsContentSource(payload: Payload): ContentSource {
           depth: 0,
           overrideAccess: true,
         })
-        return toMediaRecord(media)
+        return toMediaRecord(media, serverUrl)
       } catch {
         return null
       }
@@ -868,7 +877,7 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       return result.docs.flatMap((doc) => {
         // An upload always has a URL; a half-written record must never ship a
         // broken <img>. The local-disk fallback is normalised like any media.
-        const logoUrl = normalizeMediaUrl(doc.url)
+        const logoUrl = normalizeMediaUrl(doc.url, serverUrl)
         const name = text(doc.name)
         if (!logoUrl || !name) return []
         return [{ id: String(doc.id), name, logoUrl }]

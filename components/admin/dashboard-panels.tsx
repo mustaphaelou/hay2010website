@@ -22,7 +22,7 @@
  */
 import { APPROVED_CLAIMS } from "@/lib/site/claims"
 import { COMPANY } from "@/lib/site/company"
-import { SITE_ORIGIN } from "@/lib/seo/site"
+import { getSiteOrigin } from "@/lib/seo/site"
 import { NOT_FOUND_TITLE } from "@/lib/site/site"
 import {
   CODE_GATE_NOTES,
@@ -83,6 +83,7 @@ function ReferenceList({ items }: { readonly items: ReadonlyArray<[string, strin
 }
 
 export function DashboardPanels() {
+  const siteOrigin = getSiteOrigin()
   const domainLabel = (slug: string): string =>
     DOMAIN_KEYS.find((domain) => domain.slug === slug)?.label ?? slug
   const gatedDomains = Object.entries(DOMAIN_GATES).filter(([, gate]) => !gate.open)
@@ -222,7 +223,7 @@ export function DashboardPanels() {
         </h3>
         <ReferenceList
           items={[
-            ["Origine canonique", SITE_ORIGIN],
+            ["Origine canonique", siteOrigin],
             ["Suffixe de marque", "— HAY2010"],
             ["Titre du 404", NOT_FOUND_TITLE],
             ["Modèles SEO", "Code-owned (#32) : jamais un champ du CMS"],

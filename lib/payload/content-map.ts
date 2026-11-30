@@ -162,7 +162,7 @@ export function rubriqueGateReason(key: RubriqueKey): string | null {
 
 /**
  * Gated families and switches the admin dashboard lists read-only. They are not
- * fields anywhere in the schema — code decisions (`lib/flags.ts`,
+ * fields anywhere in the schema — code decisions (`lib/runtime-config.ts`,
  * `lib/site/realisations.ts`, `lib/site/claims.ts`, forms/F-113) — so the owner
  * sees their current state and the reason, and knows to ask the developer.
  */

@@ -103,9 +103,14 @@ Generated files are committed and excluded from ESLint/Prettier:
 Regenerate both after any config change:
 
 ```bash
-npm run generate:types       # no database needed
-npm run generate:importmap   # no database needed (after adding/changing a custom admin component)
+npm run generate:types       # no database needed in fixture mode (default)
+npm run generate:importmap   # same (after adding/changing a custom admin component)
 ```
+
+Both commands load `payload.config.ts`, which validates the Runtime Config
+(`lib/runtime-config.ts`). With the default fixture mode they need no database;
+if `CONTENT_SOURCE=cms` is exported in the shell, the full CMS environment
+(`DATABASE_URL`, `PAYLOAD_SECRET`, `NEXT_PUBLIC_SERVER_URL`) is required.
 
 ---
 
@@ -115,7 +120,7 @@ npm run generate:importmap   # no database needed (after adding/changing a custo
 | --- | --- | --- |
 | `DATABASE_URL` | runtime + build (CMS mode) | Postgres URL. Absent in fixture mode. |
 | `PAYLOAD_SECRET` | runtime | Session/cookie signing. 32 random bytes. Never committed. |
-| `NEXT_PUBLIC_SERVER_URL` | build-time | Public origin; also Payload `serverURL` (CSRF allowlist, absolute media URLs). |
+| `NEXT_PUBLIC_SERVER_URL` | build-time + runtime | Public origin, validated by Runtime Config; also Payload `serverURL` (CSRF allowlist, absolute media URLs). |
 | `CONTENT_SOURCE` | runtime/build | `fixture` (default, no DB) or `cms`. |
 | `S3_ENDPOINT` | runtime | R2 S3 API endpoint (`https://<account>.r2.cloudflarestorage.com`). |
 | `S3_REGION` | runtime | `auto` for R2. |
@@ -125,7 +130,10 @@ npm run generate:importmap   # no database needed (after adding/changing a custo
 | `CMS_SEED_PASSWORD` | dev/test only | Password of the seed accounts; defaults to a documented dev value. Never set in production. |
 
 `S3_*` names are fixed by `docs/hosting/deployment-decision.md` §6.2. The
-template with safe example values is `.env.example`.
+template with safe example values is `.env.example`. Runtime Config
+(`lib/runtime-config.ts`, #79) validates the whole set in one place: a set
+`S3_BUCKET` requires every `S3_*` companion, and a running CMS deployment
+requires `DATABASE_URL`, `PAYLOAD_SECRET` and `NEXT_PUBLIC_SERVER_URL`.
 
 ---
 

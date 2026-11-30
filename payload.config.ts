@@ -50,19 +50,27 @@ import { Entreprise } from "./globals/Entreprise"
 import { Homepage } from "./globals/Homepage"
 import { Metiers } from "./globals/Metiers"
 import { Realisations } from "./globals/Realisations"
+import { readRuntimeConfig } from "./lib/runtime-config"
 import { s3StorageOptions } from "./lib/payload/storage"
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
 /**
+ * One validated view of the deployment environment. Runtime Config owns the
+ * build-phase tolerance and fails closed on a running CMS deployment with a
+ * missing secret or database, before Payload can accept a request.
+ */
+const runtime = readRuntimeConfig()
+
+/**
  * `PAYLOAD_SECRET` signs sessions and tokens. It is required for a running
  * admin (set in `.env.local` / Coolify), never committed. An empty value is
- * tolerated by `buildConfig` so `next build` in fixture mode — which compiles
- * the `(payload)` routes without booting an admin — does not need a secret.
- * Requesting the admin without it fails closed at the Payload layer.
+ * tolerated by `buildConfig` so `next build` — which compiles the `(payload)`
+ * routes without booting an admin — does not need a runtime secret. A running
+ * CMS deployment without one fails closed in Runtime Config.
  */
-const secret = process.env.PAYLOAD_SECRET?.trim() ?? ""
+const secret = runtime.payloadSecret ?? ""
 
 export default buildConfig({
   admin: {
@@ -94,13 +102,13 @@ export default buildConfig({
   ],
   editor: lexicalEditor(),
   secret,
-  serverURL: process.env.NEXT_PUBLIC_SERVER_URL,
+  serverURL: runtime.serverUrl,
   typescript: {
     outputFile: path.resolve(dirname, "payload-types.ts"),
   },
   db: postgresAdapter({
     pool: {
-      connectionString: process.env.DATABASE_URL,
+      connectionString: runtime.databaseUrl ?? undefined,
     },
     migrationDir: path.resolve(dirname, "migrations"),
     /**
@@ -116,5 +124,5 @@ export default buildConfig({
     supportedLanguages: { en, fr },
     fallbackLanguage: "fr",
   },
-  plugins: [s3Storage(s3StorageOptions())],
+  plugins: [s3Storage(s3StorageOptions(runtime.storage))],
 })

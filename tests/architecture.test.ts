@@ -4,7 +4,6 @@ import path from "node:path"
 import yaml from "js-yaml"
 import { describe, expect, it } from "vitest"
 
-import { getContentProviderName } from "../lib/content"
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
 import { RUBRIQUE_REGISTRY } from "../lib/site/rubrique-registry"
 
@@ -294,56 +293,42 @@ describe("content seam architecture", () => {
 })
 
 /**
- * Coolify injects every application variable into the image build as a build
- * arg, so `CONTENT_SOURCE=cms` is visible to `RUN npm run build` even though
- * `DATABASE_URL` only exists when the Compose containers start. Prerendering
- * must therefore treat CMS mode without a database as a fixture build, while
- * the running server keeps failing closed on the same misconfiguration.
+ * Runtime Config (#79): every active runtime environment read goes through one
+ * deep module. These guards keep the consolidation from drifting back into
+ * scattered `process.env` reads or transitive framework dependencies.
  */
-describe("build-time content provider selection (#76)", () => {
-  const envKeys = ["CONTENT_SOURCE", "DATABASE_URL", "NEXT_PHASE"] as const
+describe("runtime configuration architecture", () => {
+  const RUNTIME_CONFIG = path.join("lib", "runtime-config.ts")
+  /** Dev-only seed credentials; never read by the running site (#79 scope). */
+  const DEV_ONLY = new Set([path.join("lib", "payload", "seed-accounts.ts")])
 
-  function withEnv(
-    values: Partial<Record<(typeof envKeys)[number], string>>,
-    assertion: () => void
-  ): void {
-    const saved = envKeys.map((key) => [key, process.env[key]] as const)
-    try {
-      for (const key of envKeys) delete process.env[key]
-      for (const [key, value] of Object.entries(values)) {
-        if (value !== undefined) process.env[key] = value
-      }
-      assertion()
-    } finally {
-      for (const [key, value] of saved) {
-        if (value === undefined) delete process.env[key]
-        else process.env[key] = value
-      }
-    }
-  }
+  it("keeps every active runtime environment read in lib/runtime-config.ts", () => {
+    const files = [...allSourceFiles(), "proxy.ts", "payload.config.ts"]
+    const offenders = files
+      .filter((file) => file !== RUNTIME_CONFIG && !DEV_ONLY.has(file))
+      .filter((file) =>
+        /\bprocess\.env\b/.test(readFileSync(path.join(ROOT, file), "utf8"))
+      )
 
-  it("selects fixture during next build when CONTENT_SOURCE=cms has no database", () => {
-    withEnv(
-      { CONTENT_SOURCE: "cms", NEXT_PHASE: "phase-production-build" },
-      () => expect(getContentProviderName()).toBe("fixture")
-    )
+    expect(
+      offenders,
+      "active runtime code must read the environment through lib/runtime-config.ts"
+    ).toEqual([])
   })
 
-  it("keeps a real CMS build when a database URL is available", () => {
-    withEnv(
-      {
-        CONTENT_SOURCE: "cms",
-        NEXT_PHASE: "phase-production-build",
-        DATABASE_URL: "postgres://placeholder@127.0.0.1:5432/hay2010",
-      },
-      () => expect(getContentProviderName()).toBe("cms")
-    )
-  })
+  it("keeps the Runtime Config module dependency-free", () => {
+    const source = readFileSync(path.join(ROOT, RUNTIME_CONFIG), "utf8")
 
-  it("still fails closed in the running server with CONTENT_SOURCE=cms and no database", () => {
-    withEnv({ CONTENT_SOURCE: "cms" }, () =>
-      expect(getContentProviderName()).toBe("cms")
+    expect(source, "Runtime Config must not import Next.js").not.toMatch(
+      /\bfrom\s+["']next(?:\/|["'])/
     )
+    expect(source, "Runtime Config must not import Payload").not.toMatch(
+      /\bfrom\s+["'](?:payload|@payloadcms\/)/
+    )
+    expect(
+      source,
+      "Runtime Config must not import application modules"
+    ).not.toMatch(/\bfrom\s+["']@\//)
   })
 })
 

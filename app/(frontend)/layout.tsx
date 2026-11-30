@@ -5,7 +5,7 @@ import { SiteFooter } from "@/components/site/site-footer"
 import { SiteHeader } from "@/components/site/site-header"
 import { SkipLink } from "@/components/site/skip-link"
 import { PAGE_SEO } from "@/lib/seo"
-import { SITE, SITE_URL } from "@/lib/seo/site"
+import { getSite, getSiteUrl } from "@/lib/seo/site"
 import { poppins } from "@/lib/site/fonts"
 import { cn } from "@/lib/utils"
 
@@ -29,41 +29,50 @@ import "./globals.css"
 const homepage = PAGE_SEO["/"]
 const homepageTitle = `HAY2010 — ${homepage.phrase}`
 
-export const metadata: Metadata = {
-  metadataBase: SITE_URL,
-  title: {
-    template: "%s — HAY2010",
-    default: homepageTitle,
-  },
-  description: homepage.description,
-  applicationName: SITE.name,
-  referrer: "origin-when-cross-origin",
-  formatDetection: { telephone: false, email: false, address: false },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
+/**
+ * Read the origin per metadata resolution, not once at module import: the
+ * Runtime Config module owns validation and normalisation, and the layout must
+ * not freeze a different view of it.
+ */
+export function generateMetadata(): Metadata {
+  const site = getSite()
+
+  return {
+    metadataBase: getSiteUrl(),
+    title: {
+      template: "%s — HAY2010",
+      default: homepageTitle,
+    },
+    description: homepage.description,
+    applicationName: site.name,
+    referrer: "origin-when-cross-origin",
+    formatDetection: { telephone: false, email: false, address: false },
+    robots: {
       index: true,
       follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
     },
-  },
-  openGraph: {
-    type: "website",
-    title: homepageTitle,
-    description: homepage.description,
-    url: SITE.url,
-    siteName: SITE.name,
-    locale: SITE.locale,
-    images: [SITE.ogImage],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: homepageTitle,
-    description: homepage.description,
-    images: [SITE.ogImage],
-  },
+    openGraph: {
+      type: "website",
+      title: homepageTitle,
+      description: homepage.description,
+      url: site.url,
+      siteName: site.name,
+      locale: site.locale,
+      images: [site.ogImage],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: homepageTitle,
+      description: homepage.description,
+      images: [site.ogImage],
+    },
+  }
 }
 
 /** Theme/viewport are the `viewport` export, not deprecated metadata fields. */

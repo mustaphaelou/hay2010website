@@ -10,9 +10,10 @@
 export {
   absoluteUrl,
   canonicalPath,
-  SITE,
-  SITE_ORIGIN,
-  SITE_URL,
+  getSite,
+  getSiteOrigin,
+  getSiteUrl,
+  type SiteIdentity,
 } from "./site"
 export {
   getPageSeoDefault,
@@ -31,8 +32,6 @@ export {
 } from "./metadata"
 export {
   buildPageGraph,
-  ORGANIZATION_ID,
-  WEBSITE_ID,
   type JsonLdGraph,
   type JsonLdNode,
 } from "./structured-data"

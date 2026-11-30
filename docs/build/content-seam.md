@@ -37,6 +37,13 @@ getContentProviderName(): "fixture" | "cms"
 | `CONTENT_SOURCE`   | `fixture` | `fixture` (JSON corpus) or `cms` (#29).          |
 | `CONTENT_SCENARIO` | `p1`      | Fixture gate scenario, see §3. Ignored by `cms`. |
 
+These values are parsed and validated once by `lib/runtime-config.ts` (#79): the
+content seam consumes `content.mode`, `content.scenario`, `databaseUrl` and the
+normalised `serverUrl` from `readRuntimeConfig()`, never `process.env` directly.
+During `next build` (`NEXT_PHASE=phase-production-build`), `CONTENT_SOURCE=cms`
+with a blank `DATABASE_URL` resolves to `fixture` so image builds stay
+hermetic; the running server never sees `NEXT_PHASE` and fails closed instead.
+
 The provider is resolved once per process. The CMS branch is a **dynamic
 `import()`** (`providers/cms.ts`) so a fixture build/test never bundles Payload,
 a database driver or `payload.config.ts`.
@@ -521,13 +528,13 @@ seam methods that still return empty (domains, actualités).
 
 ## 11. Environment summary
 
-| Variable                                   | Values                                        | Used by                                   |
-| ------------------------------------------ | --------------------------------------------- | ----------------------------------------- |
-| `CONTENT_SOURCE`                           | `fixture` (default), `cms`                    | `lib/content/index.ts`                    |
-| `CONTENT_SCENARIO`                         | `p1` (default), `p2`, `p3`, `p1-gates-closed` | fixture provider, `scripts/test-http.mjs` |
-| `DATABASE_URL`, `PAYLOAD_SECRET`           | #29 only                                      | CMS provider                              |
-| `TEST_HTTP_PORT`                           | `31NN` per ticket                             | HTTP orchestrator                         |
-| `TEST_HTTP_SCENARIO`, `TEST_HTTP_BASE_URL` | set by the orchestrator                       | tests                                     |
+| Variable                                   | Values                                        | Used by                                                       |
+| ------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
+| `CONTENT_SOURCE`                           | `fixture` (default), `cms`                    | `lib/runtime-config.ts` → `lib/content/index.ts`              |
+| `CONTENT_SCENARIO`                         | `p1` (default), `p2`, `p3`, `p1-gates-closed` | `lib/runtime-config.ts` → fixture provider, `scripts/test-http.mjs` |
+| `DATABASE_URL`, `PAYLOAD_SECRET`           | #29 only                                      | `lib/runtime-config.ts` → CMS provider, Payload config        |
+| `TEST_HTTP_PORT`                           | `31NN` per ticket                             | HTTP orchestrator                                             |
+| `TEST_HTTP_SCENARIO`, `TEST_HTTP_BASE_URL` | set by the orchestrator                       | tests                                                         |
 
 ---
 

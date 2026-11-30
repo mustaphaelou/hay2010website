@@ -20,6 +20,7 @@ import p1RecrutementScenario from "@/content/fixtures/scenarios/p1-recrutement.j
 import p1HeroImageScenario from "@/content/fixtures/scenarios/p1-hero-image.json"
 
 import { mediaRightsCleared } from "@/lib/content/media-rights"
+import { readRuntimeConfig } from "@/lib/runtime-config"
 import type {
   ActualiteDocument,
   CareersChannel,
@@ -112,8 +113,6 @@ const SCENARIOS: Readonly<Record<string, ScenarioFixture>> = {
   "p1-hero-image": p1HeroImageScenario as unknown as ScenarioFixture,
 }
 
-const DEFAULT_SCENARIO = "p1"
-
 /** The corpus is trusted build data: JSON modules are typed at this boundary. */
 const SITE = siteFixture as unknown as SiteFixture
 
@@ -123,9 +122,9 @@ let resolvedScenario: ScenarioFixture | null = null
 function getScenario(): ScenarioFixture {
   if (resolvedScenario) return resolvedScenario
 
-  const name =
-    (process.env.CONTENT_SCENARIO ?? DEFAULT_SCENARIO).trim() ||
-    DEFAULT_SCENARIO
+  // Runtime Config normalises `CONTENT_SCENARIO` (trimmed, `p1` default);
+  // membership of the known scenarios stays local to this provider.
+  const name = readRuntimeConfig().content.scenario
   const scenario = SCENARIOS[name]
   if (!scenario) {
     throw new Error(

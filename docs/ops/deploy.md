@@ -43,7 +43,7 @@ runtime variable set in Coolify:
 |---|---|---|
 | `SITE_ENV` | `staging` | unset or `production` |
 | `FORMS_ENABLED` | `false` | `false` until F-211 |
-| `NEXT_PUBLIC_SERVER_URL` | staging URL (build-time) | production URL (build-time) |
+| `NEXT_PUBLIC_SERVER_URL` | staging URL (build-time, also passed at runtime) | production URL (build-time, also passed at runtime) |
 
 `SITE_ENV=staging` makes `proxy.ts` add `X-Robots-Tag: noindex, nofollow` to every
 response and serve a disallow-all `/robots.txt`. Production behaviour is
@@ -204,7 +204,7 @@ npm run verify:compose:live   # + build both targets, Postgres/web health, migra
 ## 6. Verification after a deploy
 
 1. Deployment log: `finished`, container healthy.
-2. `GET /api/health` → 200, `"status":"ok"`, `"version"` = the deployed sha.
+2. `GET /api/health` → 200, `"status":"ok"`, `"checks":{"config":"ok"}`, `"version"` = the deployed sha.
 3. `GET /` → 200 with `X-Robots-Tag: noindex, nofollow`.
 4. `GET /robots.txt` → `User-agent: *` / `Disallow: /`.
 5. The site renders (header, main, footer) — the full content/accessibility/performance check is the

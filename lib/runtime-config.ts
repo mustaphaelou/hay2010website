@@ -1,0 +1,405 @@
+/**
+ * Runtime Config — the single door to the deployment environment.
+ *
+ * Every active `process.env` read in the running app goes through this module
+ * (#79). It is pure: no I/O, no Next.js or Payload import, no cache and no
+ * mutation of `process.env`. Callers either pass the ambient environment
+ * (the default) or a plain record in tests, so the whole runtime contract is
+ * exercisable in-process.
+ *
+ * Two entry points, deliberately:
+ *
+ * - `readRuntimeConfig()` is the strict reader for standard callers. Invalid
+ *   configuration throws a secret-free `RuntimeConfigError` and the running
+ *   server fails closed.
+ * - `inspectRuntimeConfig()` is the non-throwing reader for resilient
+ *   operational surfaces (the request proxy, `/api/health`, crawler files).
+ *   It always reports the operational fields and every issue in one pass, so
+ *   an unrelated misconfiguration cannot crash the probe or drop staging
+ *   protection.
+ *
+ * Build-phase locality: Coolify exposes runtime variables to `next build`, and
+ * `CONTENT_SOURCE=cms` with no database must build the fixture corpus while a
+ * running server in the same state fails closed. That `NEXT_PHASE` rule lives
+ * here, not in the content seam or the Payload config.
+ */
+
+/** A read-only environment record; `process.env` satisfies it. */
+export type EnvSource = Readonly<Record<string, string | undefined>>
+
+/** The deployment posture; anything but `staging` fails closed to production. */
+export type SiteEnv = "production" | "staging"
+
+/** The active content provider. */
+export type ContentMode = "fixture" | "cms"
+
+/** Every variable this module reads. */
+export type RuntimeEnvVar =
+  | "CONTENT_SOURCE"
+  | "CONTENT_SCENARIO"
+  | "SITE_ENV"
+  | "FORMS_ENABLED"
+  | "DATABASE_URL"
+  | "PAYLOAD_SECRET"
+  | "NEXT_PUBLIC_SERVER_URL"
+  | "APP_VERSION"
+  | "S3_BUCKET"
+  | "S3_ENDPOINT"
+  | "S3_REGION"
+  | "S3_ACCESS_KEY_ID"
+  | "S3_SECRET_ACCESS_KEY"
+  | "S3_PUBLIC_URL"
+  | "NEXT_PHASE"
+
+export type RuntimeConfigIssueCode =
+  "missing" | "invalid_enum" | "invalid_url" | "invalid_database_url"
+
+/**
+ * One validation issue. `message` is static rule text: it never interpolates
+ * an environment value, credential, connection string or hostname.
+ */
+export interface RuntimeConfigIssue {
+  readonly variable: RuntimeEnvVar
+  readonly code: RuntimeConfigIssueCode
+  readonly message: string
+}
+
+/**
+ * Validated Cloudflare R2 configuration. The discriminated union makes a
+ * half-configured bucket unrepresentable: either storage is off, or every
+ * credential and URL is present.
+ */
+export type ObjectStorageConfig =
+  | { readonly enabled: false }
+  | {
+      readonly enabled: true
+      readonly bucket: string
+      readonly endpoint: string
+      readonly region: string
+      readonly accessKeyId: string
+      readonly secretAccessKey: string
+      /** Validated HTTP(S) base URL with trailing slashes stripped. */
+      readonly publicUrl: string
+    }
+
+/** What the health probe may do with `DATABASE_URL`. */
+export type DatabaseProbeTarget =
+  | { readonly status: "unconfigured"; readonly url: null }
+  | { readonly status: "invalid"; readonly url: null }
+  | { readonly status: "configured"; readonly url: string }
+
+/** The validated, immutable runtime configuration. */
+export interface RuntimeConfig {
+  readonly isBuildPhase: boolean
+  readonly siteEnv: SiteEnv
+  readonly isStaging: boolean
+  readonly appVersion: string
+  /** Normalised bare HTTP(S) origin, no trailing slash. */
+  readonly serverUrl: string
+  readonly databaseUrl: string | null
+  readonly payloadSecret: string | null
+  readonly forms: {
+    readonly flagEnabled: boolean
+    readonly enabled: boolean
+  }
+  readonly content: {
+    readonly mode: ContentMode
+    readonly requestedSource: ContentMode
+    readonly scenario: string
+  }
+  readonly storage: ObjectStorageConfig
+}
+
+/**
+ * The non-throwing result. Operational fields are always populated; `config`
+ * is available only when the whole contract is valid.
+ */
+export type RuntimeConfigInspection = {
+  readonly siteEnv: SiteEnv
+  readonly isStaging: boolean
+  readonly appVersion: string
+  readonly forms: {
+    readonly flagEnabled: boolean
+    readonly enabled: boolean
+  }
+  readonly database: DatabaseProbeTarget
+} & (
+  | {
+      readonly ok: true
+      readonly config: RuntimeConfig
+      readonly issues: readonly []
+    }
+  | {
+      readonly ok: false
+      readonly config: null
+      readonly issues: readonly [RuntimeConfigIssue, ...RuntimeConfigIssue[]]
+    }
+)
+
+/** Thrown by `readRuntimeConfig`; the message is static rule text only. */
+export class RuntimeConfigError extends Error {
+  readonly issues: readonly RuntimeConfigIssue[]
+
+  constructor(issues: readonly RuntimeConfigIssue[]) {
+    super(
+      `Invalid runtime configuration: ${issues
+        .map((issue) => issue.message)
+        .join(" ")}`
+    )
+    this.name = "RuntimeConfigError"
+    this.issues = [...issues]
+  }
+}
+
+/** Production apex, used whenever the origin is not required or not set. */
+const FALLBACK_ORIGIN = "https://hay2010.ma"
+const BUILD_PHASE = "phase-production-build"
+/** The only accepted database schemes (validated, never parsed further). */
+const POSTGRES_URL = /^postgres(?:ql)?:\/\//i
+/** Phase 1 code floor: flipping `FORMS_ENABLED` alone never enables forms. */
+const FORMS_IMPLEMENTED_IN_P1 = false
+
+/** A trimmed, non-empty value; blank/whitespace counts as unset. */
+function nonBlank(env: EnvSource, key: RuntimeEnvVar): string | undefined {
+  const trimmed = env[key]?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+/** Static, value-free rule text for one issue. */
+function message(
+  variable: RuntimeEnvVar,
+  code: RuntimeConfigIssueCode
+): string {
+  switch (code) {
+    case "invalid_enum":
+      return 'CONTENT_SOURCE must be "fixture" or "cms".'
+    case "invalid_url":
+      return `${variable} must be a valid http:// or https:// URL.`
+    case "invalid_database_url":
+      return "DATABASE_URL must use a postgres:// or postgresql:// scheme."
+    case "missing":
+      return variable.startsWith("S3_")
+        ? `${variable} is required when S3_BUCKET is set.`
+        : `${variable} is required in runtime CMS mode.`
+  }
+}
+
+function issue(
+  variable: RuntimeEnvVar,
+  code: RuntimeConfigIssueCode
+): RuntimeConfigIssue {
+  return { variable, code, message: message(variable, code) }
+}
+
+/** A parsed HTTP(S) URL, or `undefined` when the value is not one. */
+function httpUrl(raw: string): URL | undefined {
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return undefined
+    }
+    return url
+  } catch {
+    return undefined
+  }
+}
+
+/** A bare HTTP(S) origin, or `undefined` when the value is not one. */
+function normalizeOrigin(raw: string): string | undefined {
+  // `origin` drops path, query, hash and trailing slash.
+  return httpUrl(raw)?.origin
+}
+
+/**
+ * A validated HTTP(S) base URL with trailing slashes stripped. The path is
+ * preserved (a bucket may be served under a prefix); query and fragment are
+ * not part of a public base URL and are dropped.
+ */
+function normalizeBaseUrl(raw: string): string | undefined {
+  const url = httpUrl(raw)
+  return url ? `${url.origin}${url.pathname.replace(/\/+$/, "")}` : undefined
+}
+
+/**
+ * Resolve the configuration without throwing.
+ *
+ * Every issue is collected in one pass, in variable order, so an operator can
+ * fix every missing or malformed value at once.
+ */
+export function inspectRuntimeConfig(
+  env: EnvSource = process.env
+): RuntimeConfigInspection {
+  const issues: RuntimeConfigIssue[] = []
+
+  const isBuildPhase = nonBlank(env, "NEXT_PHASE") === BUILD_PHASE
+  const siteEnv: SiteEnv =
+    nonBlank(env, "SITE_ENV")?.toLowerCase() === "staging"
+      ? "staging"
+      : "production"
+  const appVersion = nonBlank(env, "APP_VERSION") ?? "dev"
+  const flagEnabled = nonBlank(env, "FORMS_ENABLED")?.toLowerCase() === "true"
+  const forms = {
+    flagEnabled,
+    enabled: FORMS_IMPLEMENTED_IN_P1 && flagEnabled,
+  } as const
+
+  const requestedSourceValue = nonBlank(env, "CONTENT_SOURCE")
+  let requestedSource: ContentMode = "fixture"
+  if (requestedSourceValue !== undefined) {
+    if (requestedSourceValue === "fixture" || requestedSourceValue === "cms") {
+      requestedSource = requestedSourceValue
+    } else {
+      issues.push(issue("CONTENT_SOURCE", "invalid_enum"))
+    }
+  }
+
+  const scenario = nonBlank(env, "CONTENT_SCENARIO") ?? "p1"
+
+  /**
+   * Runtime CMS is the only mode that requires a database, a signing secret
+   * and a canonical origin. During `next build` those runtime-only values are
+   * not available, so the build resolves hermetic defaults instead.
+   */
+  const runtimeCms = !isBuildPhase && requestedSource === "cms"
+
+  const databaseUrl = nonBlank(env, "DATABASE_URL")
+  const databaseIsPostgres =
+    databaseUrl !== undefined && POSTGRES_URL.test(databaseUrl)
+  if (databaseUrl !== undefined && !databaseIsPostgres) {
+    issues.push(issue("DATABASE_URL", "invalid_database_url"))
+  }
+  if (runtimeCms && databaseUrl === undefined) {
+    issues.push(issue("DATABASE_URL", "missing"))
+  }
+
+  const payloadSecret = nonBlank(env, "PAYLOAD_SECRET") ?? null
+  if (runtimeCms && payloadSecret === null) {
+    issues.push(issue("PAYLOAD_SECRET", "missing"))
+  }
+
+  const serverUrlValue = nonBlank(env, "NEXT_PUBLIC_SERVER_URL")
+  let serverUrl = FALLBACK_ORIGIN
+  if (serverUrlValue !== undefined) {
+    const normalized = normalizeOrigin(serverUrlValue)
+    if (normalized === undefined) {
+      issues.push(issue("NEXT_PUBLIC_SERVER_URL", "invalid_url"))
+    } else {
+      serverUrl = normalized
+    }
+  } else if (runtimeCms) {
+    issues.push(issue("NEXT_PUBLIC_SERVER_URL", "missing"))
+  }
+
+  /**
+   * Coolify surfaces runtime variables to `next build`, so a CMS build with no
+   * database resolves to the fixture corpus. The running server never sees
+   * `NEXT_PHASE`, so the same state there fails closed above.
+   */
+  const mode: ContentMode =
+    requestedSource === "cms" && isBuildPhase && databaseUrl === undefined
+      ? "fixture"
+      : requestedSource
+
+  const database: DatabaseProbeTarget =
+    databaseUrl === undefined
+      ? runtimeCms
+        ? { status: "invalid", url: null }
+        : { status: "unconfigured", url: null }
+      : databaseIsPostgres
+        ? { status: "configured", url: databaseUrl }
+        : { status: "invalid", url: null }
+
+  /**
+   * Object storage is all-or-nothing: a blank `S3_BUCKET` disables it (and its
+   * companion placeholders are ignored), while a set bucket requires every
+   * credential, the endpoint and a valid public URL.
+   */
+  let storage: ObjectStorageConfig = { enabled: false }
+  const bucket = nonBlank(env, "S3_BUCKET")
+  if (bucket !== undefined) {
+    const endpoint = nonBlank(env, "S3_ENDPOINT")
+    if (endpoint === undefined) {
+      issues.push(issue("S3_ENDPOINT", "missing"))
+    }
+
+    const accessKeyId = nonBlank(env, "S3_ACCESS_KEY_ID")
+    if (accessKeyId === undefined) {
+      issues.push(issue("S3_ACCESS_KEY_ID", "missing"))
+    }
+
+    const secretAccessKey = nonBlank(env, "S3_SECRET_ACCESS_KEY")
+    if (secretAccessKey === undefined) {
+      issues.push(issue("S3_SECRET_ACCESS_KEY", "missing"))
+    }
+
+    const publicUrlValue = nonBlank(env, "S3_PUBLIC_URL")
+    const publicUrl =
+      publicUrlValue === undefined
+        ? undefined
+        : normalizeBaseUrl(publicUrlValue)
+    if (publicUrlValue === undefined) {
+      issues.push(issue("S3_PUBLIC_URL", "missing"))
+    } else if (publicUrl === undefined) {
+      issues.push(issue("S3_PUBLIC_URL", "invalid_url"))
+    }
+
+    if (
+      endpoint !== undefined &&
+      accessKeyId !== undefined &&
+      secretAccessKey !== undefined &&
+      publicUrl !== undefined
+    ) {
+      storage = {
+        enabled: true,
+        bucket,
+        endpoint,
+        region: nonBlank(env, "S3_REGION") ?? "auto",
+        accessKeyId,
+        secretAccessKey,
+        publicUrl,
+      }
+    }
+  }
+
+  const config: RuntimeConfig = {
+    isBuildPhase,
+    siteEnv,
+    isStaging: siteEnv === "staging",
+    appVersion,
+    serverUrl,
+    databaseUrl: databaseIsPostgres ? databaseUrl : null,
+    payloadSecret,
+    forms,
+    content: { mode, requestedSource, scenario },
+    storage,
+  }
+
+  const operational = {
+    siteEnv,
+    isStaging: config.isStaging,
+    appVersion,
+    forms,
+    database,
+  } as const
+
+  if (issues.length === 0) {
+    return { ...operational, ok: true, config, issues: [] }
+  }
+
+  return {
+    ...operational,
+    ok: false,
+    config: null,
+    issues: [issues[0], ...issues.slice(1)],
+  }
+}
+
+/**
+ * Strict reader: the validated configuration, or a `RuntimeConfigError`
+ * carrying every issue found in one pass.
+ */
+export function readRuntimeConfig(env: EnvSource = process.env): RuntimeConfig {
+  const inspection = inspectRuntimeConfig(env)
+  if (!inspection.ok) throw new RuntimeConfigError(inspection.issues)
+  return inspection.config
+}
