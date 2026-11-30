@@ -1,3 +1,5 @@
+import path from "node:path"
+
 import { defineConfig } from "vitest/config"
 
 /**
@@ -9,6 +11,10 @@ import { defineConfig } from "vitest/config"
  * no jsdom, no component tests (spec: docs/spec/p1-website-build.md).
  */
 export default defineConfig({
+  resolve: {
+    // The content adapter uses the same "@/..." paths as the Next.js build.
+    alias: { "@": path.resolve(import.meta.dirname) },
+  },
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
