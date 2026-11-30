@@ -4,6 +4,7 @@ import path from "node:path"
 import yaml from "js-yaml"
 import { describe, expect, it } from "vitest"
 
+import { getContentProviderName } from "../lib/content"
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
 import { RUBRIQUE_REGISTRY } from "../lib/site/rubrique-registry"
 
@@ -289,6 +290,60 @@ describe("content seam architecture", () => {
       unguarded,
       "every non-rubrique page must call its requirePublished*() guard"
     ).toEqual([])
+  })
+})
+
+/**
+ * Coolify injects every application variable into the image build as a build
+ * arg, so `CONTENT_SOURCE=cms` is visible to `RUN npm run build` even though
+ * `DATABASE_URL` only exists when the Compose containers start. Prerendering
+ * must therefore treat CMS mode without a database as a fixture build, while
+ * the running server keeps failing closed on the same misconfiguration.
+ */
+describe("build-time content provider selection (#76)", () => {
+  const envKeys = ["CONTENT_SOURCE", "DATABASE_URL", "NEXT_PHASE"] as const
+
+  function withEnv(
+    values: Partial<Record<(typeof envKeys)[number], string>>,
+    assertion: () => void
+  ): void {
+    const saved = envKeys.map((key) => [key, process.env[key]] as const)
+    try {
+      for (const key of envKeys) delete process.env[key]
+      for (const [key, value] of Object.entries(values)) {
+        if (value !== undefined) process.env[key] = value
+      }
+      assertion()
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  }
+
+  it("selects fixture during next build when CONTENT_SOURCE=cms has no database", () => {
+    withEnv(
+      { CONTENT_SOURCE: "cms", NEXT_PHASE: "phase-production-build" },
+      () => expect(getContentProviderName()).toBe("fixture")
+    )
+  })
+
+  it("keeps a real CMS build when a database URL is available", () => {
+    withEnv(
+      {
+        CONTENT_SOURCE: "cms",
+        NEXT_PHASE: "phase-production-build",
+        DATABASE_URL: "postgres://placeholder@127.0.0.1:5432/hay2010",
+      },
+      () => expect(getContentProviderName()).toBe("cms")
+    )
+  })
+
+  it("still fails closed in the running server with CONTENT_SOURCE=cms and no database", () => {
+    withEnv({ CONTENT_SOURCE: "cms" }, () =>
+      expect(getContentProviderName()).toBe("cms")
+    )
   })
 })
 
