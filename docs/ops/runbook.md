@@ -79,8 +79,8 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 | Variable | Scope | Purpose |
 |---|---|---|
 | `SITE_ENV` | runtime | `staging` = noindex + disallow-all robots; anything else = production |
-| `FORMS_ENABLED` | runtime | forms kill switch, default `false`; P1 also has a code floor (`lib/flags.ts`) |
-| `NEXT_PUBLIC_SERVER_URL` | **build-time** | canonical site URL for metadata (#32); change requires a new image |
+| `FORMS_ENABLED` | runtime | forms kill switch, default `false`; P1 also has a code floor (`lib/runtime-config.ts`) |
+| `NEXT_PUBLIC_SERVER_URL` | **build-time** (also read at runtime) | canonical site URL for metadata (#32), validated by `lib/runtime-config.ts`; change requires a new image |
 | `APP_VERSION` | build-time (CI) | commit sha reported by `/api/health` as `version` |
 | `DATABASE_URL` | runtime secret | internal Postgres URL; absent in fixture mode |
 | `PAYLOAD_SECRET` | runtime secret | Payload session/cookie signing (#29) |
@@ -263,9 +263,10 @@ bucket and a restore into a **Postgres 17** database are still operator actions.
   Add/remove people in Cloudflare → Access → Applications → `staging.hay2010.ma`.
 - CI/monitoring: Cloudflare Access **service token**; requests need
   `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers.
-- Health: `GET /api/health` → 200 `{"status":"ok"}`; 503 means a configured
-  database is unreachable (the app is fine, do not redeploy blind — check
-  Postgres first).
+- Health: `GET /api/health` → 200 `{"status":"ok"}`; 503 with
+  `checks.config: "error"` means the deployment environment is invalid (fix
+  the variables, do not redeploy blind), while `checks.database: "error"` means
+  a configured database is unreachable (check Postgres first).
 - Deploy history: GitHub Actions + Coolify deployment logs; GitHub `staging`
   environment records deploys.
 

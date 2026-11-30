@@ -24,7 +24,7 @@
 import type { Metadata } from "next"
 
 import { PAGE_SEO, type WebPageType } from "./pages"
-import { absoluteUrl, canonicalPath, SITE } from "./site"
+import { absoluteUrl, canonicalPath, getSite, SITE_NAME } from "./site"
 
 export type { WebPageType }
 
@@ -69,7 +69,7 @@ const TITLE_SEPARATOR = " — "
  * the homepage the brand is prepended with the same separator (`HAY2010 — `).
  * Both spellings are the same length, so one bound covers both patterns.
  */
-export const TITLE_BRAND_AFFIX = `${TITLE_SEPARATOR}${SITE.name}`
+export const TITLE_BRAND_AFFIX = `${TITLE_SEPARATOR}${SITE_NAME}`
 /** Hard title bound (§3.2: hard maximum 65; target 45–60 is a writing rule). */
 export const TITLE_MAX = 65
 /** Longest phrase that can be stored without breaking the title bound. */
@@ -116,7 +116,7 @@ export function resolvePageSeo(input: PageSeoInput): PageSeo {
   // double-suffixed by the root template (§3.2).
   const title =
     path === "/"
-      ? `${SITE.name}${TITLE_SEPARATOR}${phrase}`
+      ? `${SITE_NAME}${TITLE_SEPARATOR}${phrase}`
       : `${phrase}${TITLE_BRAND_AFFIX}`
 
   if (title.length > TITLE_MAX) {
@@ -154,12 +154,13 @@ export function resolvePageSeo(input: PageSeoInput): PageSeo {
 
 /** Full page metadata, safe for Next's shallow metadata merge. */
 export function pageMetadata(seo: PageSeo): Metadata {
+  const site = getSite()
   const image = {
-    url: SITE.ogImage.url,
-    width: SITE.ogImage.width,
-    height: SITE.ogImage.height,
-    type: SITE.ogImage.type,
-    alt: SITE.ogImage.alt,
+    url: site.ogImage.url,
+    width: site.ogImage.width,
+    height: site.ogImage.height,
+    type: site.ogImage.type,
+    alt: site.ogImage.alt,
   }
 
   return {
@@ -174,8 +175,8 @@ export function pageMetadata(seo: PageSeo): Metadata {
       title: seo.title,
       description: seo.description,
       url: seo.canonical,
-      siteName: SITE.name,
-      locale: SITE.locale,
+      siteName: site.name,
+      locale: site.locale,
       images: [image],
     },
     twitter: {

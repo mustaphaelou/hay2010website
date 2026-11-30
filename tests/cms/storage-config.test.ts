@@ -9,32 +9,40 @@
  */
 import { describe, expect, it } from "vitest"
 
-import { isObjectStorageEnabled, s3StorageOptions } from "../../lib/payload/storage"
+import { s3StorageOptions } from "../../lib/payload/storage"
+import type { ObjectStorageConfig } from "../../lib/runtime-config"
 
 /** Minimal `collection` argument of `generateFileURL` (it is unused by our mapper). */
 const COLLECTION = {} as never
 
 describe("object storage configuration", () => {
   it("falls back to the local disk without S3_BUCKET", () => {
-    const options = s3StorageOptions({})
-    expect(isObjectStorageEnabled({})).toBe(false)
+    const options = s3StorageOptions({ enabled: false })
+
     expect(options.enabled).toBe(false)
     // Constant schema in every environment (see lib/payload/storage.ts).
     expect(options.alwaysInsertFields).toBe(true)
+    expect(options.bucket).toBe("")
+    expect(options.config.region).toBe("auto")
+    expect(options.config.endpoint).toBeUndefined()
+    expect(options.config.credentials).toEqual({
+      accessKeyId: "",
+      secretAccessKey: "",
+    })
   })
 
   it("maps the R2 environment to the S3 plugin", () => {
-    const env = {
-      S3_BUCKET: "hay2010-media",
-      S3_PUBLIC_URL: "https://media.hay2010.ma/",
-      S3_ENDPOINT: "https://account.r2.cloudflarestorage.com",
-      S3_REGION: "auto",
-      S3_ACCESS_KEY_ID: "access-key",
-      S3_SECRET_ACCESS_KEY: "secret-key",
+    const storage: ObjectStorageConfig = {
+      enabled: true,
+      bucket: "hay2010-media",
+      endpoint: "https://account.r2.cloudflarestorage.com",
+      region: "auto",
+      accessKeyId: "access-key",
+      secretAccessKey: "secret-key",
+      publicUrl: "https://media.hay2010.ma",
     }
-    const options = s3StorageOptions(env)
+    const options = s3StorageOptions(storage)
 
-    expect(isObjectStorageEnabled(env)).toBe(true)
     expect(options.enabled).toBe(true)
     expect(options.bucket).toBe("hay2010-media")
     expect(options.config.region).toBe("auto")
@@ -55,8 +63,13 @@ describe("object storage configuration", () => {
 
   it("stores client logos under their own prefix, with public CDN URLs (#69)", () => {
     const options = s3StorageOptions({
-      S3_BUCKET: "hay2010-media",
-      S3_PUBLIC_URL: "https://media.hay2010.ma",
+      enabled: true,
+      bucket: "hay2010-media",
+      endpoint: "https://account.r2.cloudflarestorage.com",
+      region: "auto",
+      accessKeyId: "access-key",
+      secretAccessKey: "secret-key",
+      publicUrl: "https://media.hay2010.ma",
     })
 
     const logos = options.collections["client-logos"]
@@ -78,6 +91,6 @@ describe("object storage configuration", () => {
 
     // The local-disk fallback and the storage-independent schema are unchanged.
     expect(options.alwaysInsertFields).toBe(true)
-    expect(s3StorageOptions({}).enabled).toBe(false)
+    expect(s3StorageOptions({ enabled: false }).enabled).toBe(false)
   })
 })

@@ -14,7 +14,7 @@ Everything here is observable over HTTP and asserted by the one suite
 
 | File | Responsibility |
 | --- | --- |
-| `lib/seo/site.ts` | Canonical origin, `metadataBase` value, site identity (name, legal name, locale, mailbox, OG descriptor), `canonicalPath()` / `absoluteUrl()`. |
+| `lib/seo/site.ts` | Dynamic origin getters (`getSiteOrigin()`, `getSiteUrl()`, `getSite()`), site identity (name, legal name, locale, mailbox, OG descriptor), `canonicalPath()` / `absoluteUrl()`. |
 | `lib/seo/pages.ts` | Code-owned launch metadata: one `{ phrase, description, webPageType }` per static P1 route, from SEO §3.3 adapted to the decided P1 routes. |
 | `lib/seo/metadata.ts` | `resolvePageSeo()` (model + defaults + validation) and `pageMetadata()` (full Next `Metadata`). |
 | `lib/seo/structured-data.ts` | `buildPageGraph()` — Organization + WebSite (homepage) + WebPage with the accurate subtype. |
@@ -23,22 +23,23 @@ Everything here is observable over HTTP and asserted by the one suite
 
 `lib/site/metadata.ts` (#22–#24) and `lib/legal/metadata.ts` (#28) were absorbed
 and removed; a page imports `@/lib/seo` for its head and its JSON-LD. The
-canonical origin exists once, in `lib/seo/site.ts`.
+canonical origin is validated once in `lib/runtime-config.ts` and read through
+the dynamic getters in `lib/seo/site.ts`.
 
 ### Canonical origin and `NEXT_PUBLIC_SERVER_URL`
 
 ```ts
-SITE_ORIGIN = normalizeOrigin(process.env.NEXT_PUBLIC_SERVER_URL) ?? "https://hay2010.ma"
+getSiteOrigin() = readRuntimeConfig().serverUrl
 ```
 
 - **Production**: `https://hay2010.ma`, baked at build (Docker build arg / CI
   variable). A changed host requires a rebuild (SEO §2.4, #8 §6).
 - **Staging**: `https://staging.hay2010.ma`, set for the staging build. Staging
   is `noindex`; its canonicals are self-referencing for honesty, not ranking.
-- **Documented fallback — previews and local development**: unset **or invalid**
-  values fall back to the production apex, never `localhost`; a preview must not
-  emit a localhost canonical or share-card URL. An invalid value fails closed to
-  the apex instead of throwing during the build.
+- **Documented fallback — previews and local development**: an unset or blank
+  value falls back to the production apex, never `localhost`; a preview must not
+  emit a localhost canonical or share-card URL. A malformed non-HTTP(S) value
+  fails validation in every mode instead of silently becoming the apex.
 - The value is reduced to `url.origin`: path, query, hash and trailing slash are
   stripped at the boundary.
 - Host redirects (`http`/`www` → apex) stay at Cloudflare, not in the app
@@ -148,7 +149,8 @@ One native JSON-LD block per page, one `@graph` (`lib/seo/structured-data.ts`):
 - **Staging**: the proxy short-circuits `/robots.txt` with a disallow-all body
   and no sitemap line, before the route runs; every staging response carries
   `X-Robots-Tag: noindex, nofollow`. `app/robots.ts` also branches on
-  `isStaging()` as defence in depth. Neither edits the other's environment.
+  `inspectRuntimeConfig().isStaging` as defence in depth. Neither edits the
+  other's environment.
 - `/admin`, `/api/:path*` and `/preview/:path*` also carry
   `X-Robots-Tag: noindex, nofollow` from `next.config.ts` headers (defence in
   depth; robots.txt is not a security control). Public pages never carry the

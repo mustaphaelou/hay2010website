@@ -2,14 +2,14 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { getContentSource } from "@/lib/content"
-import { isStaging } from "@/lib/flags"
+import { inspectRuntimeConfig, RuntimeConfigError } from "@/lib/runtime-config"
 import { normalisePathname } from "@/lib/site/paths"
-import { resolveRouteGate } from "@/lib/site/route-gate"
+import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
 
 /**
  * Request proxy — Next.js 16 renamed `middleware` to `proxy`, and the
  * project-root `proxy.ts` convention is the supported one (see the Next docs
- * "Proxy"). It runs on the Node runtime and reads `process.env` at **request**
+ * "Proxy"). It runs on the Node runtime and reads the environment at **request**
  * time.
  *
  * Responsibilities, in order:
@@ -180,12 +180,34 @@ function goneResponse(staging: boolean): NextResponse {
  * #30 opens it with content, not with code.
  */
 async function actualitesLive(): Promise<boolean> {
-  const source = await getContentSource()
-  const [state, page] = await Promise.all([
-    source.getPublishState("actualites"),
-    source.getPage("actualites"),
-  ])
-  return state.published && page !== null
+  try {
+    const source = await getContentSource()
+    const [state, page] = await Promise.all([
+      source.getPublishState("actualites"),
+      source.getPage("actualites"),
+    ])
+    return state.published && page !== null
+  } catch (error) {
+    // A configuration error must not crash the proxy; the retired URL stays a
+    // 410 and the page build fails closed elsewhere.
+    if (error instanceof RuntimeConfigError) return false
+    throw error
+  }
+}
+
+/**
+ * Route-gate resolution is best-effort in the proxy. A `RuntimeConfigError`
+ * (an unrelated R2 or CMS variable) must not crash routing before the staging
+ * header or the branded 404 response is applied; the page render itself still
+ * fails closed on the same configuration.
+ */
+async function routeGate(pathname: string): Promise<RouteGate> {
+  try {
+    return await resolveRouteGate(pathname)
+  } catch (error) {
+    if (error instanceof RuntimeConfigError) return "unknown"
+    throw error
+  }
 }
 
 /**
@@ -206,7 +228,9 @@ function legacyQueryOutcome(request: NextRequest): "home" | "gone" | null {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const staging = isStaging()
+  // The non-throwing reader: a misconfigured deployment keeps its staging
+  // protection and never turns this surface into an HTTP 500.
+  const staging = inspectRuntimeConfig().isStaging
   const pathname = request.nextUrl.pathname
 
   // Short-circuit before the filesystem routes: on staging this wins even
@@ -266,7 +290,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // Publication gate: closed routes serve the branded 404 document with a 404
   // status. Unknown routes are left to the router/global-not-found.
-  if ((await resolveRouteGate(pathname)) === "closed") {
+  if ((await routeGate(pathname)) === "closed") {
     const url = request.nextUrl.clone()
     url.pathname = "/_not-found"
     url.search = ""

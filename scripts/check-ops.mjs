@@ -9,6 +9,8 @@
  *  - `/api/health` without `DATABASE_URL`: 200, database check skipped;
  *  - `/api/health` with an unreachable database: 503, no credential leaked;
  *  - `/api/health` with a wrong-scheme database URL: 503 (fails closed);
+ *  - `/api/health` with an invalid runtime configuration: 503 with
+ *    `checks.config: "error"`, and staging protection still applied;
  *  - `FORMS_ENABLED=true` still renders no form and health keeps forms off
  *    (the P1 code floor);
  *  - `SITE_ENV=staging` adds `X-Robots-Tag: noindex, nofollow` to `/`, to a 404
@@ -98,7 +100,23 @@ async function withServer(overrides, run) {
   }
 
   const env = { ...process.env, NODE_ENV: "production" }
-  for (const key of ["DATABASE_URL", "SITE_ENV", "FORMS_ENABLED"]) {
+  for (const key of [
+    "DATABASE_URL",
+    "SITE_ENV",
+    "FORMS_ENABLED",
+    "CONTENT_SOURCE",
+    "CONTENT_SCENARIO",
+    "PAYLOAD_SECRET",
+    "NEXT_PUBLIC_SERVER_URL",
+    "APP_VERSION",
+    "S3_BUCKET",
+    "S3_ENDPOINT",
+    "S3_REGION",
+    "S3_ACCESS_KEY_ID",
+    "S3_SECRET_ACCESS_KEY",
+    "S3_PUBLIC_URL",
+    "NEXT_PHASE",
+  ]) {
     delete env[key]
   }
   Object.assign(env, overrides)
@@ -251,6 +269,10 @@ async function scenarioDefault() {
         `expected checks.database skipped, got ${health.json?.checks?.database}`,
         health.json?.checks?.database === "skipped"
       )
+      assert(
+        `expected checks.config ok, got ${health.json?.checks?.config}`,
+        health.json?.checks?.config === "ok"
+      )
       assert(`expected no-store, got ${health.headers.get("cache-control")}`, /no-store/.test(health.headers.get("cache-control") ?? ""))
     })
 
@@ -346,6 +368,86 @@ async function scenarioFormsForcedOn() {
 }
 
 // ---------------------------------------------------------------------------
+// Scenario: invalid runtime configuration fails /api/health closed
+// ---------------------------------------------------------------------------
+async function scenarioInvalidConfig() {
+  log("scenario invalid runtime CMS configuration")
+  await withServer(
+    {
+      CONTENT_SOURCE: "cms",
+      DATABASE_URL: "",
+      PAYLOAD_SECRET: "",
+      NEXT_PUBLIC_SERVER_URL: "",
+      S3_BUCKET: "half-configured-media",
+      S3_ENDPOINT: "https://secret-endpoint.invalid",
+      SITE_ENV: "staging",
+      APP_VERSION: "   ",
+    },
+    async () => {
+      await check("invalid configuration makes /api/health 503 with config error", async () => {
+        const health = await get("/api/health")
+        assert(`expected 503, got ${health.status}`, health.status === 503)
+        assert(`expected status error, got ${health.json?.status}`, health.json?.status === "error")
+        assert(
+          `expected checks.config error, got ${health.json?.checks?.config}`,
+          health.json?.checks?.config === "error"
+        )
+        assert(
+          `expected checks.database error, got ${health.json?.checks?.database}`,
+          health.json?.checks?.database === "error"
+        )
+        // Observable release identity and forms floor survive a failed config.
+        assert(
+          `expected version dev, got ${health.json?.version}`,
+          health.json?.version === "dev"
+        )
+        assert(
+          `expected forms false, got ${health.json?.features?.forms}`,
+          health.json?.features?.forms === false
+        )
+        assert(
+          `expected no-store, got ${health.headers.get("cache-control")}`,
+          /no-store/.test(health.headers.get("cache-control") ?? "")
+        )
+      })
+
+      await check("the invalid-config probe leaks no values or hostnames", async () => {
+        const health = await get("/api/health")
+        assert(
+          "response body must not contain a secret, URL, hostname or stack frame",
+          !/secret-endpoint\.invalid|postgres(?:ql)?:\/\//i.test(health.text) &&
+            !/half-configured-media|password|bearer/i.test(health.text) &&
+            !/\bat .*:\d+:\d+/.test(health.text)
+        )
+      })
+
+      await check("staging protection survives an invalid configuration", async () => {
+        const health = await get("/api/health")
+        assert(
+          `expected noindex on /api/health, got ${JSON.stringify(health.headers.get("x-robots-tag"))}`,
+          (health.headers.get("x-robots-tag") ?? "").replace(/\s+/g, " ").trim() ===
+            "noindex, nofollow"
+        )
+        const robots = await get("/robots.txt")
+        assert(`expected 200, got ${robots.status}`, robots.status === 200)
+        assert(
+          `expected disallow-all robots, got ${JSON.stringify(robots.text)}`,
+          /^User-agent: \*\nDisallow: \/\s*$/.test(robots.text)
+        )
+      })
+
+      await check("the proxy still answers a retired blog URL under invalid config", async () => {
+        const retired = await get("/blog/ancien-article")
+        assert(
+          `expected 410 from the proxy, got ${retired.status}`,
+          retired.status === 410
+        )
+      })
+    }
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Scenario: a configured database that cannot answer fails the probe closed
 // ---------------------------------------------------------------------------
 async function scenarioDatabaseDown() {
@@ -360,6 +462,10 @@ async function scenarioDatabaseDown() {
         assert(
           `expected checks.database error, got ${health.json?.checks?.database}`,
           health.json?.checks?.database === "error"
+        )
+        assert(
+          `expected checks.config ok, got ${health.json?.checks?.config}`,
+          health.json?.checks?.config === "ok"
         )
       })
 
@@ -384,6 +490,10 @@ async function scenarioDatabaseDown() {
         `expected checks.database error, got ${health.json?.checks?.database}`,
         health.json?.checks?.database === "error"
       )
+      assert(
+        `expected checks.config error, got ${health.json?.checks?.config}`,
+        health.json?.checks?.config === "error"
+      )
     })
   })
 }
@@ -406,6 +516,10 @@ async function scenarioDatabaseUp() {
         `expected checks.database ok, got ${health.json?.checks?.database}`,
         health.json?.checks?.database === "ok"
       )
+      assert(
+        `expected checks.config ok, got ${health.json?.checks?.config}`,
+        health.json?.checks?.config === "ok"
+      )
     })
   })
 }
@@ -426,6 +540,7 @@ async function main() {
     scenarioDefault,
     scenarioStaging,
     scenarioFormsForcedOn,
+    scenarioInvalidConfig,
     scenarioDatabaseDown,
     scenarioDatabaseUp,
   ]

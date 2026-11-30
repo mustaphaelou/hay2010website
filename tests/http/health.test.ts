@@ -16,7 +16,7 @@ interface HealthBody {
   status: string
   service: string
   version: string
-  checks: { app: string; database: string }
+  checks: { app: string; config: string; database: string }
   features: { forms: boolean }
 }
 
@@ -48,6 +48,8 @@ describe("/api/health over HTTP", () => {
     )
     expect(health.body.status).toBe("ok")
     expect(health.body.checks.app).toBe("ok")
+    // The full runtime contract is valid for this fixture server.
+    expect(health.body.checks.config).toBe("ok")
   })
 
   it("skips the database check when DATABASE_URL is not configured", async () => {

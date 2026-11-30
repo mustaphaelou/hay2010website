@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next"
 
-import { isStaging } from "@/lib/flags"
-import { SITE } from "@/lib/seo/site"
+import { inspectRuntimeConfig } from "@/lib/runtime-config"
+import { getSite } from "@/lib/seo/site"
 
 /**
  * `robots.txt` — production rules (ticket #32, docs/seo/seo-metadata.md §6.1).
@@ -18,14 +18,18 @@ import { SITE } from "@/lib/seo/site"
  * Staging keeps #31's noindex posture: a disallow-all file with no sitemap line.
  * The staging `proxy.ts` short-circuit answers `/robots.txt` before this route
  * runs, so this branch is defence in depth if the matcher ever changes. The
- * environment is read through `lib/flags.isStaging` (`SITE_ENV`), never
- * inferred from `NODE_ENV` — a staging deployment runs a production build.
+ * environment is read through the non-throwing Runtime Config reader
+ * (`SITE_ENV`), never inferred from `NODE_ENV` — a staging deployment runs a
+ * production build.
  *
  * No `Crawl-delay`, `Host`, `Request-Rate` or `Clean-param`; AI crawlers are
  * allowed at launch (one decision, not a hidden block list).
  */
 export default function robots(): MetadataRoute.Robots {
-  if (isStaging()) {
+  // The staging check is non-throwing on purpose: an unrelated misconfiguration
+  // cannot drop the disallow-all rule. The production branch requires a valid
+  // origin for its absolute sitemap URL and fails closed without one.
+  if (inspectRuntimeConfig().isStaging) {
     return { rules: { userAgent: "*", disallow: "/" } }
   }
 
@@ -35,6 +39,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/admin", "/api/", "/preview/"],
     },
-    sitemap: `${SITE.url}/sitemap.xml`,
+    sitemap: `${getSite().url}/sitemap.xml`,
   }
 }
