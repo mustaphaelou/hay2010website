@@ -16,6 +16,14 @@ coverage
 .gitignore
 .dockerignore
 .scratch
+# local agent worktrees and gate logs: never part of a build context
+.agents
+.worktrees
+.gate.log
+.test-run.log
+
+# local upload fallback (dev/tests only; production uses R2)
+media
 
 # local env and secrets
 .env

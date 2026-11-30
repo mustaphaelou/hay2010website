@@ -15,9 +15,9 @@ import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
  * Responsibilities, in order:
  *
  * 1. Staging non-indexability (#31): every staging response carries
- *    `X-Robots-Tag: noindex, nofollow` and staging serves a disallow-all
- *    `/robots.txt` (decision §7 requires both). Production is untouched, and
- *    `app/robots.ts` serves the real production rules.
+ *    `X-Robots-Tag: noindex, nofollow`. The `/robots.txt` rules themselves are
+ *    owned by `app/robots.ts`, which renders per request from runtime
+ *    `SITE_ENV` (#80) — no proxy rewrite is needed, and production is untouched.
  * 2. Developer surfaces are never touched: `/admin`, `/api` and `/preview`
  *    keep their behaviour (the embedded Payload admin from #29 included).
  * 3. Legacy WordPress query cleanup (#32, SEO §7.5): the old shortlink and
@@ -38,9 +38,6 @@ import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
  *    source call per known route, no rendering.
  */
 const STAGING_ROBOTS_TAG = "noindex, nofollow"
-
-/** Staging-only robots.txt; #32 serves the production rules in `app/robots.ts`. */
-const STAGING_ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 
 /** Developer surfaces: never redirect, rewrite or 410 them. */
 const DEVELOPER_SURFACE = /^\/(?:admin|api|preview)(?:\/|$)/
@@ -232,19 +229,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // protection and never turns this surface into an HTTP 500.
   const staging = inspectRuntimeConfig().isStaging
   const pathname = request.nextUrl.pathname
-
-  // Short-circuit before the filesystem routes: on staging this wins even
-  // though #32 adds `app/robots.ts`, and the production branch stays untouched.
-  if (staging && pathname === "/robots.txt") {
-    return new NextResponse(STAGING_ROBOTS_TXT, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store",
-        "X-Robots-Tag": STAGING_ROBOTS_TAG,
-      },
-    })
-  }
 
   // Never intercept the developer surfaces: /admin (Payload), /api (health)
   // and /preview keep their own behaviour and status codes.

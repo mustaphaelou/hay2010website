@@ -905,4 +905,234 @@ describe("production Compose stack (#76)", () => {
       ).toMatch(new RegExp(`^${variable}=\\s*$`, "m"))
     }
   })
+
+  /**
+   * #80: the runtime-only surface never becomes a build argument. Only release
+   * metadata (`APP_VERSION`) may be baked into the image; the site origin stays
+   * a required runtime variable of the shared anchor, so one identical image
+   * serves staging and production and switching origins needs no rebuild.
+   */
+  it("passes only release metadata to the image build (#80)", () => {
+    const { web, migrator } = compose().services
+
+    expect(
+      Object.keys(web.build?.args ?? {}),
+      "web may pass only APP_VERSION as a build argument"
+    ).toEqual(["APP_VERSION"])
+    expect(
+      migrator.build?.args,
+      "the migrator must not depend on release metadata or the site origin"
+    ).toBeUndefined()
+
+    // The origin is still required at runtime, on the one shared anchor.
+    expect(composeText()).toMatch(/\$\{NEXT_PUBLIC_SERVER_URL:\?/)
+    expect(web.environment).toHaveProperty("NEXT_PUBLIC_SERVER_URL")
+    expect(migrator.environment).toHaveProperty("NEXT_PUBLIC_SERVER_URL")
+  })
+
+  it("documents the site origin as a runtime variable (#80)", () => {
+    const lines = envTemplate().split("\n")
+    const index = lines.findIndex((line) =>
+      /^NEXT_PUBLIC_SERVER_URL=/.test(line)
+    )
+    expect(index, "the template must document NEXT_PUBLIC_SERVER_URL").toBeGreaterThan(0)
+
+    const comment: string[] = []
+    for (let cursor = index - 1; cursor >= 0 && lines[cursor].startsWith("#"); cursor--) {
+      comment.unshift(lines[cursor])
+    }
+    const block = comment.join("\n")
+    expect(block, "the origin must be documented as RUNTIME").toMatch(/RUNTIME/i)
+    expect(
+      block,
+      "the origin must not be documented as a build-time value or build arg"
+    ).not.toMatch(/BUILD-TIME|requires a rebuild|baked into the image/i)
+  })
+})
+
+/**
+ * Build-vs-runtime seam (#80).
+ *
+ * No served document can prove that the image build is hermetic: the contract
+ * is about what `next build` may see and what the Dockerfile, Compose and CI may
+ * hand it. These Docker-free guards assert the structural half; the HTTP and CMS
+ * acceptance harnesses assert the behavioural half (one hermetic build serving
+ * every scenario, source and origin).
+ */
+describe("build-vs-runtime seam (#80)", () => {
+  const DOCKERFILE = "Dockerfile"
+
+  function dockerfile(): string {
+    return readFileSync(path.join(ROOT, DOCKERFILE), "utf8")
+  }
+
+  /**
+   * The body of one Dockerfile stage: everything after its `FROM … AS <name>`
+   * line and before the next `FROM`.
+   */
+  function stage(name: string): string {
+    const text = dockerfile()
+    const from = [...text.matchAll(/^FROM\s+(\S+)\s+AS\s+(\w+)\s*$/gim)].map(
+      (match) => ({
+        base: match[1],
+        name: match[2],
+        start: match.index ?? 0,
+        end: (match.index ?? 0) + match[0].length,
+      })
+    )
+    const index = from.findIndex((entry) => entry.name === name)
+    if (index === -1) throw new Error(`the Dockerfile has no \`${name}\` stage`)
+    const next = from[index + 1]
+    return text.slice(from[index].end, next ? next.start : text.length)
+  }
+
+  it("keeps runtime-only values out of the builder stage", () => {
+    const builder = stage("builder")
+
+    for (const variable of ["APP_VERSION", "NEXT_PUBLIC_SERVER_URL"]) {
+      expect(
+        builder,
+        `the builder must not declare ${variable}: it is runtime-only and would bust the build cache`
+      ).not.toMatch(
+        new RegExp(`^\\s*(?:ARG|ENV)\\s+(?:.*\\s)?${variable}(?:=|\\s|$)`, "m")
+      )
+    }
+    // The architecture guard is the only legitimate build argument.
+    expect(builder.match(/^\s*ARG\s+(\w+)/gm)).toEqual(["ARG REQUIRE_ARM64"])
+  })
+
+  it("scrubs every runtime variable around npm run build", () => {
+    const builder = stage("builder")
+    const unsetBlock = builder.match(/\bunset\s+([\s\S]*?);/)?.[1] ?? ""
+    const scrubbed = new Set(
+      unsetBlock.split(/\s+/).filter((token) => /^[A-Z][A-Z0-9_]*$/.test(token))
+    )
+
+    for (const variable of [
+      "CONTENT_SOURCE",
+      "CONTENT_SCENARIO",
+      "DATABASE_URL",
+      "PAYLOAD_SECRET",
+      "NEXT_PUBLIC_SERVER_URL",
+      "SITE_ENV",
+      "FORMS_ENABLED",
+      "S3_BUCKET",
+      "S3_ENDPOINT",
+      "S3_REGION",
+      "S3_ACCESS_KEY_ID",
+      "S3_SECRET_ACCESS_KEY",
+      "S3_PUBLIC_URL",
+    ]) {
+      expect(scrubbed, `the builder must scrub ${variable}`).toContain(variable)
+    }
+
+    // The prose above the RUN mentions `npm run build`; the command is last.
+    const unsetIndex = builder.indexOf("unset ")
+    const buildIndex = builder.lastIndexOf("npm run build")
+    expect(unsetIndex, "the scrub must exist").toBeGreaterThan(-1)
+    expect(buildIndex, "the scrub must run before the build").toBeGreaterThan(unsetIndex)
+  })
+
+  it("sets APP_VERSION in the runner only after the copied build outputs", () => {
+    const runner = stage("runner")
+    const lastCopy = runner.lastIndexOf("COPY --from=builder")
+    const arg = runner.search(/^\s*ARG\s+APP_VERSION\b/m)
+    const env = runner.search(/^\s*ENV\s+APP_VERSION=\$\{APP_VERSION\}/m)
+
+    expect(arg, "the runner must declare the APP_VERSION build arg").toBeGreaterThan(-1)
+    expect(env, "the runner must export APP_VERSION at runtime").toBeGreaterThan(-1)
+    for (const [label, index] of [
+      ["ARG", arg],
+      ["ENV", env],
+    ] as const) {
+      expect(
+        index,
+        `${label} APP_VERSION must come after every copied build output, so a commit bump keeps those layers cached`
+      ).toBeGreaterThan(lastCopy)
+    }
+  })
+
+  it("derives the migrator from deps, never from the Next.js builder", () => {
+    const text = dockerfile()
+
+    expect(
+      text,
+      "the migrator must build from deps so it never waits on next build"
+    ).toMatch(/^FROM\s+deps\s+AS\s+migrator\s*$/im)
+    expect(
+      text,
+      "the migrator must not inherit the Next.js build stage"
+    ).not.toMatch(/^FROM\s+builder\s+AS\s+migrator\s*$/im)
+  })
+
+  /**
+   * One `payload` runtime module across the page and route-handler graphs.
+   *
+   * Request-time pages (#80) initialize Payload inside the page graph; the REST
+   * and admin routes live in the route-handler graph. Bundled, each graph gets
+   * its own classes and Payload's `formatErrors` loses `data.errors[].path` for
+   * hook-thrown validation errors (reproduced: #80 CMS acceptance). The config
+   * must keep `payload` external so both graphs share the Node module.
+   */
+  it("keeps one payload module across the page and route-handler graphs", () => {
+    const config = readFileSync(path.join(ROOT, "next.config.ts"), "utf8")
+    expect(
+      config,
+      "next.config.ts must externalize `payload` so every server graph shares one class identity"
+    ).toMatch(/serverExternalPackages:\s*\[[^\]]*["']payload["']/)
+  })
+
+  it("renders the public surface at request time, never at build time", () => {
+    // The dynamic segment config is what makes the build hermetic: without it,
+    // Next.js would prerender these routes from a content provider that does not
+    // exist in the image build.
+    for (const file of [
+      path.join("app", "(frontend)", "layout.tsx"),
+      path.join("app", "(frontend)", "sitemap.ts"),
+      path.join("app", "robots.ts"),
+      // The 404 shell renders the header/footer from the live published set.
+      path.join("app", "global-not-found.tsx"),
+    ]) {
+      expect(
+        readFileSync(path.join(ROOT, file), "utf8"),
+        `${file} must opt into request-time rendering`
+      ).toMatch(/export\s+const\s+dynamic\s*=\s*["']force-dynamic["']/)
+    }
+
+    // Enumerating slugs at build would query the content source (or bake a
+    // fallback corpus) before the database exists.
+    const domainRoute = path.join(
+      "app",
+      "(frontend)",
+      "domaines-activite",
+      "[slug]",
+      "page.tsx"
+    )
+    expect(
+      readFileSync(path.join(ROOT, domainRoute), "utf8"),
+      `${domainRoute} must not enumerate published slugs at build time`
+    ).not.toMatch(
+      /export\s+(?:(?:async\s+)?function|const)\s+generateStaticParams\b/
+    )
+
+    // The `dynamic` export belongs to the pre-Cache-Components model; enabling
+    // Cache Components would ignore it and reintroduce build-time rendering.
+    // The ticket explicitly excludes that model.
+    expect(
+      readFileSync(path.join(ROOT, "next.config.ts"), "utf8"),
+      "Cache Components must stay disabled: the request-time seam depends on `dynamic`"
+    ).not.toMatch(/cacheComponents\s*:\s*true/)
+  })
+
+  it("keeps build verification in the standard harnesses, not ad-hoc scripts", () => {
+    expect(
+      existsSync(path.join(ROOT, "scripts", "verify-build-env.mjs")),
+      "the temporary Coolify reproduction script is retired: the merge gate's single-build harness now proves hermeticity"
+    ).toBe(false)
+
+    const manifest = JSON.parse(
+      readFileSync(path.join(ROOT, "package.json"), "utf8")
+    ) as { scripts: Record<string, string> }
+    expect(manifest.scripts["verify:build-env"]).toBeUndefined()
+  })
 })

@@ -119,6 +119,26 @@ async function withServer(overrides, run) {
   ]) {
     delete env[key]
   }
+  // `next start` loads the developer's `.env`, and only a *defined* variable
+  // (even empty) prevents that file from overriding the scenario. Every
+  // variable is therefore pinned explicitly before the scenario overrides, so
+  // the checks verify the build, not a local `.env`.
+  Object.assign(env, {
+    DATABASE_URL: "",
+    SITE_ENV: "",
+    FORMS_ENABLED: "",
+    CONTENT_SOURCE: "fixture",
+    CONTENT_SCENARIO: "p1",
+    PAYLOAD_SECRET: "",
+    NEXT_PUBLIC_SERVER_URL: "",
+    APP_VERSION: "",
+    S3_BUCKET: "",
+    S3_ENDPOINT: "",
+    S3_REGION: "",
+    S3_ACCESS_KEY_ID: "",
+    S3_SECRET_ACCESS_KEY: "",
+    S3_PUBLIC_URL: "",
+  })
   Object.assign(env, overrides)
 
   let stderr = ""
@@ -330,7 +350,7 @@ async function scenarioStaging() {
       )
       assert(
         `expected a disallow-all body, got ${JSON.stringify(robots.text)}`,
-        /^User-agent: \*\nDisallow: \/\s*$/.test(robots.text)
+        /^user-agent:\s*\*\s*\nDisallow:\s*\/\s*$/i.test(robots.text)
       )
       assert(
         "the staging robots response must also carry the noindex header",
@@ -432,7 +452,7 @@ async function scenarioInvalidConfig() {
         assert(`expected 200, got ${robots.status}`, robots.status === 200)
         assert(
           `expected disallow-all robots, got ${JSON.stringify(robots.text)}`,
-          /^User-agent: \*\nDisallow: \/\s*$/.test(robots.text)
+          /^user-agent:\s*\*\s*\nDisallow:\s*\/\s*$/i.test(robots.text)
         )
       })
 

@@ -11,6 +11,14 @@ import { cn } from "@/lib/utils"
 import "@/app/(frontend)/globals.css"
 
 /**
+ * The 404 shell renders header and footer links from the live published set, so
+ * it is request-time like the rest of the site (#80). Prerendering it at build
+ * would query the content source during the database-free image build and bake
+ * a stale navigation into the 404 document.
+ */
+export const dynamic = "force-dynamic"
+
+/**
  * The 404 document for the whole site.
  *
  * It is a `global-not-found` document (see docs/build/content-seam.md

@@ -40,8 +40,9 @@ concurrency:
 env:
   NODE_VERSION: "22"
   IMAGE: ghcr.io/${{ github.repository }}
-  # Public, build-time value: canonical site URL used by metadata (#32).
-  NEXT_PUBLIC_SERVER_URL: ${{ vars.NEXT_PUBLIC_SERVER_URL }}
+  # No site origin here: `NEXT_PUBLIC_SERVER_URL` is a runtime variable (#80).
+  # The image is environment-neutral, so the same digest serves staging and
+  # production and the smoke test proves origin switching without a rebuild.
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
@@ -182,7 +183,6 @@ jobs:
           build-args: |
             REQUIRE_ARM64=1
             APP_VERSION=${{ github.sha }}
-            NEXT_PUBLIC_SERVER_URL=${{ env.NEXT_PUBLIC_SERVER_URL }}
           cache-from: type=gha,scope=image
           cache-to: type=gha,mode=max,scope=image
 
@@ -197,24 +197,33 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Pulling the pushed tag proves the registry artefact Coolify will pull, and
-      # the container proves /api/health and the staging protections at runtime.
-      - name: Smoke-test the pushed image
+      # Pulling the pushed tag proves the registry artefact Coolify will pull.
+      # The two runs below use the same digest with different runtime variables:
+      # no rebuild, no build arg — the image must be environment-neutral.
+      - name: Smoke-test the pushed image (runtime configuration, no rebuild)
         run: |
           set -euo pipefail
           docker pull "${IMAGE}:${GITHUB_SHA}"
-          docker run -d --name hay2010-web-smoke \
-            -p 3000:3000 \
-            -e SITE_ENV=staging \
-            -e FORMS_ENABLED=true \
-            "${IMAGE}:${GITHUB_SHA}"
           trap 'docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true' EXIT
-          for _ in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:3000/api/health > /tmp/health.json 2>/dev/null; then
-              break
-            fi
-            sleep 1
-          done
+
+          # Boot the same image with a fresh runtime environment each time.
+          start() {
+            docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true
+            docker run -d --name hay2010-web-smoke -p 3000:3000 "$@" "${IMAGE}:${GITHUB_SHA}"
+            for _ in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:3000/api/health > /tmp/health.json 2>/dev/null; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "::error::the image did not answer /api/health"
+            docker logs hay2010-web-smoke
+            return 1
+          }
+
+          # 1. Staging posture and release identity injected at runtime.
+          start -e SITE_ENV=staging -e FORMS_ENABLED=true \
+                -e NEXT_PUBLIC_SERVER_URL=https://staging.hay2010.ma
           echo "health: $(cat /tmp/health.json)"
           grep -q '"status":"ok"' /tmp/health.json
           grep -q '"forms":false' /tmp/health.json
@@ -225,6 +234,23 @@ jobs:
           robots="$(curl -fsS http://127.0.0.1:3000/robots.txt)"
           echo "$robots"
           echo "$robots" | grep -qx 'Disallow: /'
+
+          # 2. Production posture, a different origin, same image: canonicals,
+          #    sitemap and robots must follow the runtime origin, and the
+          #    staging noindex header must disappear.
+          ORIGIN="https://runtime-origin.example.test"
+          start -e SITE_ENV=production -e NEXT_PUBLIC_SERVER_URL="${ORIGIN}"
+          home="$(curl -fsS http://127.0.0.1:3000/)"
+          echo "$home" | grep -q "rel=\"canonical\" href=\"${ORIGIN}\""
+          sitemap="$(curl -fsS http://127.0.0.1:3000/sitemap.xml)"
+          echo "$sitemap" | grep -q "<loc>${ORIGIN}</loc>"
+          robots="$(curl -fsS http://127.0.0.1:3000/robots.txt)"
+          echo "$robots" | grep -q "^Sitemap: ${ORIGIN}/sitemap.xml$"
+          headers="$(curl -fsSI http://127.0.0.1:3000/)"
+          if echo "$headers" | grep -qi '^x-robots-tag:'; then
+            echo "::error::production must not carry X-Robots-Tag"
+            exit 1
+          fi
 
   deploy:
     name: Deploy to staging (Coolify)

@@ -80,8 +80,8 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 |---|---|---|
 | `SITE_ENV` | runtime | `staging` = noindex + disallow-all robots; anything else = production |
 | `FORMS_ENABLED` | runtime | forms kill switch, default `false`; P1 also has a code floor (`lib/runtime-config.ts`) |
-| `NEXT_PUBLIC_SERVER_URL` | **build-time** (also read at runtime) | canonical site URL for metadata (#32), validated by `lib/runtime-config.ts`; change requires a new image |
-| `APP_VERSION` | build-time (CI) | commit sha reported by `/api/health` as `version` |
+| `NEXT_PUBLIC_SERVER_URL` | runtime (server-side only) | canonical site URL for metadata, sitemap, robots and Payload `serverURL` (#32), validated by `lib/runtime-config.ts`; change it in Coolify and restart — no image rebuild (#80) |
+| `APP_VERSION` | image metadata (build arg on the `runner` stage only) | commit sha reported by `/api/health` as `version`; falls back to Coolify's `SOURCE_COMMIT`, then `dev` |
 | `DATABASE_URL` | runtime secret | internal Postgres URL; absent in fixture mode |
 | `PAYLOAD_SECRET` | runtime secret | Payload session/cookie signing (#29) |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | runtime secret | stable Server Action encryption |
@@ -92,9 +92,8 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 
 GitHub repository **secrets**: `COOLIFY_API_TOKEN`, `COOLIFY_APP_UUID`,
 `R2_BACKUP_READ_KEY_ID`, `R2_BACKUP_READ_SECRET`, `CF_ACCESS_CLIENT_ID`,
-`CF_ACCESS_CLIENT_SECRET`. **Variables**: `COOLIFY_API_URL`,
-`NEXT_PUBLIC_SERVER_URL`, `STAGING_URL`, `STAGING_SMOKE_ENABLED`,
-`R2_BACKUP_ENDPOINT`, `R2_BACKUP_BUCKET`.
+`CF_ACCESS_CLIENT_SECRET`. **Variables**: `COOLIFY_API_URL`, `STAGING_URL`,
+`STAGING_SMOKE_ENABLED`, `R2_BACKUP_ENDPOINT`, `R2_BACKUP_BUCKET`.
 
 Rotate on handoff: Coolify API token, GHCR read token, R2 tokens, GitHub
 secrets. Never put a value in an image build arg, a commit or a CI log.

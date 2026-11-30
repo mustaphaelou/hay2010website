@@ -2,25 +2,35 @@
 /**
  * One command that verifies the site the way a visitor or a crawler sees it.
  *
- *   1. for each fixture scenario (`content/fixtures/scenarios/`):
- *        a. builds the production app with `CONTENT_SCENARIO=<scenario>`
- *           (from a clean `.next`, so the static prerender really follows the
- *           scenario) unless SKIP_BUILD=1;
- *        b. starts the production server on TEST_HTTP_PORT with the same
- *           environment;
- *        c. waits until it answers;
- *        d. runs the single HTTP suite (`vitest run`) with
- *           `TEST_HTTP_SCENARIO=<scenario>`;
- *        e. always stops the server;
- *   2. stops at the first failing scenario and exits with its status.
+ *   1. builds the production app ONCE under a hostile, Coolify-like build
+ *      environment (`CONTENT_SOURCE=cms` with blank `DATABASE_URL`,
+ *      `PAYLOAD_SECRET` and `NEXT_PUBLIC_SERVER_URL`). The build must succeed
+ *      with no database: every public route is request-time (#80), so `next
+ *      build` never reads a content provider, a database or the site origin.
+ *      A regression that reintroduces build-time coupling fails here;
+ *   2. for each fixture scenario (`content/fixtures/scenarios/`), starts that
+ *      same build on TEST_HTTP_PORT with `CONTENT_SCENARIO=<scenario>` and runs
+ *      the single HTTP suite (`vitest run`) with
+ *      `TEST_HTTP_SCENARIO=<scenario>`;
+ *   3. boots that same build under two distinct runtime
+ *      `NEXT_PUBLIC_SERVER_URL` values and asserts the canonical link,
+ *      `sitemap.xml` and `robots.txt` follow the runtime origin without a
+ *      rebuild;
+ *   4. boots it once with `CONTENT_SOURCE=cms` and no database, asserting the
+ *      health probe fails closed instead of silently serving fixture content;
+ *   5. stops at the first failure and exits with its status.
  *
- * The built artefact is the production build with its normal static
- * prerendering, fonts and metadata; only the fixture scenario changes between
- * groups. With SKIP_BUILD=1 the existing `.next` is reused and one scenario
- * runs (`TEST_HTTP_SCENARIO`, default p1) — fast iteration only, never the gate.
+ * One build, many runtime environments: that is what proves the artifact is
+ * content- and origin-agnostic, instead of rebuilding six times and baking the
+ * answer into the test. With SKIP_BUILD=1 the existing `.next` is reused and one
+ * scenario runs (`TEST_HTTP_SCENARIO`, default p1) — fast iteration only, never
+ * the gate.
  *
- * Later tickets extend the suite, never this orchestrator (see
- * docs/build/verification.md and docs/build/content-seam.md).
+ * The Vitest suite owns the page assertions; this orchestrator owns the build,
+ * the servers and the runtime environments. The origin-switching phase lives
+ * here on purpose: proving one build serves two origins needs two server boots
+ * with different environments, which a single-server Vitest run cannot express
+ * (see docs/build/verification.md and docs/build/content-seam.md).
  */
 import { spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"
@@ -46,6 +56,12 @@ const nextBin = path.join(
 const vitestBin = path.join(projectRoot, "node_modules", "vitest", "vitest.mjs")
 
 /**
+ * The canonical origin the HTTP expectations are written against
+ * (`tests/http/helpers.ts` SITEMAP_ORIGIN).
+ */
+const FIXTURE_ORIGIN = "https://hay2010.ma"
+
+/**
  * Fixture scenarios to run. Each name is a file in
  * `content/fixtures/scenarios/<name>.json`; the suite's expectations live in
  * `tests/http/scenarios.ts`.
@@ -61,10 +77,57 @@ const SCENARIOS = [
   "p1-hero-image",
 ]
 
+/**
+ * Every variable the running app reads (plus the standalone build switch).
+ * The harness owns the whole environment it gives a build or a server, so a
+ * developer's shell can never turn the merge gate into a different test.
+ */
+const RUNTIME_ENV_KEYS = [
+  "CONTENT_SOURCE",
+  "CONTENT_SCENARIO",
+  "DATABASE_URL",
+  "PAYLOAD_SECRET",
+  "NEXT_PUBLIC_SERVER_URL",
+  "SITE_ENV",
+  "FORMS_ENABLED",
+  "APP_VERSION",
+  "S3_BUCKET",
+  "S3_ENDPOINT",
+  "S3_REGION",
+  "S3_ACCESS_KEY_ID",
+  "S3_SECRET_ACCESS_KEY",
+  "S3_PUBLIC_URL",
+  "NEXT_PHASE",
+  "NEXT_STANDALONE",
+]
+
 const READINESS_TIMEOUT_MS = 60_000
 const SERVER_STOP_TIMEOUT_MS = 5_000
 /** Keep the last chunk of server stderr to explain a startup failure. */
 const STDERR_KEEP = 20_000
+
+/**
+ * Explicit values for every runtime variable. This matters beyond tidiness:
+ * `next start` loads the developer's `.env`, and a variable that is *defined*
+ * (even as an empty string) is not overwritten by that file. The harness — not
+ * the shell or a local `.env` — decides what the merge gate tests.
+ */
+const RUNTIME_DEFAULTS = {
+  CONTENT_SOURCE: "fixture",
+  CONTENT_SCENARIO: "p1",
+  DATABASE_URL: "",
+  PAYLOAD_SECRET: "",
+  NEXT_PUBLIC_SERVER_URL: FIXTURE_ORIGIN,
+  SITE_ENV: "production",
+  FORMS_ENABLED: "false",
+  APP_VERSION: "",
+  S3_BUCKET: "",
+  S3_ENDPOINT: "",
+  S3_REGION: "",
+  S3_ACCESS_KEY_ID: "",
+  S3_SECRET_ACCESS_KEY: "",
+  S3_PUBLIC_URL: "",
+}
 
 /** @param {string} message */
 function log(message) {
@@ -74,6 +137,17 @@ function log(message) {
 /** @param {number} ms */
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * The environment of one build or one server: the developer's PATH etc. with
+ * every runtime variable defined by the harness, then the explicit overrides.
+ * @param {Record<string, string>} overrides
+ */
+function runtimeEnv(overrides) {
+  const env = { ...process.env, NODE_ENV: "production" }
+  for (const key of RUNTIME_ENV_KEYS) delete env[key]
+  return { ...env, ...RUNTIME_DEFAULTS, ...overrides }
 }
 
 /**
@@ -146,12 +220,20 @@ async function stopServer(server) {
 }
 
 /**
- * Start the production server for one fixture scenario.
+ * Start the production server from the single build for one fixture scenario,
+ * with optional extra runtime variables (the origin-switching check uses this).
  * @param {string} scenario
+ * @param {Record<string, string>} [extraEnv]
  */
-async function startServer(scenario) {
+async function startServer(scenario, extraEnv = {}) {
+  const env = runtimeEnv({
+    CONTENT_SOURCE: "fixture",
+    CONTENT_SCENARIO: scenario,
+    ...extraEnv,
+  })
   log(
-    `starting the production server on ${baseUrl} (CONTENT_SCENARIO=${scenario})`
+    `starting the production server on ${baseUrl} (CONTENT_SCENARIO=${scenario}` +
+      `${env.NEXT_PUBLIC_SERVER_URL ? `, NEXT_PUBLIC_SERVER_URL=${env.NEXT_PUBLIC_SERVER_URL}` : ""})`
   )
   let stderr = ""
   const server = spawn(
@@ -160,12 +242,7 @@ async function startServer(scenario) {
     {
       cwd: projectRoot,
       stdio: ["ignore", "ignore", "pipe"],
-      env: {
-        ...process.env,
-        NODE_ENV: "production",
-        CONTENT_SOURCE: "fixture",
-        CONTENT_SCENARIO: scenario,
-      },
+      env,
     }
   )
   server.stderr?.setEncoding("utf8")
@@ -215,23 +292,142 @@ function runSuite(scenario) {
   })
 }
 
+/** @param {boolean} condition @param {string} message */
+function assert(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+/** @param {string} pathname */
+async function fetchText(pathname) {
+  const response = await fetch(`${baseUrl}${pathname}`, {
+    signal: AbortSignal.timeout(10_000),
+  })
+  assert(
+    response.status === 200,
+    `${pathname} must answer 200, got ${response.status}`
+  )
+  return response.text()
+}
+
+/** The `href` of the document's canonical link, or `undefined`. */
+function canonicalHref(html) {
+  const link = html
+    .match(/<link\b[^>]*>/gi)
+    ?.find((tag) => /\brel="canonical"/i.test(tag))
+  return link?.match(/\bhref="([^"]*)"/i)?.[1]
+}
+
 /**
- * Build the production app for one fixture scenario.
- *
- * The previous `.next` is removed so the static prerender cannot reuse another
- * scenario's pages: the scenario bakes navigation, gate routes, sitemap and 404
- * links at build time, exactly like the production deploy does with the CMS.
- * @param {string} scenario
+ * One build, two runtime origins: canonicals, sitemap and robots must follow
+ * `NEXT_PUBLIC_SERVER_URL` with no rebuild (#80). Staging is not involved, so
+ * the production robots rules and sitemap line are observable.
  */
-function buildForScenario(scenario) {
-  log(`scenario "${scenario}" — building the production app (next build)`)
+async function verifyRuntimeOriginSwitching() {
+  const originA = "https://origin-a.hay2010.test"
+  const originB = "https://origin-b.hay2010.test"
+
+  for (const origin of [originA, originB]) {
+    log(`runtime origin ${origin} — booting the same build (no rebuild)`)
+    const running = await startServer("p1", { NEXT_PUBLIC_SERVER_URL: origin })
+    try {
+      const home = await fetchText("/")
+      assert(
+        canonicalHref(home) === origin,
+        `the canonical link must use the runtime origin ${origin}, got ${canonicalHref(home)}`
+      )
+
+      const sitemap = await fetchText("/sitemap.xml")
+      const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+        (match) => match[1].trim()
+      )
+      assert(
+        locations.length > 0,
+        `the sitemap must list the published routes for ${origin}`
+      )
+      for (const location of locations) {
+        assert(
+          location === origin || location.startsWith(`${origin}/`),
+          `sitemap URL ${location} must use the runtime origin ${origin}`
+        )
+      }
+
+      const robots = await fetchText("/robots.txt")
+      assert(
+        robots.includes(`Sitemap: ${origin}/sitemap.xml`),
+        `robots.txt must advertise ${origin}/sitemap.xml at runtime`
+      )
+    } finally {
+      await running.stop()
+    }
+  }
+}
+
+/**
+ * One build, a different runtime content source: `CONTENT_SOURCE=cms` without a
+ * database must fail closed at request time, never silently fall back to the
+ * fixture corpus (#80, user story 5). The CMS acceptance harness exercises the
+ * working CMS source from the same kind of single build; this boot proves the
+ * source is read at runtime on the merge gate's artifact too.
+ */
+async function verifyRuntimeContentSource() {
+  log(
+    "runtime CONTENT_SOURCE=cms without a database — the server must fail closed"
+  )
+  const running = await startServer("p1", {
+    CONTENT_SOURCE: "cms",
+    DATABASE_URL: "",
+    PAYLOAD_SECRET: "",
+    NEXT_PUBLIC_SERVER_URL: "",
+  })
+  try {
+    const response = await fetch(`${baseUrl}/api/health`, {
+      signal: AbortSignal.timeout(10_000),
+    })
+    const health = await response.json()
+    assert(
+      response.status === 503,
+      `runtime CMS without a database must answer 503, got ${response.status}`
+    )
+    assert(
+      health?.checks?.config === "error",
+      "the health probe must report a configuration error"
+    )
+    assert(
+      health?.checks?.database === "error",
+      "a missing runtime CMS database must not be reported as skipped"
+    )
+  } finally {
+    await running.stop()
+  }
+}
+
+/**
+ * Build the production app once, in a hostile build environment.
+ *
+ * This is the regression gate for the Coolify source-build failure: the image
+ * build sees `CONTENT_SOURCE=cms` with no database, secret or origin (#80). It
+ * must succeed because no route reads content at build time. The previous
+ * `.next` is removed so a stale prerender cannot mask a regression.
+ */
+function buildOnce() {
+  log(
+    "building the production app once (hermetic build: CONTENT_SOURCE=cms, no database)"
+  )
   fs.rmSync(path.join(projectRoot, ".next"), { recursive: true, force: true })
   return run([nextBin, "build"], {
-    env: {
-      ...process.env,
-      CONTENT_SOURCE: "fixture",
-      CONTENT_SCENARIO: scenario,
-    },
+    env: runtimeEnv({
+      NEXT_TELEMETRY_DISABLED: "1",
+      // The exact combination Coolify injected into the image build. Every
+      // runtime value is blank or hostile, so a build-time content read fails.
+      CONTENT_SOURCE: "cms",
+      CONTENT_SCENARIO: "",
+      DATABASE_URL: "",
+      PAYLOAD_SECRET: "",
+      NEXT_PUBLIC_SERVER_URL: "",
+      SITE_ENV: "",
+      FORMS_ENABLED: "",
+      APP_VERSION: "",
+    }),
   })
 }
 
@@ -245,11 +441,6 @@ async function main() {
     log(
       `SKIP_BUILD=1 — reusing the existing .next build for scenario "${scenarios[0]}"`
     )
-    if (scenarios[0] !== "p1") {
-      log(
-        "note: the existing build must have been produced with the same CONTENT_SCENARIO"
-      )
-    }
   }
 
   if (await isPortServing()) {
@@ -260,12 +451,12 @@ async function main() {
     return 1
   }
 
-  for (const scenario of scenarios) {
-    if (!skipBuild) {
-      const buildStatus = buildForScenario(scenario)
-      if (buildStatus !== 0) return buildStatus
-    }
+  if (!skipBuild) {
+    const buildStatus = buildOnce()
+    if (buildStatus !== 0) return buildStatus
+  }
 
+  for (const scenario of scenarios) {
     log(`scenario "${scenario}" — starting the production server`)
     const running = await startServer(scenario)
     try {
@@ -285,8 +476,11 @@ async function main() {
     }
   }
 
+  await verifyRuntimeOriginSwitching()
+  await verifyRuntimeContentSource()
+
   log(
-    `all ${scenarios.length} scenario group(s) passed: ${scenarios.join(", ")}`
+    `all ${scenarios.length} scenario group(s) passed from one build: ${scenarios.join(", ")}`
   )
   return 0
 }

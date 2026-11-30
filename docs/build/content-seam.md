@@ -40,9 +40,12 @@ getContentProviderName(): "fixture" | "cms"
 These values are parsed and validated once by `lib/runtime-config.ts` (#79): the
 content seam consumes `content.mode`, `content.scenario`, `databaseUrl` and the
 normalised `serverUrl` from `readRuntimeConfig()`, never `process.env` directly.
-During `next build` (`NEXT_PHASE=phase-production-build`), `CONTENT_SOURCE=cms`
-with a blank `DATABASE_URL` resolves to `fixture` so image builds stay
-hermetic; the running server never sees `NEXT_PHASE` and fails closed instead.
+There is deliberately **no build-phase downgrade** (#80): `CONTENT_SOURCE=cms`
+stays `cms` during `next build` (`NEXT_PHASE=phase-production-build`), and the
+build stays hermetic because no route renders content — every public route is
+`force-dynamic`. The build only tolerates the blank runtime values Payload's
+configuration descriptor needs; a running server (no `NEXT_PHASE`) fails closed
+when any CMS requirement is missing.
 
 The provider is resolved once per process. The CMS branch is a **dynamic
 `import()`** (`providers/cms.ts`) so a fixture build/test never bundles Payload,
@@ -219,8 +222,9 @@ reuse the same registry for their qualification blocks.
 
 Edit the scenario JSON. Nothing else: nav, drawer, footer, internal links,
 sitemap and the gated route all follow. For a single scenario, re-run
-`TEST_HTTP_SCENARIO=<name> SKIP_BUILD=1 npm test` against a build made with that
-scenario (the gate command builds every scenario itself).
+`TEST_HTTP_SCENARIO=<name> SKIP_BUILD=1 npm test` against the existing build —
+the scenario is a runtime variable, so no rebuild is needed (the gate command
+builds once and serves every scenario itself).
 
 ---
 
@@ -340,9 +344,9 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 ```
 
 The guard interrupts with `notFound()` when the gate is closed. It is the
-render half of the contract: it makes the statically prerendered artifact of a
-closed route a 404 as well, and protects any transport that bypasses the proxy.
-It never renders hollow content.
+render half of the contract: with request-time rendering (#80) it makes a closed
+route a 404 on every request, and it protects any transport that bypasses the
+proxy. It never renders hollow content.
 
 ### Adding a gated dynamic route family
 
@@ -450,10 +454,12 @@ status and never redirects. P2 adds English without moving French URLs:
    rights are cleared.
 3. Wire `getPublishState` to the CMS publish state (published/draft + tier gate).
    **Current shipping seam — superseded by [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md).** Tier gates stay code-owned in today's build: the admin cannot open a P2/P3 tier gate (#30). Under the new baseline the **Administrateur** owns publication through guided, schema-enforced back-office workflows, without a code deploy; a follow-up implementation spec will translate this seam to that model. No runtime seam changed in #46.
-4. Build with `CONTENT_SOURCE=cms` and the database reachable: pages are
-   statically prerendered from the CMS at build (the deployment pipeline from
-   #31 runs `payload migrate && next build`). Call `revalidatePath` /
-   `revalidateTag` from publish hooks so edits appear without a rebuild (#30).
+4. Build once, hermetically, with no database: every public route is
+   `force-dynamic`, so pages render live from the runtime content source (#80).
+   The deployment pipeline runs `payload migrate` as an explicit step and then
+   `next build`; the build never sees `DATABASE_URL`. Call `revalidatePath` /
+   `revalidateTag` from publish hooks so any cached data is invalidated too
+   (#30).
 5. Keep `CONTENT_SOURCE=fixture` the default everywhere else: `npm test` and
    the build gate must never need Postgres.
 6. `proxy.ts` gate lookups run per request. Keep the CMS gate lookup cheap
@@ -532,6 +538,7 @@ seam methods that still return empty (domains, actualités).
 | ------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
 | `CONTENT_SOURCE`                           | `fixture` (default), `cms`                    | `lib/runtime-config.ts` → `lib/content/index.ts`              |
 | `CONTENT_SCENARIO`                         | `p1` (default), `p2`, `p3`, `p1-gates-closed` | `lib/runtime-config.ts` → fixture provider, `scripts/test-http.mjs` |
+| `NEXT_PUBLIC_SERVER_URL`                   | apex fallback, or the deployment origin       | `lib/runtime-config.ts` → SEO getters, robots, sitemap, Payload `serverURL`; runtime only (#80) |
 | `DATABASE_URL`, `PAYLOAD_SECRET`           | #29 only                                      | `lib/runtime-config.ts` → CMS provider, Payload config        |
 | `TEST_HTTP_PORT`                           | `31NN` per ticket                             | HTTP orchestrator                                             |
 | `TEST_HTTP_SCENARIO`, `TEST_HTTP_BASE_URL` | set by the orchestrator                       | tests                                                         |
@@ -544,8 +551,9 @@ seam methods that still return empty (domains, actualités).
 npm run typecheck && npm run lint && TEST_HTTP_PORT=3121 npm test
 ```
 
-`npm test` builds the production app once per fixture scenario and runs the
-whole HTTP suite against each build: `tests/http/{shell,navigation,gates,
+`npm test` builds the production app once (hermetically, with no database) and
+runs the whole HTTP suite against that one build per fixture scenario, then once
+per runtime origin: `tests/http/{shell,navigation,gates,
 not-found,en-reserved,homepage,a-propos,domaines,contact,carrieres,legal,health}.test.ts`
 plus `tests/architecture.test.ts`. See `docs/build/verification.md` for what
 each group proves and the negative checks that keep the suite honest.

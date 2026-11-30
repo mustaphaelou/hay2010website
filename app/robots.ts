@@ -4,6 +4,14 @@ import { inspectRuntimeConfig } from "@/lib/runtime-config"
 import { getSite } from "@/lib/seo/site"
 
 /**
+ * Rendered per request (#80): the staging/production split and the sitemap
+ * origin both follow runtime `SITE_ENV` and `NEXT_PUBLIC_SERVER_URL`. A build
+ * never reads the environment beyond Payload's configuration descriptor, so one
+ * identical image serves staging and production.
+ */
+export const dynamic = "force-dynamic"
+
+/**
  * `robots.txt` — production rules (ticket #32, docs/seo/seo-metadata.md §6.1).
  *
  * Production:
@@ -16,11 +24,11 @@ import { getSite } from "@/lib/seo/site"
  *   crawlers from seeing the 404/410 status codes, which are what retires them.
  *
  * Staging keeps #31's noindex posture: a disallow-all file with no sitemap line.
- * The staging `proxy.ts` short-circuit answers `/robots.txt` before this route
- * runs, so this branch is defence in depth if the matcher ever changes. The
- * environment is read through the non-throwing Runtime Config reader
- * (`SITE_ENV`), never inferred from `NODE_ENV` — a staging deployment runs a
- * production build.
+ * This route is the single owner of the staging/production rules: it renders
+ * per request (#80), so the environment is read through the non-throwing
+ * Runtime Config reader (`SITE_ENV`) at request time, never inferred from
+ * `NODE_ENV` — a staging deployment runs a production build — and the proxy
+ * only adds the `X-Robots-Tag` header.
  *
  * No `Crawl-delay`, `Host`, `Request-Rate` or `Clean-param`; AI crawlers are
  * allowed at launch (one decision, not a hidden block list).

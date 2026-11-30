@@ -209,7 +209,7 @@ The VPS is ARM64, so the image must be ARM64. Do not cross-build with QEMU; it i
 6. **Environment variables** — set in Coolify, scoped to the resource:
    - `DATABASE_URL` (internal Postgres URL)
    - `PAYLOAD_SECRET`
-   - `NEXT_PUBLIC_SERVER_URL` (final staging URL; rebuild when it changes)
+   - `NEXT_PUBLIC_SERVER_URL` (final staging URL; runtime — restart the container after changing it, no rebuild)
    - `S3_ENDPOINT`, `S3_REGION=auto`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL=https://media.hay2010.ma`
    - `FORMS_ENABLED=false` (hard kill switch; set true only when the contact form is approved)
    - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (the secret is server-only)

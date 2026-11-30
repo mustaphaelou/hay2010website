@@ -32,10 +32,12 @@ the dynamic getters in `lib/seo/site.ts`.
 getSiteOrigin() = readRuntimeConfig().serverUrl
 ```
 
-- **Production**: `https://hay2010.ma`, baked at build (Docker build arg / CI
-  variable). A changed host requires a rebuild (SEO §2.4, #8 §6).
-- **Staging**: `https://staging.hay2010.ma`, set for the staging build. Staging
-  is `noindex`; its canonicals are self-referencing for honesty, not ranking.
+- **Production**: `https://hay2010.ma`, read at runtime through the `EnvSource`
+  adapter (#79/#80). It is never a Docker, Compose or CI build argument: a
+  changed host in Coolify plus a container restart is enough (SEO §2.4).
+- **Staging**: `https://staging.hay2010.ma`, set as a runtime variable on the
+  same image. Staging is `noindex`; its canonicals are self-referencing for
+  honesty, not ranking.
 - **Documented fallback — previews and local development**: an unset or blank
   value falls back to the production apex, never `localhost`; a preview must not
   emit a localhost canonical or share-card URL. A malformed non-HTTP(S) value
@@ -69,7 +71,8 @@ getSiteOrigin() = readRuntimeConfig().serverUrl
 - Validation in `resolvePageSeo()`: non-empty phrase without the brand suffix,
   title ≤ 65 characters, description within the hard 100–170 bounds, plain text
   only. A published page cannot ship an empty head; a bad page-model value fails
-  the build instead of rendering `undefined` (SEO §3.5).
+  the request instead of rendering `undefined` (SEO §3.5), and the HTTP suite
+  covers every published route of every scenario.
 - The P1 defaults render 120–160 character descriptions for every P1 URL; the
   suite also asserts uniqueness across every published route of every scenario.
 
@@ -139,24 +142,25 @@ One native JSON-LD block per page, one `@graph` (`lib/seo/structured-data.ts`):
 
 ## 5. `robots.txt`
 
-`app/robots.ts` (production) and `proxy.ts` (#31 staging) split the behaviour:
+`app/robots.ts` owns both environments; it renders per request from runtime
+`SITE_ENV` (#80). The proxy adds the staging `X-Robots-Tag` only:
 
 - **Production**: `User-Agent: *`, `Allow: /`, `Disallow: /admin`, `/api/`,
   `/preview/`, `Sitemap: https://hay2010.ma/sitemap.xml`. No crawl-delay, no
   host line, no AI block list, and **no** disallow of `/_next/`, `/og/`, the
   sitemap or the dead WordPress paths — the status codes retire the latter
   (SEO §6.1/§6.4).
-- **Staging**: the proxy short-circuits `/robots.txt` with a disallow-all body
-  and no sitemap line, before the route runs; every staging response carries
-  `X-Robots-Tag: noindex, nofollow`. `app/robots.ts` also branches on
-  `inspectRuntimeConfig().isStaging` as defence in depth. Neither edits the
-  other's environment.
+- **Staging**: `app/robots.ts` returns a disallow-all body with no sitemap line
+  and every staging response carries `X-Robots-Tag: noindex, nofollow`. The
+  branch reads `inspectRuntimeConfig().isStaging` at request time; a
+  misconfigured deployment still gets the disallow-all rule because that read
+  never throws.
 - `/admin`, `/api/:path*` and `/preview/:path*` also carry
   `X-Robots-Tag: noindex, nofollow` from `next.config.ts` headers (defence in
   depth; robots.txt is not a security control). Public pages never carry the
   header in production.
-- Verification gap, stated honestly: `npm test` builds production-mode
-  scenarios, so the **staging** robots/noindex behaviour is asserted by
+- Verification gap, stated honestly: `npm test` serves production-mode
+  scenarios from one build, so the **staging** robots/noindex behaviour is asserted by
   `scripts/check-ops.mjs` (`npm run check:ops`, run on #31's gate), not by the
   HTTP suite.
 
@@ -170,7 +174,7 @@ hardcoded URL list (SEO §6.2):
 2. published domains.
 
 Rules: absolute apex URLs via `absoluteUrl()`, no trailing slash, no query, no
-`lastModified` in P1 (the corpus has no real update date; a build timestamp is
+`lastModified` in P1 (the corpus has no real update date; a render timestamp is
 fake churn), no `changeFrequency`/`priority`, no image/video extension, no
 sitemap index. The gated named-case-study family has no record and therefore no
 entry; `/en`, `/admin`, `/api`, `/preview`, redirects, 404s/410s and assets are

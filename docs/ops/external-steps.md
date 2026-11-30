@@ -21,8 +21,9 @@ claimed. Track completion by editing this file (add the date and observer).
       (read-only R2 token scoped to `hay2010-backups`), `CF_ACCESS_CLIENT_ID`,
       `CF_ACCESS_CLIENT_SECRET` (Cloudflare Access service token, once Access exists).
 - [ ] Repository variables: `COOLIFY_API_URL` (no trailing slash),
-      `NEXT_PUBLIC_SERVER_URL`, `STAGING_URL`, `STAGING_SMOKE_ENABLED=true` once
-      Access secrets exist, `R2_BACKUP_ENDPOINT`, `R2_BACKUP_BUCKET`.
+      `STAGING_URL`, `STAGING_SMOKE_ENABLED=true` once Access secrets exist,
+      `R2_BACKUP_ENDPOINT`, `R2_BACKUP_BUCKET`. `NEXT_PUBLIC_SERVER_URL` is a
+      Coolify runtime variable, not a CI variable (#80).
 - [ ] Environment `staging`: created automatically by the first deploy run;
       optional deployment branch rules. Record it in the runbook.
 - [ ] Branch protection / ruleset on `main` requiring the `verify` job, so a red
@@ -33,7 +34,8 @@ claimed. Track completion by editing this file (add the date and observer).
       secrets by construction.
 - [ ] **VERIFICATION GAP — first ARM64 image run:** workflow `CI`, job
       `Build ARM64 image and push to GHCR` green, image visible in GHCR, the
-      smoke-test step passes (health 200, `version` = sha, staging header, robots).
+      smoke-test step passes (health 200, `version` = sha, staging header,
+      robots, then the same image under a second runtime origin).
 
 ## 2. VPS and Coolify (developer)
 
@@ -52,7 +54,8 @@ claimed. Track completion by editing this file (add the date and observer).
       `node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"`.
 - [ ] Runtime environment variables on the application (values from the
       password manager / repository secrets — never committed): decision §6.6 list
-      plus `SITE_ENV=staging`, `FORMS_ENABLED=false`. No build args for secrets.
+      plus `SITE_ENV=staging`, `FORMS_ENABLED=false`. No runtime value is a build
+      arg: the image only receives `APP_VERSION` (#80).
 - [ ] Registry login: if the GHCR package is private, add a **read:packages**
       token under Coolify → Registries. Rotate at handoff.
 - [ ] **VERIFICATION GAP — deploy through CI:** first push to `main` runs the

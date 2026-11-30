@@ -55,8 +55,9 @@ services:
       dockerfile: Dockerfile
       target: runner
       args:
-        # Public, build-time values only; secrets are runtime variables.
-        NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:?NEXT_PUBLIC_SERVER_URL is required}
+        # Release metadata only. The site origin, the content source and every
+        # secret are runtime variables: one identical image serves staging and
+        # production (#80), so nothing else may be baked at build time.
         APP_VERSION: ${APP_VERSION:-${SOURCE_COMMIT:-dev}}
     environment: *app-environment
     expose:
@@ -95,9 +96,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: migrator
-      args:
-        NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:?NEXT_PUBLIC_SERVER_URL is required}
-        APP_VERSION: ${APP_VERSION:-${SOURCE_COMMIT:-dev}}
+      # No build args: the migrator is built from the `deps` stage and must not
+      # depend on release metadata or the site origin (#80).
     profiles:
       - migrate
     environment: *app-environment

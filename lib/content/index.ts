@@ -15,8 +15,9 @@ export type ContentProviderName = ContentMode
 
 /**
  * The effective provider. Runtime Config owns `CONTENT_SOURCE`, the unknown
- * value rule, and the Coolify build-phase downgrade; this adapter only names
- * the result.
+ * value rule and the build-phase tolerance; this adapter only names the
+ * configured result. There is deliberately no build-phase downgrade (#80): a
+ * build renders no content, so the configured source is always the source.
  */
 export function getContentProviderName(): ContentProviderName {
   return readRuntimeConfig().content.mode

@@ -79,7 +79,7 @@ export const SITE_URL = new URL(
 - Staging: `https://staging.hay2010.ma`, set in the staging environment. Staging is noindex, so its canonicals are self-referencing for honesty, not for ranking.
 - Local development: defaults to `https://hay2010.ma`; never `localhost` in a share card.
 - The value is the full origin, no path, no trailing slash. Normalise it at the boundary.
-- `NEXT_PUBLIC_SERVER_URL` is part of the build; a changed host requires a rebuild (see [#8](https://github.com/mustaphaelou/hay2010website/issues/8) §6).
+- **Superseded by [#80](https://github.com/mustaphaelou/hay2010website/issues/80):** `NEXT_PUBLIC_SERVER_URL` is a server-only runtime variable now, read through `lib/runtime-config.ts`; the build is hermetic and one image serves both origins. The original decision (see [#8](https://github.com/mustaphaelou/hay2010website/issues/8) §6) assumed a build-time origin.
 
 Every page passes an explicit canonical path to the metadata helper:
 
@@ -981,8 +981,7 @@ Rules for `pageMetadata`:
 | `FORMS_ENABLED` | Not SEO; forms are #12. |
 | No SEO token | Search Console/Bing tokens are DNS, not env. |
 
-- `NEXT_PUBLIC_SERVER_URL` must be set per environment and included in the build. A missing value defaults to `https://hay2010.ma`; it must never default to localhost.
-- The production and staging builds must not share a prebuilt image with the wrong host. Rebuild at #16, or pass the host at runtime only if the metadata can be dynamic; the simpler and safer path is a rebuild.
+- **Superseded by [#80](https://github.com/mustaphaelou/hay2010website/issues/80):** `NEXT_PUBLIC_SERVER_URL` is set per environment as a runtime variable. A missing value still defaults to `https://hay2010.ma` and must never default to localhost, but changing the host is now a Coolify env change plus a restart, not a rebuild; the metadata is dynamic. The original build-time decision is retained above as the historical record.
 
 ### 9.7 Revalidation
 
