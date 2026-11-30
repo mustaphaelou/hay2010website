@@ -26,23 +26,34 @@ RUN --mount=type=cache,target=/root/.npm \
 
 # ---------------------------------------------------------------------------
 # Build — emits .next/standalone (only because NEXT_STANDALONE=1 is set).
+#
+# Hermetic by construction (#80): every public route is request-time
+# (`force-dynamic`), so `npm run build` never reads a content provider, a
+# database or the site origin. Runtime-only variables are deliberately NOT
+# declared as ARG/ENV here — Coolify exposes application variables to the image
+# build, and a `NEXT_PUBLIC_SERVER_URL` or `APP_VERSION` ARG would both leak
+# runtime values into compilation and bust the build cache whenever the origin
+# or the commit SHA changes.
 # ---------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_STANDALONE=1
-# Public, non-secret values baked into the build. SITE_ENV, FORMS_ENABLED and
-# every secret are runtime variables set in Coolify: never bake them here.
-ARG NEXT_PUBLIC_SERVER_URL=""
-ARG APP_VERSION="dev"
-ENV NEXT_PUBLIC_SERVER_URL=${NEXT_PUBLIC_SERVER_URL} \
-    APP_VERSION=${APP_VERSION}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Guard against a mislabelled runner publishing an amd64 image for an arm64 host.
 ARG REQUIRE_ARM64=0
-RUN node -e "if (process.env.REQUIRE_ARM64 === '1' && process.arch !== 'arm64') { console.error('expected arm64, got ' + process.arch); process.exit(1) }" \
- && npm run build
+# Second layer of defence after the dynamic-rendering seam: scrub every
+# runtime-only variable around `npm run build`, so a variable Coolify injects
+# into the build cannot reach Next.js compilation. Secrets never enter an image
+# layer; only the local build environment of this RUN is cleaned.
+RUN set -eu; \
+    unset CONTENT_SOURCE CONTENT_SCENARIO DATABASE_URL PAYLOAD_SECRET \
+          NEXT_PUBLIC_SERVER_URL SITE_ENV FORMS_ENABLED \
+          S3_BUCKET S3_ENDPOINT S3_REGION S3_ACCESS_KEY_ID \
+          S3_SECRET_ACCESS_KEY S3_PUBLIC_URL; \
+    node -e "if (process.env.REQUIRE_ARM64 === '1' && process.arch !== 'arm64') { console.error('expected arm64, got ' + process.arch); process.exit(1) }"; \
+    npm run build
 
 # ---------------------------------------------------------------------------
 # Migrator — NOT part of the runtime image.
@@ -56,10 +67,15 @@ RUN node -e "if (process.env.REQUIRE_ARM64 === '1' && process.arch !== 'arm64') 
 #   docker build --target migrator -t <image>:<sha>-migrate .
 #   docker run --rm --env-file … <image>:<sha>-migrate npx payload migrate
 #
+# Based directly on `deps`, not `builder` (#80): building this target never
+# compiles Next.js, never waits on `next build` and takes zero build arguments,
+# so a migration image stays decoupled from the release and the site origin.
+#
 # Keep it before the runtime stage: the last stage is the default build target.
 # ---------------------------------------------------------------------------
-FROM builder AS migrator
+FROM deps AS migrator
 WORKDIR /app
+COPY . .
 ENV NODE_ENV=production
 CMD ["npx", "payload", "migrate"]
 
@@ -68,12 +84,10 @@ CMD ["npx", "payload", "migrate"]
 # ---------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
-ARG APP_VERSION="dev"
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0 \
-    APP_VERSION=${APP_VERSION}
+    HOSTNAME=0.0.0.0
 
 RUN groupadd --system --gid 1001 nodejs \
  && useradd --system --uid 1001 --gid nodejs --home-dir /app nextjs \
@@ -85,6 +99,12 @@ RUN groupadd --system --gid 1001 nodejs \
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+
+# Release metadata belongs after the copied build outputs: bumping the commit
+# SHA must invalidate nothing but this last layer, so the standalone/static/
+# public layers stay cached across deploys. `/api/health` reads it at runtime.
+ARG APP_VERSION="dev"
+ENV APP_VERSION=${APP_VERSION}
 
 USER nextjs
 EXPOSE 3000

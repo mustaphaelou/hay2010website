@@ -6,6 +6,14 @@ import { getDomainPath, getPublishedDomains } from "@/lib/site/domaines"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 
 /**
+ * Rendered per request from the active content source, like the pages it
+ * lists (#80). A build must never query a content provider: the production
+ * image is compiled without a database, and a baked sitemap would advertise a
+ * fixture route set until an Administrateur triggered a revalidation.
+ */
+export const dynamic = "force-dynamic"
+
+/**
  * Sitemap derived from the published set — never a hardcoded URL list, never a
  * gated URL (ticket #32, docs/seo/seo-metadata.md §6.2).
  *
@@ -30,7 +38,7 @@ import { getPublishedRubriques } from "@/lib/site/rubriques"
  * - no `changeFrequency`/`priority` (ignored by search engines);
  * - no image/video sitemap, no alternates (French only).
  *
- * Rendered at build like the pages it lists; a CMS outage degrades to the
+ * Rendered per request like the pages it lists; a CMS outage degrades to the
  * code-owned routes being absent, never to a 500 (§6.2).
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

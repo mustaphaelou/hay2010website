@@ -7,14 +7,16 @@
  *
  * How it runs (driven by `scripts/test-cms.mjs`, never by `npm test`):
  *
- *   1. build the production app with the fixture provider and the `p1` scenario;
- *   2. serve it, capture the P1 route matrix (statuses, metadata, normalised
- *      structure and text of `<main>`, navigation/footer links, sitemap);
- *   3. build the production app with the CMS provider against the seeded
- *      disposable Postgres, serve it, capture the same matrix;
+ *   1. build the production app ONCE, with no database (#80);
+ *   2. serve that build with the fixture provider and the `p1` scenario, and
+ *      capture the P1 route matrix (statuses, metadata, normalised structure
+ *      and text of `<main>`, navigation/footer links, sitemap);
+ *   3. serve the SAME build with the CMS provider against the seeded
+ *      disposable Postgres, capture the same matrix;
  *   4. compare the two captures. Any difference is a failure: the seed no longer
  *      reproduces the fixture corpus, the adapter mapping drifted, or a gate
- *      differs between the two providers.
+ *      differs between the two providers. Because both servers boot from one
+ *      artifact, a fixture document baked into it also fails the comparison.
  *
  * Normalisation is deliberate: only the observable public document is compared
  * (status code, `<title>`, meta description, heading sequence, main text,

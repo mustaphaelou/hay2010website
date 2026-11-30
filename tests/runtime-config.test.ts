@@ -31,7 +31,6 @@ describe("fixture-mode defaults", () => {
       forms: { flagEnabled: false, enabled: false },
       content: {
         mode: "fixture",
-        requestedSource: "fixture",
         scenario: "p1",
       },
       storage: { enabled: false },
@@ -52,7 +51,6 @@ describe("fixture-mode defaults", () => {
 
     expect(config.content).toEqual({
       mode: "fixture",
-      requestedSource: "fixture",
       scenario: "p2",
     })
     expect(config.siteEnv).toBe("production")
@@ -164,7 +162,7 @@ function issueKeys(
 }
 
 describe("content mode and the Next.js production-build phase", () => {
-  it("downgrades CMS without a database to fixture during next build", () => {
+  it("keeps the configured CMS source during next build — never a fixture downgrade", () => {
     const inspection = inspectRuntimeConfig({
       CONTENT_SOURCE: "cms",
       NEXT_PHASE: "phase-production-build",
@@ -174,8 +172,7 @@ describe("content mode and the Next.js production-build phase", () => {
     if (!inspection.ok) return
     expect(inspection.config.isBuildPhase).toBe(true)
     expect(inspection.config.content).toEqual({
-      mode: "fixture",
-      requestedSource: "cms",
+      mode: "cms",
       scenario: "p1",
     })
     expect(inspection.config.databaseUrl).toBeNull()
@@ -187,7 +184,28 @@ describe("content mode and the Next.js production-build phase", () => {
         CONTENT_SOURCE: "cms",
         NEXT_PHASE: "phase-production-build",
       }).content.mode
-    ).toBe("fixture")
+    ).toBe("cms")
+  })
+
+  it("tolerates a Coolify-like build environment without ever substituting fixture content", () => {
+    // The exact combination Coolify produced on 2026-11-29: CMS mode injected
+    // into the image build, database, secret and origin only available once the
+    // container starts. The build must resolve (Payload's descriptor is built
+    // then) and must not claim a different source.
+    const config = readRuntimeConfig({
+      CONTENT_SOURCE: "cms",
+      NEXT_PHASE: "phase-production-build",
+      DATABASE_URL: "",
+      PAYLOAD_SECRET: "",
+      NEXT_PUBLIC_SERVER_URL: "",
+    })
+
+    expect(config.isBuildPhase).toBe(true)
+    expect(config.content.mode).toBe("cms")
+    expect(config.content.scenario).toBe("p1")
+    expect(config.databaseUrl).toBeNull()
+    expect(config.payloadSecret).toBeNull()
+    expect(config.serverUrl).toBe(FALLBACK_ORIGIN)
   })
 
   it("keeps a real CMS build when a valid database is available", () => {
@@ -200,7 +218,6 @@ describe("content mode and the Next.js production-build phase", () => {
 
     expect(config.isBuildPhase).toBe(true)
     expect(config.content.mode).toBe("cms")
-    expect(config.content.requestedSource).toBe("cms")
     expect(config.databaseUrl).toBe(
       "postgres://build:build@127.0.0.1:5432/hay2010"
     )

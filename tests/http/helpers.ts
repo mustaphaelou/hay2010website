@@ -323,12 +323,31 @@ export function resolveCssVars(
   )
 }
 
-/** Font files the document preloads (`rel="preload" as="font"`). */
+/**
+ * Font files the document preloads.
+ *
+ * Next 16 emits the same preload hint in two places depending on how the
+ * document is produced: prerendered HTML carries `<link rel="preload"
+ * as="font">` elements, while a request-time document (the public routes are
+ * `force-dynamic` since #80) carries them in the HTTP `Link` header instead —
+ * same `rel=preload; as="font"` semantics, applied before the HTML is parsed.
+ * Both are preloads, so the suite reads both.
+ */
 export function fontPreloadUrls(page: PageDocument): string[] {
-  return page.document
+  const fromDocument = page.document
     .querySelectorAll('link[rel="preload"][as="font"]')
     .map((link) => link.getAttribute("href"))
     .filter((href): href is string => Boolean(href))
+
+  // RFC 8288 Link values: `<url>; param=value; …, <url>; …`. The comma
+  // separator can only appear outside the angle brackets.
+  const fromHeader = (page.headers.get("link") ?? "")
+    .split(/,\s*(?=<)/)
+    .filter((entry) => /;\s*as="?font"?/i.test(entry))
+    .map((entry) => entry.match(/<([^>]+)>/)?.[1])
+    .filter((href): href is string => Boolean(href))
+
+  return [...new Set([...fromDocument, ...fromHeader])]
 }
 
 /** French copy carries accents, typographic apostrophes or French guillemets. */

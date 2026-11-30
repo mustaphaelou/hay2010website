@@ -3,11 +3,7 @@ import type { Metadata } from "next"
 import { DomainePage } from "@/components/domaines/domaine-page"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { pageMetadata } from "@/lib/seo"
-import {
-  domainPageSeo,
-  getPublishedDomain,
-  getPublishedDomains,
-} from "@/lib/site/domaines"
+import { domainPageSeo, getPublishedDomain } from "@/lib/site/domaines"
 import { requirePublishedDomain } from "@/lib/site/gates"
 
 /**
@@ -20,15 +16,12 @@ import { requirePublishedDomain } from "@/lib/site/gates"
  * rewrites both to the branded 404 document before rendering
  * (docs/build/content-seam.md §5).
  *
- * Published domain pages are prerendered at build (like every content page in
- * the production model); the gated domains are not generated, and a request
- * for one is rewritten to the 404 by `proxy.ts`.
+ * Published domain pages are rendered per request from the runtime content
+ * source (#80): there is deliberately no `generateStaticParams`, because
+ * enumerating the slugs at build would query the content provider (and fail, or
+ * bake a corpus) in the database-free image build. A request for a gated domain
+ * is rewritten to the 404 by `proxy.ts` before rendering.
  */
-export async function generateStaticParams(): Promise<{ slug: string }[]> {
-  const domains = await getPublishedDomains()
-  return domains.map((domain) => ({ slug: domain.slug }))
-}
-
 /**
  * Unique title, description and canonical URL per domain page (#32).
  * The domain document owns the phrase and the decided description; a document

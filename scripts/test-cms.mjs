@@ -7,14 +7,18 @@
  * 1. a clean database can be prepared with ONE documented command
  *    (`npm run migrate` applies the committed migrations from empty) and the
  *    seed is idempotent (a second run is a no-op);
- * 2. the fixture build and the seeded CMS build render the **same P1 site**:
- *    the parity phase captures the P1 route matrix from a fixture build (the
- *    merge-gate default) and from the CMS build, then compares statuses,
- *    metadata, normalised structure/text, navigation/footer links and the
- *    sitemap (`scripts/parity.mjs`). This is the ticket #30 acceptance check for
- *    "the seed reproduces the fixture corpus and the rendered site matches".
- * 3. a production build made with `CONTENT_SOURCE=cms` succeeds against that
- *    database (pages are prerendered from the CMS);
+ * 2. ONE production build made with no database is enough to serve both
+ *    providers (#80): the fixture server and the PostgreSQL-backed CMS server
+ *    boot from the identical build artifact by changing runtime variables.
+ *    The parity phase captures the P1 route matrix from both servers and
+ *    compares statuses, metadata, normalised structure/text, navigation/footer
+ *    links and the sitemap (`scripts/parity.mjs`). This is the ticket #30
+ *    acceptance check for "the seed reproduces the fixture corpus and the
+ *    rendered site matches", and it directly proves zero fixture HTML is baked
+ *    into the artifact the CMS server serves;
+ * 3. that single build is hermetic: it is made with `CONTENT_SOURCE=cms` and
+ *    no database, so a regression that reintroduces build-time content reads
+ *    fails here;
  * 4. the embedded Payload admin serves on the same origin, in French, with the
  *    read-only gate/constants panels;
  * 5. the content-model, roles, gate-visibility, media-rights (including a
@@ -57,25 +61,84 @@ const nextBin = path.join(projectRoot, "node_modules", "next", "dist", "bin", "n
 const vitestBin = path.join(projectRoot, "node_modules", "vitest", "vitest.mjs")
 const npmBin = process.platform === "win32" ? "npm.cmd" : "npm"
 
-/** Base environment of every app command. */
-const baseEnv = {
-  ...process.env,
-  NODE_ENV: "production",
-  NODE_OPTIONS: process.env.NODE_OPTIONS ?? "--max-old-space-size=4096",
+/**
+ * Every variable the running app reads. The harness owns the environment it
+ * gives a build or a server, so a developer's shell cannot turn this check
+ * into a different test.
+ */
+const RUNTIME_ENV_KEYS = [
+  "CONTENT_SOURCE",
+  "CONTENT_SCENARIO",
+  "DATABASE_URL",
+  "PAYLOAD_SECRET",
+  "NEXT_PUBLIC_SERVER_URL",
+  "SITE_ENV",
+  "FORMS_ENABLED",
+  "APP_VERSION",
+  "S3_BUCKET",
+  "S3_ENDPOINT",
+  "S3_REGION",
+  "S3_ACCESS_KEY_ID",
+  "S3_SECRET_ACCESS_KEY",
+  "S3_PUBLIC_URL",
+  "NEXT_PHASE",
+  "NEXT_STANDALONE",
+]
+
+/**
+ * Explicit values for every runtime variable. `next start` loads the
+ * developer's `.env`, and a defined variable (even empty) is not overwritten by
+ * that file — so the harness, not a local `.env`, decides the environment.
+ */
+const RUNTIME_DEFAULTS = {
+  CONTENT_SOURCE: "fixture",
+  CONTENT_SCENARIO: "",
+  DATABASE_URL: "",
+  PAYLOAD_SECRET: "",
+  NEXT_PUBLIC_SERVER_URL: "",
   SITE_ENV: "production",
+  FORMS_ENABLED: "false",
+  APP_VERSION: "",
+  S3_BUCKET: "",
+  S3_ENDPOINT: "",
+  S3_REGION: "",
+  S3_ACCESS_KEY_ID: "",
+  S3_SECRET_ACCESS_KEY: "",
+  S3_PUBLIC_URL: "",
 }
 
-/** The fixture build — the merge-gate default, no database. */
+/** Base environment of every app command: production, no inherited runtime vars. */
+const baseEnv = (() => {
+  const env = {
+    ...process.env,
+    NODE_ENV: "production",
+    NODE_OPTIONS: process.env.NODE_OPTIONS ?? "--max-old-space-size=4096",
+  }
+  for (const key of RUNTIME_ENV_KEYS) delete env[key]
+  return { ...env, ...RUNTIME_DEFAULTS }
+})()
+
+/**
+ * The single hermetic build: Coolify's hostile combination (`CONTENT_SOURCE=cms`
+ * with no database, secret or origin). Every route is request-time, so it must
+ * build without ever reading content (#80).
+ */
+const buildEnv = {
+  ...baseEnv,
+  NEXT_TELEMETRY_DISABLED: "1",
+  CONTENT_SOURCE: "cms",
+  CONTENT_SCENARIO: "",
+}
+
+/** The fixture server — the merge-gate default, no database. */
 const fixtureEnv = {
   ...baseEnv,
   CONTENT_SOURCE: "fixture",
   CONTENT_SCENARIO: "p1",
   NEXT_PUBLIC_SERVER_URL: fixtureBaseUrl,
-  DATABASE_URL: "",
-  PAYLOAD_SECRET: "",
 }
 
-/** The CMS build and server — disposable database, embedded admin. */
+/** The CMS server — disposable database, embedded admin. */
 const cmsEnv = {
   ...baseEnv,
   DATABASE_URL,
@@ -221,11 +284,14 @@ async function stopServer(server) {
   }
 }
 
-/** Build the app once, from a clean `.next`, with the given environment. */
-function build(env, label) {
-  log(`rm -rf .next && npm run build (${label})`)
+/**
+ * Build the app once, from a clean `.next`, in the hermetic build environment.
+ * Both servers below boot from this one artifact.
+ */
+function buildOnce() {
+  log("rm -rf .next && npm run build (hermetic: CONTENT_SOURCE=cms, no database)")
   fs.rmSync(NEXT_DIR, { recursive: true, force: true })
-  runScript("build", { env })
+  runScript("build", { env: buildEnv })
 }
 
 /** Remove the disposable database, uploads and (on success) the builds. */
@@ -264,7 +330,6 @@ function assertSchemaIsStorageIndependent() {
  * @param {string} captureFile
  */
 async function captureProviderMatrix(env, baseUrl, label, captureFile) {
-  build(env, label)
   const running = await startServer(env, baseUrl, label)
   try {
     log(`capturing the P1 route matrix from ${baseUrl} (${label})`)
@@ -294,6 +359,12 @@ async function main() {
   // its files deterministically, so Payload would suffix them (-1) and the
   // filename assertions would no longer match. Start from an empty upload dir.
   fs.rmSync(MEDIA_DIR, { recursive: true, force: true })
+
+  // 0. One hermetic build, before any database exists. Both servers below boot
+  //    from this exact artifact, so a fixture page baked into it would fail the
+  //    CMS half of the parity comparison.
+  buildOnce()
+
   startPostgres()
 
   /** @type {import("node:child_process").ChildProcess | null} */
@@ -320,9 +391,9 @@ async function main() {
       throw new Error("the seed is not idempotent: the second run did not report existing records")
     }
 
-    // 3. fixture-vs-CMS parity on the P1 route matrix. Both builds are made
-    // from a clean `.next`; the parity captures are kept under `.next/parity/`
-    // so a failure can be diffed, and removed with the build on success.
+    // 3. fixture-vs-CMS parity on the P1 route matrix, from the single build.
+    // The parity captures are kept under `.next/parity/` so a failure can be
+    // diffed, and removed with the build on success.
     const fixtureMatrix = await captureProviderMatrix(
       fixtureEnv,
       fixtureBaseUrl,
@@ -330,7 +401,6 @@ async function main() {
       path.join(PARITY_DIR, "fixture-matrix.json")
     )
 
-    build(cmsEnv, "CMS provider, seeded database")
     fs.mkdirSync(PARITY_DIR, { recursive: true })
     const running = await startServer(cmsEnv, cmsBaseUrl, "CMS provider, seeded database")
     server = running.server
@@ -346,7 +416,7 @@ async function main() {
         `${parity.sitemapPaths.length} sitemap URLs identical under both providers`
     )
 
-    // 4. HTTP assertions against the CMS build (they mutate the seeded corpus,
+    // 4. HTTP assertions against the CMS server (they mutate the seeded corpus,
     // which is why the parity phase runs first).
     log(`running tests/cms against ${cmsBaseUrl}`)
     const tests = run(process.execPath, [vitestBin, "run", "--config", "vitest.cms.config.ts"], {

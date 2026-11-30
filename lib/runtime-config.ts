@@ -18,10 +18,14 @@
  *   an unrelated misconfiguration cannot crash the probe or drop staging
  *   protection.
  *
- * Build-phase locality: Coolify exposes runtime variables to `next build`, and
- * `CONTENT_SOURCE=cms` with no database must build the fixture corpus while a
- * running server in the same state fails closed. That `NEXT_PHASE` rule lives
- * here, not in the content seam or the Payload config.
+ * Build-phase locality: Coolify exposes runtime variables to `next build`, so a
+ * build can see `CONTENT_SOURCE=cms` with no database, secret or origin. The
+ * build never renders content (`force-dynamic` route segments), but it does
+ * construct Payload's configuration descriptor while collecting routes, so the
+ * descriptor's runtime-only requirements are tolerated there. The running
+ * server never sees `NEXT_PHASE` and fails closed. That `NEXT_PHASE` rule lives
+ * here, not in the content seam or the Payload config — and it deliberately
+ * never substitutes one content source for another (#80).
  */
 
 /** A read-only environment record; `process.env` satisfies it. */
@@ -103,8 +107,8 @@ export interface RuntimeConfig {
     readonly enabled: boolean
   }
   readonly content: {
+    /** The configured provider. A build never substitutes another one. */
     readonly mode: ContentMode
-    readonly requestedSource: ContentMode
     readonly scenario: string
   }
   readonly storage: ObjectStorageConfig
@@ -258,7 +262,9 @@ export function inspectRuntimeConfig(
   /**
    * Runtime CMS is the only mode that requires a database, a signing secret
    * and a canonical origin. During `next build` those runtime-only values are
-   * not available, so the build resolves hermetic defaults instead.
+   * not available: the build constructs Payload's configuration descriptor but
+   * renders no content, so it resolves hermetic defaults instead of failing.
+   * A running server (no `NEXT_PHASE`) enforces the full contract below.
    */
   const runtimeCms = !isBuildPhase && requestedSource === "cms"
 
@@ -289,16 +295,6 @@ export function inspectRuntimeConfig(
   } else if (runtimeCms) {
     issues.push(issue("NEXT_PUBLIC_SERVER_URL", "missing"))
   }
-
-  /**
-   * Coolify surfaces runtime variables to `next build`, so a CMS build with no
-   * database resolves to the fixture corpus. The running server never sees
-   * `NEXT_PHASE`, so the same state there fails closed above.
-   */
-  const mode: ContentMode =
-    requestedSource === "cms" && isBuildPhase && databaseUrl === undefined
-      ? "fixture"
-      : requestedSource
 
   const database: DatabaseProbeTarget =
     databaseUrl === undefined
@@ -370,7 +366,12 @@ export function inspectRuntimeConfig(
     databaseUrl: databaseIsPostgres ? databaseUrl : null,
     payloadSecret,
     forms,
-    content: { mode, requestedSource, scenario },
+    /**
+     * The configured source is the effective source. There is deliberately no
+     * build-phase downgrade (#80): a build renders no content at all, so the
+     * dangerous "CMS silently becomes fixture" path no longer exists.
+     */
+    content: { mode: requestedSource, scenario },
     storage,
   }
 

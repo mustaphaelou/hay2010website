@@ -12,6 +12,20 @@ import { cn } from "@/lib/utils"
 import "./globals.css"
 
 /**
+ * Every public page renders per request from the active runtime content source
+ * (#79, #80), never from a build-time snapshot.
+ *
+ * `next build` must be hermetic: Coolify exposes runtime variables to the image
+ * build, and `DATABASE_URL` only exists once containers start, so a build that
+ * prerendered a content page would either crash or bake a fallback corpus into
+ * the image. This segment config makes the whole `(frontend)` tree request-time
+ * — a deploy serves live CMS content on the very first request, with no
+ * revalidation step required. Route-level publication guards still run on every
+ * request (docs/build/content-seam.md §5).
+ */
+export const dynamic = "force-dynamic"
+
+/**
  * The site-wide crawler defaults (ticket #32; docs/seo/seo-metadata.md §2.4,
  * §3.2, §3.6, §4.2):
  *
@@ -93,12 +107,11 @@ export const viewport: Viewport = {
  * when no root layout exists at the app root. Each root group owns its
  * `<html lang="fr">` document — see docs/build/content-seam.md §"Layout".
  *
- * Pages are statically rendered from the content source at build time, the
- * production model #29 keeps: a deploy builds with the CMS database reachable
- * and publishes through revalidation. The HTTP suite proves each gate scenario
- * by rebuilding the app with `CONTENT_SCENARIO=<name>` (see
- * docs/build/verification.md), so the tested artefact is always the production
- * build — no runtime flag weakens the render path.
+ * Pages are rendered per request (`dynamic = "force-dynamic"` above) from the
+ * runtime content source: one build serves every deployment environment, and
+ * the HTTP suite proves each gate scenario by starting that one build with a
+ * different `CONTENT_SCENARIO` (see docs/build/verification.md). No runtime
+ * flag weakens the render path, and no content is baked into the image.
  */
 
 /**

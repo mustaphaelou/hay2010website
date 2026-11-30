@@ -227,6 +227,23 @@ function verifyConfig() {
       fromCommit.services.web.environment.APP_VERSION === "abc123def",
     "SOURCE_COMMIT becomes APP_VERSION at build time and runtime"
   )
+  check(
+    Object.keys(services.web.build.args ?? {}).join(",") === "APP_VERSION",
+    "web passes only APP_VERSION as a build argument"
+  )
+  check(
+    !("NEXT_PUBLIC_SERVER_URL" in (services.web.build.args ?? {})),
+    "the site origin is never a build argument: one image serves every origin"
+  )
+  check(
+    Object.keys(services.migrator.build.args ?? {}).length === 0,
+    "the migrator target takes zero build arguments"
+  )
+  check(
+    services.web.environment.NEXT_PUBLIC_SERVER_URL ===
+      "https://staging.example.test",
+    "the runtime environment anchor still requires NEXT_PUBLIC_SERVER_URL"
+  )
   const fromOverride = config(
     envFile("version", { SOURCE_COMMIT: "abc123def", APP_VERSION: "v1.2.3" })
   )
@@ -320,6 +337,27 @@ function verifyLive(env) {
       health.version === "verify-sha",
       "/api/health reports the APP_VERSION build arg of the deployed release"
     )
+
+    // The migrator derives from the `deps` stage (#80): its image must carry no
+    // Next.js build output at all, which proves `next build` never ran for it.
+    mustPass(
+      path.join(tmp, "live.env"),
+      [
+        "--profile",
+        "migrate",
+        "run",
+        "--rm",
+        "--no-deps",
+        "--entrypoint",
+        "sh",
+        "migrator",
+        "-c",
+        "test ! -e /app/.next && test ! -e /app/server.js",
+      ],
+      "the migrator image carries no Next.js build output",
+      { stdio: "inherit" }
+    )
+
     const login = probeWeb(
       "fetch('http://127.0.0.1:3000/admin/login').then(r=>{console.log(r.status);process.exit(r.ok?0:1)})" +
         ".catch(e=>{console.error(e);process.exit(1)})"

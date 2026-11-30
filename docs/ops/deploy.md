@@ -43,7 +43,7 @@ runtime variable set in Coolify:
 |---|---|---|
 | `SITE_ENV` | `staging` | unset or `production` |
 | `FORMS_ENABLED` | `false` | `false` until F-211 |
-| `NEXT_PUBLIC_SERVER_URL` | staging URL (build-time, also passed at runtime) | production URL (build-time, also passed at runtime) |
+| `NEXT_PUBLIC_SERVER_URL` | staging URL (runtime) | production URL (runtime) |
 
 `SITE_ENV=staging` makes `proxy.ts` add `X-Robots-Tag: noindex, nofollow` to every
 response and serve a disallow-all `/robots.txt`. Production behaviour is
@@ -182,8 +182,10 @@ Core production variables (`POSTGRES_PASSWORD`, `PAYLOAD_SECRET`,
 config time. `DATABASE_URL` is derived from the `POSTGRES_*` values when unset
 and an explicit value overrides it; `CONTENT_SOURCE=cms`, `SITE_ENV=production`
 and `FORMS_ENABLED=false` are the overridable defaults. `APP_VERSION` falls back
-to Coolify's `SOURCE_COMMIT`. See [`.env.example`](../../.env.example) for the
-safe placeholders and the URL-safe password guidance.
+to Coolify's `SOURCE_COMMIT` and is the only build argument `web` passes; the
+site origin is runtime-only and `migrator` takes no build arguments (#80). See
+[`.env.example`](../../.env.example) for the safe placeholders and the URL-safe
+password guidance.
 
 An ordinary deploy never runs migrations. After a backup, run them explicitly:
 

@@ -11,9 +11,11 @@ import type { NextConfig } from "next"
  * keeps the supported `next start` path. Do not "simplify" this to an
  * unconditional `output` — it breaks the harness (verified on Next 16.4.6).
  *
- * `NEXT_PUBLIC_SERVER_URL` is a public build-time value: the canonical site URL
- * used by metadata (#32) and by Payload's `serverURL` (admin cookie/CSRF origin).
- * It is baked into the image by the Docker build arg.
+ * `NEXT_PUBLIC_SERVER_URL` is a server-only runtime value despite its public-
+ * looking name (#80): `lib/runtime-config.ts` reads it on every request through
+ * the `EnvSource` adapter, so it is never inlined into a bundle and never a
+ * Docker/Compose/CI build argument. The same image serves staging and
+ * production; changing the origin is a Coolify env change plus a restart.
  *
  * The config is wrapped in `withPayload` (#29) because the embedded Payload
  * admin lives in this app (`app/(payload)`). It injects the empty `turbopack`
@@ -94,6 +96,20 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_STANDALONE === "1"
     ? { output: "standalone" as const }
     : {}),
+  /**
+   * One `payload` module at runtime, shared by every Next.js server graph.
+   *
+   * #80 makes the public pages request-time, so a CMS page render initializes
+   * Payload inside the page graph while the REST/admin routes live in the route
+   * handler graph. Bundled (as `withPayload` does by default in a production
+   * build), each graph carries its own copy of `payload` classes: Payload's
+   * `formatErrors` then fails `instanceof ValidationError` for an error thrown
+   * by a collection hook loaded from the other graph, and the REST response
+   * loses `data.errors[].path` — the admin form stops attaching the message to
+   * the field. Externalizing `payload` gives both graphs the same Node module,
+   * so the hook's class and the formatter's class are the same class again.
+   */
+  serverExternalPackages: ["payload"],
   // Do not advertise the framework in responses. This also suppresses Payload's
   // `X-Powered-By: Next.js, Payload` header on purpose: the site does not
   // advertise its stack (the verification suite asserts its absence).

@@ -8,9 +8,9 @@ import { scenario } from "./scenarios"
  *
  * - production allows the public site, disallows the developer surfaces
  *   (`/admin`, `/api/`, `/preview/`) and advertises the absolute sitemap URL;
- * - it is NOT the staging disallow-all: staging keeps #31's proxy
- *   short-circuit (`SITE_ENV=staging`), which this production build proves it
- *   does not shadow;
+ * - it is NOT the staging disallow-all: `app/robots.ts` branches on runtime
+ *   `SITE_ENV` per request (#80), which this production build proves it does
+ *   not shadow;
  * - it never disallows the crawl resources (`/_next/`, `/og/`), the legacy
  *   WordPress paths (the status codes do that work) or the sitemap;
  * - no public response carries the staging `X-Robots-Tag`, and the sitemap and

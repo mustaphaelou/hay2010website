@@ -22,18 +22,20 @@ port (`31NN`), never 3000. Without it the runner defaults to 3100.
 
 ### What the command does
 
-`scripts/test-http.mjs` runs the suite once **per fixture scenario**
-(`p1`, `p2`, `p3`, `p1-gates-closed`, `p1-recrutement`, `p1-hero-image`):
+`scripts/test-http.mjs` builds the production app **once** and varies only the
+runtime environment:
 
-1. removes `.next` and runs `next build` with
-   `CONTENT_SOURCE=fixture CONTENT_SCENARIO=<scenario>` — the build is the
-   production artefact, and the scenario is baked into the static prerender
-   (navigation, gate routes, sitemap, 404 links) exactly like a deploy bakes the
-   CMS content;
+1. removes `.next` and runs `next build` under a hostile, Coolify-like build
+   environment — `CONTENT_SOURCE=cms` with blank `DATABASE_URL`,
+   `PAYLOAD_SECRET` and `NEXT_PUBLIC_SERVER_URL`. The build must succeed with no
+   database: every public route is request-time (#80), so `next build` never
+   reads a content provider, a database or the site origin;
 2. refuses to start if the port already answers HTTP (never test an unknown
    server);
-3. starts the production server with `next start` on
-   `127.0.0.1:$TEST_HTTP_PORT` and the same environment;
+3. for each fixture scenario (`p1`, `p2`, `p3`, `p1-gates-closed`,
+   `p1-recrutement`, `p1-hero-image`), starts **that same build** with
+   `next start` on `127.0.0.1:$TEST_HTTP_PORT`, setting
+   `CONTENT_SOURCE=fixture CONTENT_SCENARIO=<scenario>`;
 4. polls `/` until the server answers (60 s cap) and fails with the captured
    server stderr if it will not start;
 5. runs `vitest run --config vitest.config.ts` with
@@ -41,14 +43,21 @@ port (`31NN`), never 3000. Without it the runner defaults to 3100.
    `TEST_HTTP_SCENARIO=<scenario>`;
 6. always stops the server (SIGTERM, SIGKILL after 5 s), then moves to the next
    scenario;
-7. exits with the first failing scenario's status.
+7. boots the same build once per runtime origin and asserts the canonical link,
+   `sitemap.xml` and `robots.txt` follow `NEXT_PUBLIC_SERVER_URL` — without a
+   rebuild;
+8. boots it once with `CONTENT_SOURCE=cms` and no database, asserting
+   `/api/health` fails closed (configuration error, no silent fixture
+   fallback) — the CMS acceptance harness covers the working CMS source;
+9. exits with the first failure's status.
 
 `SKIP_BUILD=1` reuses the existing `.next` and runs a single scenario
 (`TEST_HTTP_SCENARIO`, default `p1`) — for fast iteration only, never the gate.
 
 The build is the production build: what the suite asserts is the artefact that
-deploys, not a dev-server rendering. Each scenario group is a separate build of
-that artefact, so the assertions never depend on runtime-only flags.
+deploys, not a dev-server rendering. One build serves every scenario, content
+source and origin, so the assertions prove the artifact is content- and
+origin-agnostic instead of baking the expected answer into it.
 
 ## Merge gate
 
@@ -411,8 +420,9 @@ See `docs/build/content-seam.md` §5.
 
 Two negative checks keep this honest (run manually when touching the gate):
 
-- remove `proxy.ts`, rebuild `p1-gates-closed`, run the suite → the three gate
-  tests fail because closed routes stop serving the real 404 page;
+- remove `proxy.ts`, restart the server with `CONTENT_SCENARIO=p1-gates-closed`,
+  run the suite → the three gate tests fail because closed routes stop serving
+  the real 404 page;
 - delete a published item from `getPublishedNavigation()` output (or close a
   gate in the fixture) → nav/footer/sitemap assertions fail.
 
@@ -429,7 +439,7 @@ preemptively (spec: "Deferred").
 
 | File | Role |
 | --- | --- |
-| `scripts/test-http.mjs` | build → serve → test → clean up, once per scenario |
+| `scripts/test-http.mjs` | one hermetic build → serve per scenario/origin → test → clean up |
 | `vitest.config.ts` | node environment, `tests/**/*.test.ts`, 20 s timeouts |
 | `tests/http/helpers.ts` | fetch + parse + canonical-document/404/sitemap assertions |
 | `tests/http/scenarios.ts` | spec-derived expected public shape per scenario |

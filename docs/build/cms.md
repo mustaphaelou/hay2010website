@@ -20,11 +20,20 @@ Postgres               content, accounts, sessions, media metadata
 S3-compatible bucket   media files in production (Cloudflare R2); local disk in dev/test
 ```
 
-The public site never queries Payload in a page: it reads through the
-`ContentSource` seam (`lib/content/types.ts`). `CONTENT_SOURCE=fixture` is the
-default; `CONTENT_SOURCE=cms` activates the Payload provider
+The public site reads content only through the `ContentSource` seam
+(`lib/content/types.ts`); a page never imports Payload itself. `CONTENT_SOURCE`
+defaults to `fixture`; `cms` activates the Payload provider
 (`lib/content/providers/cms.ts`), loaded through a dynamic `import()` so the
 fixture build and the whole `npm test` suite never bundle or boot Payload.
+
+Since #80 every public route is request-time, so a CMS page render initializes
+Payload inside Next.js' **page graph** while REST/admin live in the
+**route-handler graph**. `next.config.ts` therefore keeps `payload` in
+`serverExternalPackages`: bundled, each graph would carry its own class copies
+and Payload's `formatErrors` would miss `instanceof ValidationError` for a
+hook-thrown error, dropping `data.errors[].path` from the REST body (the admin
+form would stop attaching the message to the field). One Node module serves
+both graphs; the guard in `tests/architecture.test.ts` protects it.
 
 ---
 
@@ -109,8 +118,9 @@ npm run generate:importmap   # same (after adding/changing a custom admin compon
 
 Both commands load `payload.config.ts`, which validates the Runtime Config
 (`lib/runtime-config.ts`). With the default fixture mode they need no database;
-if `CONTENT_SOURCE=cms` is exported in the shell, the full CMS environment
-(`DATABASE_URL`, `PAYLOAD_SECRET`, `NEXT_PUBLIC_SERVER_URL`) is required.
+the CLI has no build phase, so if `CONTENT_SOURCE=cms` is exported in the shell
+the full CMS environment (`DATABASE_URL`, `PAYLOAD_SECRET`,
+`NEXT_PUBLIC_SERVER_URL`) is required.
 
 ---
 
@@ -118,10 +128,10 @@ if `CONTENT_SOURCE=cms` is exported in the shell, the full CMS environment
 
 | Variable | Scope | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | runtime + build (CMS mode) | Postgres URL. Absent in fixture mode. |
+| `DATABASE_URL` | runtime (CMS mode) | Postgres URL. Absent in fixture mode; never needed by `next build`. |
 | `PAYLOAD_SECRET` | runtime | Session/cookie signing. 32 random bytes. Never committed. |
-| `NEXT_PUBLIC_SERVER_URL` | build-time + runtime | Public origin, validated by Runtime Config; also Payload `serverURL` (CSRF allowlist, absolute media URLs). |
-| `CONTENT_SOURCE` | runtime/build | `fixture` (default, no DB) or `cms`. |
+| `NEXT_PUBLIC_SERVER_URL` | runtime (server-side only) | Public origin, validated by Runtime Config; also Payload `serverURL` (CSRF allowlist, absolute media URLs). Changing it needs a restart, not a rebuild (#80). |
+| `CONTENT_SOURCE` | runtime | `fixture` (default, no DB) or `cms`. A build never substitutes one source for the other (#80). |
 | `S3_ENDPOINT` | runtime | R2 S3 API endpoint (`https://<account>.r2.cloudflarestorage.com`). |
 | `S3_REGION` | runtime | `auto` for R2. |
 | `S3_BUCKET` | runtime | `hay2010-media`. Unset ⇒ local disk fallback. |
@@ -343,10 +353,12 @@ Rules:
 3. **The schema is environment-independent.** The storage plugin runs with
    `alwaysInsertFields: true`, so `_objectkey` is part of every migration
    whether or not `S3_BUCKET` is set. `npm run test:cms` asserts it.
-4. **Do not add `prodMigrations`.** Payload would run migrations when it
-   initializes during `next build` (CMS pages are prerendered from the
-   database), which can block on an interactive prompt against a database that
-   was not migration-managed — the build hangs in CI (verified, #29).
+4. **Do not add `prodMigrations`.** Payload runs migrations whenever it takes
+   the initializing path (the seed's local API, a CLI command or a future
+   prerender), which can block on an interactive prompt against a database that
+   was not migration-managed — the build hangs in CI (verified, #29). Since #80
+   `next build` renders no content and boots no database; migrations stay an
+   explicit deploy step.
 5. **Back up before migrating.** `pg_dump` first; migrations are forward-only, a
    rollback restores the previous image and, if the schema changed
    incompatibly, the pre-migration dump (`docs/hosting/deployment-decision.md`
@@ -355,16 +367,19 @@ Rules:
    select field named `status` (it collides with `_status`); use a distinct name
    such as `openingStatus` (`jobs`).
 
-### The standalone-image trap (#31 must wire it)
+### The standalone-image trap (#31 must wire it, #80 fixes the migrator)
 
 The deployed `output: "standalone"` artefact contains `server.js`, the server
 bundles, `migrations/` and `payload-types.ts` — but **not `payload.config.ts`
 and not the Payload CLI**. `payload migrate` therefore cannot run inside the
 running container. Run migrations as an explicit CI/deploy job that uses the
-**full source + `node_modules`** (for example a one-off job before the image is
-promoted, or a migration stage in the pipeline) with `DATABASE_URL` reachable.
-Never on every application start, never concurrently with the old and new
-versions. #31 owns the pipeline wiring; this document is the contract.
+**full source + `node_modules`**. The Dockerfile's `migrator` stage is exactly
+that: built `FROM deps` plus the repository source, with zero build arguments,
+so it never waits on `next build` and carries no release or origin metadata
+(#80). Run it as a one-off job before the new application container takes
+traffic, with `DATABASE_URL` reachable. Never on every application start, never
+concurrently with the old and new versions. #31 owns the pipeline wiring; this
+document is the contract.
 
 ---
 
