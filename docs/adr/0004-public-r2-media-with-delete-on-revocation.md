@@ -51,10 +51,12 @@ page deletes nothing: the record and its file stay in the library.
   reason no age-based lifecycle rule may be set on the media bucket: it would
   delete live photographs.
 - **Caching is a Cloudflare rule, not a header.** Neither Payload nor
-  `@payloadcms/storage-s3` sets `Cache-Control`, so long-lived edge caching is
-  configured as a Cache Rule on the custom domain. It is safe because Payload
-  never overwrites a filename: a collision gets a `-1` suffix, so a URL's bytes
-  never change.
+  `@payloadcms/storage-s3` sets `Cache-Control`, so edge caching is configured
+  as a Cache Rule on the custom domain. A stable filename (Payload never
+  overwrites one; a collision gets a `-1` suffix) keeps a URL's bytes unchanged
+  while the object exists — but it does not make a later **deletion** visible.
+  The rule therefore only becomes safe with a purge path; until then the media
+  host must bypass the edge cache rather than receive a long TTL.
 - **The edge is not the bucket.** A Cache Rule can keep serving a photograph
   that was fetched before its object was deleted, until the edge entry expires
   or is purged. The origin deletion this ADR mandates is necessary but not
