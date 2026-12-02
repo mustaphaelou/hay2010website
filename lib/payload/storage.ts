@@ -1,6 +1,6 @@
 /**
  * Object storage for media — Cloudflare R2 through the S3 API
- * (`docs/hosting/deployment-decision.md` §6.2, content model §7.3).
+ * (`docs/hosting/deployment-decision.md` §4.3, content model §5.8).
  *
  * The plugin is configured from a validated `ObjectStorageConfig` (Runtime
  * Config, #79) and falls back to Payload's local-disk upload when `S3_BUCKET`
@@ -36,10 +36,14 @@ export const CLIENT_LOGOS_PREFIX = "client-logos"
 /**
  * The exact `s3Storage()` options for this environment.
  *
- * R2 specifics (deployment decision §6.2): `region: 'auto'`, `forcePathStyle`,
+ * R2 specifics (deployment decision §4.3): `region: 'auto'`, `forcePathStyle`,
  * uploads through `S3_ENDPOINT`, public reads through `S3_PUBLIC_URL`; R2
  * buckets are private, so the adapter must not serve through the Payload route
  * (`disablePayloadAccessControl: true`) but generate the public CDN URL.
+ *
+ * That last flag is why withdrawal must delete objects rather than rely on
+ * access control: nothing of ours sits between a browser and the bucket. See
+ * `lib/payload/media-storage.ts` and ADR-0004.
  */
 export function s3StorageOptions(
   storage: ObjectStorageConfig = readRuntimeConfig().storage

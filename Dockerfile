@@ -61,7 +61,7 @@ RUN set -eu; \
 # With `output: "standalone"` the deployed image contains only traced runtime
 # files: no Payload CLI, no `payload.config.ts`, no migration files. So Payload
 # migrations cannot run in the app image and must never run on app start
-# (decision §6.3). When #29/#30 land, build this stage as a separate tag and run
+# (decision §6 item 3). When #29/#30 land, build this stage as a separate tag and run
 # it once before the new app container takes traffic:
 #
 #   docker build --target migrator -t <image>:<sha>-migrate .

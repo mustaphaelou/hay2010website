@@ -1,6 +1,8 @@
 import { withPayload } from "@payloadcms/next/withPayload"
 import type { NextConfig } from "next"
 
+import { MEDIA_PUBLIC_HOST } from "./lib/payload/media-host"
+
 /**
  * `output: "standalone"` is only enabled for the Docker image build.
  *
@@ -31,6 +33,14 @@ import type { NextConfig } from "next"
  * so the redirect matches before Next's trailing-slash normaliser; `/contact`
  * itself is never a source (it is the 200 target). 410s cannot be expressed
  * here and live in `proxy.ts` (§7.3).
+ *
+ * `images.remotePatterns` is not optional once media lives in object storage:
+ * with `S3_BUCKET` set, the CMS provider leaves an upload's URL absolute
+ * (`lib/content/providers/cms.ts`, `normalizeMediaUrl`), and `next/image`
+ * rejects any host that is not allow-listed here at render time. The hostname
+ * is a build-time constant because the Dockerfile scrubs every `S3_*` variable
+ * before `npm run build`, so it cannot be read from `S3_PUBLIC_URL`; see
+ * `lib/payload/media-host.ts`.
  */
 
 /** One legacy equivalent kept for value: old path → decided new route. */
@@ -114,6 +124,14 @@ const nextConfig: NextConfig = {
   // `X-Powered-By: Next.js, Payload` header on purpose: the site does not
   // advertise its stack (the verification suite asserts its absence).
   poweredByHeader: false,
+  images: {
+    // Only the R2 custom domain: `next/image` proxies and re-encodes every
+    // request it accepts, so a wider pattern would turn this app into an open
+    // image proxy for every host that happened to match.
+    remotePatterns: [
+      { protocol: "https", hostname: MEDIA_PUBLIC_HOST, pathname: "/**" },
+    ],
+  },
   // The canonical form has no trailing slash (§2.3). The automatic normaliser
   // is disabled so the explicit legacy slash sources above can answer with a
   // single 301 instead of a 308→301 chain; `proxy.ts` then applies the generic

@@ -1,0 +1,57 @@
+# Public R2 media, withdrawn by deletion
+
+Status: accepted (2026-12-01).
+
+Media lives in a **public** Cloudflare R2 bucket served through a Cloudflare
+custom domain, not behind an authenticating route. Every image nonetheless
+carries a rights state, and [ADR-0002](0002-referentiel-editorial-and-admin-evidence-governance.md)
+makes that state the gate on publication: only an image whose rights are cleared
+may illustrate a published page.
+
+The two mechanisms did not line up. `disablePayloadAccessControl: true` hands
+Payload's file route to the bucket and generates public URLs, so Payload's `read`
+filter — which hides non-cleared records from anonymous callers — reaches the
+**record** and never the **bytes**. Withdrawing an image (`rightsStatus: revoked`)
+therefore hid it from every page while leaving the photograph readable at its CDN
+URL to anyone who had the link. A comment in `collections/Media.ts` asserted the
+opposite; it was true only on the local-disk fallback.
+
+**Decision.** Keep the public bucket, and make withdrawal delete the objects. A
+`beforeChange` hook purges the original and every generated size when
+`rightsStatus` becomes `revoked`, and fails the save if the purge fails, so the
+record can never claim to be withdrawn while its bytes are still served. Deleting
+the record purges through the plugin's own `afterDelete`. Removing an image from a
+page deletes nothing: the record and its file stay in the library.
+
+## Considered options
+
+- **Private bucket with expiring signed URLs.** Genuinely revocable by
+  construction, and rejected on cost: every rendered page would need a signature,
+  the objects become uncacheable at the edge, and `next/image` could no longer
+  optimise them. For marketing photographs of a construction contractor, that is
+  a large permanent tax against a threat the rights workflow already bounds.
+- **Serve media through the Payload file route.** Would let the existing `read`
+  filter gate the bytes, at the price of pushing every photograph through the
+  application container and losing the CDN entirely.
+- **A Worker in front of the bucket, resolving permissions per request.** Correct
+  and more complex than the problem; it reintroduces a second runtime that the
+  hosting decision explicitly avoided.
+
+## Consequences
+
+- **Withdrawal is irreversible.** The record survives with its evidence fields as
+  the audit artefact, but re-clearing the image requires re-uploading the file.
+  That is the intended meaning of withdrawing a rights claim.
+- **Removing an image from a page is not a withdrawal.** The file stays, because
+  the same upload may serve another page.
+- **Object versioning would defeat the delete.** R2 exposes no versioning control
+  surface (no API endpoint, no `wrangler r2` command) and none is used here. If it
+  is ever enabled outside this codebase, prior versions would survive a
+  withdrawal and this decision's guarantee would need revisiting. For the same
+  reason no age-based lifecycle rule may be set on the media bucket: it would
+  delete live photographs.
+- **Caching is a Cloudflare rule, not a header.** Neither Payload nor
+  `@payloadcms/storage-s3` sets `Cache-Control`, so long-lived edge caching is
+  configured as a Cache Rule on the custom domain. It is safe because Payload
+  never overwrites a filename: a collision gets a `-1` suffix, so a URL's bytes
+  never change.

@@ -23,7 +23,7 @@ The table below is the operational summary, not the legal record. Inventory of w
 | VPS (Coolify) | developer for first deployment (written agreement); target HAY2010 | Hetzner/provider account | developer, SSH keys only |
 | Coolify dashboard | developer | `<VPS host>:<port>` behind SSH tunnel / Access | developer + owner |
 | Postgres `hay2010-postgres` | HAY2010 (data) | Coolify database resource, internal network only | via Coolify |
-| R2 `hay2010-media` (public, versioned) | HAY2010 | Cloudflare R2 | owner + developer |
+| R2 `hay2010` (public, versioned) | HAY2010 | Cloudflare R2 | owner + developer |
 | R2 `hay2010-backups` (private) | HAY2010 | Cloudflare R2 | owner + developer |
 | GitHub repository | developer for now, HAY2010 at handoff | GitHub | owner + developer |
 | GHCR package | GitHub repository | GitHub Packages | CI (`GITHUB_TOKEN`), VPS read token |
@@ -154,6 +154,30 @@ Short version:
 migrations as an explicit pre-deploy step, never on app start. An image rollback
 does not undo a migration; incompatible migrations require the pre-migration
 dump. Details: `docs/ops/deploy.md` §4.
+
+**A half-ready stack cannot look healthy.** Since the migration guard,
+`/api/health` also proves the database carries the application schema
+(`checks.schema`). On a database with no migration applied it answers **503**
+with `"database":"ok","schema":"missing"`, the container shows `unhealthy`, and
+nothing routes to it. Symptom to recognise: a deployment that is "healthy" but
+404s every page means the schema was never migrated — run the migrator, no
+restart needed.
+
+### Bare VPS (this stack without Coolify)
+
+Coolify routes with Traefik over the Compose network; a plain host needs the
+opt-in proxy, which is the only service allowed to bind a host port:
+
+```bash
+docker compose up -d hay2010-postgres                 # wait for healthy
+docker compose --profile migrate run --rm migrator    # after the backup
+SITE_DOMAIN=<domain> docker compose --profile public up -d
+```
+
+`SITE_DOMAIN=:80` serves plain HTTP behind an external TLS terminator; Caddy
+otherwise issues and renews the certificate itself (state in the `caddy_data`
+volume). Set the `S3_*` variables before the first upload — without them media
+lives inside the ephemeral `web` container and disappears on redeploy.
 
 ---
 

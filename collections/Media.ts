@@ -12,6 +12,12 @@
  * Payload's local disk otherwise (dev, merge gate, disposable-DB check). The
  * S3 plugin config lives in `lib/payload/storage.ts` so the schema stays
  * identical in every environment.
+ *
+ * Two promises the public bucket imposes, both enforced in code rather than
+ * documented: an upload is stripped of EXIF/GPS before it is stored
+ * (`lib/payload/image-metadata.ts`), and withdrawing an image deletes its
+ * objects instead of leaving them readable at a durable public URL
+ * (`purgeOnRevoke` in `lib/payload/media-storage.ts`).
  */
 import path from "node:path"
 
@@ -25,8 +31,11 @@ import {
   ownerOrDeveloper,
   ownerOrDeveloperField,
 } from "../access/roles"
+import { stripImageMetadata } from "../lib/payload/image-metadata"
+import { purgeOnRevoke } from "../lib/payload/media-storage"
 import { validateMediaRights } from "../lib/payload/media-rights"
 import { CONTENT_TAGS, invalidateContent } from "../lib/payload/revalidate"
+import { enforceUploadSize } from "../lib/payload/upload-limits"
 
 /**
  * Repository `media/` directory of the local-disk fallback (gitignored).
@@ -64,15 +73,32 @@ export const Media: CollectionConfig = {
     admin: canAccessAdmin,
     create: ownerOrDeveloper,
     // Public API reads: anonymous callers only ever see cleared records; staff
-    // see the whole library (drafts, pending rights). The file route uses the
-    // same access, so a revocation hides the file too.
+    // see the whole library (drafts, pending rights).
+    //
+    // This access only governs the **record**. It cannot govern the bytes: with
+    // object storage on, `lib/payload/storage.ts` sets
+    // `disablePayloadAccessControl: true`, so no Payload route sits in front of
+    // the bucket and the public CDN URL stays readable no matter what this
+    // filter returns. Revocation removes the object itself instead
+    // (`purgeOnRevoke`), which is the only mechanism that actually withdraws an
+    // image from a public bucket.
     read: ({ req: { user } }) =>
       user ? true : { rightsStatus: { equals: "cleared" } },
     update: ownerOrDeveloper,
     delete: deleteDeveloperOnly,
   },
   hooks: {
-    beforeChange: [validateMediaRights],
+    // Order is load-bearing. Reject an oversized file before decoding it; strip
+    // metadata before anything can store the buffer; validate the rights that
+    // decide publication; and only then destroy the previous objects when the
+    // image is withdrawn, so a validation error aborts before any byte is
+    // deleted.
+    beforeChange: [
+      enforceUploadSize,
+      stripImageMetadata,
+      validateMediaRights,
+      purgeOnRevoke,
+    ],
     // A rights change (clearance or revocation) hides/shows the image on every
     // published page that references it: invalidate the whole frontend layout.
     afterChange: [

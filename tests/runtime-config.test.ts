@@ -394,7 +394,7 @@ describe("universal value validation", () => {
 
 describe("Cloudflare R2 object storage", () => {
   const COMPLETE_R2 = {
-    S3_BUCKET: "hay2010-media",
+    S3_BUCKET: "hay2010",
     S3_ENDPOINT: "https://account.r2.cloudflarestorage.com",
     S3_ACCESS_KEY_ID: "access-key",
     S3_SECRET_ACCESS_KEY: "secret-key",
@@ -418,7 +418,7 @@ describe("Cloudflare R2 object storage", () => {
   })
 
   it("fails closed on every missing companion of a set S3_BUCKET", () => {
-    const inspection = inspectRuntimeConfig({ S3_BUCKET: "hay2010-media" })
+    const inspection = inspectRuntimeConfig({ S3_BUCKET: "hay2010" })
 
     expect(issueKeys(inspection)).toEqual([
       "S3_ENDPOINT:missing",
@@ -426,7 +426,7 @@ describe("Cloudflare R2 object storage", () => {
       "S3_SECRET_ACCESS_KEY:missing",
       "S3_PUBLIC_URL:missing",
     ])
-    expect(() => readRuntimeConfig({ S3_BUCKET: "hay2010-media" })).toThrow(
+    expect(() => readRuntimeConfig({ S3_BUCKET: "hay2010" })).toThrow(
       RuntimeConfigError
     )
   })
@@ -469,7 +469,7 @@ describe("Cloudflare R2 object storage", () => {
 
     expect(config.storage).toEqual({
       enabled: true,
-      bucket: "hay2010-media",
+      bucket: "hay2010",
       endpoint: "https://account.r2.cloudflarestorage.com",
       region: "auto",
       accessKeyId: "access-key",
@@ -499,7 +499,7 @@ describe("diagnostics and operational safety", () => {
       CONTENT_SOURCE: "cmss",
       DATABASE_URL: "sqlite://local.db",
       NEXT_PUBLIC_SERVER_URL: "not a url",
-      S3_BUCKET: "hay2010-media",
+      S3_BUCKET: "hay2010",
     })
 
     expect(issueKeys(inspection)).toEqual([
@@ -536,7 +536,7 @@ describe("diagnostics and operational safety", () => {
       DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
       PAYLOAD_SECRET: "secret",
       NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
-      S3_BUCKET: "hay2010-media",
+      S3_BUCKET: "hay2010",
     })
 
     expect(inspection.ok).toBe(false)
@@ -563,7 +563,7 @@ describe("diagnostics and operational safety", () => {
       DATABASE_URL: "mysql://dbuser:db-password-value@db.internal:3306/hay2010",
       PAYLOAD_SECRET: "payload-secret-value",
       NEXT_PUBLIC_SERVER_URL: "ftp://server.internal",
-      S3_BUCKET: "hay2010-media",
+      S3_BUCKET: "hay2010",
       S3_ENDPOINT: "https://s3.internal",
       S3_ACCESS_KEY_ID: "access-value",
       S3_SECRET_ACCESS_KEY: "s3-secret-value",

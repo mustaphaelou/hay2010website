@@ -5,14 +5,16 @@
  * Default mode needs only the Compose CLI (no daemon): it proves that
  * `docker compose config` rejects every missing core secret, resolves the
  * derived and overridden DATABASE_URL, propagates SOURCE_COMMIT into
- * APP_VERSION, keeps the migrator behind its profile and resolves the expected
- * ports, links, restart policies and volume.
+ * APP_VERSION, keeps the migrator and the public proxy behind their profiles,
+ * and resolves the expected ports, links, restart policies and volumes.
  *
  * `--live` additionally builds both Dockerfile targets, boots an ephemeral
- * stack under an isolated project name, waits for Postgres and web readiness,
- * applies migrations once via the opt-in profile, checks /api/health and
- * /admin/login from inside the web container, then removes containers AND the
- * volume. It needs a running Docker daemon (GitHub's ARM64 runner has one).
+ * stack under an isolated project name, proves that an unmigrated database is
+ * reported unhealthy (the half-ready guard), applies migrations once via the
+ * opt-in profile, waits for web readiness, validates the public proxy
+ * configuration, checks /api/health and /admin/login from inside the web
+ * container, then removes containers AND the volume. It needs a running Docker
+ * daemon (GitHub's ARM64 runner has one).
  *
  * Every Compose invocation uses `--env-file`, not inline shell variables, so
  * the same command works from WSL with the Windows Docker Desktop CLI and in
@@ -142,9 +144,14 @@ function config(env) {
 
 /**
  * Wait until a container's Docker healthcheck reports healthy.
+ *
+ * `tolerateUnhealthy` is for the live stack's deliberate pre-migration boot:
+ * `web` is *expected* to be unhealthy there, so a status that has already
+ * flipped must not abort the wait once the migrator has run.
  * @param {string} service
+ * @param {{ tolerateUnhealthy?: boolean }} [options]
  */
-function waitHealthy(service) {
+function waitHealthy(service, { tolerateUnhealthy = false } = {}) {
   const id = mustPass(
     path.join(tmp, "live.env"),
     ["ps", "-q", service],
@@ -159,7 +166,8 @@ function waitHealthy(service) {
       { encoding: "utf8" }
     ).trim()
     if (status === "healthy") return ok(`${service} is healthy`)
-    if (status === "unhealthy") fail(`${service} became unhealthy`)
+    if (status === "unhealthy" && !tolerateUnhealthy)
+      fail(`${service} became unhealthy`)
     execFileSync("sleep", ["2"])
   }
   fail(`${service} did not become healthy within 180s`)
@@ -177,6 +185,36 @@ function probeWeb(expression) {
   return result.stdout.trim()
 }
 
+/**
+ * Poll a node probe inside the web container until it answers.
+ *
+ * The live stack starts `web` *before* migrations on purpose, so the first
+ * answers are expected to be 503 — or connection refusals while Next boots.
+ * @param {string} env
+ * @param {string} expression
+ * @param {string} label
+ */
+function probeWebEventually(env, expression, label) {
+  const deadline = Date.now() + 120_000
+  let last = ""
+  while (Date.now() < deadline) {
+    const result = compose(
+      env,
+      ["exec", "-T", "web", "node", "-e", expression],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    )
+    if (result.status === 0 && result.stdout.trim()) return result.stdout.trim()
+    last = (result.stderr || result.stdout || "").trim().split("\n").pop() ?? ""
+    execFileSync("sleep", ["2"])
+  }
+  fail(`${label}: web never answered the probe (${last})`)
+}
+
+/** A probe that prints the health JSON and exits 0 whenever it got an answer. */
+const HEALTH_PROBE =
+  "fetch('http://127.0.0.1:3000/api/health').then(r=>r.json())" +
+  ".then(b=>console.log(JSON.stringify(b)))"
+
 function verifyConfig() {
   const complete = envFile("complete")
   const resolved = config(complete)
@@ -185,6 +223,28 @@ function verifyConfig() {
       complete,
       ["--profile", "migrate", "config", "--format", "json"],
       "resolve profiled Compose config"
+    )
+  )
+  const publicProfiled = JSON.parse(
+    mustPass(
+      complete,
+      ["--profile", "public", "config", "--format", "json"],
+      "resolve public-profile Compose config"
+    )
+  )
+  const everything = JSON.parse(
+    mustPass(
+      complete,
+      [
+        "--profile",
+        "migrate",
+        "--profile",
+        "public",
+        "config",
+        "--format",
+        "json",
+      ],
+      "resolve the bare-VPS profile set"
     )
   )
 
@@ -202,11 +262,23 @@ function verifyConfig() {
     Object.keys(resolved.services ?? {})
       .sort()
       .join(",") === "hay2010-postgres,web",
-    "the default config excludes the profiled migrator"
+    "the default config excludes the profiled migrator and proxy"
   )
   check(
     Object.keys(services).sort().join(",") === "hay2010-postgres,migrator,web",
     "--profile migrate includes the one-shot migrator"
+  )
+  check(
+    Object.keys(publicProfiled.services ?? {})
+      .sort()
+      .join(",") === "hay2010-postgres,proxy,web",
+    "--profile public adds only the Caddy proxy"
+  )
+  check(
+    Object.keys(everything.services ?? {})
+      .sort()
+      .join(",") === "hay2010-postgres,migrator,proxy,web",
+    "migrate+public resolves the complete bare-VPS stack"
   )
 
   check(
@@ -270,6 +342,35 @@ function verifyConfig() {
     JSON.stringify(services.web.expose ?? []).includes("3000"),
     "web exposes only the internal port 3000"
   )
+
+  const proxyPorts = publicProfiled.services?.proxy?.ports ?? []
+  const publishes = (published, target, protocol = "tcp") =>
+    proxyPorts.some(
+      (port) =>
+        String(port.published) === String(published) &&
+        port.target === target &&
+        (port.protocol ?? "tcp") === protocol
+    )
+  check(
+    publishes(80, 80) && publishes(443, 443) && publishes(443, 443, "udp"),
+    "the public proxy publishes HTTP and HTTPS (TCP + HTTP/3 UDP)"
+  )
+  check(
+    publicProfiled.services.proxy.environment?.SITE_DOMAIN === "",
+    "SITE_DOMAIN stays optional so the default Coolify config still resolves"
+  )
+  const caddyfile = fs.readFileSync(
+    path.join(root, "deploy", "Caddyfile"),
+    "utf8"
+  )
+  check(
+    /reverse_proxy\s+web:3000/.test(caddyfile),
+    "the proxy forwards to web:3000 over the Compose network"
+  )
+  check(
+    /health_uri\s+\/api\/health/.test(caddyfile),
+    "the proxy takes an unhealthy web out of rotation"
+  )
   check(
     services.web.depends_on?.["hay2010-postgres"]?.condition ===
       "service_healthy",
@@ -288,7 +389,13 @@ function verifyConfig() {
   check(
     Object.keys(resolved.volumes ?? {}).join(",") === "postgres_data" &&
       !("volumes" in services.web),
-    "only the Postgres data volume persists and web stays ephemeral"
+    "the default stack persists only Postgres data; web stays ephemeral"
+  )
+  check(
+    Object.keys(publicProfiled.volumes ?? {})
+      .sort()
+      .join(",") === "caddy_config,caddy_data,postgres_data",
+    "the public profile adds only the Caddy state volumes"
   )
 }
 
@@ -312,6 +419,24 @@ function verifyLive(env) {
     )
     waitHealthy("hay2010-postgres")
 
+    // Boot web BEFORE it is migrated: the half-ready guard must report it
+    // unhealthy instead of letting a healthy container serve 404s.
+    mustPass(
+      env,
+      ["up", "-d", "web"],
+      "start web before migrations",
+      foreground
+    )
+    const unmigrated = JSON.parse(
+      probeWebEventually(env, HEALTH_PROBE, "unmigrated stack")
+    )
+    check(
+      unmigrated.status === "error" &&
+        unmigrated.checks?.database === "ok" &&
+        unmigrated.checks?.schema === "missing",
+      "an unmigrated database is reported unhealthy, not silently ready"
+    )
+
     mustPass(
       env,
       ["--profile", "migrate", "run", "--rm", "migrator"],
@@ -320,23 +445,45 @@ function verifyLive(env) {
     )
     ok("migrations applied once through the opt-in profile")
 
-    mustPass(env, ["up", "-d", "web"], "start web", foreground)
-    waitHealthy("web")
+    // It was started before the migrator on purpose, so it may already have
+    // been marked unhealthy; keep waiting instead of aborting.
+    waitHealthy("web", { tolerateUnhealthy: true })
 
     const health = JSON.parse(
-      probeWeb(
-        "fetch('http://127.0.0.1:3000/api/health').then(r=>r.text()).then(t=>{console.log(t)})" +
-          ".catch(e=>{console.error(e);process.exit(1)})"
-      )
+      probeWebEventually(env, HEALTH_PROBE, "migrated stack")
     )
     check(
-      health.status === "ok" && health.checks?.database === "ok",
-      "/api/health reports an ok app and a live database check"
+      health.status === "ok" &&
+        health.checks?.database === "ok" &&
+        health.checks?.schema === "ok",
+      "/api/health reports an ok app, a live database and a migrated schema"
     )
     check(
       health.version === "verify-sha",
       "/api/health reports the APP_VERSION build arg of the deployed release"
     )
+
+    // The public profile is opt-in, so its configuration is validated rather
+    // than booted: binding 80/443 is the operator's call, syntax is not.
+    mustPass(
+      env,
+      [
+        "--profile",
+        "public",
+        "run",
+        "--rm",
+        "--no-deps",
+        "--entrypoint",
+        "caddy",
+        "proxy",
+        "validate",
+        "--config",
+        "/etc/caddy/Caddyfile",
+      ],
+      "validate the public proxy configuration",
+      foreground
+    )
+    ok("the public proxy configuration validates")
 
     // The migrator derives from the `deps` stage (#80): its image must carry no
     // Next.js build output at all, which proves `next build` never ran for it.
@@ -374,7 +521,9 @@ async function main() {
   if (live) {
     // A stable env path lets the live helpers reuse the exact config tested above.
     // A fixed APP_VERSION proves the build arg reaches /api/health at runtime.
-    envFile("live", { APP_VERSION: "verify-sha" })
+    // SITE_DOMAIN is required by the public profile and by `caddy validate`;
+    // `localhost` keeps the validation offline (Caddy's internal CA).
+    envFile("live", { APP_VERSION: "verify-sha", SITE_DOMAIN: "localhost" })
     verifyLive(path.join(tmp, "live.env"))
   }
   console.log("\nCompose verification passed.")

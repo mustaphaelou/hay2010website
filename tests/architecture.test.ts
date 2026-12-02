@@ -5,6 +5,10 @@ import yaml from "js-yaml"
 import { describe, expect, it } from "vitest"
 
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
+import {
+  MEDIA_PUBLIC_HOST,
+  MEDIA_PUBLIC_ORIGIN,
+} from "../lib/payload/media-host"
 import { RUBRIQUE_REGISTRY } from "../lib/site/rubrique-registry"
 
 /**
@@ -703,6 +707,8 @@ describe("production Compose stack (#76)", () => {
     volumes?: string[]
     healthcheck?: { test?: unknown }
     container_name?: string
+    entrypoint?: string[] | string
+    command?: string[] | string
   }
 
   interface ComposeConfig {
@@ -727,27 +733,78 @@ describe("production Compose stack (#76)", () => {
     expect(Object.keys(config.services).sort()).toEqual([
       "hay2010-postgres",
       "migrator",
+      "proxy",
       "web",
     ])
     expect(config.services["hay2010-postgres"].image).toBe("postgres:17-alpine")
+    expect(
+      config.services.proxy.image,
+      "the public proxy must be pinned to a minor Caddy release, never a mutable tag"
+    ).toBe("caddy:2.11-alpine")
   })
 
-  it("never names a container or publishes a host port", () => {
+  it("binds no host port outside the opt-in public profile", () => {
     const config = compose()
     expect(
       config,
       "a top-level name would fix the project namespace and collide across environments"
     ).not.toHaveProperty("name")
-    const services = Object.values(config.services)
+    const services = Object.entries(config.services)
     expect(
-      services.filter((service) => "container_name" in service),
+      services.filter(([, service]) => "container_name" in service),
       "Coolify rolling deploys and co-located environments need generated names"
     ).toEqual([])
+    // Coolify's Traefik reaches web over the Docker network, so the default
+    // stack must bind nothing on the host. The bare-VPS reverse proxy is the one
+    // explicit exception, and it is only startable through `--profile public`.
+    for (const [name, service] of services) {
+      if (name === "proxy") continue
+      expect(service.ports, `${name} must not bind a host port`).toBeUndefined()
+    }
     expect(
-      services.filter((service) => "ports" in service),
-      "no service may bind a host port; Traefik reaches web over the Docker network"
-    ).toEqual([])
+      config.services.proxy.profiles,
+      "the proxy publishes 80/443 and must stay behind a profile"
+    ).toEqual(["public"])
     expect(compose().services.web.expose).toContain("3000")
+  })
+
+  it("serves a bare-VPS host through an opt-in Caddy proxy", () => {
+    const { proxy, web } = compose().services
+    expect(proxy.profiles).toEqual(["public"])
+    expect(proxy.restart).toBe("unless-stopped")
+    expect(
+      proxy.depends_on?.web?.condition,
+      "the proxy must not route to a web container that is not healthy"
+    ).toBe("service_healthy")
+    expect(web.profiles, "web itself stays in the default profile").toBeUndefined()
+
+    const ports = proxy.ports ?? []
+    expect(ports).toContain("${HTTP_PORT:-80}:80")
+    expect(ports).toContain("${HTTPS_PORT:-443}:443")
+    // HTTP/3 rides UDP 443; without it Caddy still serves over TCP.
+    expect(ports).toContain("${HTTPS_PORT:-443}:443/udp")
+
+    expect(
+      proxy.volumes,
+      "the Caddyfile is mounted read-only; certificates must survive a redeploy"
+    ).toEqual([
+      "./deploy/Caddyfile:/etc/caddy/Caddyfile:ro",
+      "caddy_data:/data",
+      "caddy_config:/config",
+    ])
+
+    // SITE_DOMAIN must stay optional for Coolify: a `:?` interpolation would
+    // fail the *default* config, because Compose interpolates the whole file.
+    const text = composeText()
+    expect(text).toMatch(/\$\{SITE_DOMAIN:-\}/)
+    expect(text, "an unset SITE_DOMAIN must fail inside the profile, not at config time").not.toMatch(
+      /\$\{SITE_DOMAIN:\?/
+    )
+    expect(
+      String(proxy.entrypoint),
+      "the image entrypoint is `caddy`, so the guard must replace it to fail readably"
+    ).toContain("/bin/sh")
+    expect(JSON.stringify(proxy)).toContain("SITE_DOMAIN is required with --profile public")
   })
 
   it("keeps migrations opt-in, one-shot and non-restarting", () => {
@@ -793,12 +850,18 @@ describe("production Compose stack (#76)", () => {
     expect(web.healthcheck, "web must inherit the Dockerfile HEALTHCHECK").toBeUndefined()
   })
 
-  it("persists only the Postgres data directory in one named volume", () => {
+  it("persists only what must survive a redeploy", () => {
     const config = compose()
-    expect(Object.keys(config.volumes ?? {})).toEqual(["postgres_data"])
+    expect(Object.keys(config.volumes ?? {}).sort()).toEqual([
+      "caddy_config",
+      "caddy_data",
+      "postgres_data",
+    ])
     expect(config.services["hay2010-postgres"].volumes).toEqual([
       "postgres_data:/var/lib/postgresql/data",
     ])
+    // Uploads belong in R2, not on a container filesystem: relocating them to a
+    // volume would hide a missing-bucket misconfiguration instead of failing.
     for (const name of ["web", "migrator"]) {
       expect(config.services[name].volumes, `${name} must stay ephemeral`).toBeUndefined()
     }
@@ -959,6 +1022,67 @@ describe("production Compose stack (#76)", () => {
  * acceptance harnesses assert the behavioural half (one hermetic build serving
  * every scenario, source and origin).
  */
+/**
+ * Object storage architecture (ADR-0004).
+ *
+ * Three artifacts must agree on one public media origin, and nothing in the
+ * repository may still advertise the abandoned `hay2010.ma` host: `next/image`
+ * needs the hostname at **build** time, `S3_PUBLIC_URL` needs it at **runtime**,
+ * and the operator template documents it for humans. A drift between the three
+ * breaks image rendering without breaking the build, which is the worst failure
+ * mode available.
+ */
+describe("object storage architecture (ADR-0004)", () => {
+  function readText(relativePath: string): string {
+    return readFileSync(path.join(ROOT, relativePath), "utf8")
+  }
+
+  it("pins one public media origin", () => {
+    expect(MEDIA_PUBLIC_HOST).toBe("media.hay2010.eguidar.com")
+    expect(MEDIA_PUBLIC_ORIGIN).toBe(`https://${MEDIA_PUBLIC_HOST}`)
+  })
+
+  it("allow-lists exactly that host for next/image", () => {
+    const config = readText("next.config.ts")
+    expect(
+      config,
+      "an absolute R2 URL handed to next/image needs a remotePatterns entry"
+    ).toContain("remotePatterns")
+    expect(config).toContain("hostname: MEDIA_PUBLIC_HOST")
+  })
+
+  it("documents the bucket and the public origin in the operator template", () => {
+    const template = readText(".env.example")
+    expect(template, "the bucket name is decided").toMatch(/^S3_BUCKET=hay2010\s*$/m)
+    expect(template).toMatch(
+      new RegExp(`^S3_PUBLIC_URL=${MEDIA_PUBLIC_ORIGIN}\\s*$`, "m")
+    )
+  })
+
+  /**
+   * `media.hay2010.ma` is the *intended* host once #15 repairs the `hay2010.ma`
+   * delegation, so the documents are allowed to name it as the cutover target.
+   * What must never happen is a **configuration** position pointing there while
+   * the zone does not resolve: that is a site with no images and a green build.
+   */
+  it("never configures the media.hay2010.ma host before the zone resolves", () => {
+    expect(
+      readText(".env.example"),
+      "the operator template must point at the host that actually resolves"
+    ).not.toContain("media.hay2010.ma")
+    expect(
+      readText("lib/payload/media-host.ts"),
+      "the build-time constant must point at the host that actually resolves"
+    ).not.toContain("media.hay2010.ma")
+
+    // The decision document keeps the cutover path, which is the reason the two
+    // values above are easy to move later.
+    expect(readText("docs/hosting/deployment-decision.md")).toContain(
+      "media.hay2010.ma"
+    )
+  })
+})
+
 describe("build-vs-runtime seam (#80)", () => {
   const DOCKERFILE = "Dockerfile"
 

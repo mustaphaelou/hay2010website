@@ -625,7 +625,7 @@ Content-Security-Policy:
   default-src 'self';
   script-src 'self' 'nonce-{nonce}' 'strict-dynamic' https://challenges.cloudflare.com;
   style-src 'self' 'nonce-{nonce}';
-  img-src 'self' data: https://media.hay2010.ma;
+  img-src 'self' data: https://media.hay2010.eguidar.com;
   font-src 'self';
   connect-src 'self' https://challenges.cloudflare.com;
   frame-src https://challenges.cloudflare.com;

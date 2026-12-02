@@ -24,6 +24,10 @@ _Avoid_: screenshot, placeholder, assertion
 A fact, figure, name, coordinate, Qualification or image that may not appear publicly until its confirmation checklist is complete and its Preuve documentaire is recorded by the Administrateur.
 _Avoid_: gated claim, hidden field, draft
 
+**Droits sur l'image**:
+The rights standing of an image: where HAY2010's permission to display it comes from, the Preuve documentaire that backs that claim, and whether the image may appear publicly at all. It is either en attente, validés or retirés, and only validés lets an image illustrate a published page.
+_Avoid_: licence, copyright, droits d'auteur, autorisation, clearance
+
 ## Site structure
 
 **Rubrique**:

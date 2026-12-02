@@ -151,7 +151,7 @@ Recorded in [`docs/ops/external-steps.md`](external-steps.md) §2. Summary:
 - health check: leave the dashboard HTTP check **disabled** (the image has no
   curl/wget) so Docker uses the image `HEALTHCHECK`, or use a CMD check with the
   same `node -e "fetch(...)"` command;
-- runtime environment variables from the decision §6.6 plus `SITE_ENV=staging`,
+- runtime environment variables from the decision §6 item 6 plus `SITE_ENV=staging`,
   `FORMS_ENABLED=false`;
 - image retention (“images to keep”) ≥ 10 so local rollback candidates survive
   Docker cleanup; Coolify's own rollback tab relies on images still on the host,
@@ -194,13 +194,47 @@ docker compose --profile migrate run --rm migrator
 npm run migrate:status   # with the deployment's DATABASE_URL
 ```
 
+**The stack now enforces that order.** `web` is unhealthy until the database is
+migrated: `/api/health` answers 503 with `checks.schema: "missing"` while
+`checks.database` stays `"ok"`. Docker reports the container `unhealthy`, the
+`public` proxy keeps it out of rotation, and Coolify keeps the previous release
+running — instead of a green deployment that answers 404 on every page (the
+content seam fails closed on a missing table, so the failure used to be silent).
+Run the migrator and the same container turns healthy without a restart.
+
+### Deploying the Compose stack without Coolify (bare VPS)
+
+The default stack publishes no host port, so a host without Traefik in front of
+it needs the opt-in `public` profile, which adds a Caddy reverse proxy
+([`deploy/Caddyfile`](../../deploy/Caddyfile)):
+
+```bash
+docker compose up -d hay2010-postgres                 # wait for healthy
+docker compose --profile migrate run --rm migrator    # after the backup
+SITE_DOMAIN=hay2010.ma docker compose --profile public up -d
+```
+
+`SITE_DOMAIN` is required by that profile only — it is deliberately *not* a
+fail-fast `:?` interpolation, because Compose interpolates the whole file and a
+Coolify deployment must keep resolving without it. Caddy obtains and renews the
+certificate for that domain; set `SITE_DOMAIN=:80` to serve plain HTTP behind an
+external TLS terminator, and `HTTP_PORT` / `HTTPS_PORT` when 80/443 are already
+taken. Certificates and the ACME account survive a redeploy in the `caddy_data`
+and `caddy_config` volumes. The default stack still binds no host port.
+
+Media needs the `S3_*` block. With `S3_BUCKET` unset Payload writes uploads into
+the ephemeral `web` container, so every redeploy deletes the images the owner
+uploaded. `web` is deliberately given no volume: that misconfiguration must stay
+visible rather than be masked by a durable container filesystem.
+
 Verification path (config checks need only the Compose CLI; the live smoke test
 needs a Docker daemon and uses an isolated project name with full `down -v`
 teardown):
 
 ```bash
 npm run verify:compose        # fail-fast, derivation, overrides, profile isolation, structure
-npm run verify:compose:live   # + build both targets, Postgres/web health, migrations, /admin/login
+npm run verify:compose:live   # + build both targets, the unmigrated-database guard,
+                              #   migrations, /api/health, /admin/login, Caddyfile
 ```
 
 ## 6. Verification after a deploy

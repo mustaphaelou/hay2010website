@@ -1,0 +1,27 @@
+# HAY2010 — reverse proxy for a bare-VPS Compose deployment.
+#
+# This file is used only through `docker compose --profile public`, which
+# publishes 80/443 and requires SITE_DOMAIN. Coolify deployments never load it:
+# Traefik joins the Compose network and routes to web:3000 itself.
+#
+# Automatic HTTPS: Caddy obtains and renews a certificate for SITE_DOMAIN as
+# soon as DNS points at this host and 80/443 are reachable. Set SITE_DOMAIN=:80
+# to serve plain HTTP instead (e.g. behind an external load balancer that
+# already terminates TLS).
+#
+# No global `email` option on purpose: Caddy rejects an empty one, and Let's
+# Encrypt does not require a contact address. Add `email you@domain` if you want
+# expiry notices.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	# The upstream gate: an unhealthy web (invalid runtime config, unreachable
+	# database, or a database that has not been migrated) is taken out of
+	# rotation instead of being handed 502s page by page. /api/health answers
+	# 200 only when the release can actually serve.
+	reverse_proxy web:3000 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
+	}
+}

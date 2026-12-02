@@ -16,11 +16,11 @@
 | **Staging URL** | **`https://staging.hay2010.ma`** — after [#15](https://github.com/mustaphaelou/hay2010website/issues/15) makes the zone authoritative on Cloudflare. Until then, a temporary protected hostname (Phase 0) is used; it is not the staging URL. |
 | **Runtime** | Next.js 16.4.3 with **Payload 3** embedded, Node 22, Docker, port 3000, one application container. |
 | **Database** | **PostgreSQL 17** as a Coolify database resource, internal network only. |
-| **Media** | **Cloudflare R2** bucket `hay2010-media`, public via `https://media.hay2010.ma`, versioned. No MinIO. |
+| **Media** | **Cloudflare R2** bucket `hay2010`, public read through the `https://media.hay2010.eguidar.com` custom domain. No MinIO, no media volume. |
 | **Edge** | **Cloudflare** DNS, proxy/CDN, WAF, Access and TLS. |
 | **Redis** | **Not deployed.** No component in this stack consumes it; Coolify's own Redis is for Coolify. Add a separate Coolify Redis only when a concrete cache, queue, session or rate-limit consumer exists. |
 | **Staging access** | **Cloudflare Access** on the whole staging host — owner + developer, email OTP. Phase 0 uses Coolify Basic Auth. |
-| **Backups** | Nightly Postgres dump to a private R2 bucket `hay2010-backups`; media versioned in R2; Coolify's own data backed up; restore test before launch. |
+| **Backups** | Nightly Postgres dump to a private R2 bucket `hay2010-backups`; media stored in R2; Coolify's own data backed up; restore test before launch. |
 | **Forms** | **No form by default; hard-disabled on staging.** The contact form is optional after F-211; careers is email-only; no CV upload. Email fallback only; no real contact data or CVs before [#14](https://github.com/mustaphaelou/hay2010website/issues/14). |
 | **Form backend** | **Next.js Server Action + Nodemailer** over authenticated SMTP to `mail.hay2010.ma`; **Turnstile** (managed) + honeypot + app rate limit + one Cloudflare rate-limit rule; **no** Formspree/Resend/Worker. |
 | **Origin trust** | The VPS is reachable only through Cloudflare (Tunnel or IP allowlist) before `CF-Connecting-IP` is used for rate limiting/siteverify. |
@@ -43,7 +43,7 @@ The **first deployment brings up the full stack infrastructure**: Coolify, the a
 
 - A single VPS is a single point of failure. Backups and a tested restore are conditions of this decision, not optional polish.
 - The developer becomes the hosting provider for a client CMS; ownership and exit are recorded in §3.3.
-- Using Cloudflare CDN/Access and an R2 custom domain **requires the `hay2010.ma` zone to be active on Cloudflare**. That is a larger DNS change than the research's A/CNAME-only path, and it touches email. It is why #15 is pulled forward.
+- An R2 custom domain **requires the domain's zone to be active on Cloudflare**. `hay2010.ma` is not: its delegation is still split between two registrars' nameservers (§1) and [#15](https://github.com/mustaphaelou/hay2010website/issues/15) owns that repair. Media therefore goes live on **`media.hay2010.eguidar.com`**, a subdomain of a zone that is already active and proxied in the operator's Cloudflare account. This is a deliberate, reversible interim host, not the final one: moving to `media.hay2010.ma` afterwards is one `S3_PUBLIC_URL` value, one `lib/payload/media-host.ts` constant and a redeploy, because object URLs are derived from the filename at read time. #15/#16 carry that cutover.
 - HTML is not cached at the edge initially; only static assets and media are. Stale content is worse than a slower first byte.
 
 ---
@@ -122,7 +122,7 @@ Internet
    ▼
 Cloudflare zone hay2010.ma
    ├─ staging.hay2010.ma  ── Access (owner + developer) ── proxy ── VPS :443
-   ├─ media.hay2010.ma    ── R2 custom domain (public read, cached)
+   ├─ media.hay2010.eguidar.com    ── R2 custom domain (public read, cached)
    └─ email records: MX / SPF / DKIM / autodiscover → HeberjaHiz (unchanged)
                                    │
                                    ▼
@@ -131,7 +131,7 @@ Cloudflare zone hay2010.ma
                          ├─ Database hay2010-postgres (Postgres 17, internal)
                          └─ scheduled tasks / backups
                                    │
-                                   ├─ R2 hay2010-media   (public via media.hay2010.ma)
+                                   ├─ R2 hay2010   (public via media.hay2010.eguidar.com)
                                    └─ R2 hay2010-backups (private, nightly pg_dump)
 ```
 
@@ -154,10 +154,13 @@ Cloudflare zone hay2010.ma
 
 ### 4.3 Cloudflare R2
 
-- **`hay2010-media`** — public read through the `media.hay2010.ma` custom domain; bucket itself not listed; object versioning on; lifecycle for noncurrent versions; long cache for immutable image derivatives. Payload's S3 adapter (`@payloadcms/storage-s3`; the content model also allows the R2 adapter) writes here.
+- **`hay2010`** — public read through the `media.hay2010.eguidar.com` custom domain; bucket itself not listed. Payload's S3 adapter (`@payloadcms/storage-s3`) writes here.
+  - **Revocation deletes bytes.** `disablePayloadAccessControl: true` means no Payload route stands in front of the bucket, so a rights filter alone cannot withdraw a published image. The `media` collection therefore deletes every object of an upload (original plus each generated size) when `rightsStatus` becomes `revoked`, in a `beforeChange` hook that fails the save if the delete fails. Deleting the record deletes the objects too, through the plugin's own `afterDelete`.
+  - **Object versioning is not used.** R2 exposes no versioning control surface (no API endpoint, no `wrangler r2` command), and no age-based lifecycle rule may be set on this bucket: any such rule would silently delete live photographs. The earlier requirement of "versioning on with lifecycle for noncurrent versions" was not implementable and is withdrawn; see [ADR-0004](../adr/0004-public-r2-media-with-delete-on-revocation.md).
+  - **Long caching is a Cloudflare rule, not a header.** Neither Payload nor the storage plugin sets `Cache-Control` on an uploaded object, so the edge must be told: a Cache Rule on `media.hay2010.eguidar.com` with Cache Everything and a long Edge/Browser TTL. It is safe because Payload never overwrites a filename — a collision gets a `-1` suffix — so a given URL's bytes never change.
 - **`hay2010-backups`** — private, no custom domain, versioning/object-lock as available; access token scoped to this bucket only.
 - **Credentials** — one R2 API token per purpose (app media, backups); stored in Coolify secrets, never in the repository; rotate on handoff.
-- **Phase 0** — before `media.hay2010.ma` exists, use the R2 S3 API and `r2.dev` only for smoke tests; never publish `r2.dev` URLs.
+- **`r2.dev` is never published.** The bucket's managed development domain stays disabled; only the custom domain is a public origin.
 
 ### 4.4 Email (Payload transactional mail)
 
@@ -210,7 +213,7 @@ The VPS is ARM64, so the image must be ARM64. Do not cross-build with QEMU; it i
    - `DATABASE_URL` (internal Postgres URL)
    - `PAYLOAD_SECRET`
    - `NEXT_PUBLIC_SERVER_URL` (final staging URL; runtime — restart the container after changing it, no rebuild)
-   - `S3_ENDPOINT`, `S3_REGION=auto`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL=https://media.hay2010.ma`
+   - `S3_ENDPOINT`, `S3_REGION=auto`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL=https://media.hay2010.eguidar.com`
    - `FORMS_ENABLED=false` (hard kill switch; set true only when the contact form is approved)
    - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (the secret is server-only)
    - `SMTP_HOST=mail.hay2010.ma`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER=no-reply@hay2010.ma`, `SMTP_PASSWORD`, `MAIL_FROM=no-reply@hay2010.ma`, `MAIL_TO_CONTACT=contact@hay2010.ma`
@@ -251,9 +254,9 @@ The VPS is ARM64, so the image must be ARM64. Do not cross-build with QEMU; it i
 ### Phase 1 — staging URL
 
 - Complete #15: zone, delegation, mail-record preservation, resolver checks, email tests.
-- Add `staging` (proxied) and `media` (R2 custom domain).
+- Add `staging` (proxied). `media` is already attached as an R2 custom domain on the `eguidar.com` zone; #15/#16 move it to `media.hay2010.ma` once the `hay2010.ma` zone answers authoritatively.
 - Enable Cloudflare Access; switch from Basic Auth to Access; confirm the owner can log in on a phone.
-- Point the R2 public URL at `media.hay2010.ma`; re-test image upload and delivery.
+- Re-test image upload and delivery, then repoint `S3_PUBLIC_URL` and `lib/payload/media-host.ts` at `media.hay2010.ma`.
 - The staging URL is now **`https://staging.hay2010.ma`**.
 
 ### Phase 2 — build the site

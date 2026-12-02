@@ -16,7 +16,12 @@ interface HealthBody {
   status: string
   service: string
   version: string
-  checks: { app: string; config: string; database: string }
+  checks: {
+    app: string
+    config: string
+    database: string
+    schema: string
+  }
   features: { forms: boolean }
 }
 
@@ -52,7 +57,7 @@ describe("/api/health over HTTP", () => {
     expect(health.body.checks.config).toBe("ok")
   })
 
-  it("skips the database check when DATABASE_URL is not configured", async () => {
+  it("skips the database and schema checks when DATABASE_URL is not configured", async () => {
     const health = await fetchHealth()
 
     expect(health.headers.get("content-type") ?? "").toMatch(
@@ -61,6 +66,8 @@ describe("/api/health over HTTP", () => {
     // The harness starts the server without DATABASE_URL: the report must say
     // so rather than pretend a database was checked.
     expect(health.body.checks.database).toBe("skipped")
+    // The migration gate has nothing to inspect without a database either.
+    expect(health.body.checks.schema).toBe("skipped")
   })
 
   it("identifies the service and the running version", async () => {

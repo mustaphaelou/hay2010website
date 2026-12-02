@@ -134,16 +134,21 @@ the full CMS environment (`DATABASE_URL`, `PAYLOAD_SECRET`,
 | `CONTENT_SOURCE` | runtime | `fixture` (default, no DB) or `cms`. A build never substitutes one source for the other (#80). |
 | `S3_ENDPOINT` | runtime | R2 S3 API endpoint (`https://<account>.r2.cloudflarestorage.com`). |
 | `S3_REGION` | runtime | `auto` for R2. |
-| `S3_BUCKET` | runtime | `hay2010-media`. Unset ⇒ local disk fallback. |
+| `S3_BUCKET` | runtime | `hay2010`. Unset ⇒ local disk fallback. |
 | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | runtime | R2 credentials. |
-| `S3_PUBLIC_URL` | runtime | Public media origin (`https://media.hay2010.ma`). |
+| `S3_PUBLIC_URL` | runtime | Public media origin (`https://media.hay2010.eguidar.com`). |
 | `CMS_SEED_PASSWORD` | dev/test only | Password of the seed accounts; defaults to a documented dev value. Never set in production. |
 
-`S3_*` names are fixed by `docs/hosting/deployment-decision.md` §6.2. The
-template with safe example values is `.env.example`. Runtime Config
-(`lib/runtime-config.ts`, #79) validates the whole set in one place: a set
-`S3_BUCKET` requires every `S3_*` companion, and a running CMS deployment
-requires `DATABASE_URL`, `PAYLOAD_SECRET` and `NEXT_PUBLIC_SERVER_URL`.
+`S3_*` names are fixed by `docs/hosting/deployment-decision.md` §4.3 (bucket and
+public origin) and §6 item 6 (the runtime variable list). The template with safe
+example values is `.env.example`. Runtime Config (`lib/runtime-config.ts`, #79)
+validates the whole set in one place: a set `S3_BUCKET` requires every `S3_*`
+companion, and a running CMS deployment requires `DATABASE_URL`, `PAYLOAD_SECRET`
+and `NEXT_PUBLIC_SERVER_URL`.
+
+The block is validated **outside** the build-phase tolerance, unlike the
+database, the secret and the origin: a malformed or partial `S3_*` set fails
+`next build` as well as boot. Set all six in one operation.
 
 ---
 
@@ -481,11 +486,24 @@ field is developer-only.
 - Dev/CI: `S3_BUCKET` unset ⇒ Payload local disk under `./media` (gitignored).
   `npm run test:cms` exercises this fallback end to end, including the generated
   image sizes (`thumbnail 400`, `card 800`, `hero 1920`, `og 1200×630`).
-- Real R2 upload/delete is **not** verified locally (no credentials); #31/#34
-  verify it on staging.
+- Real R2 upload/delete is **not** verified locally (no credentials); the
+  deployed stack is where it is proven.
 - `next/image` receives relative same-origin URLs for the local-disk fallback
   (the provider normalises `serverURL`-absolute URLs); R2 public URLs stay
-  absolute and need a `images.remotePatterns` entry, owned by #32/#31.
+  absolute, so `next.config.ts` must allow-list the media host through
+  `images.remotePatterns`. That host is the build-time constant in
+  `lib/payload/media-host.ts` — it cannot be read from `S3_PUBLIC_URL`, because
+  the Dockerfile scrubs every `S3_*` before `npm run build`.
+- **Withdrawing an image deletes its objects.** `rightsStatus: revoked` purges
+  the original and every generated size (`purgeOnRevoke`, a `beforeChange` hook),
+  because `disablePayloadAccessControl: true` leaves no Payload route able to
+  gate the bytes. Deleting the record purges them through the plugin's own
+  `afterDelete`. Removing an image from a page does not: the record and its file
+  stay in the library.
+- **Uploads are sanitised and bounded.** A `beforeChange` hook rejects anything
+  over 20 MB and re-encodes JPEG/PNG/WebP through `sharp` to drop EXIF — a phone
+  photograph's GPS coordinates must not reach a public bucket. Payload 3.94 has
+  no upload-size option, so the ceiling is a hook, not collection config.
 
 ---
 

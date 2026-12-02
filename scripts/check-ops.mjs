@@ -6,8 +6,11 @@
  *
  * Covered here:
  *  - `output: "standalone"` produced the runtime artefact (`.next/standalone`);
- *  - `/api/health` without `DATABASE_URL`: 200, database check skipped;
+ *  - `/api/health` without `DATABASE_URL`: 200, database and schema checks
+ *    skipped;
  *  - `/api/health` with an unreachable database: 503, no credential leaked;
+ *  - `/api/health` with a reachable but unmigrated database: 503, the
+ *    half-ready guard (proved by `scripts/verify-compose.mjs --live`);
  *  - `/api/health` with a wrong-scheme database URL: 503 (fails closed);
  *  - `/api/health` with an invalid runtime configuration: 503 with
  *    `checks.config: "error"`, and staging protection still applied;
@@ -290,6 +293,10 @@ async function scenarioDefault() {
         health.json?.checks?.database === "skipped"
       )
       assert(
+        `expected checks.schema skipped, got ${health.json?.checks?.schema}`,
+        health.json?.checks?.schema === "skipped"
+      )
+      assert(
         `expected checks.config ok, got ${health.json?.checks?.config}`,
         health.json?.checks?.config === "ok"
       )
@@ -535,6 +542,12 @@ async function scenarioDatabaseUp() {
       assert(
         `expected checks.database ok, got ${health.json?.checks?.database}`,
         health.json?.checks?.database === "ok"
+      )
+      // A migration-bearing release must also prove the schema leg; an
+      // unmigrated database is 503 (see scripts/verify-compose.mjs --live).
+      assert(
+        `expected checks.schema ok, got ${health.json?.checks?.schema}`,
+        health.json?.checks?.schema === "ok"
       )
       assert(
         `expected checks.config ok, got ${health.json?.checks?.config}`,

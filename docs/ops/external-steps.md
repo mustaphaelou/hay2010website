@@ -53,7 +53,7 @@ claimed. Track completion by editing this file (add the date and observer).
       CMD check:
       `node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"`.
 - [ ] Runtime environment variables on the application (values from the
-      password manager / repository secrets — never committed): decision §6.6 list
+      password manager / repository secrets — never committed): decision §6 item 6 list
       plus `SITE_ENV=staging`, `FORMS_ENABLED=false`. No runtime value is a build
       arg: the image only receives `APP_VERSION` (#80).
 - [ ] Registry login: if the GHCR package is private, add a **read:packages**
@@ -113,8 +113,38 @@ claimed. Track completion by editing this file (add the date and observer).
       object and restore it into a scratch Postgres 17 database using
       `scripts/restore-postgres.sh`; record the output in the runbook
       (the local rehearsal used postgres:16 + a local stand-in for R2).
-- [ ] Media bucket `hay2010-media` (public via `media.hay2010.ma`, versioned) —
-      needed by Payload (#29/#30), not by #31.
+- [x] Media bucket `hay2010` created (WEUR, Standard jurisdiction `default`).
+- [x] Public origin attached: `media.hay2010.eguidar.com` is an R2 custom domain
+      on the `eguidar.com` zone, with the CNAME to `public.r2.dev` created and
+      proxied automatically. `media.hay2010.ma` stays the intended host once #15
+      repairs the `hay2010.ma` delegation; moving is `S3_PUBLIC_URL` plus
+      `lib/payload/media-host.ts` and a redeploy.
+- [x] The bucket's `r2.dev` managed domain stays **disabled**: only the custom
+      domain is a public origin.
+- [ ] **Dashboard-only — R2 API token.** No API or CLI endpoint exists for
+      permanent R2 access keys. Cloudflare dashboard → R2 → *Manage R2 API
+      Tokens* → Create API token: name `hay2010 website media`, Permissions
+      **Object Read & Write**, *Specify bucket* → `hay2010`. One token for this
+      bucket only; the backup token is separate. Record the Access Key ID and
+      Secret Access Key in the password manager and write all six `S3_*` values
+      into Coolify in one operation.
+- [ ] **Dashboard-only — Cache Rule.** Neither Payload nor the storage adapter
+      sets `Cache-Control`, so the edge must be told: zone `eguidar.com` →
+      Caching → Cache Rules → new rule, `hostname equals
+      media.hay2010.eguidar.com`, Cache eligibility *Eligible*, Edge TTL and
+      Browser TTL *1 year*. Safe because Payload never overwrites a filename
+      (collisions get a `-1` suffix). Without it images still serve, just
+      re-fetched more often — so this is a performance gap, not a correctness one.
+- [ ] **VERIFICATION GAP — real upload round-trip.** One image uploaded through
+      `/admin` must appear as an object under the `hay2010` bucket and render
+      from `media.hay2010.eguidar.com`. Record the object key and date here.
+- [ ] **VERIFICATION GAP — withdrawal deletes bytes.** Revoking a test image
+      (`rightsStatus: revoked`) must remove every object of that upload
+      (original plus each generated size) from the bucket, and the record must
+      survive with its evidence fields. See ADR-0004.
+- [ ] No age-based lifecycle rule on the media bucket: any such rule would delete
+      live photographs. R2 exposes no versioning control surface, so none is
+      configured and `DeleteObject` is a permanent delete.
 
 ## 5. Secrets and handover hygiene
 
