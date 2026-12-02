@@ -379,6 +379,28 @@ describe("R2 object lifecycle (#86)", () => {
     expect(record.doc?.rightsStatus).toBe("revoked")
     expect(record.doc?.rightsReference).toBe(RIGHTS_REFERENCE)
     expect(record.doc?.filename).toBe(doc.filename)
+
+    // A withdrawn record owns no bytes. Replacing its file directly must fail
+    // before the plugin's afterChange can store anything, or the record would
+    // claim "retirés" over a fresh public object.
+    const replacement = new FormData()
+    replacement.set("_payload", JSON.stringify({ rightsStatus: "revoked" }))
+    replacement.set(
+      "file",
+      new Blob([blobPart(plainBytes)], { type: "image/jpeg" }),
+      "photo-withdrawal-replacement.jpg"
+    )
+    const replace = await fetch(`${BASE_URL}/api/media/${doc.id}`, {
+      method: "PATCH",
+      headers: headers(developer),
+      body: replacement,
+    })
+    expect(replace.status, "a withdrawn image must not accept a new file").toBe(400)
+    expect(JSON.stringify(await json<unknown>(replace))).toContain("retirée")
+    const keysAfterReplace = await listObjectKeys()
+    expect(
+      keysAfterReplace.some((key) => key.includes("photo-withdrawal-replacement"))
+    ).toBe(false)
   })
 
   it("deleting the record deletes its objects", async () => {

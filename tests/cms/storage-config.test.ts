@@ -141,21 +141,6 @@ describe("stored object keys", () => {
     ).toEqual(["photo.jpg"])
   })
 
-  it("falls back to the collection prefix for client logos", () => {
-    expect(
-      storedUploadKeys({ filename: "acme.svg" }, "client-logos")
-    ).toEqual(["client-logos/acme.svg"])
-  })
-
-  it("keeps a document prefix that already sits inside the collection prefix", () => {
-    expect(
-      storedUploadKeys(
-        { filename: "acme.svg", prefix: "client-logos/acme" },
-        "client-logos"
-      )
-    ).toEqual(["client-logos/acme/acme.svg"])
-  })
-
   it("ignores missing, null and blank size filenames", () => {
     expect(
       storedUploadKeys({
@@ -172,5 +157,9 @@ describe("stored object keys", () => {
 
   it("returns no keys for a document without a file", () => {
     expect(storedUploadKeys({ filename: null })).toEqual([])
+  })
+
+  it("returns no keys for a missing document", () => {
+    expect(storedUploadKeys(undefined)).toEqual([])
   })
 })

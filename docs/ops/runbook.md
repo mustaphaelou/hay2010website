@@ -23,7 +23,7 @@ The table below is the operational summary, not the legal record. Inventory of w
 | VPS (Coolify) | developer for first deployment (written agreement); target HAY2010 | Hetzner/provider account | developer, SSH keys only |
 | Coolify dashboard | developer | `<VPS host>:<port>` behind SSH tunnel / Access | developer + owner |
 | Postgres `hay2010-postgres` | HAY2010 (data) | Coolify database resource, internal network only | via Coolify |
-| R2 `hay2010` (public, versioned) | HAY2010 | Cloudflare R2 | owner + developer |
+| R2 `hay2010` (public, **not** versioned; revocation deletes) | HAY2010 | Cloudflare R2 | owner + developer |
 | R2 `hay2010-backups` (private) | HAY2010 | Cloudflare R2 | owner + developer |
 | GitHub repository | developer for now, HAY2010 at handoff | GitHub | owner + developer |
 | GHCR package | GitHub repository | GitHub Packages | CI (`GITHUB_TOKEN`), VPS read token |

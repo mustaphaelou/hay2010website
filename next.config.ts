@@ -129,7 +129,15 @@ const nextConfig: NextConfig = {
     // request it accepts, so a wider pattern would turn this app into an open
     // image proxy for every host that happened to match.
     remotePatterns: [
-      { protocol: "https", hostname: MEDIA_PUBLIC_HOST, pathname: "/**" },
+      {
+        protocol: "https",
+        hostname: MEDIA_PUBLIC_HOST,
+        pathname: "/**",
+        // No query string is ever part of an R2 object URL. Pinning it empty
+        // stops `next/image` accepting an arbitrary `?url=` optimizer payload
+        // from the allow-listed host.
+        search: "",
+      },
     ],
   },
   // The canonical form has no trailing slash (§2.3). The automatic normaliser

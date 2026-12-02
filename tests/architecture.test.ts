@@ -1049,6 +1049,10 @@ describe("object storage architecture (ADR-0004)", () => {
       "an absolute R2 URL handed to next/image needs a remotePatterns entry"
     ).toContain("remotePatterns")
     expect(config).toContain("hostname: MEDIA_PUBLIC_HOST")
+    expect(
+      config,
+      "the allow-list must not accept arbitrary query strings on the media host"
+    ).toContain('search: ""')
   })
 
   it("documents the bucket and the public origin in the operator template", () => {

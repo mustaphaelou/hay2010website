@@ -55,3 +55,11 @@ page deletes nothing: the record and its file stay in the library.
   configured as a Cache Rule on the custom domain. It is safe because Payload
   never overwrites a filename: a collision gets a `-1` suffix, so a URL's bytes
   never change.
+- **The edge is not the bucket.** A Cache Rule can keep serving a photograph
+  that was fetched before its object was deleted, until the edge entry expires
+  or is purged. The origin deletion this ADR mandates is necessary but not
+  sufficient for immediate global unreachability: the operator must purge the
+  withdrawn URL (or the media host) when a withdrawal is processed, and the
+  operations steps carry that as a dated observation. A future automatic purge
+  would need a zone-scoped cache-purge token, which is deliberately not part of
+  the application's storage credential.

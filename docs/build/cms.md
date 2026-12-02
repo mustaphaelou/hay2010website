@@ -48,6 +48,7 @@ both graphs; the guard in `tests/architecture.test.ts` protects it.
 | `@payloadcms/ui` | 3.94.2 | custom admin dashboard panels (#30) |
 | `@payloadcms/translations` | 3.94.2 | French admin (`fr` + `en`) |
 | `@payloadcms/storage-s3` | 3.94.2 | R2 **via the S3 API** — do not add `storage-r2` (Workers only) |
+| `@aws-sdk/client-s3` | 3.1183.0 | the storage adapter's S3 client; also used by the delete-on-revocation hook and the loopback test server |
 | `graphql` | 16.15.0 | peer `^16.8.1`; do **not** install GraphQL 17 |
 | `sharp` | 0.35.6 | image sizes/crops; prebuilt binary works on Node 26 |
 | `cross-env` | 7.0.3 | `NODE_OPTIONS=--no-deprecation` in package scripts |
@@ -90,6 +91,10 @@ lib/payload/fields.ts              shared field builders (seo group, rich text, 
 lib/payload/rich-text.ts           Lexical paragraphs ⇄ plain paragraphs (seed/provider)
 lib/payload/revalidate.ts          publish hooks: revalidatePath/revalidateTag(tag, "max")
 lib/payload/storage.ts             S3/R2 options with local-disk fallback
+lib/payload/media-storage.ts       stored-key map + delete-on-revocation hook
+lib/payload/media-host.ts          build-time public media host (next/image allow-list)
+lib/payload/image-metadata.ts      EXIF strip / orientation, before Payload generates sizes
+lib/payload/upload-limits.ts       20 MB upload ceiling, before Payload decodes the image
 lib/payload/seed-accounts.ts       dev/test account identities (shared with test:cms)
 lib/site/facts.ts                  code-owned « repères » (approved facts, never CMS)
 lib/site/client-logos.ts           Accueil trust strip seam read (#69, one read per render pass)
@@ -97,7 +102,8 @@ components/home/home-client-logos.tsx  the Accueil Logo client band (static row,
 lib/content/providers/cms.ts       the ContentSource implementation (only Payload client)
 components/admin/dashboard-panels.tsx  read-only gate + code-owned constants panels
 scripts/seed.ts                    idempotent seed reproducing the fixture corpus
-scripts/test-cms.mjs               `npm run test:cms` (disposable Postgres + parity + HTTP suite)
+scripts/test-cms.mjs               `npm run test:cms` (disposable Postgres + parity + HTTP + S3 suite)
+scripts/s3-test-server.mjs         loopback in-memory S3 server for the CMS storage proof
 scripts/parity.mjs                 fixture-vs-CMS route-matrix capture and comparison
 app/(payload)/                     admin layout, REST/GraphQL routes, importMap, custom.scss
 app/(frontend)/                    the public site (own root layout; no app/layout.tsx)

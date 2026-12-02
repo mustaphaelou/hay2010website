@@ -227,6 +227,19 @@ the ephemeral `web` container, so every redeploy deletes the images the owner
 uploaded. `web` is deliberately given no volume: that misconfiguration must stay
 visible rather than be masked by a durable container filesystem.
 
+Storage is switched atomically: Runtime Config refuses a partial block (a
+`S3_BUCKET` without its five companions fails the build and the boot), so write
+all six values in one Coolify bulk update and redeploy. To roll the media switch
+back, clear `S3_BUCKET` alone and redeploy: the app boots on the local-disk
+fallback and every other storage value is ignored. Restoring the six values is
+the roll-forward. `npm run test:cms` proves the same six-variable contract
+against the loopback S3 server, including the withdrawal delete.
+
+**Preview deployments** (if enabled later) must set an **empty** `S3_BUCKET` in
+the preview environment, so a pull-request build can never write into the
+production `hay2010` bucket. The production bucket token is not a preview
+credential.
+
 Verification path (config checks need only the Compose CLI; the live smoke test
 needs a Docker daemon and uses an isolated project name with full `down -v`
 teardown):

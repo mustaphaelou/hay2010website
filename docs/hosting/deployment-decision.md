@@ -106,7 +106,10 @@ Record the VPS provider and country at provisioning. A US-located VPS is a US pr
 The decision is conditional on:
 
 - a nightly Postgres dump written to a bucket **outside the VPS**;
-- R2 versioning for media;
+- the media bucket is **not** versioned (ADR-0004: a withdrawal is a permanent
+  delete; versioning would keep the bytes alive), so media protection is the
+  nightly dump plus the documented delete-on-revocation behaviour, not R2
+  version history;
 - a backup of Coolify's own data and database;
 - a **restore test** recorded before launch.
 
@@ -181,7 +184,9 @@ Payload needs SMTP for password reset and publish notifications; the contact for
 - **Nightly** Postgres backup via Coolify's database backup schedule.
 - **Monthly** Coolify update and backup verification; **quarterly** restore test.
 - **Mailbox retention** — no app job: the owner runs a monthly `contact@`/`recrutement@` cleanup (12/6/12 months) and records it. A phase-3 CV upload would add a daily retention job; it is not built.
-- Media lifecycle is handled by R2 rules, not a job.
+- Media lifecycle is handled by the application on withdrawal (delete-on-revocation,
+  ADR-0004), not by an R2 lifecycle rule: an age-based rule would delete live
+  photographs.
 
 ---
 

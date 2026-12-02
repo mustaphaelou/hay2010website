@@ -25,14 +25,12 @@
 import {
   DeleteObjectCommand,
   S3Client,
-  type S3ClientConfig,
 } from "@aws-sdk/client-s3"
+import { ValidationError } from "payload"
 import type { CollectionBeforeChangeHook } from "payload"
 
-import {
-  readRuntimeConfig,
-  type ObjectStorageConfig,
-} from "@/lib/runtime-config"
+import { readRuntimeConfig } from "@/lib/runtime-config"
+import { s3ClientConfig } from "@/lib/payload/storage"
 
 /** The subset of an upload document this module needs. Prefix may be absent. */
 export interface StoredUploadSource {
@@ -52,27 +50,18 @@ function segment(value: string | null | undefined): string {
  * Every object key one upload row owns: the original plus each generated size.
  *
  * Mirrors the key rules the plugin applies on write (`buildStoragePathData` in
- * `@payloadcms/plugin-cloud-storage`): a document prefix that is already inside
- * the collection prefix is used as-is, otherwise it is nested beneath it. The
- * `media` collection declares no collection prefix, `client-logos` declares
- * `client-logos` — pass the latter when purging logo uploads.
+ * `@payloadcms/plugin-cloud-storage`). The `media` collection declares no
+ * collection prefix, so the document prefix (empty in practice) is the only
+ * folder in front of the filename.
  *
  * Order is deterministic (original first, then sizes by name) so a test can
  * assert it without depending on object insertion order.
  */
 export function storedUploadKeys(
-  doc: StoredUploadSource,
-  collectionPrefix = ""
+  doc: StoredUploadSource | null | undefined
 ): string[] {
-  const collection = segment(collectionPrefix)
+  if (!doc) return []
   const docPrefix = segment(doc.prefix)
-  const withinCollection =
-    !collection ||
-    docPrefix === collection ||
-    docPrefix.startsWith(`${collection}/`)
-  const derivedPrefix = docPrefix && !withinCollection
-    ? `${collection}/${docPrefix}`
-    : docPrefix || collection
 
   const names = [
     doc.filename,
@@ -84,23 +73,7 @@ export function storedUploadKeys(
   return names
     .map(segment)
     .filter((name) => name.length > 0)
-    .map((name) => (derivedPrefix ? `${derivedPrefix}/${name}` : name))
-}
-
-/** An S3 client built from a validated, enabled `ObjectStorageConfig`. */
-function storageClient(
-  storage: Extract<ObjectStorageConfig, { enabled: true }>
-): S3Client {
-  const config: S3ClientConfig = {
-    credentials: {
-      accessKeyId: storage.accessKeyId,
-      secretAccessKey: storage.secretAccessKey,
-    },
-    region: storage.region,
-    endpoint: storage.endpoint,
-    forcePathStyle: true,
-  }
-  return new S3Client(config)
+    .map((name) => (docPrefix ? `${docPrefix}/${name}` : name))
 }
 
 /**
@@ -115,7 +88,7 @@ export async function purgeStoredKeys(keys: readonly string[]): Promise<void> {
   const storage = readRuntimeConfig().storage
   if (!storage.enabled || keys.length === 0) return
 
-  const client = storageClient(storage)
+  const client = new S3Client(s3ClientConfig(storage))
   try {
     await Promise.all(
       keys.map((key) =>
@@ -136,16 +109,19 @@ export async function purgeStoredKeys(keys: readonly string[]): Promise<void> {
  * test can assert the mapping without a network call.
  */
 export async function purgeStoredUpload(
-  doc: StoredUploadSource,
-  collectionPrefix = ""
+  doc: StoredUploadSource | null | undefined
 ): Promise<string[]> {
-  const keys = storedUploadKeys(doc, collectionPrefix)
+  const keys = storedUploadKeys(doc)
   await purgeStoredKeys(keys)
   return keys
 }
 
 /** The value that means "the Administrateur withdrew the image". */
 const REVOKED = "revoked"
+
+/** The admin-facing reason a withdrawn record cannot receive a new file. */
+export const REVOKED_UPLOAD_MESSAGE =
+  "Cette image a été retirée : son fichier a été supprimé et ne peut pas être remplacé. Téléversez un nouveau média, puis validez ses droits."
 
 /**
  * `beforeChange` hook for the `media` collection: withdrawing an image destroys
@@ -164,11 +140,23 @@ const REVOKED = "revoked"
 export const purgeOnRevoke: CollectionBeforeChangeHook = async ({
   data,
   originalDoc,
+  req,
 }) => {
   const next = data.rightsStatus ?? originalDoc?.rightsStatus
   const previous = originalDoc?.rightsStatus
+
+  // A revoked record owns no bytes by construction. Accepting a new file here
+  // would let the plugin store it in afterChange while the record still says
+  // "retirés" — the exact lie ADR-0004 exists to prevent. Fail before storage;
+  // a re-cleared image must be a fresh upload with its rights recorded.
+  if (next === REVOKED && req.file) {
+    throw new ValidationError({
+      errors: [{ message: REVOKED_UPLOAD_MESSAGE, path: "file" }],
+    })
+  }
+
   if (next !== REVOKED || previous === REVOKED) return data
 
-  await purgeStoredUpload(originalDoc as StoredUploadSource)
+  await purgeStoredUpload(originalDoc)
   return data
 }

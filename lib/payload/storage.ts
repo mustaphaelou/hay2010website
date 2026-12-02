@@ -15,6 +15,7 @@
  * (verified in the #29 research).
  */
 import type { S3StorageOptions } from "@payloadcms/storage-s3"
+import type { S3ClientConfig } from "@aws-sdk/client-s3"
 
 import {
   readRuntimeConfig,
@@ -32,6 +33,26 @@ function objectKey(filename: string, prefix?: string | null): string {
  * bucket (`client-logos/<filename>`).
  */
 export const CLIENT_LOGOS_PREFIX = "client-logos"
+
+/**
+ * The S3 client configuration shared by the storage plugin and the
+ * delete-on-revocation hook. One definition keeps the two clients talking to
+ * the same bucket with the same signer, endpoint and path-style setting.
+ */
+export function s3ClientConfig(
+  storage: ObjectStorageConfig
+): S3ClientConfig {
+  const active = storage.enabled ? storage : undefined
+  return {
+    credentials: {
+      accessKeyId: active?.accessKeyId ?? "",
+      secretAccessKey: active?.secretAccessKey ?? "",
+    },
+    region: active?.region ?? "auto",
+    endpoint: active?.endpoint,
+    forcePathStyle: true,
+  }
+}
 
 /**
  * The exact `s3Storage()` options for this environment.
@@ -78,14 +99,6 @@ export function s3StorageOptions(
         },
       },
     },
-    config: {
-      credentials: {
-        accessKeyId: active?.accessKeyId ?? "",
-        secretAccessKey: active?.secretAccessKey ?? "",
-      },
-      region: active?.region ?? "auto",
-      endpoint: active?.endpoint,
-      forcePathStyle: true,
-    },
+    config: s3ClientConfig(storage),
   }
 }
