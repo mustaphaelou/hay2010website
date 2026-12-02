@@ -484,10 +484,17 @@ field is developer-only.
   and the public CDN URL; the local-disk fallback is the `./media` directory
   too.
 - Dev/CI: `S3_BUCKET` unset ⇒ Payload local disk under `./media` (gitignored).
-  `npm run test:cms` exercises this fallback end to end, including the generated
-  image sizes (`thumbnail 400`, `card 800`, `hero 1920`, `og 1200×630`).
-- Real R2 upload/delete is **not** verified locally (no credentials); the
-  deployed stack is where it is proven.
+  `npm run test:cms` keeps the local-disk fallback for the fixture/CMS parity
+  phase, then points the CMS server at a **loopback in-memory S3 server**
+  (`scripts/s3-test-server.mjs`, port `5531`) and runs the same real
+  `@payloadcms/storage-s3` adapter over its wire API. The round trip asserted
+  there is the production one: original plus every configured size
+  (`thumbnail 400`, `card 800`, `hero 1920`, `og 1200×630`) is written, and a
+  withdrawal/delete removes every key. The server is loopback-only and exists
+  only for the test process; no application code imports it.
+- Real R2 is still proven only in the deployed stack: `external-steps.md` §4
+  records the dated upload/withdrawal observations. The local S3 server proves
+  the adapter and hooks, not Cloudflare's bucket.
 - `next/image` receives relative same-origin URLs for the local-disk fallback
   (the provider normalises `serverURL`-absolute URLs); R2 public URLs stay
   absolute, so `next.config.ts` must allow-list the media host through
@@ -500,10 +507,14 @@ field is developer-only.
   gate the bytes. Deleting the record purges them through the plugin's own
   `afterDelete`. Removing an image from a page does not: the record and its file
   stay in the library.
-- **Uploads are sanitised and bounded.** A `beforeChange` hook rejects anything
-  over 20 MB and re-encodes JPEG/PNG/WebP through `sharp` to drop EXIF — a phone
-  photograph's GPS coordinates must not reach a public bucket. Payload 3.94 has
-  no upload-size option, so the ceiling is a hook, not collection config.
+- **Uploads are sanitised and bounded before Payload decodes them.**
+  `media.beforeOperation` rejects anything over 20 MB and re-encodes
+  JPEG/PNG/WebP through `sharp` to drop EXIF — a phone photograph's GPS
+  coordinates must not reach a public bucket. `beforeOperation` runs ahead of
+  Payload's `generateFileData`, so the sanitised buffer is what the core reads
+  for dimensions and every derivative, and the original stored object is the
+  stripped one. Payload 3.94 has no upload-size option, so the ceiling is a
+  hook, not collection config.
 
 ---
 
@@ -588,8 +599,12 @@ port **5530**, the fixture server on **3129** and the CMS server on **3130**. It
    compares them — statuses, `<html lang>`, `<title>`, meta description, the
    heading sequence, normalised `<main>` text/links, header/footer links and the
    sitemap. Any difference fails the run, with a per-route diff;
-5. runs `tests/cms/**` through Vitest against the CMS server;
-6. removes the container, the uploads, the servers and (on success) the builds.
+5. starts a loopback in-memory S3 server (`scripts/s3-test-server.mjs`, port
+   `5531`), points the CMS server's six `S3_*` variables at it, and runs
+   `tests/cms/**` through Vitest — the suite writes real objects through the S3
+   adapter, reads them back, and proves withdrawal/delete empties the bucket;
+6. removes the container, the uploads, the S3 objects, the servers and (on
+   success) the builds.
    On failure it keeps `.next` (including `.next/parity/*.json`) for debugging.
 
 ### Parity evidence (#30)
@@ -638,20 +653,27 @@ normalised and compared field by field.
 | owner renames/replaces/toggles a Logo client | `/` shows the new `alt`, the new file and hides the inactive mark without a rebuild |
 | owner reorders via `/api/reorder` | anonymous list and `/` follow the new `_order`; editor reorder → 403 |
 | owner/developer delete a Logo client | 200; removing the last active mark hides the band again |
+| upload an EXIF-bearing JPEG through `/api/media` | 201; the bucket holds the original and every size; the original bytes are rotated, EXIF-free and the returned URL is the absolute public origin |
+| withdraw media (`rightsStatus: revoked`) | 200; every object of the upload is gone, the public URL 404s, the record survives with its rights reference |
+| delete a media record | 200; every object is gone and `GET /api/media/:id` answers 404 |
+| detach an image from a page | the object stays in the bucket (the upload may serve another page) |
+| withdraw with a failing bucket delete | the save fails and the record stays `cleared`, so it can never claim a withdrawal over public bytes |
 
 Non-HTTP checks (`tests/cms/schema.test.ts`): no `localization` config at P1; the
 committed migration creates every table (including `client_logos` with
 `_objectkey` and `_order`) and keeps `_objectkey`; the code-owned content map
 matches the rubrique registry (tiers/labels); the seed reads the fixture files
 and uses no raw SQL. Plus the pure object-storage unit checks
-(`storage-config.test.ts`).
+(`storage-config.test.ts`) and the live lifecycle checks
+(`media-storage.test.ts`, backed by the loopback S3 server).
 
 ---
 
 ## 13. Known limitations (#30)
 
 - Postgres 17 and real R2 upload/delete are documented but not verified locally
-  (16-alpine and the local-disk fallback are).
+  (16-alpine and the loopback S3 server are; the deployed observations are in
+  `docs/ops/external-steps.md` §4).
 - Draft preview and signed preview URLs are not implemented (handover note for
   #34); the admin edits drafts, it does not render them publicly.
 - The owner-unpublished P1 route returns Next's client-hydrated not-found shell

@@ -24,8 +24,13 @@
  * 5. the content-model, roles, gate-visibility, media-rights (including a
  *    revocation), revalidation and gated-families behaviour is asserted over
  *    HTTP by `tests/cms/**` through Vitest;
- * 6. everything disposable is removed afterwards: the Postgres container, the
- *    local-disk uploads, the builds and the servers.
+ * 6. the object-storage half (#86) is exercised against a tiny in-memory S3
+ *    server, not the local-disk fallback: an upload really puts the original
+ *    and every generated size into a bucket, a withdrawal really deletes them,
+ *    deleting a record deletes them, and detaching an image from a page does
+ *    not. The server is loopback-only and exists only for this run;
+ * 7. everything disposable is removed afterwards: the Postgres container, the
+ *    local-disk uploads, the object store, the builds and the servers.
  *
  * Requires: Docker with `postgres:16-alpine` (already cached on this host).
  * Uses container `hay2010-pg-30` on port 5530, the fixture server on 3129 and
@@ -48,6 +53,16 @@ const CMS_PORT = process.env.TEST_CMS_HTTP_PORT ?? "3130"
 const FIXTURE_PORT = process.env.TEST_CMS_FIXTURE_HTTP_PORT ?? "3129"
 const cmsBaseUrl = `http://${hostname}:${CMS_PORT}`
 const fixtureBaseUrl = `http://${hostname}:${FIXTURE_PORT}`
+/** Loopback-only S3 stand-in. The application only ever sees its endpoint. */
+const S3_PORT = Number(process.env.TEST_CMS_S3_PORT ?? "5531")
+const S3_BUCKET = "hay2010-test"
+/**
+ * The production custom domain the adapter must generate. It never resolves in
+ * this harness; the suite rewrites it to the loopback server when it wants to
+ * read the bytes back. Keeping the real origin here proves the URL is absolute
+ * and built from the configured public origin, not from the request host.
+ */
+const S3_PUBLIC_URL = "https://media.hay2010.eguidar.com"
 const PG_CONTAINER = "hay2010-pg-30"
 const PG_PORT = process.env.TEST_CMS_PG_PORT ?? "5530"
 const PG_IMAGE = "postgres:16-alpine"
@@ -145,6 +160,13 @@ const cmsEnv = {
   PAYLOAD_SECRET,
   CONTENT_SOURCE: "cms",
   NEXT_PUBLIC_SERVER_URL: cmsBaseUrl,
+  // #86: every upload goes through the real S3 adapter to the in-memory server.
+  S3_BUCKET,
+  S3_ENDPOINT: `http://${hostname}:${S3_PORT}`,
+  S3_REGION: "auto",
+  S3_ACCESS_KEY_ID: "hay2010-cms-test-access-key",
+  S3_SECRET_ACCESS_KEY: "hay2010-cms-test-secret-key",
+  S3_PUBLIC_URL,
 }
 
 const READINESS_TIMEOUT_MS = 120_000
@@ -285,6 +307,67 @@ async function stopServer(server) {
 }
 
 /**
+ * Start the loopback S3 stand-in as a **separate process**.
+ *
+ * It must not run in this process: the CMS orchestrator uses `spawnSync` for
+ * `payload migrate` and the seed, which blocks the Node event loop. An
+ * in-process server would stop answering the adapter's PUTs while the seed is
+ * still uploading them.
+ */
+async function startS3Server() {
+  const child = spawn(
+    process.execPath,
+    [path.join(projectRoot, "scripts", "s3-test-server.mjs")],
+    {
+      cwd: projectRoot,
+      env: { ...baseEnv, S3_TEST_HOST: hostname, S3_TEST_PORT: String(S3_PORT) },
+      stdio: ["ignore", "pipe", "pipe"],
+    }
+  )
+  let stderr = ""
+  child.stderr?.setEncoding("utf8")
+  child.stderr?.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-20_000)
+  })
+  child.stdout?.setEncoding("utf8")
+
+  const url = await new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`the loopback S3 server did not start within 10s\n${stderr}`)),
+      10_000
+    )
+    let stdout = ""
+    child.stdout?.on("data", (chunk) => {
+      stdout += chunk
+      const match = /\[s3-test\] listening on (http:\/\/\S+)/u.exec(stdout)
+      if (!match) return
+      clearTimeout(timer)
+      resolve(match[1])
+    })
+    child.once("exit", (code) => {
+      clearTimeout(timer)
+      reject(new Error(`the loopback S3 server exited (code ${code})\n${stderr}`))
+    })
+  })
+
+  return { child, url }
+}
+
+/** Stop the loopback S3 process, escalating to SIGKILL. */
+async function stopS3Server(s3Server) {
+  if (!s3Server || s3Server.child.exitCode !== null || s3Server.child.signalCode !== null) return
+  s3Server.child.kill("SIGTERM")
+  const stopped = await Promise.race([
+    new Promise((resolve) => s3Server.child.once("exit", () => resolve(true))),
+    delay(3_000).then(() => false),
+  ])
+  if (!stopped && s3Server.child.exitCode === null && s3Server.child.signalCode === null) {
+    s3Server.child.kill("SIGKILL")
+    await new Promise((resolve) => s3Server.child.once("exit", resolve)).catch(() => {})
+  }
+}
+
+/**
  * Build the app once, from a clean `.next`, in the hermetic build environment.
  * Both servers below boot from this one artifact.
  */
@@ -353,25 +436,37 @@ async function main() {
   const docker = run("docker", ["version", "--format", "{{.Server.Version}}"], { capture: true })
   if (docker.status !== 0) throw new Error("Docker is not available; `npm run test:cms` needs a disposable Postgres")
 
-  assertSchemaIsStorageIndependent()
-
-  // A previous crashed run can leave the local uploads behind; the seed names
-  // its files deterministically, so Payload would suffix them (-1) and the
-  // filename assertions would no longer match. Start from an empty upload dir.
-  fs.rmSync(MEDIA_DIR, { recursive: true, force: true })
-
-  // 0. One hermetic build, before any database exists. Both servers below boot
-  //    from this exact artifact, so a fixture page baked into it would fail the
-  //    CMS half of the parity comparison.
-  buildOnce()
-
-  startPostgres()
-
+  /** @type {Awaited<ReturnType<typeof startS3Server>> | null} */
+  let s3Server = null
   /** @type {import("node:child_process").ChildProcess | null} */
   let server = null
   let failed = false
 
   try {
+    try {
+      s3Server = await startS3Server()
+    } catch (error) {
+      throw new Error(
+        `could not start the loopback S3 test server on ${hostname}:${S3_PORT}; ` +
+          `stop whatever is using it or set TEST_CMS_S3_PORT. ${error instanceof Error ? error.message : error}`
+      )
+    }
+    log(`started the loopback S3 test server on ${s3Server.url} (bucket ${S3_BUCKET})`)
+
+    assertSchemaIsStorageIndependent()
+
+    // A previous crashed run can leave the local uploads behind; the seed names
+    // its files deterministically, so Payload would suffix them (-1) and the
+    // filename assertions would no longer match. Start from an empty upload dir.
+    fs.rmSync(MEDIA_DIR, { recursive: true, force: true })
+
+    // 0. One hermetic build, before any database exists. Both servers below boot
+    //    from this exact artifact, so a fixture page baked into it would fail the
+    //    CMS half of the parity comparison.
+    buildOnce()
+
+    startPostgres()
+
     await waitForPostgres()
 
     // 1. migrations from an empty database — the documented one-command setup.
@@ -420,7 +515,13 @@ async function main() {
     // which is why the parity phase runs first).
     log(`running tests/cms against ${cmsBaseUrl}`)
     const tests = run(process.execPath, [vitestBin, "run", "--config", "vitest.cms.config.ts"], {
-      env: { ...cmsEnv, CMS_TEST_BASE_URL: cmsBaseUrl },
+      env: {
+        ...cmsEnv,
+        CMS_TEST_BASE_URL: cmsBaseUrl,
+        CMS_TEST_S3_URL: s3Server.url,
+        CMS_TEST_S3_BUCKET: S3_BUCKET,
+        CMS_TEST_S3_PUBLIC_URL: S3_PUBLIC_URL,
+      },
     })
     if (tests.status !== 0) throw new Error("tests/cms failed")
   } catch (error) {
@@ -429,6 +530,7 @@ async function main() {
   } finally {
     await stopServer(server)
     cleanup({ keepBuild: failed })
+    await stopS3Server(s3Server)
   }
 }
 

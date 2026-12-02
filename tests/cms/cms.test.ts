@@ -207,9 +207,34 @@ async function rest(
   })
 }
 
+/**
+ * Resolve a URL a visitor would receive.
+ *
+ * Local-disk uploads are root-relative and served by the CMS server. With
+ * object storage (#86) an upload URL is the absolute public custom domain,
+ * which does not resolve inside the harness; map that origin to the loopback
+ * S3 test server when it is present.
+ */
+function servedUrl(url: string): string {
+  const resolved = new URL(url, BASE_URL)
+  const testOrigin = process.env.CMS_TEST_S3_PUBLIC_URL
+  const testServer = process.env.CMS_TEST_S3_URL
+  const testBucket = process.env.CMS_TEST_S3_BUCKET
+  if (
+    testOrigin &&
+    testServer &&
+    testBucket &&
+    resolved.origin === new URL(testOrigin).origin
+  ) {
+    return `${testServer}/${testBucket}${resolved.pathname}`
+  }
+  return resolved.toString()
+}
+
 /** A public document request (what a visitor receives). */
 async function page(path: string): Promise<{ status: number; html: string }> {
-  const response = await fetch(`${BASE_URL}${path}`, { headers: { "Accept-Language": "fr" } })
+  const url = /^https?:\/\//u.test(path) ? servedUrl(path) : `${BASE_URL}${path}`
+  const response = await fetch(url, { headers: { "Accept-Language": "fr" } })
   return { status: response.status, html: await response.text() }
 }
 

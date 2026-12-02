@@ -88,14 +88,16 @@ export const Media: CollectionConfig = {
     delete: deleteDeveloperOnly,
   },
   hooks: {
-    // Order is load-bearing. Reject an oversized file before decoding it; strip
-    // metadata before anything can store the buffer; validate the rights that
-    // decide publication; and only then destroy the previous objects when the
-    // image is withdrawn, so a validation error aborts before any byte is
-    // deleted.
+    // `beforeOperation` runs before Payload's `generateFileData`, so the size
+    // ceiling rejects an oversized upload before it is decoded and the EXIF
+    // strip happens before the original is stored or any derivative is
+    // generated from it.
+    beforeOperation: [enforceUploadSize, stripImageMetadata],
+    // `beforeChange` runs after the core has generated file metadata and every
+    // size. Validate the rights that decide publication, and only then destroy
+    // the previous objects when the image is withdrawn, so a validation error
+    // aborts before any byte is deleted.
     beforeChange: [
-      enforceUploadSize,
-      stripImageMetadata,
       validateMediaRights,
       purgeOnRevoke,
     ],

@@ -22,7 +22,7 @@
  * visible in the admin, rather than storing a file whose metadata nobody
  * examined.
  */
-import type { CollectionBeforeChangeHook } from "payload"
+import type { CollectionBeforeOperationHook } from "payload"
 import sharp from "sharp"
 
 /** Formats the collection accepts; anything else is left untouched. */
@@ -33,14 +33,19 @@ const STRIPPABLE_MIME_TYPES = new Set([
 ])
 
 /**
- * `beforeChange` hook: replace the incoming buffer with an auto-oriented,
+ * `beforeOperation` hook: replace the incoming buffer with an auto-oriented,
  * metadata-free re-encode of the same image.
+ *
+ * `beforeOperation` runs before Payload's `generateFileData`, so the sanitised
+ * buffer is what the core reads when it computes the document dimensions and
+ * generates every derivative. The original stored object is therefore the
+ * stripped file too, not a sanitised copy sitting beside an untouched original.
  *
  * The re-encode is quality-preserving: PNG stays lossless, JPEG and WebP use a
  * high quality target so a photograph is not visibly degraded just to drop a
  * few hundred bytes of EXIF.
  */
-export const stripImageMetadata: CollectionBeforeChangeHook = async ({
+export const stripImageMetadata: CollectionBeforeOperationHook = async ({
   req,
 }) => {
   const file = req.file

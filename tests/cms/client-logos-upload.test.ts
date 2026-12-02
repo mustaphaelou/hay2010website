@@ -220,9 +220,29 @@ async function rejectedUpload(
   return { message: failure.message, path: failure.path ?? "" }
 }
 
-/** The absolute URL of a stored upload (`url` is root-relative in local mode). */
+/**
+ * The absolute URL of a stored upload.
+ *
+ * Local-disk mode hands back a root-relative URL. Object-storage mode (#86)
+ * hands back the configured public origin (`S3_PUBLIC_URL`), which is the real
+ * production custom domain and does not resolve inside the harness; rewrite
+ * only that origin to the loopback S3 test server so the bytes can still be
+ * fetched and assertions stay about the stored object, not a mock.
+ */
 function absolute(url: string): string {
-  return new URL(url, BASE_URL).toString()
+  const resolved = new URL(url, BASE_URL)
+  const testOrigin = process.env.CMS_TEST_S3_PUBLIC_URL
+  const testServer = process.env.CMS_TEST_S3_URL
+  const testBucket = process.env.CMS_TEST_S3_BUCKET
+  if (
+    testOrigin &&
+    testServer &&
+    testBucket &&
+    resolved.origin === new URL(testOrigin).origin
+  ) {
+    return `${testServer}/${testBucket}${resolved.pathname}`
+  }
+  return resolved.toString()
 }
 
 async function getClientLogo(session: Session, id: number): Promise<RestClientLogo> {

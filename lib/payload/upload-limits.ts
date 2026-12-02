@@ -13,7 +13,7 @@
  * editorial review.
  */
 import { ValidationError } from "payload"
-import type { CollectionBeforeChangeHook } from "payload"
+import type { CollectionBeforeOperationHook } from "payload"
 
 /** One upload, 20 MB. Kept as a named export so tests assert the real number. */
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -23,12 +23,15 @@ const TOO_LARGE_MESSAGE =
   "Le fichier dépasse la limite de 20 Mo. Compressez l’image avant de l’envoyer."
 
 /**
- * `beforeChange` hook: reject an upload above the ceiling.
+ * `beforeOperation` hook: reject an upload above the ceiling.
  *
- * Runs before metadata stripping so an oversized original is never decoded: the
- * point of the limit is to bound the work, not to bound the re-encoded result.
+ * `beforeOperation` is the earliest collection hook that sees `req.file`, and it
+ * runs before Payload's `generateFileData` decodes the image and generates its
+ * sizes. That ordering is the point: the ceiling bounds the work, not merely
+ * the stored result. A `beforeChange` hook would reject only after the image had
+ * already been decoded and resized.
  */
-export const enforceUploadSize: CollectionBeforeChangeHook = ({ req }) => {
+export const enforceUploadSize: CollectionBeforeOperationHook = ({ req }) => {
   const size = req.file?.size ?? req.file?.data?.byteLength
   if (typeof size !== "number" || size <= MAX_UPLOAD_BYTES) return
 

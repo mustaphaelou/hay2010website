@@ -1081,6 +1081,66 @@ describe("object storage architecture (ADR-0004)", () => {
       "media.hay2010.ma"
     )
   })
+
+  /**
+   * The CMS suite is the highest seam for the storage lifecycle. It must speak
+   * the real S3 wire API against a loopback stand-in, never against the
+   * production bucket and never by importing the stand-in into application
+   * code. If this guard fails, the deletion proof has drifted back to a mock
+   * or the harness has become reachable from a deployed artifact.
+   */
+  it("exercises the object lifecycle against a loopback S3 stand-in", () => {
+    const harness = readText("scripts/test-cms.mjs")
+    expect(harness).toContain("s3-test-server.mjs")
+    expect(harness).toContain('S3_ENDPOINT: `http://${hostname}:${S3_PORT}`')
+    expect(harness).toContain('const S3_BUCKET = "hay2010-test"')
+    expect(harness).toContain(
+      'const S3_PUBLIC_URL = "https://media.hay2010.eguidar.com"'
+    )
+
+    const server = readText("scripts/s3-test-server.mjs")
+    expect(server, "the stand-in must bind loopback only").toContain(
+      'const host = options.host ?? "127.0.0.1"'
+    )
+    expect(server).not.toMatch(/r2\.cloudflarestorage\.com/)
+
+    const importers = allSourceFiles().filter((file) =>
+      readFileSync(path.join(ROOT, file), "utf8").includes("s3-test-server")
+    )
+    expect(
+      importers,
+      "no application or rendering file may import the test S3 server"
+    ).toEqual([])
+
+    expect(readText("tests/cms/media-storage.test.ts")).toContain(
+      'rightsStatus: "revoked"'
+    )
+  })
+
+  /**
+   * Sanitisation is a security promise, and its position in the hook list is
+   * the difference between stripping EXIF and merely stripping a copy after
+   * Payload has already derived the original and every size from the raw file.
+   * `beforeOperation` runs before `generateFileData`; `beforeChange` does not.
+   */
+  it("sanitises uploads before Payload generates the sizes", () => {
+    const media = readText("collections/Media.ts")
+    expect(media).toMatch(
+      /beforeOperation:\s*\[enforceUploadSize,\s*stripImageMetadata\]/u
+    )
+    expect(media).toMatch(
+      /beforeChange:\s*\[\s*validateMediaRights,\s*purgeOnRevoke,?\s*\]/u
+    )
+
+    for (const file of [
+      "lib/payload/image-metadata.ts",
+      "lib/payload/upload-limits.ts",
+    ]) {
+      expect(readText(file), `${file} must run before file generation`).toContain(
+        "CollectionBeforeOperationHook"
+      )
+    }
+  })
 })
 
 describe("build-vs-runtime seam (#80)", () => {
