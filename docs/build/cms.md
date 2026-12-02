@@ -498,9 +498,14 @@ field is developer-only.
   (`thumbnail 400`, `card 800`, `hero 1920`, `og 1200×630`) is written, and a
   withdrawal/delete removes every key. The server is loopback-only and exists
   only for the test process; no application code imports it.
-- Real R2 is still proven only in the deployed stack: `external-steps.md` §4
-  records the dated upload/withdrawal observations. The local S3 server proves
-  the adapter and hooks, not Cloudflare's bucket.
+- Real R2 **was** proven in the deployed stack on 2026-12-02: an upload created
+  the original and every generated size under `hay2010`, the public custom-domain
+  URL rendered on a published page, and a withdrawal removed every key while
+  the record kept its evidence. `external-steps.md` §4 records the exact keys
+  and the two residual gaps (the production credential is a temporary bridge,
+  and the edge cache can still serve a URL fetched before withdrawal until its
+  TTL expires). The local S3 server proves the adapter and hooks, not
+  Cloudflare's bucket.
 - `next/image` receives relative same-origin URLs for the local-disk fallback
   (the provider normalises `serverURL`-absolute URLs); R2 public URLs stay
   absolute, so `next.config.ts` must allow-list the media host through
@@ -677,9 +682,15 @@ and uses no raw SQL. Plus the pure object-storage unit checks
 
 ## 13. Known limitations (#30)
 
-- Postgres 17 and real R2 upload/delete are documented but not verified locally
-  (16-alpine and the loopback S3 server are; the deployed observations are in
-  `docs/ops/external-steps.md` §4).
+- Postgres 17 and real R2 upload/delete are verified in the deployed stack, not
+  locally: 16-alpine and the loopback S3 server are the local seams, and the
+  dated deployed observations are in `docs/ops/external-steps.md` §4.
+- Withdrawal removes the objects from the bucket, but Cloudflare's default
+  static-asset cache can still serve a URL that was fetched before the
+  withdrawal (`max-age=14400` observed on 2026-12-02). A **Bypass cache** rule
+  for `media.hay2010.eguidar.com` is the safe replacement for the proposed
+  1-year rule and remains an operator step (`external-steps.md` §4); automatic
+  purge needs a zone-scoped cache-purge token.
 - Draft preview and signed preview URLs are not implemented (handover note for
   #34); the admin edits drafts, it does not render them publicly.
 - The owner-unpublished P1 route returns Next's client-hydrated not-found shell

@@ -113,14 +113,17 @@ claimed. Track completion by editing this file (add the date and observer).
       object and restore it into a scratch Postgres 17 database using
       `scripts/restore-postgres.sh`; record the output in the runbook
       (the local rehearsal used postgres:16 + a local stand-in for R2).
-- [x] Media bucket `hay2010` created (WEUR, Standard jurisdiction `default`).
+- [x] Media bucket `hay2010` created (WEUR, Standard jurisdiction `default`) —
+      observed 2026-12-01 by the developer; rechecked 2026-12-02 by the agent.
 - [x] Public origin attached: `media.hay2010.eguidar.com` is an R2 custom domain
       on the `eguidar.com` zone, with the CNAME to `public.r2.dev` created and
       proxied automatically. `media.hay2010.ma` stays the intended host once #15
       repairs the `hay2010.ma` delegation; moving is `S3_PUBLIC_URL` plus
-      `lib/payload/media-host.ts` and a redeploy.
+      `lib/payload/media-host.ts` and a redeploy. Observed 2026-12-02 by the
+      agent (`domains/custom` returns the host with SSL and ownership active).
 - [x] The bucket's `r2.dev` managed domain stays **disabled**: only the custom
-      domain is a public origin.
+      domain is a public origin. Observed 2026-12-02 by the agent
+      (`domains/managed` → `enabled: false`).
 - [ ] **Dashboard-only — R2 API token.** No API or CLI endpoint exists for
       permanent R2 access keys. Cloudflare dashboard → R2 → *Manage R2 API
       Tokens* → Create API token: name `hay2010 website media`, Permissions
@@ -128,20 +131,44 @@ claimed. Track completion by editing this file (add the date and observer).
       bucket only; the backup token is separate. Record the Access Key ID and
       Secret Access Key in the password manager and write all six `S3_*` values
       into Coolify in one operation.
-- [ ] **Dashboard-only — Cache Rule.** Neither Payload nor the storage adapter
-      sets `Cache-Control`, so the edge must be told: zone `eguidar.com` →
-      Caching → Cache Rules → new rule, `hostname equals
-      media.hay2010.eguidar.com`, Cache eligibility *Eligible*, Edge TTL and
-      Browser TTL *1 year*. Safe because Payload never overwrites a filename
-      (collisions get a `-1` suffix). Without it images still serve, just
-      re-fetched more often — so this is a performance gap, not a correctness one.
-- [ ] **VERIFICATION GAP — real upload round-trip.** One image uploaded through
-      `/admin` must appear as an object under the `hay2010` bucket and render
-      from `media.hay2010.eguidar.com`. Record the object key and date here.
-- [ ] **VERIFICATION GAP — withdrawal deletes bytes.** Revoking a test image
-      (`rightsStatus: revoked`) must remove every object of that upload
-      (original plus each generated size) from the bucket, and the record must
-      survive with its evidence fields. See ADR-0004.
+      **GAP:** the operator token created on 2026-12-02 can read the bucket but
+      `PutObject` returns `AccessDenied` (it is read-only). Production is
+      temporarily writing through a bridge credential; replace it with the
+      scoped Read & Write token before handover, then redeploy and repeat the
+      proof. The bridge secret must never be the documented long-lived token.
+- [ ] **Dashboard-only — Cache Rule.** Cloudflare's default static-asset cache
+      (`cache-control: max-age=14400`) already caches the media host. The
+      2026-12-02 proof observed a withdrawn URL still answering `200` with
+      `cf-cache-status: HIT` after its objects were deleted. Until withdrawal
+      purges the URL (or the cold, edge-purge token is wired), configure a
+      **Bypass cache** rule for `media.hay2010.eguidar.com` rather than the
+      previously proposed 1-year rule: correctness must win over edge
+      performance. **VERIFICATION GAP** — the rule is not attached.
+- [x] Six `S3_*` values written to the production Coolify application in one
+      bulk operation — 2026-12-02T21:11Z by the agent; `S3_BUCKET=hay2010`,
+      `S3_PUBLIC_URL=https://media.hay2010.eguidar.com`, `S3_REGION=auto`.
+      Preview environment `S3_BUCKET` is **empty** (2026-12-02), so a preview
+      deploy cannot write into the production bucket.
+- [x] Production database migrated — 2026-12-02T21:08Z. It was empty (no `users`
+      table, `/api/users/init` failed); one deploy with `COMPOSE_PROFILES=migrate`
+      started the one-shot migrator, then the profile was cleared. The health
+      probe now reports `checks.schema: ok` and `/api/users/init` is 200.
+- [x] **Real upload round-trip** — 2026-12-02T21:22Z. A 2000×1200 EXIF-bearing
+      JPEG uploaded through the production REST surface (the back-office
+      contract) created four objects in `hay2010`:
+      `preuve-r2-hay2010-1796246520336-1.jpg` plus the 800×1333, 1200×630 and
+      400×667 derivatives. The returned URL was absolute
+      (`https://media.hay2010.eguidar.com/…-1.jpg`), the public GET was 200,
+      the stored bytes were rotated to 1200×2000 with no EXIF, the published
+      homepage rendered the image, and `/_next/image?url=…` returned 200.
+      Proof content was deleted after the check; the bucket is empty again.
+- [x] **Withdrawal deletes bytes** — 2026-12-02T21:22Z. A second upload's four
+      objects were all present, `rightsStatus: revoked` removed every one from
+      the bucket, the record survived with `rightsReference`
+      `AUT-PREUVE-R2-2026-12-02`, and the origin URL answered 404. **Cache
+      caveat:** a URL fetched before the withdrawal still answered 200 from the
+      edge (`cf-cache-status: HIT`) until its TTL expires; see the Cache Rule
+      item above. See ADR-0004.
 - [ ] No age-based lifecycle rule on the media bucket: any such rule would delete
       live photographs. R2 exposes no versioning control surface, so none is
       configured and `DeleteObject` is a permanent delete.

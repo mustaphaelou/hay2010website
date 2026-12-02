@@ -194,6 +194,15 @@ docker compose --profile migrate run --rm migrator
 npm run migrate:status   # with the deployment's DATABASE_URL
 ```
 
+On the Coolify application (no one-off exec endpoint), the equivalent is one
+deploy with `COMPOSE_PROFILES=migrate` in the application environment: the
+one-shot `migrator` service starts beside `web`, applies the migrations and
+exits, then clear `COMPOSE_PROFILES` so later deploys never run it implicitly.
+Verified 2026-12-02 on the empty production database: the deploy finished, the
+migrator exited after applying both committed migrations, and
+`/api/users/init` returned 200 (`initialized: false`) before the first admin
+account was created.
+
 **The stack now enforces that order.** `web` is unhealthy until the database is
 migrated: `/api/health` answers 503 with `checks.schema: "missing"` while
 `checks.database` stays `"ok"`. Docker reports the container `unhealthy`, the

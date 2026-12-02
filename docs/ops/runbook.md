@@ -105,6 +105,14 @@ reset by email (the console warns "No email adapter provided"); forgotten passwo
 developer. Accounts are **not** created by the seed in production — `lib/payload/seed-accounts.ts`
 uses `@hay2010.test` addresses that are development/test only.
 
+**Bootstrap record — 2026-12-02.** The production database was empty (no
+`users` table, `/api/users/init` failed). Migrations were applied with the
+one-shot `migrator` profile, then the first developer account
+`developpeur@hay2010.ma` was created through `/api/users/first-register`. Its
+generated password is in the operator's local `.env.prod-admin` (0600, never
+committed); change it at first login and move it to the password manager with
+the other handover secrets.
+
 **Fresh database (first deployment, or a recreated CMS database):**
 
 1. Apply the migrations first (§4 and [`docs/build/cms.md`](../build/cms.md) §5), then open

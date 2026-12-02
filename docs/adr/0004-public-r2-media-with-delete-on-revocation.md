@@ -63,3 +63,8 @@ page deletes nothing: the record and its file stay in the library.
   operations steps carry that as a dated observation. A future automatic purge
   would need a zone-scoped cache-purge token, which is deliberately not part of
   the application's storage credential.
+  Observed on 2026-12-02: after revocation removed all four objects, the URL
+  still answered `200` with `cf-cache-status: HIT` and the default
+  `cache-control: max-age=14400`; the edge entry, not the bucket, held the
+  bytes. The proposed 1-year Cache Rule is therefore withheld until a purge
+  path exists.
