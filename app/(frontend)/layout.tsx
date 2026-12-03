@@ -125,7 +125,7 @@ export default function FrontendLayout({
 }>) {
   return (
     <html lang="fr" className={cn(poppins.variable, "font-sans")}>
-      <body className="flex min-h-svh flex-col bg-background text-foreground antialiased">
+      <body className="relative flex min-h-svh flex-col bg-background text-foreground antialiased">
         <SkipLink />
 
         <SiteHeader />

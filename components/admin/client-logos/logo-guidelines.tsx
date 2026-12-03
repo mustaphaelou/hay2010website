@@ -45,26 +45,22 @@ const GUIDELINES: Readonly<Record<AdminLanguage, GuidelinesCopy>> = {
       {
         key: "format",
         label: "Format",
-        body:
-          "Envoyez un SVG (meilleure qualité) ou un PNG/WebP transparent — évitez les JPG et les logos posés sur un fond blanc ou coloré.",
+        body: "Envoyez un SVG (meilleure qualité) ou un PNG/WebP transparent — évitez les JPG et les logos posés sur un fond blanc ou coloré.",
       },
       {
         key: "dimensions",
         label: "Dimensions",
-        body:
-          "Privilégiez un rapport horizontal d’environ 3:1 à 4:1 (par exemple 400 × 120 px pour un PNG), avec un cadrage serré et sans marge vide autour du logo.",
+        body: "Privilégiez un rapport horizontal d’environ 3:1 à 4:1 (par exemple 400 × 120 px pour un PNG), avec un cadrage serré et sans marge vide autour du logo.",
       },
       {
         key: "color",
         label: "Couleur",
-        body:
-          "Utilisez une version monochrome (noir ou blanc) ou à fort contraste : le site applique automatiquement des niveaux de gris et une opacité légère pour équilibrer l’ensemble des logos.",
+        body: "Utilisez un fichier sur fond transparent (monochrome ou couleur) : le site le convertit automatiquement en silhouette blanche à opacité maîtrisée sur le bandeau bleu marine.",
       },
       {
         key: "naming",
         label: "Nommage",
-        body:
-          "Saisissez le nom exact de l’entreprise : il sert de texte alternatif pour l’accessibilité et le référencement.",
+        body: "Saisissez le nom exact de l’entreprise : il sert de texte alternatif pour l’accessibilité et le référencement.",
       },
     ],
   },
@@ -76,26 +72,22 @@ const GUIDELINES: Readonly<Record<AdminLanguage, GuidelinesCopy>> = {
       {
         key: "format",
         label: "Format",
-        body:
-          "Upload an SVG (best quality) or a transparent PNG/WebP — avoid JPGs and logos with white or coloured background boxes.",
+        body: "Upload an SVG (best quality) or a transparent PNG/WebP — avoid JPGs and logos with white or coloured background boxes.",
       },
       {
         key: "dimensions",
         label: "Dimensions",
-        body:
-          "Aim for a horizontal ratio of about 3:1 to 4:1 (for example 400 × 120 px for a PNG), tightly cropped with no empty margin around the logo.",
+        body: "Aim for a horizontal ratio of about 3:1 to 4:1 (for example 400 × 120 px for a PNG), tightly cropped with no empty margin around the logo.",
       },
       {
         key: "color",
         label: "Color",
-        body:
-          "Use a clean monochrome (black or white) or high-contrast version of the logo: the site automatically applies grayscale and a subtle opacity to keep every logo visually balanced.",
+        body: "Use a transparent-background file (monochrome or colour): the site automatically renders it as a crisp white silhouette at balanced opacity on the navy band.",
       },
       {
         key: "naming",
         label: "Naming",
-        body:
-          "Enter the exact company name: it is used as the alt text for accessibility and SEO.",
+        body: "Enter the exact company name: it is used as the alt text for accessibility and SEO.",
       },
     ],
   },
@@ -141,7 +133,11 @@ export function LogoGuidelines({ i18n }: LogoGuidelinesProps) {
       <p style={introStyle}>{copy.intro}</p>
       <dl style={listStyle}>
         {copy.rules.map((rule) => (
-          <div key={rule.key} data-guideline={rule.key} style={{ display: "contents" }}>
+          <div
+            key={rule.key}
+            data-guideline={rule.key}
+            style={{ display: "contents" }}
+          >
             <dt style={termStyle}>{rule.label}</dt>
             <dd style={definitionStyle}>{rule.body}</dd>
           </div>

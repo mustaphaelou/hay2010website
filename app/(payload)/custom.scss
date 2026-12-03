@@ -13,7 +13,7 @@
  * layout comment), so the Accueil mark box is mirrored here with plain CSS.
  * Source of truth: `components/home/home-client-logos.tsx` —
  * `h-8 md:h-10` (2rem / 2.5rem from 48rem), `max-w-[140px]`, `object-contain`,
- * `grayscale`, `opacity-55`, and the full-opacity hover reference.
+ * `brightness-0`, `invert`, `opacity-70`, and the full-opacity hover reference.
  */
 .hay-logo-preview__mark {
   display: block;
@@ -21,8 +21,8 @@
   width: auto;
   max-width: 140px; /* max-w-[140px] */
   object-fit: contain; /* object-contain */
-  filter: grayscale(1); /* grayscale */
-  opacity: 0.55; /* opacity-55 */
+  filter: brightness(0) invert(1); /* brightness-0 invert */
+  opacity: 0.7; /* opacity-70 */
 }
 
 .hay-logo-preview__mark--hover {

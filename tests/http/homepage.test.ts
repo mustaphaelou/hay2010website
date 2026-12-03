@@ -898,19 +898,20 @@ describe(`accueil — client logos (${scenario.name})`, () => {
     const css = await homepageCss()
 
     // The shared mark box: uniform height, bounded width, contained artwork,
-    // monochrome at 55 % by default (#68 "Homepage Section").
+    // white monochrome silhouette at 70 % by default on the navy band.
     expect(css, "the mark height must be shipped").toMatch(/\.h-8\s*\{/)
     expect(css, "the desktop mark height must be shipped").toMatch(
       /\.md\\:h-10\s*\{/
     )
-    expect(css, "the mark width must be bounded").toMatch(
-      /max-width:\s*140px/
-    )
+    expect(css, "the mark width must be bounded").toMatch(/max-width:\s*140px/)
     expect(css, "the artwork must stay contained").toMatch(
       /\.object-contain\s*\{/
     )
-    expect(css, "the marks are monochrome").toMatch(/\.grayscale\s*\{/)
-    expect(css, "the default opacity is 55 %").toMatch(/\.opacity-55\s*\{/)
+    expect(css, "the marks are forced to pure white").toMatch(
+      /\.brightness-0\s*\{/
+    )
+    expect(css, "the marks invert to white").toMatch(/\.invert\s*\{/)
+    expect(css, "the default opacity is 70 %").toMatch(/\.opacity-70\s*\{/)
 
     // The hover brightening is capability-guarded by this stylesheet's custom
     // `hover` variant, so a touch tap can never stick at full opacity.
@@ -959,7 +960,9 @@ describe(`accueil — client logos (${scenario.name})`, () => {
       "[data-slot=client-logos] [data-marquee-track]"
     )
     expect(trackFill, "each marquee track must fill the band").toBeTruthy()
-    expect(cssDeclaration(trackFill?.body ?? "", "min-inline-size")).toBe("100%")
+    expect(cssDeclaration(trackFill?.body ?? "", "min-inline-size")).toBe(
+      "100%"
+    )
 
     // Hover pause is the component's `group-hover:[animation-play-state:
     // paused]` class, compiled behind this stylesheet's fine-pointer guard.

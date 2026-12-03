@@ -43,23 +43,21 @@ const PREVIEW: Readonly<Record<AdminLanguage, PreviewCopy>> = {
   fr: {
     title: "Aperçu sur l’Accueil",
     intro:
-      "Le rendu exact de la bande de confiance : fond blanc pur, hauteur et largeur bornées, niveaux de gris.",
-    defaultState: "Rendu par défaut — opacité 55 %, niveaux de gris",
-    hoverState: "Référence au survol — opacité 100 %, niveaux de gris",
+      "Le rendu exact de la bande de confiance : fond bleu marine, hauteur et largeur bornées, silhouette blanche monochrome.",
+    defaultState: "Rendu par défaut — opacité 70 %, blanc monochrome",
+    hoverState: "Référence au survol — opacité 100 %, blanc monochrome",
     empty: "Sélectionnez un fichier pour afficher l’aperçu du logo.",
-    hint:
-      "Fond #ffffff et contraintes de la bande : hauteur 32 px (40 px sur écran large), largeur maximale 140 px, image contenue et niveaux de gris.",
+    hint: "Fond #0f203f et contraintes de la bande : hauteur 32 px (40 px sur écran large), largeur maximale 140 px, image contenue et conversion blanche.",
     alt: "Aperçu du logo",
   },
   en: {
     title: "Homepage preview",
     intro:
-      "Exactly how the trust strip renders it: pure-white surface, bounded height and width, grayscale.",
-    defaultState: "Default rendering — 55% opacity, grayscale",
-    hoverState: "Hover reference — 100% opacity, grayscale",
+      "Exactly how the trust strip renders it: deep navy surface, bounded height and width, white monochrome silhouette.",
+    defaultState: "Default rendering — 70% opacity, white monochrome",
+    hoverState: "Hover reference — 100% opacity, white monochrome",
     empty: "Select a file to preview the logo.",
-    hint:
-      "#ffffff surface and band constraints: 32 px high (40 px on wide screens), max width 140 px, contained image and grayscale.",
+    hint: "#0f203f surface and band constraints: 32 px high (40 px on wide screens), max width 140 px, contained image and white conversion.",
     alt: "Logo preview",
   },
 }
@@ -69,13 +67,13 @@ const PREVIEW: Readonly<Record<AdminLanguage, PreviewCopy>> = {
 const previewIntroStyle: CSSProperties = { ...introStyle, margin: "0 0 16px" }
 
 /**
- * The exact Accueil surface tone. Inline on purpose: `#ffffff` must survive the
+ * The Accueil navy band tone. Inline on purpose: `#0f203f` must survive the
  * admin's theme (and the served-document assertion) whatever the dark mode is.
  */
 const surfaceStyle: CSSProperties = {
   alignItems: "center",
-  background: "#ffffff",
-  border: "1px solid #e2e2e2",
+  background: "#0f203f",
+  border: "1px solid rgba(255, 255, 255, 0.12)",
   borderRadius: "4px",
   display: "flex",
   flexWrap: "wrap",
@@ -88,23 +86,35 @@ const surfaceStyle: CSSProperties = {
 const figureStyle: CSSProperties = { margin: 0, textAlign: "center" }
 
 const captionStyle: CSSProperties = {
-  color: "#4b5563",
+  color: "rgba(255, 255, 255, 0.72)",
   fontSize: "12px",
   margin: "8px 0 0",
   maxWidth: "180px",
 }
 
 const emptyStyle: CSSProperties = {
-  color: "#6b7280",
+  color: "rgba(255, 255, 255, 0.72)",
   fontSize: "13px",
   margin: 0,
   textAlign: "center",
 }
 
-const hintStyle: CSSProperties = { fontSize: "12px", margin: "10px 0 0", opacity: 0.75 }
+const hintStyle: CSSProperties = {
+  fontSize: "12px",
+  margin: "10px 0 0",
+  opacity: 0.75,
+}
 
 /** One mark of the band, with the exact `ClientLogoMark` box in the admin. */
-function PreviewMark({ alt, hover, src }: { alt: string; hover: boolean; src: string }) {
+function PreviewMark({
+  alt,
+  hover,
+  src,
+}: {
+  alt: string
+  hover: boolean
+  src: string
+}) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- standard <img>: an uploaded SVG is never injected inline (spec #68).
     <img
@@ -135,9 +145,10 @@ export function LogoPreview() {
 
   // The blob URL is tied to the exact `File` it was created from, so a cleared
   // selection or a replacement can never show a stale mark.
-  const [pendingMark, setPendingMark] = useState<{ file: File; url: string } | null>(
-    null
-  )
+  const [pendingMark, setPendingMark] = useState<{
+    file: File
+    url: string
+  } | null>(null)
 
   useEffect(() => {
     if (!(pendingFile instanceof File)) return
@@ -155,7 +166,9 @@ export function LogoPreview() {
     typeof storedUrl === "string" && storedUrl.length > 0 ? storedUrl : null
   const src = pendingUrl ?? storedSrc
   const alt =
-    typeof clientName === "string" && clientName.length > 0 ? clientName : copy.alt
+    typeof clientName === "string" && clientName.length > 0
+      ? clientName
+      : copy.alt
 
   return (
     <section
