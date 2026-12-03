@@ -86,6 +86,16 @@ jobs:
       - name: Build and run the HTTP suite
         run: TEST_HTTP_PORT=3131 npm test
 
+      # Apply committed migrations to the service Postgres so the database-up leg
+      # of `npm run check:ops` proves both reachability and schema readiness (#86).
+      - name: Migrate service database for ops checks
+        env:
+          CONTENT_SOURCE: cms
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+          PAYLOAD_SECRET: ci-ops-check-only-not-a-secret
+          NEXT_PUBLIC_SERVER_URL: https://hay2010.ma
+        run: npm run migrate
+
       # Starts its own servers with the staging/forms/database environments.
       - name: Ops checks (health, staging noindex + robots, forms floor)
         env:
