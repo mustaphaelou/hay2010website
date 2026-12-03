@@ -1990,7 +1990,7 @@ describe("the Accueil band becomes a marquee at four Logos client (#71)", () => 
     expect(band.querySelectorAll("a")).toHaveLength(0)
     expect(band.querySelectorAll("svg")).toHaveLength(0)
 
-    // Soft edge fades on the pure-white surface, never intercepting the pointer
+    // Soft edge fades on the deep-navy surface, never intercepting the pointer
     // (otherwise they would swallow the hover pause at the edges).
     const fades = band.querySelectorAll('[data-slot="client-logos-fade"]')
     expect(fades).toHaveLength(2)
@@ -2007,10 +2007,10 @@ describe("the Accueil band becomes a marquee at four Logos client (#71)", () => 
       }
     }
     expect(fadeClasses[0]).toEqual(
-      expect.arrayContaining(["start-0", "bg-linear-to-r", "from-surface"])
+      expect.arrayContaining(["start-0", "bg-linear-to-r", "from-navy-deep"])
     )
     expect(fadeClasses[1]).toEqual(
-      expect.arrayContaining(["end-0", "bg-linear-to-l", "from-surface"])
+      expect.arrayContaining(["end-0", "bg-linear-to-l", "from-navy-deep"])
     )
   })
 
