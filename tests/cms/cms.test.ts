@@ -22,7 +22,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
 
-const BASE_URL = (process.env.CMS_TEST_BASE_URL ?? "http://127.0.0.1:3130").replace(/\/+$/, "")
+const BASE_URL = (
+  process.env.CMS_TEST_BASE_URL ?? "http://127.0.0.1:3130"
+).replace(/\/+$/, "")
 const PASSWORD = seedPassword()
 
 /** Guardian of the fixture corpus: the launch strings the seed must reproduce. */
@@ -100,8 +102,14 @@ interface RestDomaine {
   summary?: string | null
   _status?: string
   presentation?: { title?: string | null; body?: unknown }
-  prestations?: { title?: string | null; items?: Array<{ label: string; description?: string | null }> | null }
-  methods?: { title?: string | null; items?: Array<{ title: string; body?: string | null }> | null }
+  prestations?: {
+    title?: string | null
+    items?: Array<{ label: string; description?: string | null }> | null
+  }
+  methods?: {
+    title?: string | null
+    items?: Array<{ title: string; body?: string | null }> | null
+  }
   contactCta?: { title?: string | null }
   seo?: { description?: string | null }
 }
@@ -184,7 +192,10 @@ async function login(role: Role): Promise<Session> {
   return body.token as string
 }
 
-function headers(session: Session | null, extra: Record<string, string> = {}): Record<string, string> {
+function headers(
+  session: Session | null,
+  extra: Record<string, string> = {}
+): Record<string, string> {
   return {
     "Accept-Language": "fr",
     ...(session ? { Authorization: `JWT ${session}` } : {}),
@@ -199,7 +210,8 @@ async function rest(
   init: { method?: string; body?: unknown } = {}
 ): Promise<Response> {
   const requestHeaders = headers(session)
-  if (init.body !== undefined) requestHeaders["Content-Type"] = "application/json"
+  if (init.body !== undefined)
+    requestHeaders["Content-Type"] = "application/json"
   return fetch(`${BASE_URL}${path}`, {
     method: init.method ?? "GET",
     headers: requestHeaders,
@@ -233,7 +245,9 @@ function servedUrl(url: string): string {
 
 /** A public document request (what a visitor receives). */
 async function page(path: string): Promise<{ status: number; html: string }> {
-  const url = /^https?:\/\//u.test(path) ? servedUrl(path) : `${BASE_URL}${path}`
+  const url = /^https?:\/\//u.test(path)
+    ? servedUrl(path)
+    : `${BASE_URL}${path}`
   const response = await fetch(url, { headers: { "Accept-Language": "fr" } })
   return { status: response.status, html: await response.text() }
 }
@@ -249,14 +263,17 @@ function headFields(html: string) {
   const document = parse(html)
   const metaContent = (selector: string): string =>
     document.querySelector(selector)?.getAttribute("content")?.trim() ?? ""
-  const jsonLdText = document.querySelector('script[type="application/ld+json"]')?.text ?? ""
+  const jsonLdText =
+    document.querySelector('script[type="application/ld+json"]')?.text ?? ""
   let webPageName = ""
   if (jsonLdText.trim()) {
     const graph = JSON.parse(jsonLdText) as {
       "@graph": Array<{ "@type": string; name?: string }>
     }
     const webPage = graph["@graph"].find((node) =>
-      ["WebPage", "AboutPage", "ContactPage", "CollectionPage"].includes(node["@type"])
+      ["WebPage", "AboutPage", "ContactPage", "CollectionPage"].includes(
+        node["@type"]
+      )
     )
     webPageName = webPage?.name ?? ""
   }
@@ -267,7 +284,11 @@ function headFields(html: string) {
     webPageName,
     heading: document.querySelector("h1")?.text.trim() ?? "",
     description: metaContent('meta[name="description"]'),
-    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href")?.trim() ?? "",
+    canonical:
+      document
+        .querySelector('link[rel="canonical"]')
+        ?.getAttribute("href")
+        ?.trim() ?? "",
   }
 }
 
@@ -286,7 +307,11 @@ async function waitForPage(
   { attempts = 20, delayMs = 250 }: { attempts?: number; delayMs?: number } = {}
 ): Promise<{ status: number; html: string }> {
   let result = await page(path)
-  for (let attempt = 0; attempt < attempts && !predicate(result); attempt += 1) {
+  for (
+    let attempt = 0;
+    attempt < attempts && !predicate(result);
+    attempt += 1
+  ) {
     await new Promise((resolve) => setTimeout(resolve, delayMs))
     result = await page(path)
   }
@@ -306,20 +331,35 @@ async function getGlobal<T>(session: Session | null, slug: string): Promise<T> {
   return (body.result ?? body) as T
 }
 
-async function patchGlobal(session: Session, slug: string, body: unknown): Promise<Response> {
+async function patchGlobal(
+  session: Session,
+  slug: string,
+  body: unknown
+): Promise<Response> {
   // Payload's REST surface updates a global with POST (not PATCH).
   return rest(session, `/api/globals/${slug}`, { method: "POST", body })
 }
 
-async function listCollection<T>(session: Session | null, collection: string, query = ""): Promise<T[]> {
-  const response = await rest(session, `/api/${collection}?limit=100&depth=0${query}`)
+async function listCollection<T>(
+  session: Session | null,
+  collection: string,
+  query = ""
+): Promise<T[]> {
+  const response = await rest(
+    session,
+    `/api/${collection}?limit=100&depth=0${query}`
+  )
   expect(response.status, `${collection} list must answer 200`).toBe(200)
   const body = await restJson<RestList<T>>(response)
   return body.docs
 }
 
 async function findDomaine(slug: string): Promise<RestDomaine> {
-  const domains = await listCollection<RestDomaine>(developer, "domaines", "&draft=true")
+  const domains = await listCollection<RestDomaine>(
+    developer,
+    "domaines",
+    "&draft=true"
+  )
   const found = domains.find((domain) => domain.slug === slug)
   if (!found) throw new Error(`Seeded domain ${slug} not found`)
   return found
@@ -491,7 +531,9 @@ describe("embedded admin and gate visibility", () => {
   })
 
   it("lists the code-owned gated pages with their reason on the dashboard", async () => {
-    const response = await fetch(`${BASE_URL}/admin`, { headers: headers(developer) })
+    const response = await fetch(`${BASE_URL}/admin`, {
+      headers: headers(developer),
+    })
     expect(response.status).toBe(200)
     const html = await response.text()
 
@@ -512,7 +554,9 @@ describe("embedded admin and gate visibility", () => {
   })
 
   it("does not advertise the framework on the public site", async () => {
-    const response = await fetch(`${BASE_URL}/`, { headers: { "Accept-Language": "fr" } })
+    const response = await fetch(`${BASE_URL}/`, {
+      headers: { "Accept-Language": "fr" },
+    })
     expect(response.status).toBe(200)
     expect(response.headers.get("x-powered-by")).toBeNull()
   })
@@ -544,10 +588,14 @@ describe("anonymous access is denied where it must be", () => {
     expect(homepageBody._status).toBe("published")
 
     const domains = await listCollection<RestDomaine>(null, "domaines")
-    expect(domains.map((domain) => domain.slug).sort()).toEqual([...FIXTURE.publishedDomains].sort())
+    expect(domains.map((domain) => domain.slug).sort()).toEqual(
+      [...FIXTURE.publishedDomains].sort()
+    )
 
     const media = await listCollection<RestMedia>(null, "media")
-    expect(media.map((record) => record.filename)).toEqual([CLEARED_MEDIA_FILENAME])
+    expect(media.map((record) => record.filename)).toEqual([
+      CLEARED_MEDIA_FILENAME,
+    ])
 
     // Every opening is a draft at launch: nothing leaks to the public API.
     const jobs = await listCollection<RestJob>(null, "jobs")
@@ -624,7 +672,9 @@ describe("the seeded corpus renders on the P1 route matrix", () => {
     expect(mentions.status).toBe(200)
     expect(mentions.html).toContain("RC 87305")
     // No CMS global exists for the legal pages: the identity cannot be edited.
-    expect((await rest(developer, "/api/globals/mentions-legales")).status).toBe(404)
+    expect(
+      (await rest(developer, "/api/globals/mentions-legales")).status
+    ).toBe(404)
 
     for (const route of [
       "/domaines-activite/energies-renouvelables",
@@ -642,7 +692,9 @@ describe("the seeded corpus renders on the P1 route matrix", () => {
     // the disposable server origin (production bakes https://hay2010.ma).
     const sitemap = await page("/sitemap.xml")
     expect(sitemap.status).toBe(200)
-    expect(sitemap.html).toContain(`${BASE_URL}/domaines-activite/eclairage-public`)
+    expect(sitemap.html).toContain(
+      `${BASE_URL}/domaines-activite/eclairage-public`
+    )
     expect(sitemap.html).not.toContain("energies-renouvelables")
   })
 })
@@ -675,8 +727,9 @@ describe("the owner edits, publishes and unpublishes content", () => {
       _status: "published",
     })
     expect(restore.status).toBe(200)
-    const restored = await waitForPage("/", (result) =>
-      !result.html.includes(marker)
+    const restored = await waitForPage(
+      "/",
+      (result) => !result.html.includes(marker)
     )
     expect(restored.html).not.toContain(marker)
   })
@@ -829,7 +882,10 @@ describe("the owner edits, publishes and unpublishes content", () => {
       method: "PATCH",
       body: {
         prestations: {
-          items: originalPrestations.map((item) => ({ label: item.label, description: item.description })),
+          items: originalPrestations.map((item) => ({
+            label: item.label,
+            description: item.description,
+          })),
         },
         _status: "published",
       },
@@ -850,14 +906,20 @@ describe("the owner edits, publishes and unpublishes content", () => {
     expect(gated.status).toBe(404)
 
     // The draft is still there (nothing was deleted) but is not public.
-    const draft = await getGlobal<GlobalHomepage>(developer, "homepage?draft=true")
+    const draft = await getGlobal<GlobalHomepage>(
+      developer,
+      "homepage?draft=true"
+    )
     expect(draft.hero.title).toBe(FIXTURE.homepageTitle)
 
-    const republish = await patchGlobal(owner, "homepage", { _status: "published" })
+    const republish = await patchGlobal(owner, "homepage", {
+      _status: "published",
+    })
     expect(republish.status).toBe(200)
     const home = await waitForPage(
       "/",
-      (result) => result.status === 200 && result.html.includes(FIXTURE.homepageTitle)
+      (result) =>
+        result.status === 200 && result.html.includes(FIXTURE.homepageTitle)
     )
     expect(home.status).toBe(200)
     expect(home.html).toContain(FIXTURE.homepageTitle)
@@ -894,8 +956,9 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "draft" },
     })
     expect(unpublish.status).toBe(200)
-    const closed = await waitForPage("/carrieres", (result) =>
-      !result.html.includes("Contrôle #30 — offre publiée")
+    const closed = await waitForPage(
+      "/carrieres",
+      (result) => !result.html.includes("Contrôle #30 — offre publiée")
     )
     expect(closed.html).not.toContain("Contrôle #30 — offre publiée")
 
@@ -920,20 +983,35 @@ describe("the owner edits, publishes and unpublishes content", () => {
       body: { _status: "published" },
     })
     expect(publishExpired.status).toBe(200)
-    expect((await page("/carrieres")).html).not.toContain("Contrôle #30 — offre échue")
+    expect((await page("/carrieres")).html).not.toContain(
+      "Contrôle #30 — offre échue"
+    )
 
     // Cleanup: the developer can permanently delete what the owner created.
-    expect((await rest(developer, `/api/jobs/${expiredDoc.id}`, { method: "DELETE" })).status).toBe(200)
-    const remove = await rest(developer, `/api/jobs/${doc.id}`, { method: "DELETE" })
+    expect(
+      (
+        await rest(developer, `/api/jobs/${expiredDoc.id}`, {
+          method: "DELETE",
+        })
+      ).status
+    ).toBe(200)
+    const remove = await rest(developer, `/api/jobs/${doc.id}`, {
+      method: "DELETE",
+    })
     expect(remove.status).toBe(200)
   })
 
   it("denies the owner permanent deletion", async () => {
     const domain = await findDomaine("eclairage-public")
-    expect((await rest(owner, `/api/domaines/${domain.id}`, { method: "DELETE" })).status).toBe(403)
+    expect(
+      (await rest(owner, `/api/domaines/${domain.id}`, { method: "DELETE" }))
+        .status
+    ).toBe(403)
 
     const media = await findMedia(CLEARED_MEDIA_FILENAME)
-    expect((await rest(owner, `/api/media/${media.id}`, { method: "DELETE" })).status).toBe(403)
+    expect(
+      (await rest(owner, `/api/media/${media.id}`, { method: "DELETE" })).status
+    ).toBe(403)
   })
 
   it("keeps the editor draft-only", async () => {
@@ -967,10 +1045,15 @@ describe("the owner edits, publishes and unpublishes content", () => {
 
       // The same lock exists on the page globals (a global has no draft list of
       // its own, so publishing one is the risky operation).
-      const publishGlobal = await patchGlobal(editor, "homepage", { _status: "published" })
+      const publishGlobal = await patchGlobal(editor, "homepage", {
+        _status: "published",
+      })
       expect(publishGlobal.status).toBe(403)
     } finally {
-      expect((await rest(developer, `/api/jobs/${doc.id}`, { method: "DELETE" })).status).toBe(200)
+      expect(
+        (await rest(developer, `/api/jobs/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
     }
   })
 })
@@ -1008,7 +1091,9 @@ describe("code-owned constants cannot be edited from the admin", () => {
     })
     expect([200, 400]).toContain(attempt.status)
 
-    const after = await restJson<RestJob>(await rest(developer, `/api/jobs/${job.id}`))
+    const after = await restJson<RestJob>(
+      await rest(developer, `/api/jobs/${job.id}`)
+    )
     expect(after.applicationEmail).toBe("contact@hay2010.ma")
   })
 
@@ -1099,8 +1184,9 @@ describe("media without a recorded permission cannot reach published content", (
     // Observable behaviour per the decided rule: the image disappears from the
     // published page (the hero falls back to the typographic treatment), without
     // any rebuild — the media afterChange hook invalidated the route.
-    const home = await waitForPage("/", (result) =>
-      !result.html.includes(PENDING_MEDIA_FILENAME)
+    const home = await waitForPage(
+      "/",
+      (result) => !result.html.includes(PENDING_MEDIA_FILENAME)
     )
     expect(home.status).toBe(200)
     expect(home.html).not.toContain(PENDING_MEDIA_FILENAME)
@@ -1120,8 +1206,9 @@ describe("media without a recorded permission cannot reach published content", (
       _status: "published",
     })
     expect(detach.status).toBe(200)
-    const restored = await waitForPage("/", (result) =>
-      !result.html.includes(PENDING_MEDIA_FILENAME)
+    const restored = await waitForPage(
+      "/",
+      (result) => !result.html.includes(PENDING_MEDIA_FILENAME)
     )
     expect(restored.html).not.toContain(PENDING_MEDIA_FILENAME)
   })
@@ -1142,8 +1229,14 @@ describe("gated families cannot be opened from the admin", () => {
           title: "Présentation et besoins",
           body: richText("Copie préparée pour le contrôle #30."),
         },
-        prestations: { title: "Prestations confirmées", items: [{ label: "Solaire" }] },
-        methods: { title: "Méthode", items: [{ title: "Étude", body: "Étude technique." }] },
+        prestations: {
+          title: "Prestations confirmées",
+          items: [{ label: "Solaire" }],
+        },
+        methods: {
+          title: "Méthode",
+          items: [{ title: "Étude", body: "Étude technique." }],
+        },
         contactCta: { title: "Un projet solaire ?" },
         seo: { description: "Description préparée pour le contrôle #30." },
       },
@@ -1161,9 +1254,15 @@ describe("gated families cannot be opened from the admin", () => {
     expect(staffView._status).toBe("published")
 
     // …but the code-owned gate hides it from the site, the index and the sitemap.
-    expect((await page("/domaines-activite/energies-renouvelables")).status).toBe(404)
-    expect((await page("/domaines-activite")).html).not.toContain("energies-renouvelables")
-    expect((await page("/sitemap.xml")).html).not.toContain("energies-renouvelables")
+    expect(
+      (await page("/domaines-activite/energies-renouvelables")).status
+    ).toBe(404)
+    expect((await page("/domaines-activite")).html).not.toContain(
+      "energies-renouvelables"
+    )
+    expect((await page("/sitemap.xml")).html).not.toContain(
+      "energies-renouvelables"
+    )
 
     // Restore the launch state: unpublished draft.
     const restore = await rest(owner, `/api/domaines/${domain.id}`, {
@@ -1189,23 +1288,33 @@ describe("gated families cannot be opened from the admin", () => {
     expect((await page("/actualites")).status).toBe(404)
     expect((await page("/sitemap.xml")).html).not.toContain("/actualites")
 
-    const restore = await patchGlobal(developer, "actualites", { _status: "draft" })
+    const restore = await patchGlobal(developer, "actualites", {
+      _status: "draft",
+    })
     expect(restore.status).toBe(200)
   })
 
   it("publishes a communiqué only with the legal review, and keeps /actualites closed", async () => {
     const created = await rest(developer, "/api/communiques", {
       method: "POST",
-      body: { title: "Contrôle #30 — communiqué", slug: "controle-30-communique", _status: "draft" },
+      body: {
+        title: "Contrôle #30 — communiqué",
+        slug: "controle-30-communique",
+        _status: "draft",
+      },
     })
     expect([200, 201]).toContain(created.status)
     const { doc } = await restJson<{ doc: RestCommunique }>(created)
 
     try {
-      const withoutReview = await rest(developer, `/api/communiques/${doc.id}`, {
-        method: "PATCH",
-        body: { _status: "published" },
-      })
+      const withoutReview = await rest(
+        developer,
+        `/api/communiques/${doc.id}`,
+        {
+          method: "PATCH",
+          body: { _status: "published" },
+        }
+      )
       expect(withoutReview.status).toBe(400)
 
       const reviewed = await rest(developer, `/api/communiques/${doc.id}`, {
@@ -1262,7 +1371,13 @@ describe("gated families cannot be opened from the admin", () => {
 
       // Cleanup every created communiqué (developer-only permanent delete).
       for (const createdId of createdIds) {
-        expect((await rest(developer, `/api/communiques/${createdId}`, { method: "DELETE" })).status).toBe(200)
+        expect(
+          (
+            await rest(developer, `/api/communiques/${createdId}`, {
+              method: "DELETE",
+            })
+          ).status
+        ).toBe(200)
       }
     } catch (error) {
       // Best-effort cleanup on failure so the suite is re-runnable.
@@ -1308,7 +1423,10 @@ describe("gated families cannot be opened from the admin", () => {
 
       const permission = await rest(developer, `/api/projects/${doc.id}`, {
         method: "PATCH",
-        body: { clientPermission: true, clientPermissionRef: "AUT-CONTROLE-30" },
+        body: {
+          clientPermission: true,
+          clientPermissionRef: "AUT-CONTROLE-30",
+        },
       })
       expect(permission.status).toBe(200)
 
@@ -1321,7 +1439,10 @@ describe("gated families cannot be opened from the admin", () => {
       // The case-study family stays gated at P1 (`caseStudiesLive` false).
       expect((await page("/realisations/controle-30-etude")).status).toBe(404)
     } finally {
-      expect((await rest(developer, `/api/projects/${doc.id}`, { method: "DELETE" })).status).toBe(200)
+      expect(
+        (await rest(developer, `/api/projects/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
     }
   })
 })
@@ -1363,9 +1484,12 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       ["owner", owner],
       ["developer", developer],
     ] as const) {
-      const response = await fetch(`${BASE_URL}/admin/collections/client-logos`, {
-        headers: headers(session),
-      })
+      const response = await fetch(
+        `${BASE_URL}/admin/collections/client-logos`,
+        {
+          headers: headers(session),
+        }
+      )
       expect(
         response.status,
         `${role} must open the Logos client admin view`
@@ -1387,7 +1511,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     ).toBe(404)
   })
 
-  it("uploads a PNG and renders the band between Réalisations and Nos engagements immediately", async () => {
+  it("uploads a PNG and renders the navy band directly beneath the hero immediately", async () => {
     // Fail closed: the seeded corpus has no Logo client at all.
     expect(await listClientLogos(null)).toEqual([])
     expect((await page("/")).html).not.toContain(CLIENT_LOGOS_HEADING)
@@ -1414,9 +1538,9 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       ALPHA,
     ])
     // Staff read sees the same active record.
-    expect((await listClientLogos(developer)).map((logo) => logo.name)).toEqual([
-      ALPHA,
-    ])
+    expect((await listClientLogos(developer)).map((logo) => logo.name)).toEqual(
+      [ALPHA]
+    )
 
     // No rebuild happened between the POST and this GET: the afterChange hook
     // invalidated `/`, and the band must be there within the bounded poll.
@@ -1425,23 +1549,22 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     )
     expect(home.status).toBe(200)
 
-    // Directly between Réalisations and Nos engagements, nowhere else.
+    // Directly beneath the hero (index 1, before Qui sommes-nous).
     const headings = sectionsOf(home.html).map(
       (section) => section.querySelector("h2")?.text.trim() ?? ""
     )
-    const realisations = headings.indexOf("Réalisations")
-    const engagements = headings.indexOf("Nos engagements")
+    const intro = headings.indexOf("Qui sommes-nous")
     const clients = headings.indexOf(CLIENT_LOGOS_HEADING)
-    expect(clients, "the band must be a top-level section").toBeGreaterThan(-1)
-    expect(clients, "the band sits after Réalisations").toBe(realisations + 1)
-    expect(clients, "the band sits before Nos engagements").toBe(engagements - 1)
+    expect(clients, "the band must be a top-level section").toBe(1)
+    expect(clients, "the band sits directly before Qui sommes-nous").toBe(
+      intro - 1
+    )
 
     const section = sectionByHeading(home.html, CLIENT_LOGOS_HEADING)
-    // Pure white surface with the subtle top rule of the Accueil rhythm.
+    // Deep navy surface directly under the hero.
     const sectionClasses = section.getAttribute("class") ?? ""
-    expect(sectionClasses).toContain("bg-surface")
+    expect(sectionClasses).toContain("bg-navy-deep")
     expect(sectionClasses).toContain("border-t")
-    expect(sectionClasses).toContain("border-line")
     // The eyebrow heading names the section for assistive technology.
     const labelledBy = section.getAttribute("aria-labelledby") ?? ""
     expect(labelledBy).toBeTruthy()
@@ -1462,8 +1585,9 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       "md:h-10",
       "max-w-[140px]",
       "object-contain",
-      "grayscale",
-      "opacity-55",
+      "brightness-0",
+      "invert",
+      "opacity-70",
       "hover:opacity-100",
     ]) {
       expect(
@@ -1498,8 +1622,11 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       ).status
     ).toBe(403)
     expect(
-      (await rest(editor, `/api/client-logos/${alpha.id}`, { method: "DELETE" }))
-        .status
+      (
+        await rest(editor, `/api/client-logos/${alpha.id}`, {
+          method: "DELETE",
+        })
+      ).status
     ).toBe(403)
     expect(
       (
@@ -1592,9 +1719,11 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     })
     expect(replace.status).toBe(200)
     const replaced = await waitForPage("/", (result) =>
-      (sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
-        .querySelector("img")
-        ?.getAttribute("src") ?? "").includes("client-logo-alpha.svg")
+      (
+        sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
+          .querySelector("img")
+          ?.getAttribute("src") ?? ""
+      ).includes("client-logo-alpha.svg")
     )
     expect(logoAlts(replaced.html)[0]).toBe(ALPHA_RENAMED)
 
@@ -1627,16 +1756,19 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       body: { isActive: false },
     })
     expect(hide.status).toBe(200)
-    const hidden = await waitForPage("/", (result) => !result.html.includes(BETA))
+    const hidden = await waitForPage(
+      "/",
+      (result) => !result.html.includes(BETA)
+    )
     expect(logoAlts(hidden.html)).toEqual([GAMMA, ALPHA_RENAMED])
     expect((await listClientLogos(null)).map((logo) => logo.name)).toEqual([
       GAMMA,
       ALPHA_RENAMED,
     ])
     // Staff still see the hidden record (active and hidden are both staff-visible).
-    expect((await listClientLogos(developer)).map((logo) => logo.name)).toContain(
-      BETA
-    )
+    expect(
+      (await listClientLogos(developer)).map((logo) => logo.name)
+    ).toContain(BETA)
 
     // Show it again: the band returns immediately.
     const show = await rest(owner, `/api/client-logos/${beta.id}`, {
@@ -1652,14 +1784,20 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     // ADR-0003: the Administrateur may delete a Logo client permanently — the
     // one deliberate exception to the developer-only deletion rule.
     expect(
-      (await rest(developer, `/api/client-logos/${gamma.id}`, { method: "DELETE" }))
-        .status,
+      (
+        await rest(developer, `/api/client-logos/${gamma.id}`, {
+          method: "DELETE",
+        })
+      ).status,
       "the developer may delete a Logo client"
     ).toBe(200)
     for (const logo of [alpha, beta]) {
       expect(
-        (await rest(owner, `/api/client-logos/${logo.id}`, { method: "DELETE" }))
-          .status,
+        (
+          await rest(owner, `/api/client-logos/${logo.id}`, {
+            method: "DELETE",
+          })
+        ).status,
         `the owner may delete ${logo.name}`
       ).toBe(200)
     }
@@ -1668,8 +1806,9 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     expect(await listClientLogos(null)).toEqual([])
 
     // The band is omitted completely: no heading, no section, no orphan mark.
-    const home = await waitForPage("/", (result) =>
-      !result.html.includes(CLIENT_LOGOS_HEADING)
+    const home = await waitForPage(
+      "/",
+      (result) => !result.html.includes(CLIENT_LOGOS_HEADING)
     )
     expect(home.status).toBe(200)
     expect(home.html).not.toContain(CLIENT_LOGOS_HEADING)
@@ -1851,7 +1990,7 @@ describe("the Accueil band becomes a marquee at four Logos client (#71)", () => 
     expect(band.querySelectorAll("a")).toHaveLength(0)
     expect(band.querySelectorAll("svg")).toHaveLength(0)
 
-    // Soft edge fades on the pure-white surface, never intercepting the pointer
+    // Soft edge fades on the deep-navy surface, never intercepting the pointer
     // (otherwise they would swallow the hover pause at the edges).
     const fades = band.querySelectorAll('[data-slot="client-logos-fade"]')
     expect(fades).toHaveLength(2)
@@ -1868,10 +2007,10 @@ describe("the Accueil band becomes a marquee at four Logos client (#71)", () => 
       }
     }
     expect(fadeClasses[0]).toEqual(
-      expect.arrayContaining(["start-0", "bg-linear-to-r", "from-surface"])
+      expect.arrayContaining(["start-0", "bg-linear-to-r", "from-navy-deep"])
     )
     expect(fadeClasses[1]).toEqual(
-      expect.arrayContaining(["end-0", "bg-linear-to-l", "from-surface"])
+      expect.arrayContaining(["end-0", "bg-linear-to-l", "from-navy-deep"])
     )
   })
 
@@ -2046,7 +2185,7 @@ async function linkedStyles(html: string): Promise<string> {
  * Everything is observed on the server-rendered admin document, the same seam
  * the rest of this suite uses: the guidelines copy must be in the HTML for the
  * language Payload resolved, the preview must render the stored mark on the
- * exact `#ffffff` Accueil surface with its default/hover references, and the
+ * exact `#0f203f` Accueil navy surface with its default/hover references, and the
  * editor must never reach the form.
  */
 describe("the Logo client admin form guides and previews the mark (#72)", () => {
@@ -2057,7 +2196,9 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
 
   afterAll(async () => {
     if (preview) {
-      await rest(developer, `/api/client-logos/${preview.id}`, { method: "DELETE" })
+      await rest(developer, `/api/client-logos/${preview.id}`, {
+        method: "DELETE",
+      })
     }
   })
 
@@ -2109,17 +2250,19 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
   it("switches the guidelines box to English with the admin language", async () => {
     const french = await adminDocument(CREATE_ROUTE, owner, "fr")
     const english = await adminDocument(CREATE_ROUTE, owner, "en")
-    expect(
-      french.html,
-      "the default admin language is French"
-    ).toMatch(/<html[^>]*\blang="fr"/)
-    expect(
-      english.html,
-      "the admin document follows Accept-Language"
-    ).toMatch(/<html[^>]*\blang="en"/)
+    expect(french.html, "the default admin language is French").toMatch(
+      /<html[^>]*\blang="fr"/
+    )
+    expect(english.html, "the admin document follows Accept-Language").toMatch(
+      /<html[^>]*\blang="en"/
+    )
 
-    const frenchBox = parse(french.html).querySelector("[data-hay-logo-guidelines]")
-    const englishBox = parse(english.html).querySelector("[data-hay-logo-guidelines]")
+    const frenchBox = parse(french.html).querySelector(
+      "[data-hay-logo-guidelines]"
+    )
+    const englishBox = parse(english.html).querySelector(
+      "[data-hay-logo-guidelines]"
+    )
     expect(frenchBox!.getAttribute("data-language")).toBe("fr")
     expect(englishBox!.getAttribute("data-language")).toBe("en")
 
@@ -2130,7 +2273,7 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
     }
     expect(text).toContain("transparent PNG/WebP")
     expect(text).toContain("3:1")
-    expect(text).toContain("grayscale")
+    expect(text).toContain("white silhouette")
     expect(text).toContain("exact company name")
     // Only the resolved language is rendered: no French copy alongside it.
     expect(text).not.toContain("Guide des logos")
@@ -2138,8 +2281,12 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
     expect(text).not.toContain("Couleur")
 
     // The live preview labels switch with the same admin language.
-    const frenchPreview = parse(french.html).querySelector("[data-hay-logo-preview]")
-    const englishPreview = parse(english.html).querySelector("[data-hay-logo-preview]")
+    const frenchPreview = parse(french.html).querySelector(
+      "[data-hay-logo-preview]"
+    )
+    const englishPreview = parse(english.html).querySelector(
+      "[data-hay-logo-preview]"
+    )
     expect(frenchPreview!.getAttribute("data-language")).toBe("fr")
     expect(frenchPreview!.text).toContain("Aperçu sur l’Accueil")
     expect(englishPreview!.getAttribute("data-language")).toBe("en")
@@ -2172,7 +2319,7 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
     expect(box!.text).toContain("Sélectionnez un fichier")
   })
 
-  it("previews the stored mark on the exact #ffffff Accueil tone, default and hover", async () => {
+  it("previews the stored mark on the exact #0f203f Accueil navy tone, default and hover", async () => {
     const upload = await uploadClientLogo(owner, {
       name: PREVIEW_NAME,
       filename: PREVIEW_FILENAME,
@@ -2205,22 +2352,30 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
       expect(box!.getAttribute("data-state")).toBe("ready")
       expect(box!.querySelectorAll("svg")).toHaveLength(0)
 
-      // The exact Accueil surface tone: pure white, not an admin theme colour.
+      // The exact Accueil navy tone, not an admin theme colour.
       const surface = box!.querySelector("[data-hay-logo-preview-surface]")
       expect(surface, "the preview needs the Accueil surface").toBeTruthy()
       expect(
-        (surface!.getAttribute("style") ?? "").replace(/\s+/gu, "").toLowerCase()
-      ).toContain("background:#ffffff")
+        (surface!.getAttribute("style") ?? "")
+          .replace(/\s+/gu, "")
+          .toLowerCase()
+      ).toContain("background:#0f203f")
 
-      // Both references: default 55 % opacity and the full-opacity hover.
+      // Both references: default 70 % opacity and the full-opacity hover.
       const defaultState = box!.querySelector(
         '[data-hay-logo-preview-state="default"]'
       )
       const hoverState = box!.querySelector(
         '[data-hay-logo-preview-state="hover"]'
       )
-      expect(defaultState, "the default 55 % reference must render").toBeTruthy()
-      expect(hoverState, "the full-opacity hover reference must render").toBeTruthy()
+      expect(
+        defaultState,
+        "the default 70 % reference must render"
+      ).toBeTruthy()
+      expect(
+        hoverState,
+        "the full-opacity hover reference must render"
+      ).toBeTruthy()
 
       const image = defaultState!.querySelector("img")
       expect(image, "the preview must use a standard <img>").toBeTruthy()

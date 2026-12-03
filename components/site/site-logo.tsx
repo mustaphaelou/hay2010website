@@ -6,21 +6,30 @@ import { cn } from "@/lib/utils"
  * The supplied HAY2010 badge (public/brand — the only logo).
  *
  * The header shows it plain on white; the footer shows it on the decided paper
- * chip so `2010.Sarl` stays legible on ink. The SVG is served as a vector, so
- * the image pipeline is bypassed (`unoptimized`): rasterising it would only
- * lose the badge's fine edges.
+ * chip so `2010.Sarl` stays legible on ink. Over the navy Accueil hero the
+ * header uses the one-colour white stencil (brand direction §2.1: "use the
+ * white stencil on navy surfaces"), never the full-colour badge on navy. The
+ * SVG is served as a vector, so the image pipeline is bypassed (`unoptimized`):
+ * rasterising it would only lose the badge's fine edges.
  */
 export function SiteLogo({
   chip = false,
   priority = false,
+  tone = "color",
 }: {
   chip?: boolean
   priority?: boolean
+  /** `white` is the stencil for navy/photographic surfaces. */
+  tone?: "color" | "white"
 }) {
   return (
     <span className={cn("inline-flex w-fit", chip && "bg-paper p-2")}>
       <Image
-        src="/brand/hay2010-logo.svg"
+        src={
+          tone === "white"
+            ? "/brand/hay2010-logo-white.svg"
+            : "/brand/hay2010-logo.svg"
+        }
         alt="HAY2010"
         width={468}
         height={355}

@@ -35,6 +35,17 @@
   --color-line: #deddd5;
   --color-orange: #e97425;
   --color-copper: #9a5a15;
+
+  /*
+   * Accueil hero and client band (tea-sarl-style home, #50 palette). Navy is
+   * the §2.2 structural colour (16.17:1 with white); badge blue is its
+   * harmonising tone, used here only as the light of the hero glow. The deep
+   * band tone is derived, not a new hex: navy pulled toward black in oklch so
+   * the hero's lower edge and the logo band read as one surface.
+   */
+  --color-navy: #0f203f;
+  --color-badge-blue: #3e4d9c;
+  --color-navy-deep: color-mix(in oklch, var(--color-navy) 78%, black);
 }
 
 /*
@@ -135,6 +146,11 @@
   --spacing-hero: clamp(35rem, 28.85rem + 25.24vw, 45rem);
   --container-page: 90rem;
   --header-height: 4.75rem;
+
+  /* Glass surfaces over the Accueil hero (header pill, menu trigger). */
+  --shadow-glass:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 8px 24px rgb(0 0 0 / 0.2);
 
   /* Motion — brand direction §2.7. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -323,6 +339,13 @@
   font-weight: 500;
   line-height: 1.25rem;
   outline-color: var(--color-ink);
+}
+
+body:has(> header[data-header-variant="hero-overlay"])
+  [data-skip-link]:focus-visible {
+  background-color: var(--color-surface);
+  color: var(--color-navy);
+  outline-color: var(--color-surface);
 }
 
 /*
@@ -626,27 +649,72 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * The hero veil. One layer instead of a flat 45 % ink wash stacked under a
- * second gradient: the copy side keeps its contrast over the photograph and the
- * image keeps its light on the side it is looked at. Mixed in oklch so the fade
- * stays neutral; the vertical pass holds the copy on a phone, where the text
- * sits along the bottom of the 4:5 crop.
+ * Accueil hero veils and fallback lighting.
+ *
+ * When a cleared photograph is published, `.accueil-hero-veil` layers a top
+ * vignette for the glass overlay header, a central radial veil for the
+ * centered display copy, and a bottom transition into `--color-navy-deep` so
+ * the hero and the client-logos band read as one stage.
+ *
+ * While no photograph is published yet, `.accueil-hero-atmosphere` paints the
+ * approved navy fallback with subtle radial light derived from `--color-navy`,
+ * `--color-badge-blue` and `--color-orange` in oklch, plus a faint masked
+ * architectural grid — zero stock imagery, zero layout cost.
  */
 .accueil-hero-veil {
   background-image:
     linear-gradient(
-      to top,
-      var(--color-ink) 0%,
-      color-mix(in oklch, var(--color-ink) 72%, transparent) 38%,
-      transparent 72%
+      to bottom,
+      color-mix(in oklch, var(--color-navy) 62%, transparent) 0%,
+      color-mix(in oklch, var(--color-navy) 28%, transparent) 24%,
+      transparent 48%,
+      color-mix(in oklch, var(--color-navy) 78%, transparent) 82%,
+      var(--color-navy-deep) 100%
     ),
+    radial-gradient(
+      68% 54% at 50% 52%,
+      color-mix(in oklch, var(--color-navy) 76%, transparent) 0%,
+      color-mix(in oklch, var(--color-navy) 36%, transparent) 100%
+    );
+}
+
+.accueil-hero-atmosphere {
+  position: relative;
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent 62%,
+      var(--color-navy-deep) 100%
+    ),
+    radial-gradient(
+      46% 32% at 50% 60%,
+      color-mix(in oklch, var(--color-orange) 12%, transparent) 0%,
+      transparent 75%
+    ),
+    radial-gradient(
+      82% 58% at 50% 22%,
+      color-mix(in oklch, var(--color-badge-blue) 42%, transparent) 0%,
+      transparent 72%
+    );
+}
+
+.accueil-hero-atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
     linear-gradient(
       to right,
-      color-mix(in oklch, var(--color-ink) 94%, transparent) 0%,
-      color-mix(in oklch, var(--color-ink) 86%, transparent) 45%,
-      color-mix(in oklch, var(--color-ink) 74%, transparent) 68%,
-      color-mix(in oklch, var(--color-ink) 32%, transparent) 100%
+      color-mix(in oklch, var(--color-surface) 4%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--color-surface) 4%, transparent) 1px,
+      transparent 1px
     );
+  background-size: 4.5rem 4.5rem;
+  mask-image: radial-gradient(62% 52% at 50% 48%, black 10%, transparent 85%);
 }
 
 /*

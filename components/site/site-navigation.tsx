@@ -1,6 +1,10 @@
 "use client"
 
-import { Cancel01Icon, Menu01Icon } from "@hugeicons/core-free-icons"
+import {
+  ArrowUpRight01Icon,
+  Cancel01Icon,
+  Menu01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -9,32 +13,20 @@ import { useEffect, useRef, useState } from "react"
 import { SiteLogo } from "@/components/site/site-logo"
 import { Button } from "@/components/ui/button"
 import type { NavigationItem } from "@/lib/site/rubriques"
+import { cn } from "@/lib/utils"
 
 /**
- * The one navigation component: desktop row + mobile drawer trigger + drawer.
+ * The one header + navigation component:
+ * - Home (`/`): absolute hero-overlay bar with white stencil badge on the
+ *   start, frosted-glass pill `<nav>` centered on desktop, accent contact pill
+ *   and glass mobile trigger on the end.
+ * - Inner pages: sticky solid-white bar with full-colour badge, flat desktop
+ *   row and outline mobile trigger.
+ * - Mobile drawer: native modal `<dialog>` shared by both modes.
  *
  * The published item list is computed on the server (gates applied there) and
- * passed as props; the only client-side concern is the current section and the
- * drawer's state.
- *
- * Accessibility contract (ticket #21 acceptance):
- * - the current section carries `aria-current="page"`, in the row and drawer,
- *   and a visible rule under the label — the attribute alone is not a sighted
- *   cue (WCAG 2.4.7);
- * - the trigger and the close button are shadcn `Button`s (44 px targets);
- * - the drawer is a native modal `<dialog>`: `showModal()` gives the focus
- *   trap, the Escape handling and the inert background for free;
- * - opening locks the page by CSS, not by writing `body.style.overflow`
- *   (`html:has(dialog:modal)` in `globals.css`), so there is no script to undo
- *   and no sideways shift;
- * - focus returns to the trigger on close (Escape, close button or a link);
- * - the closed dialog is display:none, so it is inert to keyboard and screen
- *   readers, and no-JS visitors get the drawer's links through a `<noscript>`
- *   fallback for the mobile breakpoint.
- *
- * The drawer's motion (ticket #60) lives in `globals.css` inside
- * `prefers-reduced-motion: no-preference`; under `reduce` it opens and closes
- * in one frame and the links are never motion-gated.
+ * passed as props; the only client-side concerns are the active route and the
+ * drawer's open state.
  */
 
 const DRAWER_ID = "menu-mobile"
@@ -61,6 +53,9 @@ export function SiteNavigation({
   base,
 }: SiteNavigationProps) {
   const pathname = usePathname() ?? "/"
+  const overlay = pathname === "/"
+  const contactItem = items.find((item) => item.href === "/contact") ?? null
+
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLDialogElement>(null)
@@ -84,52 +79,137 @@ export function SiteNavigation({
   }
 
   return (
-    <>
-      <nav
-        aria-label="Navigation principale"
-        className="hidden items-center gap-7 lg:flex"
+    <header
+      data-header-variant={overlay ? "hero-overlay" : "solid"}
+      className={
+        overlay
+          ? "absolute inset-x-0 inset-bs-0 z-40 text-surface"
+          : "sticky inset-bs-0 z-40 border-be border-line bg-surface"
+      }
+    >
+      <div
+        className={cn(
+          "mx-auto max-w-page items-center justify-between px-gutter",
+          overlay
+            ? "flex min-h-[var(--header-height)] gap-4 pbs-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:pbs-5"
+            : "flex h-[var(--header-height)] gap-8"
+        )}
       >
-        {items.map((item) => {
-          const current = isCurrentSection(item.href, pathname)
-          return (
+        <Link
+          href="/"
+          aria-label="HAY2010 — accueil"
+          className={cn(
+            "flex shrink-0 items-center justify-self-start motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97]",
+            overlay && "focus-visible:outline-surface"
+          )}
+        >
+          <SiteLogo priority tone={overlay ? "white" : "color"} />
+        </Link>
+
+        {overlay ? (
+          <nav
+            aria-label="Navigation principale"
+            className="hidden items-center gap-1 rounded-full bg-surface/10 p-1 shadow-glass backdrop-blur-lg backdrop-saturate-150 lg:flex lg:justify-self-center"
+          >
+            {items.map((item) => {
+              const current = isCurrentSection(item.href, pathname)
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  aria-current={current ? "page" : undefined}
+                  className={cn(
+                    "relative inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out focus-visible:outline-surface motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
+                    current
+                      ? "bg-surface text-navy shadow-xs"
+                      : "text-surface/85 hover:bg-surface/12 hover:text-surface active:opacity-80"
+                  )}
+                >
+                  {item.label}
+                </Link>
+              )
+            })}
+          </nav>
+        ) : (
+          <nav
+            aria-label="Navigation principale"
+            className="hidden items-center gap-7 lg:flex"
+          >
+            {items.map((item) => {
+              const current = isCurrentSection(item.href, pathname)
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  aria-current={current ? "page" : undefined}
+                  className="relative inline-flex min-h-11 items-center text-sm font-medium text-body transition-[color,opacity] duration-150 ease-out hover:text-ink active:text-ink active:opacity-70 aria-[current=page]:text-ink"
+                >
+                  <span className="relative">
+                    {item.label}
+                    {current ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 -bottom-[7px] h-px bg-ink"
+                      />
+                    ) : null}
+                  </span>
+                </Link>
+              )
+            })}
+          </nav>
+        )}
+
+        <div
+          className={cn(
+            "flex items-center",
+            overlay ? "gap-2.5 justify-self-end" : "gap-8 lg:hidden"
+          )}
+        >
+          {overlay && contactItem ? (
             <Link
-              key={item.key}
-              href={item.href}
-              aria-current={current ? "page" : undefined}
-              className="relative inline-flex min-h-11 items-center text-sm font-medium text-body transition-[color,opacity] duration-150 ease-out hover:text-ink active:text-ink active:opacity-70 aria-[current=page]:text-ink"
+              href={contactItem.href}
+              className="group/header-cta inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-orange py-1.5 ps-4 pe-1.5 text-sm font-semibold text-navy transition-[background-color,color] duration-150 ease-out hover:bg-surface focus-visible:outline-surface motion-safe:transition-[background-color,color,scale] motion-safe:active:scale-[0.97] sm:ps-5"
             >
-              {/*
-               * The underline is anchored to the label, not to the padded link
-               * box: the link's 44 px hit area grows around the text while the
-               * rule keeps its exact 1 px position 6 px under the label (#59).
-               */}
-              <span className="relative">
-                {item.label}
-                {current ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[7px] h-px bg-ink"
-                  />
-                ) : null}
+              <span>
+                <span className="hidden sm:inline">Nous contacter</span>
+                <span className="sm:hidden">{contactItem.label}</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-navy text-surface motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/header-cta:translate-x-0.5 motion-safe:group-hover/header-cta:-translate-y-0.5"
+              >
+                <HugeiconsIcon
+                  icon={ArrowUpRight01Icon}
+                  strokeWidth={1.6}
+                  className="size-4"
+                />
               </span>
             </Link>
-          )
-        })}
-      </nav>
+          ) : null}
 
-      <Button
-        ref={triggerRef}
-        type="button"
-        aria-expanded={open}
-        aria-controls={DRAWER_ID}
-        aria-label="Ouvrir le menu"
-        onClick={() => setOpen(true)}
-        variant="outline"
-        size="icon"
-        className="lg:hidden"
-      >
-        <HugeiconsIcon icon={Menu01Icon} strokeWidth={1.4} className="size-6" />
-      </Button>
+          <Button
+            ref={triggerRef}
+            type="button"
+            aria-expanded={open}
+            aria-controls={DRAWER_ID}
+            aria-label="Ouvrir le menu"
+            onClick={() => setOpen(true)}
+            variant="outline"
+            size="icon"
+            className={cn(
+              "lg:hidden",
+              overlay &&
+                "border-surface/15 bg-surface/10 text-surface shadow-glass backdrop-blur-lg hover:border-surface/35 hover:bg-surface/20 focus-visible:outline-surface"
+            )}
+          >
+            <HugeiconsIcon
+              icon={Menu01Icon}
+              strokeWidth={1.4}
+              className="size-6"
+            />
+          </Button>
+        </div>
+      </div>
 
       <dialog
         id={DRAWER_ID}
@@ -226,6 +306,6 @@ export function SiteNavigation({
           }
         `}</style>
       </noscript>
-    </>
+    </header>
   )
 }

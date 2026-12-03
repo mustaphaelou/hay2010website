@@ -25,13 +25,14 @@ import {
 } from "@/components/home/home-sections"
 
 /**
- * The Accueil composition (ticket #23).
+ * The Accueil composition (ticket #23, updated for the tea-sarl hero + marquee
+ * stage).
  *
- * The CDC order is structural, not editorial: the sections are assembled in the
- * decided order (hero → intro → domain blocks → repères → réalisations teaser →
- * engagements → contact CTA) and a block absent from the document is omitted
- * rather than replaced by a placeholder (DEV-006). No careers teaser, no news
- * teaser, no video band and no selected-project cards exist on this page.
+ * The sections are assembled in the decided order:
+ * hero → client logos band (when ≥ 1 active mark exists) → intro → domain
+ * blocks → repères → réalisations teaser → engagements → contact CTA. Any block
+ * absent from the document is omitted rather than replaced by a placeholder
+ * (DEV-006).
  *
  * Domain blocks are rendered from the published domain set the page passes in,
  * so a gated domain never appears; the À propos link is derived from the
@@ -46,7 +47,7 @@ export function HomePage({
 }: {
   readonly page: PageDocument
   readonly domains: readonly DomainDocument[]
-  /** Cleared hero photograph resolved through the seam; `null` → type hero. */
+  /** Cleared hero photograph resolved through the seam; `null` → navy hero. */
   readonly heroMedia: MediaRecord | null
   /** Published À propos link; `null` while that gate is closed. */
   readonly aProposLink: ContentLink | null
@@ -84,6 +85,10 @@ export function HomePage({
     <>
       <HomeHero block={hero} media={heroMedia} title={page.title ?? ""} />
 
+      {/* Logo client trust strip — deep navy marquee band directly beneath the
+          hero (tea-sarl layout). Omitted completely when no active mark exists. */}
+      <HomeClientLogos logos={clientLogos} />
+
       {intro ? <HomeIntro block={intro} link={aProposLink} /> : null}
 
       {domaines ? <HomeDomaines block={domaines} domains={domains} /> : null}
@@ -93,10 +98,6 @@ export function HomePage({
       ) : null}
 
       {realisations ? <HomeRealisations block={realisations} /> : null}
-
-      {/* Logo client trust strip — directly between Réalisations and
-          Nos engagements (spec #68). Omitted when no active mark exists. */}
-      <HomeClientLogos logos={clientLogos} />
 
       {engagements && engagements.items.length > 0 ? (
         <HomeEngagements items={engagements.items} />
