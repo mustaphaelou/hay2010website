@@ -202,7 +202,7 @@ export interface Media {
   credit?: string | null;
   rightsBasis: 'company-owned' | 'licensed' | 'client-supplied' | 'unknown';
   /**
-   * Seul un média « Validés » peut illustrer une page publiée. Le propriétaire ne peut valider que les images propriété de l’entreprise, sans personne identifiable et sans marque client.
+   * Seul un média « Validés » peut illustrer une page publiée. Le propriétaire ne peut valider que les images propriété de l’entreprise, sans personne identifiable et sans marque client. « Retirés » supprime définitivement le fichier du stockage public : pour remettre l’image en ligne, téléversez un nouveau fichier et validez de nouveau ses droits.
    */
   rightsStatus: 'pending' | 'cleared' | 'revoked';
   /**
