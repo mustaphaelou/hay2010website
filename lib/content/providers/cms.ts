@@ -161,6 +161,7 @@ function toMediaRecord(media: {
   alt: string
   width?: number | null
   height?: number | null
+  sizes?: Record<string, { url?: string | null } | null> | null
   rightsStatus?: string | null
   rightsBasis?: string | null
   rightsReference?: string | null
@@ -202,6 +203,9 @@ function toMediaRecord(media: {
   return {
     id: String(media.id),
     src: normalizeMediaUrl(media.url, serverUrl),
+    // The stored 1920 px derivative: the hero serves it directly (ADR-0004) and
+    // falls back to the original when the upload was smaller than the size.
+    srcLarge: normalizeMediaUrl(media.sizes?.hero?.url, serverUrl),
     alt: media.alt,
     width: media.width ?? undefined,
     height: media.height ?? undefined,

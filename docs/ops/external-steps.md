@@ -140,10 +140,13 @@ claimed. Track completion by editing this file (add the date and observer).
       (`cache-control: max-age=14400`) already caches the media host. The
       2026-12-02 proof observed a withdrawn URL still answering `200` with
       `cf-cache-status: HIT` after its objects were deleted. Until withdrawal
-      purges the URL (or the cold, edge-purge token is wired), configure a
-      **Bypass cache** rule for `media.hay2010.eguidar.com` rather than the
-      previously proposed 1-year rule: correctness must win over edge
-      performance. **VERIFICATION GAP** — the rule is not attached.
+      purges the URL (or the zone-scoped edge-purge token is wired), attach a
+      **Bypass cache** rule for `media.hay2010.eguidar.com` — Stage 2 of
+      `scripts/setup-r2.sh` now walks through exactly that rule. Do **not** set
+      an Edge TTL or a Browser TTL override (the previously proposed 1-year
+      rule): it is **withheld** by ADR-0004 until a purge path exists, because
+      correctness must win over edge performance. **VERIFICATION GAP** — the
+      rule is not attached.
 - [x] Six `S3_*` values written to the production Coolify application in one
       bulk operation — 2026-12-02T21:11Z by the agent; `S3_BUCKET=hay2010`,
       `S3_PUBLIC_URL=https://media.hay2010.eguidar.com`, `S3_REGION=auto`.
@@ -168,7 +171,10 @@ claimed. Track completion by editing this file (add the date and observer).
       `AUT-PREUVE-R2-2026-12-02`, and the origin URL answered 404. **Cache
       caveat:** a URL fetched before the withdrawal still answered 200 from the
       edge (`cf-cache-status: HIT`) until its TTL expires; see the Cache Rule
-      item above. See ADR-0004.
+      item above. The site's own image optimizer no longer holds a copy either:
+      media is rendered unoptimized and the media host is absent from
+      `images.remotePatterns` (ADR-0004), so `/_next/image` refuses media URLs.
+      See ADR-0004.
 - [ ] No age-based lifecycle rule on the media bucket: any such rule would delete
       live photographs. R2 exposes no versioning control surface, so none is
       configured and `DeleteObject` is a permanent delete.

@@ -36,17 +36,20 @@
 import { ValidationError } from "payload"
 import type { CollectionBeforeOperationHook, PayloadRequest } from "payload"
 
+import { messageLanguage, type MessageLanguage } from "./messages"
+
 /** Hard ceiling of a Logo client mark: 500 KB, i.e. 512,000 bytes (spec #68). */
 export const CLIENT_LOGO_MAX_BYTES = 512_000
 
 /** The only formats a Logo client may be uploaded as. */
 const ALLOWED_MIME_TYPES = ["image/svg+xml", "image/png", "image/webp"] as const
 
-type Language = "fr" | "en"
 type Rule = "size" | "format" | "unsafeSvg"
 
 /** One concrete message per rule per language; French is the fallback. */
-const MESSAGES: Readonly<Record<Rule, Readonly<Record<Language, string>>>> = {
+const MESSAGES: Readonly<
+  Record<Rule, Readonly<Record<MessageLanguage, string>>>
+> = {
   size: {
     fr: "Fichier trop volumineux : 500 Ko maximum (512 000 octets).",
     en: "File too large: 500 KB maximum (512,000 bytes).",
@@ -59,11 +62,6 @@ const MESSAGES: Readonly<Record<Rule, Readonly<Record<Language, string>>>> = {
     fr: "Logo SVG refusé : le fichier contient du code ou des éléments non sûrs (script, gestionnaire d’événements, foreignObject ou URI javascript:).",
     en: "Unsafe SVG rejected: the file contains script, event handler, foreignObject or javascript: URI content.",
   },
-}
-
-/** The admin UI language, French unless it is English. */
-function messageLanguage(language: string | undefined): Language {
-  return typeof language === "string" && language.startsWith("en") ? "en" : "fr"
 }
 
 function reject(message: string): never {

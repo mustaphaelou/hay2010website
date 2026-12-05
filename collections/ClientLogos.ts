@@ -85,6 +85,11 @@ export const ClientLogos: CollectionConfig = {
     // transparent. No `imageSizes` on purpose (spec #68 "Data Model"), so the
     // admin thumbnail is the original upload rather than a named size.
     mimeTypes: ["image/svg+xml", "image/png", "image/webp"],
+    // No external-source uploads: `validateClientLogoUpload` keys on `req.file`
+    // (the size ceiling, declared/actual format and SVG safety), and Payload's
+    // `{ filename, url }` transport never sets it. Refuse the create instead of
+    // storing bytes no rule inspected.
+    pasteURL: false,
     adminThumbnail: ({ doc }) =>
       typeof doc.url === "string" && doc.url.length > 0 ? doc.url : null,
   },

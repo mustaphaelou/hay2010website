@@ -432,6 +432,14 @@ export interface MediaRights {
 export interface MediaRecord {
   readonly id: MediaId
   readonly src?: string
+  /**
+   * The largest stored derivative (the collection's `hero` size, 1920 px wide),
+   * when one exists. The full-bleed hero renders it as-is instead of asking the
+   * Next image optimizer for a resized copy: the optimizer's cache keeps serving
+   * withdrawn bytes after a revocation (ADR-0004), so media must not pass
+   * through it. Falls back to `src` when the upload was smaller than that size.
+   */
+  readonly srcLarge?: string
   readonly alt: string
   readonly width?: number
   readonly height?: number

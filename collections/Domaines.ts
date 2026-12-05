@@ -21,6 +21,7 @@ import {
   canAccessAdmin,
   deleteDeveloperOnly,
   developerOnlyField,
+  isDeveloper,
   readPublishedOrStaff,
   updateContent,
 } from "../access/roles"
@@ -111,7 +112,7 @@ export const Domaines: CollectionConfig = {
     admin: canAccessAdmin,
     read: readPublishedOrStaff,
     // Creating or removing a domain is a structural change: developer only.
-    create: ({ req: { user } }) => user?.role === "developer",
+    create: isDeveloper,
     update: updateContent,
     delete: deleteDeveloperOnly,
   },

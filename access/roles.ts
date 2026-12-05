@@ -24,23 +24,33 @@ export type Role = "developer" | "owner" | "editor"
 /** Structural view of an authenticated user; the generated `User` fits. */
 interface RoleHolder {
   role?: Role
+  /** The auth collection's revocation switch (`collections/Users.ts`). */
+  active?: boolean | null
 }
 
 /**
  * Normalise `req.user.role` to a known role (or `null`). A user document with
  * an unknown/missing role is treated as unauthenticated for content decisions:
  * fail closed rather than guess.
+ *
+ * A deactivated account is not a staff member either. `beforeLogin` refuses it
+ * a new session and the deactivation hook clears its server-side sessions, but
+ * this check is the last line: a token minted before the switch was flipped
+ * must never reach a capability predicate.
  */
 export function userRole(user: unknown): Role | null {
-  const role = (user as RoleHolder | null | undefined)?.role
+  const holder = user as RoleHolder | null | undefined
+  if (holder?.active === false) return null
+  const role = holder?.role
   return role === "developer" || role === "owner" || role === "editor" ? role : null
 }
 
-/** Any signed-in staff member may open the admin panel. */
-export const canAccessAdmin = ({ req }: { req: PayloadRequest }): boolean => Boolean(req.user)
+/** Any signed-in, active staff member may open the admin panel. */
+export const canAccessAdmin = ({ req }: { req: PayloadRequest }): boolean =>
+  userRole(req.user) !== null
 
-/** Staff-only read: every authenticated role, nobody anonymous. */
-export const isStaff: Access = ({ req: { user } }) => Boolean(user)
+/** Staff-only read: every active authenticated role, nobody anonymous. */
+export const isStaff: Access = ({ req: { user } }) => userRole(user) !== null
 
 /** Developer-only: accounts, rights clearance, permanent deletion. */
 export const isDeveloper: Access = ({ req: { user } }) => userRole(user) === "developer"
@@ -80,7 +90,9 @@ export const canCreateContent: Access = ({ req: { user } }) => userRole(user) !=
  * draft documents.
  *
  * Do not rely on this constraint for publish control: it only decides which
- * documents are updatable. `preventEditorPublish` is the enforcement.
+ * documents are updatable, and Payload resolves it against the *latest version*,
+ * so a draft version over a published row satisfies it. `preventEditorPublish`
+ * is the enforcement, and it reads the stored row.
  */
 export const updateContent: Access = ({ req: { user } }) => {
   const role = userRole(user)
@@ -114,23 +126,22 @@ export const ownerOrDeveloperField: FieldAccess = ({ req: { user } }) => {
 /**
  * Field access for a media rights decision (content model §7.1).
  *
- * The owner may only set a rights status on a company-owned image with no
- * identifiable people and no client marks; the developer may set any rights
- * field. `data` is the incoming (delta) update, `doc` the stored document, so
- * the decision is made on the merged effective record — otherwise an owner
- * could clear a restricted image by omitting the restricted field.
+ * The owner may only set a rights status on a **stored** company-owned image
+ * with no identifiable people and no client marks; the developer may set any
+ * rights field. The decision reads `doc`, the stored document, and never the
+ * incoming delta: `rightsBasis` is developer-only (`collections/Media.ts`), so
+ * merging `data` here would let the request that asks for clearance supply the
+ * evidence the clearance is supposed to rest on. On create there is no stored
+ * record, so an owner cannot clear a new upload in one step.
  */
-export const ownerMayClearRights: FieldAccess = ({ req: { user }, data, doc }) => {
+export const ownerMayClearRights: FieldAccess = ({ req: { user }, doc }) => {
   const role = userRole(user)
   if (role === "developer") return true
   if (role !== "owner") return false
-  const merged: Record<string, unknown> = {
-    ...((doc ?? {}) as Record<string, unknown>),
-    ...((data ?? {}) as Record<string, unknown>),
-  }
+  const stored = (doc ?? {}) as Record<string, unknown>
   return (
-    merged.rightsBasis === "company-owned" &&
-    merged.peoplePresent !== true &&
-    merged.clientMarks !== true
+    stored.rightsBasis === "company-owned" &&
+    stored.peoplePresent !== true &&
+    stored.clientMarks !== true
   )
 }
