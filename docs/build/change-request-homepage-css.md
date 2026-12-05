@@ -18,7 +18,7 @@ Status: **applied on the working tree, uncommitted**, against `main` @ `bd98040`
 `npm test` (six scenarios), `npm run typecheck` and `npm run lint` pass on this
 tree; no test was changed by this pass.
 
-**No row is added to `docs/cdc/deviation-register.md`.** The CDC's structure is
+**This pass adds no row to the retired CDC deviation register.** The CDC's structure is
 untouched: the seven sections keep their order, their headings, their copy and
 their gates, no route is added or removed, and the palette, the facts register,
 the legal copy and the SEO metadata are unchanged. What this pass changes is

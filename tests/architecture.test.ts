@@ -605,22 +605,34 @@ describe("documentation integrity (#46/#55)", () => {
     expect(secondAdr, "ADR-0002 must exist").not.toEqual([])
   })
 
-  it("marks the retired CDC records as explicitly superseded", () => {
-    const retired = [
-      path.join("docs", "adr", "0001-cahier-des-charges-governs-structure.md"),
+  it("keeps the superseded CDC record in ADR-0001 only", () => {
+    // The CDC working records were retired on 2026-12-05. ADR-0001 is the one
+    // historical decision record that survives, and it must still name the ADR
+    // that superseded it. The comparison matrix and the deviation register
+    // must not come back into the active documentation tree.
+    const retained = path.join(
+      "docs",
+      "adr",
+      "0001-cahier-des-charges-governs-structure.md"
+    )
+    const text = readFileSync(path.join(ROOT, retained), "utf8").toLowerCase()
+    expect(
+      text.includes("superseded"),
+      "ADR-0001 must carry its supersession marker"
+    ).toBe(true)
+    expect(
+      text.includes("0002"),
+      "ADR-0001 must name the superseding ADR-0002"
+    ).toBe(true)
+
+    for (const removed of [
       path.join("docs", "spec", "cahier-vs-spec.md"),
       path.join("docs", "cdc", "deviation-register.md"),
-    ]
-    for (const file of retired) {
-      const text = readFileSync(path.join(ROOT, file), "utf8").toLowerCase()
+    ]) {
       expect(
-        text.includes("superseded") || text.includes("supersession"),
-        `${file} must carry an explicit supersession marker`
-      ).toBe(true)
-      expect(
-        text.includes("0002"),
-        `${file} must name the superseding ADR-0002, not merely say "superseded"`
-      ).toBe(true)
+        existsSync(path.join(ROOT, removed)),
+        `${removed} was retired on 2026-12-05 and must stay removed`
+      ).toBe(false)
     }
   })
 

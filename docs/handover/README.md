@@ -26,7 +26,7 @@ Références de décision utiles : [Référentiel éditorial](../spec/referenti
 [glossaire domaine racine](../../GLOSSARY.md), `docs/content/content-model.md` (modèle de contenu et UX du back-office),
 `docs/company/facts-register.md` (faits publiables et actions de l’**Administrateur**),
 `docs/legal/cndp-filings-launch-compliance.md` (déclarations et jalons de lancement),
-`docs/cdc/deviation-register.md` (document historique, supplanté par ADR-0002),
+`docs/adr/0001-cahier-des-charges-governs-structure.md` (décision historique, supplantée par ADR-0002),
 `docs/hosting/deployment-decision.md` (hébergement et propriété).
 
 ## 2. Comment vérifier la remise (depuis un dépôt propre)

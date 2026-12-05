@@ -4,7 +4,7 @@
 
 **Origine :** rédigé dans le dépôt à partir de la spécification [#46](https://github.com/mustaphaelou/hay2010website/issues/46) et de ses récits utilisateur. Aucun document source externe n'est joint : le présent fichier est l'artefact de référence, pas la copie d'un cahier des charges.
 
-**Vocabulaire :** les termes employés ici sont ceux du [glossaire domaine racine](../../GLOSSARY.md). La gouvernance de la preuve est ratifiée par l'[ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md). Les documents historiques ([comparaison cahier des charges / spécification](cahier-vs-spec.md), [registre des écarts](../cdc/deviation-register.md)) sont conservés à titre documentaire et ne font plus autorité.
+**Vocabulaire :** les termes employés ici sont ceux du [glossaire domaine racine](../../GLOSSARY.md). La gouvernance de la preuve est ratifiée par l'[ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md). Les documents historiques du cahier des charges (comparaison et registre des écarts) ont été retirés du dépôt le 2026-12-05 ; l'[ADR-0001](../adr/0001-cahier-des-charges-governs-structure.md) conserve la trace de la décision supplantée.
 
 ---
 
@@ -244,5 +244,4 @@ Garde-fous de la loi 88-13 : aucune fonctionnalité de journal — pas d'auteur,
 
 - [Glossaire domaine racine](../../GLOSSARY.md)
 - [ADR-0002 — Référentiel éditorial et gouvernance de la preuve par l'Administrateur](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md)
-- [Comparaison cahier des charges / spécification (historique)](cahier-vs-spec.md)
-- [Registre des écarts au cahier des charges (historique)](../cdc/deviation-register.md)
+- [ADR-0001 — Cahier des charges (supplanté par ADR-0002)](../adr/0001-cahier-des-charges-governs-structure.md)
