@@ -57,6 +57,18 @@ page deletes nothing: the record and its file stay in the library.
   while the object exists — but it does not make a later **deletion** visible.
   The rule therefore only becomes safe with a purge path; until then the media
   host must bypass the edge cache rather than receive a long TTL.
+- **The site's image optimizer must not hold media either.** Next's image
+  optimizer persists derived bytes under `.next/cache/images` and, when the
+  upstream later 404s, still serves the stale entry and re-persists it
+  (`server/response-cache` in 16.4.6). No application hook can evict that copy,
+  so routing a photograph through `/_next/image` would leave it retrievable from
+  this origin after its objects were deleted. Media is therefore rendered with
+  `unoptimized` and the media host is not an allow-listed remote pattern: the
+  optimizer refuses those URLs before it fetches, and the hero serves the stored
+  1920 px derivative directly. The cost is deliberate — one full-bleed image
+  loses per-viewport re-encoding in exchange for a withdrawal that reaches every
+  copy this application controls. Re-enabling optimization for media requires a
+  purge path that covers that derivative cache too.
 - **The edge is not the bucket.** A Cache Rule can keep serving a photograph
   that was fetched before its object was deleted, until the edge entry expires
   or is purged. The origin deletion this ADR mandates is necessary but not
@@ -69,4 +81,4 @@ page deletes nothing: the record and its file stay in the library.
   still answered `200` with `cf-cache-status: HIT` and the default
   `cache-control: max-age=14400`; the edge entry, not the bucket, held the
   bytes. The proposed 1-year Cache Rule is therefore withheld until a purge
-  path exists.
+  path exists, and `scripts/setup-r2.sh` now instructs a Bypass-cache rule.

@@ -120,6 +120,7 @@ interface RestJob {
   slug: string
   openingStatus: string
   applicationEmail?: string | null
+  summary?: string | null
   _status?: string
 }
 
@@ -127,6 +128,8 @@ interface RestMedia {
   id: number
   filename: string
   rightsStatus: string
+  rightsBasis?: string | null
+  rightsReference?: string | null
   url?: string
   sizes?: Record<string, { url?: string }>
 }
@@ -370,6 +373,29 @@ async function findMedia(filename: string): Promise<RestMedia> {
   const found = media.find((record) => record.filename === filename)
   if (!found) throw new Error(`Seeded media ${filename} not found`)
   return found
+}
+
+/**
+ * Upload a real image through the REST multipart contract the admin form uses
+ * (`_payload` = JSON document data, `file` = the Blob). The rights tests need
+ * actual bytes because `media` is an upload collection; the bytes are the valid
+ * 1×1 PNG the Logo client suite already uses, so no binary fixture is checked in.
+ */
+async function uploadMediaAs(
+  session: Session,
+  filename: string,
+  data: Record<string, unknown>
+): Promise<Response> {
+  const form = new FormData()
+  form.set("_payload", JSON.stringify(data))
+  const bytes = new Uint8Array(PNG_BYTES.byteLength)
+  bytes.set(PNG_BYTES)
+  form.set("file", new Blob([bytes], { type: "image/png" }), filename)
+  return fetch(`${BASE_URL}/api/media`, {
+    method: "POST",
+    headers: headers(session),
+    body: form,
+  })
 }
 
 /* ------------------------------------------------------------------------- *
@@ -1056,6 +1082,169 @@ describe("the owner edits, publishes and unpublishes content", () => {
       ).toBe(200)
     }
   })
+
+  it("refuses an editor write that would unpublish a live document", async () => {
+    // The dangerous state is routine: the main row is published while the newest
+    // version is a draft, which is what an owner "Save draft" over a live page
+    // leaves behind. Payload resolves the editor's update constraint against that
+    // version, so a plain PATCH used to write the live row and turn it draft.
+    const created = await rest(developer, "/api/jobs", {
+      method: "POST",
+      body: {
+        title: "Contrôle sécurité — page publiée avec brouillon",
+        slug: "controle-securite-page-publiee",
+        openingStatus: "open",
+        contractType: "CDI",
+        summary: "Version publiée.",
+        _status: "draft",
+      },
+    })
+    expect([200, 201]).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestJob }>(created)
+
+    try {
+      const publish = await rest(developer, `/api/jobs/${doc.id}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(publish.status).toBe(200)
+
+      const draftOverPublished = await rest(
+        owner,
+        `/api/jobs/${doc.id}?draft=true`,
+        {
+          method: "PATCH",
+          body: {
+            summary: "Brouillon du propriétaire au-dessus de la page publiée.",
+          },
+        }
+      )
+      expect(draftOverPublished.status).toBe(200)
+
+      const refused = await rest(editor, `/api/jobs/${doc.id}`, {
+        method: "PATCH",
+        body: { summary: "Édition contributeur interdite." },
+      })
+      expect(refused.status, "an editor may not write a live row").toBe(403)
+
+      const stored = await rest(developer, `/api/jobs/${doc.id}`)
+      const after = await restJson<RestJob>(stored)
+      expect(after._status, "the live row must stay published").toBe(
+        "published"
+      )
+      expect(after.summary).not.toBe("Édition contributeur interdite.")
+    } finally {
+      expect(
+        (await rest(developer, `/api/jobs/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
+    }
+  })
+
+  it("refuses an editor write on a published page global with a pending draft", async () => {
+    // Same pattern on the publishable singletons: the stored global row is
+    // published, the owner's newest version is a draft.
+    const draft = await rest(owner, "/api/globals/contact?draft=true", {
+      method: "POST",
+      body: { seo: { title: "Brouillon propriétaire — page publiée" } },
+    })
+    expect([200, 201]).toContain(draft.status)
+
+    const refused = await rest(editor, "/api/globals/contact", {
+      method: "POST",
+      body: { seo: { title: "Édition contributeur interdite" } },
+    })
+    expect(refused.status, "an editor may not write a live global").toBe(403)
+
+    const stored = await getGlobal<GlobalSeo & { _status?: string }>(
+      developer,
+      "contact"
+    )
+    expect(stored._status, "the stored global must stay published").toBe(
+      "published"
+    )
+    expect(stored.seo.title ?? "").not.toBe("Édition contributeur interdite")
+  })
+})
+
+describe("a deactivated account loses sign-in and its live session", () => {
+  const email = "compte-desactive@hay2010.test"
+  const password = "Desactive-Test-2010!"
+
+  interface RestUser {
+    id: number
+    active?: boolean | null
+    role?: string
+  }
+
+  /** Local login with an arbitrary account (not one of the seed roles). */
+  async function passwordLogin(): Promise<{
+    status: number
+    token?: string
+  }> {
+    const response = await fetch(`${BASE_URL}/api/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
+      body: JSON.stringify({ email, password }),
+    })
+    const body = (await response.json()) as { token?: string }
+    return { status: response.status, token: body.token }
+  }
+
+  async function me(token: string): Promise<{
+    status: number
+    user?: RestUser | null
+  }> {
+    const response = await fetch(`${BASE_URL}/api/users/me`, {
+      headers: { "Accept-Language": "fr", Authorization: `JWT ${token}` },
+    })
+    const body = (await response.json()) as { user?: RestUser | null }
+    return { status: response.status, user: body.user }
+  }
+
+  it("rejects the login and invalidates the already-issued token", async () => {
+    const created = await rest(developer, "/api/users", {
+      method: "POST",
+      body: {
+        email,
+        name: "Compte désactivé",
+        password,
+        role: "editor",
+        active: true,
+      },
+    })
+    expect([200, 201]).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestUser }>(created)
+
+    try {
+      const first = await passwordLogin()
+      expect(first.status, "an active account must sign in").toBe(200)
+      expect(first.token, "an active account must receive a JWT").toBeTruthy()
+      const session = first.token as string
+      expect((await me(session)).user?.role).toBe("editor")
+
+      const deactivate = await rest(developer, `/api/users/${doc.id}`, {
+        method: "PATCH",
+        body: { active: false },
+      })
+      expect(deactivate.status).toBe(200)
+
+      const second = await passwordLogin()
+      expect(second.status, "an inactive account must not sign in").toBe(403)
+      expect(second.token, "no token may be issued").toBeUndefined()
+
+      const revoked = await me(session)
+      expect(
+        revoked.user,
+        "the token issued before deactivation must stop working"
+      ).toBeNull()
+    } finally {
+      expect(
+        (await rest(developer, `/api/users/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
+    }
+  })
 })
 
 describe("code-owned constants cannot be edited from the admin", () => {
@@ -1211,6 +1400,152 @@ describe("media without a recorded permission cannot reach published content", (
       (result) => !result.html.includes(PENDING_MEDIA_FILENAME)
     )
     expect(restored.html).not.toContain(PENDING_MEDIA_FILENAME)
+  })
+})
+
+describe("media rights evidence cannot be supplied by the caller", () => {
+  it("rejects a JSON external-source create that would bypass the upload gates", async () => {
+    // Payload 3.94 also accepts `{ filename, url }` as an upload source and
+    // fetches it server-side; `req.file` is never set on that path, so every
+    // beforeOperation gate (size, EXIF strip, logo validation) would be skipped.
+    // The collection now disables that transport, so the create must be refused
+    // before any fetch — the URL never resolves, so only the policy can answer.
+    const response = await rest(developer, "/api/media", {
+      method: "POST",
+      body: {
+        filename: "media-source-externe.png",
+        url: "https://source-externe.invalid/image.png",
+        alt: "Source externe refusée.",
+        rightsBasis: "company-owned",
+        rightsStatus: "pending",
+      },
+    })
+    expect(response.status, "the external-source transport is disabled").toBe(
+      400
+    )
+    expect(JSON.stringify(await restJson(response))).toMatch(
+      /disabled for this collection/i
+    )
+  })
+
+  it("ignores a rights basis and clearance the owner supplies for a licensed image", async () => {
+    const created = await uploadMediaAs(
+      developer,
+      "media-licence-de-test.png",
+      {
+        alt: "Visuel sous licence, en attente de validation des droits.",
+        rightsBasis: "licensed",
+        rightsStatus: "pending",
+        rightsReference: "LIC-CONTRAT-TEST",
+      }
+    )
+    expect([200, 201]).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestMedia }>(created)
+
+    try {
+      // The attack: re-classify the image and declare it cleared in one write.
+      // The owner may not write the basis, and clearance is judged on the stored
+      // record, so neither field may change.
+      const attempt = await rest(owner, `/api/media/${doc.id}`, {
+        method: "PATCH",
+        body: {
+          rightsBasis: "company-owned",
+          rightsStatus: "cleared",
+          rightsReference: "AUTO-DECLARATION-PROPRIETAIRE",
+        },
+      })
+      expect([200, 400]).toContain(attempt.status)
+
+      const stored = await findMedia("media-licence-de-test.png")
+      expect(stored.rightsBasis, "the basis stays the developer's").toBe(
+        "licensed"
+      )
+      expect(stored.rightsStatus, "the image stays pending").toBe("pending")
+      // The reference itself is routine provenance the owner may write (it is
+      // `ownerOrDeveloperField`), which is exactly why it cannot double as the
+      // evidence that permits the clearance: the stored basis and status are.
+      expect(stored.rightsReference).toBe("AUTO-DECLARATION-PROPRIETAIRE")
+
+      // A basis-only write is stripped too: classification is the developer's.
+      const basisOnly = await rest(owner, `/api/media/${doc.id}`, {
+        method: "PATCH",
+        body: { rightsBasis: "company-owned" },
+      })
+      expect([200, 400]).toContain(basisOnly.status)
+      expect(
+        (await findMedia("media-licence-de-test.png")).rightsBasis,
+        "an owner may not reclassify a licensed image"
+      ).toBe("licensed")
+    } finally {
+      expect(
+        (await rest(developer, `/api/media/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
+    }
+  })
+
+  it("stores an owner upload as pending with an unknown basis", async () => {
+    // The owner can upload, but cannot classify the upload: on create the denied
+    // basis falls back to its default and the denied clearance to `pending`.
+    const created = await uploadMediaAs(
+      owner,
+      "media-auto-validation-proprietaire.png",
+      {
+        alt: "Visuel auto-déclaré par le propriétaire.",
+        rightsBasis: "company-owned",
+        rightsStatus: "cleared",
+        rightsReference: "AUTO-AUTORISATION-PROPRIETAIRE",
+      }
+    )
+    expect([200, 201]).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestMedia }>(created)
+
+    try {
+      const stored = await findMedia("media-auto-validation-proprietaire.png")
+      expect(stored.rightsBasis, "no self-declared basis").toBe("unknown")
+      expect(stored.rightsStatus, "no self-declared clearance").toBe("pending")
+    } finally {
+      expect(
+        (await rest(developer, `/api/media/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
+    }
+  })
+
+  it("still lets the owner clear a company-owned image the developer classified", async () => {
+    // The legitimate capability must survive the fix: the developer classifies
+    // the basis, the owner records the clearance and its evidence.
+    const created = await uploadMediaAs(
+      developer,
+      "media-propriete-a-valider.png",
+      {
+        alt: "Visuel interne en attente de validation par l’éditeur.",
+        rightsBasis: "company-owned",
+        rightsStatus: "pending",
+      }
+    )
+    expect([200, 201]).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestMedia }>(created)
+
+    try {
+      const clear = await rest(owner, `/api/media/${doc.id}`, {
+        method: "PATCH",
+        body: {
+          rightsStatus: "cleared",
+          rightsReference: "AUT-PROPRIETAIRE-VALIDATION",
+        },
+      })
+      expect(clear.status).toBe(200)
+
+      const stored = await findMedia("media-propriete-a-valider.png")
+      expect(stored.rightsStatus).toBe("cleared")
+      expect(stored.rightsReference).toBe("AUT-PROPRIETAIRE-VALIDATION")
+    } finally {
+      expect(
+        (await rest(developer, `/api/media/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
+    }
   })
 })
 

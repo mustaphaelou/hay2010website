@@ -67,13 +67,24 @@ export function HomeHero({
         {image ? (
           <>
             <div className="accueil-hero-media pointer-events-none col-start-1 row-start-1">
+              {/*
+                `unoptimized` is a rights control, not a performance choice
+                (ADR-0004): the Next image optimizer keeps derived bytes in
+                `.next/cache/images`, serves a stale copy while its upstream 404s
+                and re-persists it, so a withdrawn photograph would stay
+                reachable from this origin after `purgeOnRevoke`. Serving the
+                stored 1920 px derivative directly keeps every copy of the bytes
+                in the bucket, where revocation can delete it. The media host is
+                also kept out of `images.remotePatterns` for the same reason.
+              */}
               <Image
-                src={image.src}
+                src={image.srcLarge ?? image.src}
                 alt={image.alt}
                 width={image.width}
                 height={image.height}
-                sizes="100vw"
                 loading="eager"
+                fetchPriority="high"
+                unoptimized
                 className="size-full object-cover"
               />
             </div>

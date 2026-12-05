@@ -294,24 +294,28 @@ while true; do
 done
 # ──────────────────────────────────────────────────────────────────────────
 
-# ── Stage 2: edge caching ──────────────────────────────────────────────────
-stage "Cloudflare: cache rule for the media host"
-say "Neither Payload nor the storage adapter sets Cache-Control, so without this"
-say "the CDN re-fetches photographs from the bucket far more often than it must."
-note "Performance only: images already serve correctly. Skip it if you prefer."
+# ── Stage 2: media host cache policy (ADR-0004) ───────────────────────────
+stage "Cloudflare: Bypass-cache rule for the media host"
+say "A withdrawal deletes the objects from the bucket, but neither the edge nor a"
+say "returning browser can be told to forget a cached photograph. Until an"
+say "automatic purge path exists (a zone-scoped purge token, deliberately not part"
+say "of the storage credential), the media host must not be cached at all."
+note "Correctness before edge performance: ADR-0004 withholds any long TTL until"
+note "a withdrawal can purge the URL everywhere. Skip this stage only if you"
+note "accept a withdrawn image staying reachable at the edge."
 open_url "https://dash.cloudflare.com/332c8a7c584294a3c23fe4c7cef0782b/eguidar.com/caching/cache-rules"
 printf '\n'
 step "Click 'Create rule'."
-step "Rule name:  HAY2010 media — long cache"
+step "Rule name:  HAY2010 media — bypass cache"
 step "If incoming requests match… Custom filter expression, field Hostname,"
 step "   operator equals, value:  media.hay2010.eguidar.com"
-step "Cache eligibility:  Eligible for cache"
-step "Edge TTL:  Override origin · 1 year"
-step "Browser TTL:  Override origin · 1 year"
+step "Cache eligibility:  Bypass cache"
 step "Click 'Deploy'."
 printf '\n'
-note "Safe because Payload never overwrites a filename: a collision becomes -1,"
-note "so the bytes behind a given URL never change."
+note "Do NOT set an Edge TTL or a Browser TTL on this rule."
+note "The long-TTL rule an earlier draft proposed is withheld: a stable filename"
+note "does not make a later deletion visible, and no repository path purges the"
+note "edge or the browser after rightsStatus=revoked."
 printf '\n'
 pause "Press Enter once the rule is deployed (or to skip it)."
 # ──────────────────────────────────────────────────────────────────────────

@@ -92,7 +92,7 @@ lib/payload/rich-text.ts           Lexical paragraphs ⇄ plain paragraphs (seed
 lib/payload/revalidate.ts          publish hooks: revalidatePath/revalidateTag(tag, "max")
 lib/payload/storage.ts             S3/R2 options with local-disk fallback
 lib/payload/media-storage.ts       stored-key map + delete-on-revocation hook
-lib/payload/media-host.ts          build-time public media host (next/image allow-list)
+lib/payload/media-host.ts          public media origin pin (docs + architecture tests)
 lib/payload/image-metadata.ts      EXIF strip / orientation, before Payload generates sizes
 lib/payload/upload-limits.ts       20 MB upload ceiling, before Payload decodes the image
 lib/payload/seed-accounts.ts       dev/test account identities (shared with test:cms)
@@ -506,12 +506,14 @@ field is developer-only.
   and the edge cache can still serve a URL fetched before withdrawal until its
   TTL expires). The local S3 server proves the adapter and hooks, not
   Cloudflare's bucket.
-- `next/image` receives relative same-origin URLs for the local-disk fallback
-  (the provider normalises `serverURL`-absolute URLs); R2 public URLs stay
-  absolute, so `next.config.ts` must allow-list the media host through
-  `images.remotePatterns`. That host is the build-time constant in
-  `lib/payload/media-host.ts` — it cannot be read from `S3_PUBLIC_URL`, because
-  the Dockerfile scrubs every `S3_*` before `npm run build`.
+- **Media never passes through `next/image`.** `next.config.ts` keeps both image
+  allow lists empty, and the hero renders the stored 1920 px derivative with
+  `unoptimized` (ADR-0004): the optimizer would persist a derived copy under
+  `.next/cache/images` that survives the object's deletion and that no hook can
+  evict. The public origin is still the build-time constant in
+  `lib/payload/media-host.ts` (it cannot be read from `S3_PUBLIC_URL`, because
+  the Dockerfile scrubs every `S3_*` before `npm run build`), pinned so the
+  operator template, the runtime origin and the docs cannot drift apart.
 - **Withdrawing an image deletes its objects.** `rightsStatus: revoked` purges
   the original and every generated size (`purgeOnRevoke`, a `beforeChange` hook),
   because `disablePayloadAccessControl: true` leaves no Payload route able to

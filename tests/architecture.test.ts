@@ -1038,11 +1038,11 @@ describe("production Compose stack (#76)", () => {
  * Object storage architecture (ADR-0004).
  *
  * Three artifacts must agree on one public media origin, and nothing in the
- * repository may still advertise the abandoned `hay2010.ma` host: `next/image`
- * needs the hostname at **build** time, `S3_PUBLIC_URL` needs it at **runtime**,
- * and the operator template documents it for humans. A drift between the three
- * breaks image rendering without breaking the build, which is the worst failure
- * mode available.
+ * repository may still advertise the abandoned `hay2010.ma` host: the hero
+ * renders an absolute URL from the bucket, `S3_PUBLIC_URL` supplies it at
+ * **runtime**, and the operator template documents it for humans. A drift
+ * between them breaks image rendering without breaking the build, which is the
+ * worst failure mode available.
  */
 describe("object storage architecture (ADR-0004)", () => {
   function readText(relativePath: string): string {
@@ -1054,17 +1054,38 @@ describe("object storage architecture (ADR-0004)", () => {
     expect(MEDIA_PUBLIC_ORIGIN).toBe(`https://${MEDIA_PUBLIC_HOST}`)
   })
 
-  it("allow-lists exactly that host for next/image", () => {
+  /**
+   * Withdrawal must reach every copy the application controls. Next's image
+   * optimizer is one of those copies: it persists derived bytes under
+   * `.next/cache/images`, serves a stale entry while a background revalidation
+   * 404s, and re-persists it on that error (server/response-cache). No hook can
+   * evict it, so the only control that holds is to keep the media host out of
+   * the optimizer entirely and serve the stored derivative directly.
+   */
+  it("keeps the media host out of the Next image optimizer", () => {
     const config = readText("next.config.ts")
     expect(
       config,
-      "an absolute R2 URL handed to next/image needs a remotePatterns entry"
-    ).toContain("remotePatterns")
-    expect(config).toContain("hostname: MEDIA_PUBLIC_HOST")
+      "no remote image host may be optimized: that cache survives revocation"
+    ).not.toMatch(/remotePatterns:\s*\[/)
     expect(
       config,
-      "the allow-list must not accept arbitrary query strings on the media host"
-    ).toContain('search: ""')
+      "no local image may be optimized either (local-disk media fallback)"
+    ).toMatch(/localPatterns:\s*\[\s*\]/)
+    expect(
+      config,
+      "the config must state why the optimizer is not used for media"
+    ).toContain("image optimizer")
+
+    const hero = readText("components/home/home-hero.tsx")
+    expect(
+      hero,
+      "the hero must serve the stored derivative as-is"
+    ).toContain("unoptimized")
+    expect(
+      readText("lib/content/providers/cms.ts"),
+      "the seam must expose the stored hero derivative for the unoptimized hero"
+    ).toContain("sizes?.hero")
   })
 
   it("documents the bucket and the public origin in the operator template", () => {
@@ -1156,6 +1177,54 @@ describe("object storage architecture (ADR-0004)", () => {
         "CollectionBeforeOperationHook"
       )
     }
+  })
+})
+
+/**
+ * The operator procedure must match the accepted control (ADR-0004): the media
+ * host bypasses the edge cache until an automatic purge path exists. A wizard
+ * that still instructed a one-year Edge/Browser TTL would defeat a rights
+ * withdrawal at the edge and, worse, in returning visitors' browsers, where no
+ * purge can reach it.
+ */
+describe("operator media cache procedure (ADR-0004)", () => {
+  function readText(relativePath: string): string {
+    return readFileSync(path.join(ROOT, relativePath), "utf8")
+  }
+
+  it("instructs a Bypass-cache rule, never a long TTL, in the setup wizard", () => {
+    const wizard = readText("scripts/setup-r2.sh")
+    expect(wizard, "the media rule must bypass the cache").toMatch(
+      /Bypass cache/i
+    )
+    expect(
+      wizard,
+      "no Edge/Browser TTL override may be instructed"
+    ).not.toMatch(/TTL:\s*Override/i)
+    expect(
+      wizard,
+      "the media host must not be made cache-eligible"
+    ).not.toMatch(/Eligible for cache/i)
+    expect(wizard, "no one-year cache rule may be instructed").not.toMatch(
+      /1 year|one year|31536000/i
+    )
+    expect(wizard, "the rule must cite the decision record").toContain(
+      "ADR-0004"
+    )
+  })
+
+  it("keeps the operator checklist on the bypass rule", () => {
+    const steps = readText("docs/ops/external-steps.md")
+    expect(steps, "the checklist must state the bypass rule").toMatch(
+      /Bypass cache/
+    )
+    expect(steps, "the checklist must cite the decision record").toContain(
+      "ADR-0004"
+    )
+    expect(
+      steps,
+      "the checklist must say the long-TTL rule stays withheld"
+    ).toMatch(/withheld|not attached|never attached/i)
   })
 })
 
