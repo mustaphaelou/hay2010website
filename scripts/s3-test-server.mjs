@@ -172,6 +172,17 @@ export async function startS3TestServer(options = {}) {
         return
       }
 
+      // Drop pending injected failures without touching the stored objects. The
+      // AWS SDK's retry budget is timing-dependent, so a test that injects more
+      // failures than the client happens to consume must be able to clear the
+      // remainder before asserting on the next (real) operation.
+      if (pathname === "/__test/fail-clear" && req.method === "POST") {
+        failNext.clear()
+        res.writeHead(204)
+        res.end()
+        return
+      }
+
       if (pathname === "/__test/fail-next" && req.method === "POST") {
         const operation = url.searchParams.get("operation") ?? ""
         if (!operation) {

@@ -255,9 +255,26 @@ function injectedFailure(operation: "put" | "delete"): Promise<Response> {
   // The purge deletes the original and every size in parallel, and each
   // DeleteObject is retried by the SDK. The failure budget is shared by those
   // concurrent commands, so a handful would be spread thin enough that every
-  // key eventually succeeds. 20 exhausts the retry budget for all of them.
+  // key eventually succeeds. 20 is enough to fail every key; whatever the
+  // client does not consume is cleared by `clearInjectedFailures` before the
+  // next real operation, because the exact retry count is timing-dependent.
   url.searchParams.set("count", "20")
   return fetch(url, { method: "POST" })
+}
+
+/**
+ * Drop whatever injected failures the SDK's retries did not consume.
+ *
+ * The failure budget is consumed by the client's retry attempts, and how many
+ * attempts actually happen is timing-dependent (observed once on the ARM CI
+ * runner). Without this, the leftover budget would fail the *next* real delete
+ * and the assertion after it would report a phantom purge failure.
+ */
+async function clearInjectedFailures(): Promise<void> {
+  const response = await fetch(`${S3_URL}/__test/fail-clear`, {
+    method: "POST",
+  })
+  expect(response.status, "the failure budget must be clearable").toBe(204)
 }
 
 /**
@@ -477,6 +494,8 @@ describe("R2 object lifecycle (#86)", () => {
     for (const key of keys) {
       expect(await objectExists(key), `${key} must remain until the purge succeeds`).toBe(true)
     }
+
+    await clearInjectedFailures()
 
     // Cleaning up through the normal delete path exercises the plugin's own
     // afterDelete purge once the injected failure has been consumed.
