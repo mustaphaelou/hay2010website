@@ -2,8 +2,8 @@
 
 This register proposes consolidating the per-page copy contract into
 `lib/site/page-context.ts`. It covers **architectural refactors only**: it is not
-a CDC deviation, so it does not belong in `docs/cdc/deviation-register.md`
-(whose preamble limits itself to divergences the CDC speaks to).
+a CDC deviation, so it would not have belonged in the retired CDC deviation
+register (whose preamble limited itself to divergences the CDC speaks to).
 
 Authority: `docs/build/content-seam.md` §1 (the single content seam) and
 `docs/seo/seo-metadata.md` §3.5 (page copy and fallbacks). Every claim below is

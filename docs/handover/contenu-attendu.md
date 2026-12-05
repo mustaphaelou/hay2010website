@@ -106,7 +106,7 @@ Ces éléments sont des **actions humaines ou externes**, pas des **Preuves docu
 - [ ] relecture juridique des Pages utilitaires légales et des avis ([pages légales](../legal/analytics-consent-legal-pages.md)) ;
 - [ ] audit de la Phase 1 (ticket #33, `docs/build/p1-audit.md`), à lire avant toute ouverture publique.
 
-Les documents historiques ([comparaison](../spec/cahier-vs-spec.md), [registre des écarts](../cdc/deviation-register.md)) sont conservés à titre documentaire et ne font plus autorité depuis [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) : aucune décision nouvelle ne doit s’y appuyer.
+Les documents historiques du cahier des charges ont été retirés du dépôt le 2026-12-05 ; l’[ADR-0001](../adr/0001-cahier-des-charges-governs-structure.md) conserve la décision supplantée et l’[ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) fait autorité : aucune décision nouvelle ne doit s’appuyer sur le cahier des charges.
 
 ---
 

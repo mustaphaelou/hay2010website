@@ -39,7 +39,6 @@ import { GATED_CASE_STUDY_ROUTES, scenario } from "./scenarios"
  *   verified qualification position, no catalogue/grid/filters/detail route);
  * - docs/company/facts-register.md §2.2 (approved reference wording; ONEE
  *   wording only behind the certificate gate), §2.3 and §6 (permissions);
- * - docs/cdc/deviation-register.md DEV-001 (credentials-led launch);
  * - docs/seo/seo-metadata.md §3.3 (title/description, gated variant) and §9
  *   (indexable, canonical, no ItemList/CreativeWork/Review until 3 projects).
  *

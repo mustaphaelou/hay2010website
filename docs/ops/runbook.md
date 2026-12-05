@@ -355,10 +355,9 @@ handover as complete while a line is open.
 | 4 | File **CNDP F-211** (contact) and **F-118** (transfers) before public launch; **F-113** before any CV invitation; **F-214** only if analytics is enabled | Owner submits; developer prepares; counsel reviews | Receipt/authorization reference in the policy and the short notice | [`docs/legal/cndp-filings-launch-compliance.md`](../legal/cndp-filings-launch-compliance.md) §2, §12 |
 | 5 | Create, **send/receive-test** and publish the mailboxes (`contact@`, `donnees@`, `no-reply@`; `recrutement@` after F-113) | Owner (cPanel) + developer | Test evidence in the filing dossier | `contenu-attendu.md`; facts register §8 |
 | 6 | Supply the owner content and evidence per tier (RC extract, both ONEE certificates, permissions, logo ownership, jobs, MHVP) | Owner | Each row of the checklist dated and complete | [`docs/handover/contenu-attendu.md`](../handover/contenu-attendu.md) |
-| 7 | Obtain the **structeur's written sign-off** on the CDC deviation register | Structeur | Signed register | [`docs/cdc/deviation-register.md`](../cdc/deviation-register.md) |
-| 8 | Read the **P1 audit** (#33) before public launch and archive its evidence | Developer + owner | `docs/build/p1-audit.md` | [`docs/build/`](../build/) |
-| 9 | Run a backup **restore test** against the real R2 bucket and the production Postgres major version; record it | Operator | Restore rehearsal record dated | §5 above; `external-steps.md` §4 |
-| 10 | Complete the **contacts** block (names, phones, support channels) in the printed runbook | Owner + developer | Filled block kept outside the repo | §1 above |
+| 7 | Read the **P1 audit** (#33) before public launch and archive its evidence | Developer + owner | `docs/build/p1-audit.md` | [`docs/build/`](../build/) |
+| 8 | Run a backup **restore test** against the real R2 bucket and the production Postgres major version; record it | Operator | Restore rehearsal record dated | §5 above; `external-steps.md` §4 |
+| 9 | Complete the **contacts** block (names, phones, support channels) in the printed runbook | Owner + developer | Filled block kept outside the repo | §1 above |
 
 Re-run the technical verification any time with the commands in
 [`docs/handover/README.md`](../handover/README.md) §2 (repo gate, local fixture site, local CMS, `npm run test:cms`).

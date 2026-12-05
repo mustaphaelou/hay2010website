@@ -772,7 +772,7 @@ Owner decisions that remain open (none block this specification): supply the ver
 - **Cloudflare Turnstile** (WCAG 2.2 AA; siteverify, 300 s single-use tokens, `remoteip`, `idempotency_key`, action/hostname checks; CSP; test keys) and **WAF rate limiting** — https://developers.cloudflare.com/turnstile/ , https://developers.cloudflare.com/waf/rate-limiting-rules/ (retrieved 2026-11-09).
 - **Nodemailer SMTP** — https://nodemailer.com/smtp/ ; **law 09-08** — https://www.cndp.ma/wp-content/uploads/2023/11/Loi-09-08-Fr.pdf ; **CNDP procedures** — https://www.cndp.ma/procedures-de-notification-process/ .
 - **WCAG 2.2** — https://www.w3.org/TR/WCAG22/ ; **Next.js 16.4.3 bundled docs** (forms, Server Actions, data security, CSP) read from `node_modules/next/dist/docs/` on 2026-11-09.
-- [Careers research](../research/hay2010-company-activity-and-careers.md), [SEO and `JobPosting`](../seo/seo-metadata.md) §5.9, [hosting decision](../hosting/deployment-decision.md), [deviation register](../cdc/deviation-register.md) DEV-003.
+- [Careers research](../research/hay2010-company-activity-and-careers.md), [SEO and `JobPosting`](../seo/seo-metadata.md) §5.9, [hosting decision](../hosting/deployment-decision.md), [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) (gouvernance de la preuve).
 
 Re-check CNDP texts, Cloudflare plan limits and the mail-host SMTP/AV setup before activating any surface.
 
