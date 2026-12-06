@@ -541,4 +541,24 @@ describe("Logo client upload validation (#70)", () => {
       "logo-metadonnees.png"
     )
   })
+
+  it("rejects a JSON external-source create that would bypass every upload rule", async () => {
+    // Payload 3.94 also accepts `{ filename, url }` as an upload source and
+    // fetches it server-side; `req.file` is never set on that path, so the 500 KB
+    // ceiling, the format check and the SVG rules would all return early. The
+    // collection now disables that transport, so the create is refused before any
+    // fetch — the URL never resolves, so only the policy can answer.
+    const response = await rest(owner, "/api/client-logos", {
+      method: "POST",
+      body: {
+        name: "Logo source externe",
+        filename: "logo-source-externe.png",
+        url: "https://source-externe.invalid/logo.png",
+      },
+    })
+    expect(response.status, "the external-source transport is disabled").toBe(400)
+    expect(JSON.stringify(await restJson(response))).toMatch(
+      /disabled for this collection/i
+    )
+  })
 })

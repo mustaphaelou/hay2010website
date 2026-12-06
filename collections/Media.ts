@@ -60,6 +60,11 @@ export const Media: CollectionConfig = {
   upload: {
     staticDir: LOCAL_UPLOADS_DIR,
     mimeTypes: ["image/jpeg", "image/png", "image/webp"],
+    // No external-source uploads: Payload also accepts `{ filename, url }` and
+    // fetches the bytes server-side, a transport that never sets `req.file`, so
+    // the size ceiling and the EXIF strip below would both return early. With
+    // this off the create is refused before any fetch.
+    pasteURL: false,
     imageSizes: [
       { name: "thumbnail", width: 400 },
       { name: "card", width: 800 },
@@ -144,7 +149,7 @@ export const Media: CollectionConfig = {
       label: "Droits et autorisations",
       admin: {
         description:
-          "Ces champs décident si l’image peut être publiée. Le développeur valide les autorisations ; le propriétaire peut valider une image interne sans personne ni marque.",
+          "Ces champs décident si l’image peut être publiée. Le développeur classe l’origine des droits et valide les autorisations ; le propriétaire peut valider une image déjà classée « propriété de l’entreprise », sans personne identifiable et sans marque client.",
       },
       fields: [
         {
@@ -159,7 +164,14 @@ export const Media: CollectionConfig = {
             { label: "Fournie par le client", value: "client-supplied" },
             { label: "Inconnue", value: "unknown" },
           ],
-          access: { create: ownerOrDeveloperField, update: ownerOrDeveloperField },
+          // Classification is the developer's evidence, and the owner's
+          // clearance predicate reads it: if the owner could write it, the same
+          // request could supply the fact that authorises the clearance.
+          access: { create: developerOnlyField, update: developerOnlyField },
+          admin: {
+            description:
+              "Classe l’image (propriété de l’entreprise, licence, fournie par le client). Réservé au développeur : c’est la preuve sur laquelle repose la validation des droits.",
+          },
         },
         {
           name: "rightsStatus",
@@ -176,7 +188,7 @@ export const Media: CollectionConfig = {
           access: { create: ownerMayClearRights, update: ownerMayClearRights },
           admin: {
             description:
-              "Seul un média « Validés » peut illustrer une page publiée. Le propriétaire ne peut valider que les images propriété de l’entreprise, sans personne identifiable et sans marque client. « Retirés » supprime définitivement le fichier du stockage public : pour remettre l’image en ligne, téléversez un nouveau fichier et validez de nouveau ses droits.",
+              "Seul un média « Validés » peut illustrer une page publiée. Le propriétaire ne peut valider qu’une image déjà classée « propriété de l’entreprise » par le développeur, sans personne identifiable et sans marque client. « Retirés » supprime définitivement le fichier du stockage public : pour remettre l’image en ligne, téléversez un nouveau fichier et validez de nouveau ses droits.",
           },
         },
         {

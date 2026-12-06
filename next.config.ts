@@ -1,8 +1,6 @@
 import { withPayload } from "@payloadcms/next/withPayload"
 import type { NextConfig } from "next"
 
-import { MEDIA_PUBLIC_HOST } from "./lib/payload/media-host"
-
 /**
  * `output: "standalone"` is only enabled for the Docker image build.
  *
@@ -34,13 +32,16 @@ import { MEDIA_PUBLIC_HOST } from "./lib/payload/media-host"
  * itself is never a source (it is the 200 target). 410s cannot be expressed
  * here and live in `proxy.ts` (§7.3).
  *
- * `images.remotePatterns` is not optional once media lives in object storage:
- * with `S3_BUCKET` set, the CMS provider leaves an upload's URL absolute
- * (`lib/content/providers/cms.ts`, `normalizeMediaUrl`), and `next/image`
- * rejects any host that is not allow-listed here at render time. The hostname
- * is a build-time constant because the Dockerfile scrubs every `S3_*` variable
- * before `npm run build`, so it cannot be read from `S3_PUBLIC_URL`; see
- * `lib/payload/media-host.ts`.
+ * Media is deliberately absent from the image optimizer (ADR-0004). A remote
+ * allow-list here would let `/_next/image` fetch the public bucket and persist
+ * derived bytes under `.next/cache/images`; Next serves a stale entry while its
+ * upstream 404s and re-persists it on that error (`server/response-cache` in
+ * 16.4.6), so no repository control could end the exposure after
+ * `rightsStatus=revoked` deleted the object. With no remote pattern the
+ * optimizer refuses every media URL before it fetches, and
+ * `components/home/home-hero.tsx` renders the stored derivative with
+ * `unoptimized` instead. Do not re-add the media host here without a purge path
+ * that also clears the optimizer cache, including its in-memory response cache.
  */
 
 /** One legacy equivalent kept for value: old path → decided new route. */
@@ -125,20 +126,14 @@ const nextConfig: NextConfig = {
   // advertise its stack (the verification suite asserts its absence).
   poweredByHeader: false,
   images: {
-    // Only the R2 custom domain: `next/image` proxies and re-encodes every
-    // request it accepts, so a wider pattern would turn this app into an open
-    // image proxy for every host that happened to match.
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: MEDIA_PUBLIC_HOST,
-        pathname: "/**",
-        // No query string is ever part of an R2 object URL. Pinning it empty
-        // stops `next/image` accepting an arbitrary `?url=` optimizer payload
-        // from the allow-listed host.
-        search: "",
-      },
-    ],
+    // Neither remote nor local media is optimized (ADR-0004), so both allow
+    // lists are empty. The only `next/image` consumers are the brand logo (an
+    // unoptimized SVG) and the Accueil hero (`unoptimized`); an empty local list
+    // closes the same derived-cache gap for the local-disk fallback, where an
+    // upload URL is root-relative and would otherwise stay optimizable.
+    //
+    // Do not add the media host: the optimizer cache outlives a withdrawal.
+    localPatterns: [],
   },
   // The canonical form has no trailing slash (§2.3). The automatic normaliser
   // is disabled so the explicit legacy slash sources above can answer with a

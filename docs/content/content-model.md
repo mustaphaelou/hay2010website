@@ -293,8 +293,8 @@ Loi 88-13 guardrails: no author field, comments, RSS, categories/tags, recurring
 |---|---|---|
 | `file` | upload | JPG/PNG/WebP, max 20 MB, EXIF stripped; original kept in the bucket. |
 | `alt`, `caption`, `credit` | text (French), required alt | Descriptive alt, no keyword stuffing; caption where the image is itself evidence; credit for licensed work. |
-| `rightsBasis` | select | `company-owned` (site photos owned by HAY2010), `licensed` (commissioned shoot), `client-supplied` (client marks/site), `people-release` (identifiable people), `unknown`. |
-| `rightsStatus` | select `pending` / `cleared` / `revoked` | Publication gate; only the **Administrateur** may set `cleared`, with the matching proof reference. `revoked` hides the image everywhere on the next revalidation. |
+| `rightsBasis` | select | `company-owned` (site photos owned by HAY2010), `licensed` (commissioned shoot), `client-supplied` (client marks/site), `people-release` (identifiable people), `unknown`. Classified by the **developer only**: the owner's clearance predicate reads this stored value, so the request asking for clearance may not supply it. |
+| `rightsStatus` | select `pending` / `cleared` / `revoked` | Publication gate; only the **Administrateur** may set `cleared` on restricted media, with the matching proof reference. The owner may clear only a stored `company-owned` record with no identifiable people and no client marks. `revoked` deletes the objects and hides the image everywhere on the next revalidation. |
 | `rightsReference` | text | Licence, assignment, invoice, site authorization or ownership record. |
 | `peoplePresent`, `releaseStatus`, `releaseReference` | checkbox / select `not-required` / `pending` / `cleared` / text | Any identifiable person requires a specific signed authorization (loi 09-08 art. 1); employee portraits and the gérant need specific written consent, not a generic release. |
 | `clientMarks`, `clientPermission` + `clientPermissionRef` | checkbox + ref | Written client authorization for a client name, mark, site or logo in frame. |

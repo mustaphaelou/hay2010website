@@ -49,6 +49,7 @@ interface RestMedia {
   prefix?: string | null
   width?: number | null
   height?: number | null
+  mimeType?: string | null
   rightsStatus: string
   rightsReference?: string | null
   sizes?: Record<string, RestMediaSize | null> | null
@@ -168,6 +169,29 @@ async function patchHomepage(session: Session, image: number | null): Promise<Re
 }
 
 /**
+ * Poll the public homepage until `predicate` holds.
+ *
+ * The media `afterChange` hook revalidates the route asynchronously, so a PATCH
+ * can return before the next render lands; a bounded poll keeps the assertion
+ * strict without sleeping for a fixed delay.
+ */
+async function waitForHome(predicate: (html: string) => boolean): Promise<string> {
+  let html = await fetchHome()
+  for (let attempt = 0; attempt < 20 && !predicate(html); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    html = await fetchHome()
+  }
+  return html
+}
+
+async function fetchHome(): Promise<string> {
+  const response = await fetch(`${BASE_URL}/`, {
+    headers: { "Accept-Language": "fr" },
+  })
+  return response.text()
+}
+
+/**
  * The object keys one upload owns.
  *
  * This mirrors the storage path the plugin writes: the original plus every
@@ -231,9 +255,26 @@ function injectedFailure(operation: "put" | "delete"): Promise<Response> {
   // The purge deletes the original and every size in parallel, and each
   // DeleteObject is retried by the SDK. The failure budget is shared by those
   // concurrent commands, so a handful would be spread thin enough that every
-  // key eventually succeeds. 20 exhausts the retry budget for all of them.
+  // key eventually succeeds. 20 is enough to fail every key; whatever the
+  // client does not consume is cleared by `clearInjectedFailures` before the
+  // next real operation, because the exact retry count is timing-dependent.
   url.searchParams.set("count", "20")
   return fetch(url, { method: "POST" })
+}
+
+/**
+ * Drop whatever injected failures the SDK's retries did not consume.
+ *
+ * The failure budget is consumed by the client's retry attempts, and how many
+ * attempts actually happen is timing-dependent (observed once on the ARM CI
+ * runner). Without this, the leftover budget would fail the *next* real delete
+ * and the assertion after it would report a phantom purge failure.
+ */
+async function clearInjectedFailures(): Promise<void> {
+  const response = await fetch(`${S3_URL}/__test/fail-clear`, {
+    method: "POST",
+  })
+  expect(response.status, "the failure budget must be clearable").toBe(204)
 }
 
 /**
@@ -454,10 +495,100 @@ describe("R2 object lifecycle (#86)", () => {
       expect(await objectExists(key), `${key} must remain until the purge succeeds`).toBe(true)
     }
 
+    await clearInjectedFailures()
+
     // Cleaning up through the normal delete path exercises the plugin's own
     // afterDelete purge once the injected failure has been consumed.
     expect((await deleteMedia(developer, doc.id)).status).toBe(200)
     createdIds.delete(doc.id)
     for (const key of keys) expect(await objectExists(key)).toBe(false)
+  })
+
+  it("strips EXIF when a JPEG is declared with a non-canonical part type", async () => {
+    // The multipart part type is caller-controlled: busboy lowercases it but does
+    // not canonicalise it, so `application/octet-stream` used to skip the strip
+    // while Payload accepted the bytes as image/jpeg afterwards. The decision now
+    // comes from the bytes, so the same upload is sanitised like any other.
+    const doc = await uploadMedia(
+      developer,
+      "photo-declaree-octet-stream.jpg",
+      exifBytes,
+      "application/octet-stream"
+    )
+
+    const storedOriginal = await readObject(doc.filename)
+    const metadata = await sharp(storedOriginal).metadata()
+    expect(metadata.format).toBe("jpeg")
+    expect(metadata.orientation, "no orientation tag may survive").toBeUndefined()
+    expect(metadata.exif, "no EXIF/GPS block may survive").toBeUndefined()
+
+    // The sanitised buffer is rotated upright exactly like the canonical upload,
+    // and the record reports the detected (canonical) type.
+    expect(doc.width).toBe(2400)
+    expect(doc.height).toBe(1600)
+    expect(doc.mimeType).toBe("image/jpeg")
+  })
+
+  it("canonicalises a declared type that contradicts the bytes", async () => {
+    // The label may disagree with the bytes in the other direction too (a JPEG
+    // declared `image/png`). The strip decides from the bytes and writes back the
+    // canonical type, so the record cannot keep advertising a format the stored
+    // file is not — and the EXIF is gone either way.
+    const doc = await uploadMedia(
+      developer,
+      "photo-declaree-png.jpg",
+      exifBytes,
+      "image/png"
+    )
+
+    const storedOriginal = await readObject(doc.filename)
+    const metadata = await sharp(storedOriginal).metadata()
+    expect(metadata.format).toBe("jpeg")
+    expect(metadata.exif, "no EXIF/GPS block may survive").toBeUndefined()
+    expect(doc.mimeType, "the record follows the bytes, not the label").toBe(
+      "image/jpeg"
+    )
+  })
+
+  it("serves media without the image optimizer so a withdrawal leaves no origin copy", async () => {
+    const doc = await uploadMedia(developer, "photo-sans-optimiseur.jpg", plainBytes)
+    const heroUrl = doc.sizes?.hero?.url ?? doc.url
+
+    homepageTouched = true
+    expect((await patchHomepage(owner, doc.id)).status).toBe(200)
+
+    // The hero serves the stored derivative directly: no `/_next/image` request,
+    // so the origin never holds a second copy of the bytes.
+    const attached = await waitForHome((html) => html.includes(heroUrl))
+    expect(attached, "the hero must render the stored derivative").toContain(heroUrl)
+    expect(
+      attached,
+      "media must not be routed through the image optimizer"
+    ).not.toContain("/_next/image")
+
+    // The optimizer refuses the media host outright, so no derivative can be
+    // minted or re-persisted at this origin — before or after a withdrawal.
+    const optimizerUrl = `${BASE_URL}/_next/image?url=${encodeURIComponent(
+      doc.url
+    )}&w=1920&q=75`
+    expect(
+      (await fetch(optimizerUrl)).status,
+      "the optimizer must refuse the media host"
+    ).toBe(400)
+
+    expect(
+      (await patchMedia(developer, doc.id, { rightsStatus: "revoked" })).status
+    ).toBe(200)
+    expect(
+      (await fetch(servedUrl(doc.url))).status,
+      "the withdrawn bytes are gone from the bucket"
+    ).toBe(404)
+    expect(
+      (await fetch(optimizerUrl)).status,
+      "the optimizer still refuses the withdrawn media URL"
+    ).toBe(400)
+
+    expect((await patchHomepage(owner, null)).status).toBe(200)
+    homepageTouched = false
   })
 })

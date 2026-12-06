@@ -35,6 +35,8 @@ import type {
   PayloadRequest,
 } from "payload"
 
+import { userRole } from "../../access/roles"
+
 /** The rights fields of a media record (content model §5.2 `media`). */
 export interface MediaRightsValues {
   readonly rightsStatus?: string | null
@@ -286,10 +288,20 @@ export function publishedGlobalMediaRightsHook(
  * Editor publish lock (content model §4: the editor creates and edits drafts,
  * never publishes).
  *
- * A query constraint on `update` hides the Publish button and scopes which
- * documents are updatable, but an API PATCH with `{ "_status": "published" }`
- * still succeeds; this hook is the enforcement. `Forbidden` is what the REST
- * layer turns into a 403.
+ * `updateContent` is only a Where, and Payload resolves it with
+ * `getLatestCollectionVersion` / `getLatestGlobalVersion`, which re-key it onto
+ * `version._status` + `latest=true` (3.94.2 `versions/getLatest*.js`). A
+ * published row that carries a newer draft version therefore satisfies the
+ * constraint, and a PATCH without `?draft=true` then writes the **stored** row,
+ * refilling `_status` from that draft version (`fields/hooks/beforeValidate`).
+ * The same re-keying means `originalDoc._status` is the version's status, not
+ * the row's, so this lock must never decide on it: the wrapper reads the stored
+ * row and passes its `_status` in.
+ *
+ * The invariant is that an editor write can neither publish nor unpublish:
+ * writing a document that is not stored as a draft is refused, and so is any
+ * write that would change a draft's status. `Forbidden` is what the REST layer
+ * turns into a 403.
  *
  * The rule is shared by collections and globals (#30's page globals are
  * publishable singletons), so the core is a plain function with two thin typed
@@ -297,31 +309,97 @@ export function publishedGlobalMediaRightsHook(
  */
 export function enforceEditorPublishLock({
   data,
-  originalDoc,
   req,
+  storedStatus,
 }: {
   data?: Record<string, unknown> | null
-  originalDoc?: Record<string, unknown> | null
   req: PayloadRequest
+  /**
+   * `_status` of the stored main row (not a version). `undefined` when no row
+   * exists yet (a create, or a global never saved): nothing to unpublish, so the
+   * write is allowed as long as it does not target `published`.
+   */
+  storedStatus?: unknown
 }): void {
-  const role = (req.user as { role?: string } | null | undefined)?.role
-  if (role !== "editor") return
+  // `userRole` is the one role normaliser (access/roles.ts): it also fails closed
+  // for a deactivated account, which the collection predicates already refuse.
+  if (userRole(req.user) !== "editor") return
 
   const target = data?._status
-  const current = originalDoc?._status
-  if (target === "published" || (target === undefined && current === "published")) {
+  // Publishing is never the editor's to do, whatever the write mode.
+  if (target === "published") throw new Forbidden(req.t)
+  // An existing document may only be written while the stored row is still a
+  // draft, and the write must keep it one: the access Where cannot tell a
+  // pending draft version from a draft document.
+  if (
+    storedStatus !== undefined &&
+    (storedStatus !== "draft" || (target !== undefined && target !== "draft"))
+  ) {
     throw new Forbidden(req.t)
   }
 }
 
-/** Collection hook: the editor can never publish a document. */
-export const preventEditorPublish: CollectionBeforeChangeHook = (args) => {
-  enforceEditorPublishLock(args)
-  return args.data
+/**
+ * `_status` of the stored row behind `load`.
+ *
+ * `load` reads the main table (`db.findOne` / `db.findGlobal`), never a version:
+ * that is the whole point of the lock, and the cast keeps the untyped database
+ * row from being mistaken for a Payload document.
+ */
+async function storedStatusOf(
+  load: () => Promise<Record<string, unknown> | null | undefined>
+): Promise<unknown> {
+  const stored = await load()
+  return (stored as { _status?: unknown } | null | undefined)?._status
 }
 
-/** Global hook: the editor can never publish a page singleton. */
-export const preventEditorPublishGlobal: GlobalBeforeChangeHook = (args) => {
-  enforceEditorPublishLock(args)
-  return args.data
+/**
+ * Collection hook: the editor only ever writes a stored draft.
+ *
+ * The stored `_status` is read from the main table, because `originalDoc` is the
+ * latest *version* Payload resolved for the access check.
+ */
+export const preventEditorPublish: CollectionBeforeChangeHook = async ({
+  collection,
+  data,
+  originalDoc,
+  req,
+}) => {
+  const id = (originalDoc as { id?: number | string } | null | undefined)?.id
+  const storedStatus =
+    userRole(req.user) === "editor" && id !== undefined && id !== null
+      ? await storedStatusOf(() =>
+          req.payload.db.findOne({
+            collection: collection.slug,
+            req,
+            where: { id: { equals: id } },
+          })
+        )
+      : undefined
+  enforceEditorPublishLock({
+    data: data as Record<string, unknown> | undefined,
+    req,
+    storedStatus,
+  })
+  return data
+}
+
+/** Global hook: the same lock for the publishable page singletons. */
+export const preventEditorPublishGlobal: GlobalBeforeChangeHook = async ({
+  data,
+  global,
+  req,
+}) => {
+  const storedStatus =
+    userRole(req.user) === "editor"
+      ? await storedStatusOf(() =>
+          req.payload.db.findGlobal({ slug: global.slug, req })
+        )
+      : undefined
+  enforceEditorPublishLock({
+    data: data as Record<string, unknown> | undefined,
+    req,
+    storedStatus,
+  })
+  return data
 }
