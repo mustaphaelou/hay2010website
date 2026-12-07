@@ -2,10 +2,20 @@ import type { Metadata } from "next"
 
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { HomePage } from "@/components/home/home-page"
+import { PortfolioHomePage } from "@/components/home/portfolio-home-page"
 import { getContentSource } from "@/lib/content"
-import type { ContentLink, HeroBlock } from "@/lib/content/types"
+import type {
+  CaseStudyDocument,
+  ContentLink,
+  HeroBlock,
+} from "@/lib/content/types"
 import { getClientLogos } from "@/lib/site/client-logos"
 import { getPublishedDomains } from "@/lib/site/domaines"
+import { isPortfolioHomepageEnabled } from "@/lib/site/homepage-variant"
+import {
+  getFeaturedCaseStudies,
+  resolveCaseStudyMedia,
+} from "@/lib/site/projects"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 import { pageMetadata } from "@/lib/seo"
@@ -43,10 +53,14 @@ export default async function Page() {
   const { page: homepage, seo } = await getPublishedRubriquePage(KEY)
 
   const source = await getContentSource()
-  const [domains, rubriques, clientLogos] = await Promise.all([
+  const portfolio = isPortfolioHomepageEnabled()
+  const [domains, rubriques, clientLogos, projects] = await Promise.all([
     getPublishedDomains(),
     getPublishedRubriques(),
     getClientLogos(),
+    portfolio
+      ? getFeaturedCaseStudies(3)
+      : Promise.resolve<readonly CaseStudyDocument[]>([]),
   ])
 
   const heroBlock =
@@ -66,6 +80,28 @@ export default async function Page() {
   const aProposLink: ContentLink | null = aPropos
     ? { label: aPropos.navLabel, href: aPropos.href }
     : null
+
+  if (portfolio) {
+    // Only cleared covers leave the seam; a project without one renders the
+    // typographic card panel instead of a placeholder image.
+    const covers = await Promise.all(
+      projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
+    )
+    return (
+      <>
+        <PageJsonLd seo={seo} />
+        <PortfolioHomePage
+          page={homepage}
+          domains={domains}
+          heroMedia={heroMedia}
+          aProposLink={aProposLink}
+          clientLogos={clientLogos}
+          projects={projects}
+          covers={covers}
+        />
+      </>
+    )
+  }
 
   return (
     <>

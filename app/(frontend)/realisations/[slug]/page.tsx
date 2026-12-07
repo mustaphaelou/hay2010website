@@ -1,26 +1,69 @@
+import type { Metadata } from "next"
+
+import { ProjectFiche } from "@/components/realisations/project-fiche"
+import { PageJsonLd } from "@/components/seo/page-json-ld"
+import { pageMetadata } from "@/lib/seo"
+import { getPublishedDomains } from "@/lib/site/domaines"
 import { requirePublishedCaseStudy } from "@/lib/site/gates"
+import {
+  getPublishedCaseStudy,
+  projectPageSeo,
+  resolveCaseStudyMedia,
+} from "@/lib/site/projects"
+
+type Params = { readonly slug: string }
 
 /**
- * /realisations/{slug} — the gated named-case-study detail route (ticket #24).
+ * /realisations/{slug} — one published Réalisation (portfolio prototype).
  *
- * The data model for a named case study exists in the seam types
- * (`CaseStudyDocument`, `lib/content/types.ts`), but no record may publish
- * until three approved named case studies exist with their client permission,
- * rights-cleared cover and people releases (realisations strategy §4, content
- * model §5 `projects`). `CASE_STUDIES_LIVE` therefore stays false at P1:
- *
- * - `resolveRouteGate()` closes the family, so `proxy.ts` rewrites every
- *   `/realisations/{slug}` request to the server-rendered branded 404;
- * - `requirePublishedCaseStudy()` is the render-side guard (first statement, per
- *   content-seam §5) for any rendering that bypasses the proxy;
- * - the family is absent from navigation, the footer, the sitemap and every
- *   internal link, and this route renders no content at all.
- *
- * When the family opens, this file becomes the case-study trame — the guard is
- * the only place that decides renderability, so no page copy or sitemap entry
- * can appear before the gate and the permissions do.
+ * The gate is the seam read (`requirePublishedCaseStudy`), not a code constant:
+ * the family opens on the first published project and every record keeps its
+ * client permission and media rights. The page calls the guard in the render
+ * path so a missing record renders the server-side branded 404; metadata only
+ * reads the record and returns a noindex fallback, never `notFound()` — the
+ * metadata pass cannot render the not-found boundary (see the live 404 finding
+ * in docs/analysis/frontend-analysis-2026-12-05.md).
  */
-export default async function Page() {
-  await requirePublishedCaseStudy()
-  return null
+export async function generateMetadata({
+  params,
+}: {
+  readonly params: Promise<Params>
+}): Promise<Metadata> {
+  const { slug } = await params
+  const project = await getPublishedCaseStudy(slug)
+  if (!project) {
+    return {
+      title: "Réalisation introuvable",
+      robots: { index: false, follow: false },
+    }
+  }
+  return pageMetadata(projectPageSeo(project))
+}
+
+export default async function Page({
+  params,
+}: {
+  readonly params: Promise<Params>
+}) {
+  const { slug } = await params
+  const project = await requirePublishedCaseStudy(slug)
+  const [{ cover, gallery }, domains] = await Promise.all([
+    resolveCaseStudyMedia(project),
+    getPublishedDomains(),
+  ])
+  const domainTitles: Record<string, string> = Object.fromEntries(
+    domains.map((domain) => [domain.slug, domain.title])
+  )
+
+  return (
+    <>
+      <PageJsonLd seo={projectPageSeo(project)} />
+      <ProjectFiche
+        project={project}
+        cover={cover}
+        gallery={gallery}
+        domainTitles={domainTitles}
+      />
+    </>
+  )
 }

@@ -42,6 +42,7 @@ import type { Config } from "@/payload-types"
 import type {
   ActualiteDocument,
   CareersChannel,
+  CaseStudyDocument,
   ClientLogo,
   ContentBlock,
   ContentLink,
@@ -886,6 +887,20 @@ export function createCmsContentSource(payload: Payload): ContentSource {
         if (!logoUrl || !name) return []
         return [{ id: String(doc.id), name, logoUrl }]
       })
+    },
+
+    async listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]> {
+      // Prototype scope: the CMS read lands with the project import
+      // (docs/analysis/portfolio-homepage-spec.md §8). Until then the live CMS
+      // deployment keeps the approved fallback and the fiche family stays
+      // closed; the fixture provider is the corpus under review.
+      return []
+    },
+
+    async getPublishedCaseStudy(): Promise<CaseStudyDocument | null> {
+      // Same staging decision as `listPublishedCaseStudies`: no CMS project is
+      // readable until the import script and the media mapping ship.
+      return null
     },
   }
 }

@@ -14,28 +14,14 @@
  *    verifiable today, with no agrément, certification or "entreprise agréée"
  *    claim and no placeholder.
  *
- * 2. **The named-case-study gate.** `/realisations/{slug}` turns on only once
- *    three approved named case studies exist, each with a client permission,
- *    a rights-cleared cover and releases for identifiable people (strategy §4,
- *    content model §5 `projects`). The gate stays code-owned and false, so the
- *    route family returns 404 and appears in no navigation, footer, sitemap or
- *    internal link (content-seam §5).
+ * 2. **The published-project gate.** `/realisations/{slug}` opens on the first
+ *    published project (strategy §7.5, re-baselined 2026-11-28): the seam read
+ *    decides, never a code constant, and each record still carries its client
+ *    permission, rights-cleared cover and people releases. While no project is
+ *    published the route family returns 404 and appears in no navigation,
+ *    footer, sitemap or internal link (content-seam §5).
  */
 import { APPROVED_CLAIMS, type ApprovedClaim } from "@/lib/site/claims"
-
-/**
- * Named-case-study gate (strategy §4, content model §5).
- *
- * False until three approved named case studies exist. Flipping it is a
- * developer change that also needs the per-record lookup and permission checks
- * from #30 — this constant alone must never open the family.
- */
-export const CASE_STUDIES_LIVE = false
-
-/** Is the named-case-study family open? (checked by `resolveRouteGate`). */
-export function caseStudiesLive(): boolean {
-  return CASE_STUDIES_LIVE
-}
 
 /**
  * Honest qualification position while the ONEE claim gate is closed.

@@ -2,14 +2,13 @@
  * Pre-render gate resolution for proxy.ts — pure routing data, no
  * `next/navigation` import, so the proxy bundle stays minimal.
  */
-import { getContentProviderName } from "@/lib/content"
+import { getContentProviderName, getContentSource } from "@/lib/content"
 import {
   DOMAIN_KEYS,
   domainGateOpen,
 } from "@/lib/payload/content-map"
 import { getPublishedDomain, DOMAINES_ROUTE } from "@/lib/site/domaines"
 import { normalisePathname } from "@/lib/site/paths"
-import { caseStudiesLive } from "@/lib/site/realisations"
 import { getPublishState, RUBRIQUES } from "@/lib/site/rubriques"
 
 /** Result of pre-render gate resolution for one pathname. */
@@ -44,9 +43,9 @@ function isChildOf(pathname: string, route: string): boolean {
  * - exact rubrique route → its publish state;
  * - `/domaines-activite/{slug}` → the domain publish state, so unknown and
  *   closed slugs behave identically (404, never a hollow page);
- * - `/realisations/{slug}` → the code-owned named-case-study gate: closed at
- *   every tier until three approved named case studies exist, so the route
- *   family gets the server-rendered branded 404 (content-seam §5);
+ * - `/realisations/{slug}` → the published-project gate: closed while no
+ *   project is published, open with the first one, so the route family gets
+ *   the server-rendered branded 404 until the content exists (content-seam §5);
  * - anything else → `unknown` (not a gate decision: the router's own 404 or a
  *   page guarded by `requirePublished*` handles it).
  */
@@ -82,7 +81,13 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
     }
 
     if (isChildOf(path, REALISATIONS_ROUTE)) {
-      return caseStudiesLive() ? "unknown" : "closed"
+      // The CMS project read and its database-backed gate ship with the
+      // import phase. Until then the family stays closed here: the proxy can
+      // still serve the server-rendered branded 404 without querying the
+      // database from the middleware, whereas the render-side guard would
+      // stream the boundary client-side after metadata has resolved. The
+      // fixture provider opens on the first published project.
+      return "closed"
     }
 
     return "unknown"
@@ -100,11 +105,13 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
   }
 
   if (isChildOf(path, REALISATIONS_ROUTE)) {
-    // When the family opens, per-record publication is a page-level decision:
-    // return `unknown` and let the route guard resolve the record.
-    return caseStudiesLive() ? "unknown" : "closed"
+    // The family opens on the first published project; per-record publication
+    // is then a page-level decision (return `unknown` and let the route guard
+    // resolve the record).
+    const source = await getContentSource()
+    const projects = await source.listPublishedCaseStudies()
+    return projects.length > 0 ? "unknown" : "closed"
   }
 
   return "unknown"
 }
-

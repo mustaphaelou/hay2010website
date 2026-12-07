@@ -1,9 +1,19 @@
 import type { Metadata } from "next"
 
 import { RealisationsPage } from "@/components/realisations/realisations-page"
+import { ProjectIndex } from "@/components/realisations/project-index"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
+import type {
+  ContactCtaBlock,
+  CredentialsBlock,
+} from "@/lib/content/types"
 import { pageMetadata } from "@/lib/seo"
 import { getPublishedDomains } from "@/lib/site/domaines"
+import { isPortfolioHomepageEnabled } from "@/lib/site/homepage-variant"
+import {
+  getPublishedCaseStudies,
+  resolveCaseStudyMedia,
+} from "@/lib/site/projects"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 
 /**
@@ -36,11 +46,55 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata(seo)
 }
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ readonly domaine?: string }>
+}) {
   const [{ page, seo }, domains] = await Promise.all([
     getPublishedRubriquePage(KEY),
     getPublishedDomains(),
   ])
+
+  if (isPortfolioHomepageEnabled()) {
+    const { domaine } = await searchParams
+    const allProjects = await getPublishedCaseStudies()
+    const activeDomain =
+      domaine && allProjects.some((project) => project.domains?.includes(domaine))
+        ? domaine
+        : null
+    const projects = activeDomain
+      ? allProjects.filter((project) =>
+          project.domains?.includes(activeDomain)
+        )
+      : allProjects
+    const covers = await Promise.all(
+      projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
+    )
+    const contactCta =
+      page.blocks.find(
+        (block): block is ContactCtaBlock => block.kind === "contact-cta"
+      ) ?? null
+    const fallback =
+      page.blocks.find(
+        (block): block is CredentialsBlock => block.kind === "credentials"
+      ) ?? null
+
+    return (
+      <>
+        <PageJsonLd seo={seo} />
+        <ProjectIndex
+          page={page}
+          projects={projects}
+          covers={covers}
+          domains={domains}
+          activeDomain={activeDomain}
+          contactCta={contactCta}
+          fallback={fallback}
+        />
+      </>
+    )
+  }
 
   return (
     <>

@@ -18,12 +18,14 @@ import p3Scenario from "@/content/fixtures/scenarios/p3.json"
 import p1GatesClosedScenario from "@/content/fixtures/scenarios/p1-gates-closed.json"
 import p1RecrutementScenario from "@/content/fixtures/scenarios/p1-recrutement.json"
 import p1HeroImageScenario from "@/content/fixtures/scenarios/p1-hero-image.json"
+import p1PortfolioScenario from "@/content/fixtures/scenarios/p1-portfolio.json"
 
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import { readRuntimeConfig } from "@/lib/runtime-config"
 import type {
   ActualiteDocument,
   CareersChannel,
+  CaseStudyDocument,
   ClientLogo,
   ContentBlock,
   ContentSource,
@@ -47,6 +49,12 @@ interface ScenarioFixture {
   readonly tier: Tier
   readonly rubriques: Readonly<Record<string, PublishState>>
   readonly domains: Readonly<Record<string, PublishState>>
+  /**
+   * Case-study publish gates (portfolio prototype). A project record lives in
+   * `site.json`; it renders only when this scenario publishes its slug, so the
+   * launch corpus keeps zero projects and the approved fallback stays honest.
+   */
+  readonly projects?: Readonly<Record<string, PublishState>>
   readonly jobs?: Readonly<Record<string, PublishState>>
   readonly careers?: CareersChannel
   /**
@@ -95,6 +103,8 @@ interface SiteFixture {
   }[]
   readonly jobs: readonly JobFixture[]
   readonly media: readonly MediaRecord[]
+  /** Case-study records; the scenario decides which of them are published. */
+  readonly projects: readonly CaseStudyDocument[]
 }
 
 /**
@@ -111,6 +121,10 @@ const SCENARIOS: Readonly<Record<string, ScenarioFixture>> = {
   // Test-only hero image corpus (#23): the launch state plus one cleared hero
   // media record, proving the image path without shipping unlicensed imagery.
   "p1-hero-image": p1HeroImageScenario as unknown as ScenarioFixture,
+  // Portfolio prototype corpus: the launch state plus three sample projects,
+  // all published, so cards and fiches can be reviewed before the owner's
+  // document is imported. The records carry no real client name and no photo.
+  "p1-portfolio": p1PortfolioScenario as unknown as ScenarioFixture,
 }
 
 /** The corpus is trusted build data: JSON modules are typed at this boundary. */
@@ -196,6 +210,20 @@ function isJobStillOpen(job: JobFixture, now: number): boolean {
 function compareJobs(a: JobFixture, b: JobFixture): number {
   if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
   return (b.postedAt ?? "").localeCompare(a.postedAt ?? "")
+}
+
+/** Case studies render `featured` first, then the newest published. */
+function compareProjects(a: CaseStudyDocument, b: CaseStudyDocument): number {
+  if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
+  return (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")
+}
+
+/** The published case studies of the active scenario, in display order. */
+function publishedProjects(): readonly CaseStudyDocument[] {
+  const gates = getScenario().projects ?? {}
+  return (SITE.projects ?? [])
+    .filter((project) => gates[project.slug]?.published === true)
+    .sort(compareProjects)
 }
 
 /** Strip the record's internal state before it leaves the seam. */
@@ -293,6 +321,19 @@ const fixtureSource: ContentSource = {
     // Logo client (#68/#69). A scenario must never invent client marks, so the
     // merge gate and a fresh database both render no trust strip at all.
     return []
+  },
+
+  async listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]> {
+    // A project record renders only when the active scenario publishes it:
+    // the launch corpus (p1) publishes none, so the homepage keeps the
+    // approved fallback and the fiche family stays closed.
+    return publishedProjects()
+  },
+
+  async getPublishedCaseStudy(slug: string): Promise<CaseStudyDocument | null> {
+    return (
+      publishedProjects().find((project) => project.slug === slug) ?? null
+    )
   },
 }
 

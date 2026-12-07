@@ -3,6 +3,10 @@ import type { MetadataRoute } from "next"
 import { getContentSource } from "@/lib/content"
 import { absoluteUrl } from "@/lib/seo"
 import { getDomainPath, getPublishedDomains } from "@/lib/site/domaines"
+import {
+  getProjectPath,
+  getPublishedCaseStudies,
+} from "@/lib/site/projects"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 
 /**
@@ -53,6 +57,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   for (const domain of await getPublishedDomains()) {
     entries.push({ url: absoluteUrl(getDomainPath(domain.slug)) })
+  }
+
+  // Published fiches: a project enters the sitemap only when the seam returns
+  // it, so a draft or an anonymous record can never be advertised.
+  for (const project of await getPublishedCaseStudies()) {
+    entries.push({ url: absoluteUrl(getProjectPath(project.slug)) })
   }
 
   return entries

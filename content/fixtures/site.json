@@ -643,5 +643,58 @@
       "closingAt": "2026-02-28"
     }
   ],
+  "projects": [
+    {
+      "slug": "eclairage-public-rabat-sale-2024",
+      "title": "Rénovation de l’éclairage public",
+      "service": "Éclairage public",
+      "domains": ["eclairage-public"],
+      "location": "Rabat-Salé-Kénitra",
+      "year": 2024,
+      "clientName": "Maître d’ouvrage public",
+      "scope": "Remplacement de 320 luminaires et mise en service de 12 armoires de commande.",
+      "body": {
+        "challenge": "Le réseau d’éclairage présentait des pannes récurrentes et une consommation élevée.",
+        "solution": "Étude photométrique, remplacement des luminaires par des LED et reprise des armoires de commande.",
+        "results": "Un éclairage homogène, une maintenance simplifiée et une consommation maîtrisée."
+      },
+      "featured": true,
+      "publishedAt": "2024-11-01"
+    },
+    {
+      "slug": "postes-transformation-kenitra-2023",
+      "title": "Deux postes de transformation",
+      "service": "Postes de transformation",
+      "domains": ["infrastructures-reseaux-electriques"],
+      "location": "Kénitra",
+      "year": 2023,
+      "clientName": "Collectivité locale",
+      "scope": "Fourniture, pose et raccordement de deux postes MT/BT pour un nouveau quartier.",
+      "body": {
+        "challenge": "Le quartier ne disposait pas du raccordement nécessaire à sa mise en service.",
+        "solution": "Génie civil, pose des postes, raccordement HTA et essais de mise en service.",
+        "results": "Deux postes livrés et raccordés, prêts pour le raccordement des abonnés."
+      },
+      "featured": true,
+      "publishedAt": "2023-06-01"
+    },
+    {
+      "slug": "cfo-cfa-casablanca-2024",
+      "title": "Distribution CFO/CFA d’un bâtiment tertiaire",
+      "service": "CFO/CFA",
+      "domains": ["installations-electriques"],
+      "location": "Casablanca",
+      "year": 2024,
+      "clientName": "Client privé",
+      "scope": "Tableaux, câblage et mise en service de la distribution électrique d’un immeuble de bureaux.",
+      "body": {
+        "challenge": "Une distribution à reprendre sans interrompre l’exploitation du bâtiment.",
+        "solution": "Phasage des coupures, pose des tableaux et reprise des câblages CFO/CFA.",
+        "results": "Une installation conforme, documentée et réceptionnée par le maître d’ouvrage."
+      },
+      "featured": false,
+      "publishedAt": "2024-03-01"
+    }
+  ],
   "media": []
 }

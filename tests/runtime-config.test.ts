@@ -33,6 +33,7 @@ describe("fixture-mode defaults", () => {
         mode: "fixture",
         scenario: "p1",
       },
+      portfolioHomepage: false,
       storage: { enabled: false },
     })
   })
