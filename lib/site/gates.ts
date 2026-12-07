@@ -23,8 +23,10 @@
  */
 import { notFound } from "next/navigation"
 
+import type { CaseStudyDocument } from "@/lib/content/types"
 import { getPublishState, getRubrique, type RubriqueEntry } from "@/lib/site/rubriques"
 import { getPublishedDomain } from "@/lib/site/domaines"
+import { getPublishedCaseStudy } from "@/lib/site/projects"
 import type { DomainDocument } from "@/lib/content/types"
 
 /**
@@ -51,19 +53,18 @@ export async function requirePublishedDomain(slug: string): Promise<DomainDocume
 }
 
 /**
- * Render-side gate for the gated named-case-study family `/realisations/{slug}`.
+ * Render-side gate for the named-case-study family `/realisations/{slug}`.
  *
- * The family opens only at three approved named case studies (realisations
- * strategy §4); `CASE_STUDIES_LIVE` is code-owned and false at P1, and no
- * record exists in the P1 corpus. The route is already rewritten to the branded
- * 404 by `proxy.ts` (see `resolveRouteGate`); this guard covers a rendering that
- * bypasses the proxy, exactly like the rubrique/domain guards.
- *
- * Deliberately unconditional: opening the family is not a flag flip — it also
- * needs the per-record lookup and permission validation (#30), so this module
- * has nothing publishable to return until then. Returning `never` keeps the
- * page file honest: no caller can render a case study by accident.
+ * The family opens on the first published project (realisations strategy §7.5,
+ * re-baselined 2026-11-28); the seam read is the only authority, and the proxy
+ * closes the family while the corpus is empty (`resolveRouteGate`). This guard
+ * covers a rendering that bypasses the proxy, exactly like the rubrique/domain
+ * guards, and returns the record the page renders.
  */
-export async function requirePublishedCaseStudy(): Promise<never> {
-  notFound()
+export async function requirePublishedCaseStudy(
+  slug: string
+): Promise<CaseStudyDocument> {
+  const project = await getPublishedCaseStudy(slug)
+  if (!project) notFound()
+  return project
 }

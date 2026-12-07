@@ -393,6 +393,16 @@ export interface CaseStudyDocument {
   readonly title: string
   /** One of the four launch services (the card's service label). */
   readonly service: string
+  /**
+   * Domain slugs the work belongs to (the CMS `services` relation). Used by the
+   * index filters and the fiche's domain tags; optional for anonymous records.
+   */
+  readonly domains?: readonly DomainSlug[]
+  /**
+   * Eligible for the homepage selection (the CMS `featured` flag). The seam
+   * orders featured records first, then the newest published ones.
+   */
+  readonly featured?: boolean
   /** Region by default; a city only when it does not identify the client. */
   readonly location: string
   readonly year: number
@@ -496,4 +506,12 @@ export interface ContentSource {
    * publishes no mark, so the band is omitted rather than placeholdered.
    */
   getClientLogos(): Promise<readonly ClientLogo[]>
+  /**
+   * Published named case studies, `featured` first then newest. `[]` while no
+   * project is published: the homepage then prints the approved fallback and
+   * the fiche family stays closed.
+   */
+  listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]>
+  /** A published case study by slug; `null` when closed or unknown. */
+  getPublishedCaseStudy(slug: string): Promise<CaseStudyDocument | null>
 }
