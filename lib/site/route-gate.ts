@@ -81,10 +81,13 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
     }
 
     if (isChildOf(path, REALISATIONS_ROUTE)) {
-      // The fiche resolves its record at render time (the proxy stays
-      // database-free in CMS mode); the page guard 404s when no project is
-      // published. The family is no longer closed by a code constant.
-      return "unknown"
+      // The CMS project read and its database-backed gate ship with the
+      // import phase. Until then the family stays closed here: the proxy can
+      // still serve the server-rendered branded 404 without querying the
+      // database from the middleware, whereas the render-side guard would
+      // stream the boundary client-side after metadata has resolved. The
+      // fixture provider opens on the first published project.
+      return "closed"
     }
 
     return "unknown"
