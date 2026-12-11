@@ -43,12 +43,12 @@ import config from "../payload.config"
 import type {
   FixtureCorpus,
   FixtureJob,
+  FixturePageDocument,
   FixtureScenario,
 } from "../lib/content/model"
 import type {
   ContentBlock,
   DomainDocument,
-  PageDocument,
   RubriqueKey,
   SectionsBlock,
 } from "../lib/content/types"
@@ -64,9 +64,6 @@ type PayloadClient = Awaited<ReturnType<typeof getPayload>>
 /* ------------------------------------------------------------------------- *
  * Fixture corpus (content/fixtures/site.ts + scenarios/p1.ts)
  * ------------------------------------------------------------------------- */
-
-/** A corpus page: the seam page document without its key. */
-type FixturePageDocument = Omit<PageDocument, "key">
 
 /**
  * Find the first block of a kind in a page document.
@@ -84,11 +81,6 @@ function blockOf<K extends ContentBlock["kind"]>(
       candidate.kind === kind
   )
   return block ?? null
-}
-
-/** Narrow one block of the union to the `sections` block. */
-function isSectionsBlock(block: ContentBlock): block is SectionsBlock {
-  return block.kind === "sections"
 }
 
 /** The code-owned link-target value for an href written in the fixture corpus. */
@@ -376,7 +368,7 @@ function entrepriseData(
   const intro = blockOf(page, "intro")
   const contactCta = blockOf(page, "contact-cta")
   const chapters = (page?.blocks ?? [])
-    .filter(isSectionsBlock)
+    .filter((block): block is SectionsBlock => block.kind === "sections")
     .map((section) => ({
       title: section.title,
       items: withoutIds(

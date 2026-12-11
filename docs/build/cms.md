@@ -435,8 +435,8 @@ with the launch gate state of `content/fixtures/scenarios/p1.ts`:
   The launch corpus has no photography (`content/fixtures/site.ts` `media: []`)
   and the seeded pages never reference these files;
 - the six published page globals (Accueil, À propos, Domaines index,
-  Réalisations, Contact, Carrières) with the decided French copy read from the
-  fixture file;
+  Réalisations, Contact, Carrières) with the decided French copy imported from
+  the fixture corpus module;
 - the five domain records, three published and two code-gated drafts
   (`energies-renouvelables`, `fourniture-equipements`);
 - the three job openings as drafts (no opening is confirmed at launch, matching
@@ -675,8 +675,8 @@ normalised and compared field by field.
 Non-HTTP checks (`tests/cms/schema.test.ts`): no `localization` config at P1; the
 committed migration creates every table (including `client_logos` with
 `_objectkey` and `_order`) and keeps `_objectkey`; the code-owned content map
-matches the rubrique registry (tiers/labels); the seed reads the fixture files
-and uses no raw SQL. Plus the pure object-storage unit checks
+matches the rubrique registry (tiers/labels); the seed imports the fixture
+corpus modules and uses no raw SQL. Plus the pure object-storage unit checks
 (`storage-config.test.ts`) and the live lifecycle checks
 (`media-storage.test.ts`, backed by the loopback S3 server).
 

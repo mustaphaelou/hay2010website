@@ -99,7 +99,7 @@ The P1 row is `Accueil · À propos · Domaines d'activité · Réalisations · 
 
 Five domains are canonical and fixed in code in CDC order; three publish at P1, two are gated: énergies renouvelables et solaire (pending the owner's written perimeter) and fourniture d'équipements et de matériel (pending a catalogue plus distribution and logo authorisations). CFO/CFA, tableaux and postes de transformation are **prestations** inside the relevant domain, not domains.
 
-The domain page trame is fixed: presentation and needs, confirmed prestations, methods/means/competences, project photos (optional block), associated réalisations (optional block), contact CTA. The current content model does not declare those two optional block kinds (it holds thirteen kinds, none unproduced); Phase 2 would re-add them deliberately. The renderer omits a block whose content is absent; it never fills a placeholder. ONEE agrément wording is a gated claim and appears only once the certificate is on file.
+The domain page trame is fixed: presentation and needs, confirmed prestations, methods/means/competences, project photos (optional block), associated réalisations (optional block), contact CTA. (The current content model does not declare those two optional block kinds; Phase 2 would re-add them deliberately.) The renderer omits a block whose content is absent; it never fills a placeholder. ONEE agrément wording is a gated claim and appears only once the certificate is on file.
 
 ### Réalisations
 

@@ -13,7 +13,7 @@
  * hero, intro, domaines, qualifications, credentials, sections, steps and
  * contact-cta. #25 delivered the À propos page (identity, perimeter,
  * mission/vision/values, compliance). #26 delivered the email-first Contact
- * page (gated channels behind the seam, no form). #27 delivered the Carrières
+ * page (no channel block, no form). #27 delivered the Carrières
  * page document (hero and culture intro only: openings are the jobs records
  * below, never page blocks) and the job records the openings seam filters. #28
  * delivers the two legal utility pages: their identity block and approved copy
