@@ -71,9 +71,12 @@ fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
 `photos`, `associees`, `domaines`, `reperes`, `engagements`, `credentials`,
 `contact-cta`, `sections`, `openings`. **A block is optional**: a renderer omits
 an absent block, it never fills a placeholder (DEV-006). Page tickets may add
-block kinds, but must keep the existing ones working. The `openings` block
-predates the jobs collection: jobs are content documents returned by
-`getOpenJobs()` and rendered inline (below), not a page-document block.
+block kinds, but must keep the existing ones working. The total list lives in
+`CONTENT_BLOCK_KINDS` (`lib/content/model.ts`), asserted both ways against the
+union: adding a kind without inventorying it fails the build in one named
+place. The `openings` block predates the jobs collection: jobs are content
+documents returned by `getOpenJobs()` and rendered inline (below), not a
+page-document block.
 
 `PageDocument` / `DomainDocument` carry `title` and `description` for the page
 h1 and metadata; page tickets add the decided copy, #32 wires metadata.
@@ -145,6 +148,16 @@ content/fixtures/
     p1-recrutement.json      + the F-113 careers mailbox live and openings published
     p1-hero-image.json       P1 + one cleared hero photograph (#23, test-only)
 ```
+
+`lib/content/model.ts` is the corpus contract. `FixtureCorpus` describes the
+shared documents — pages reuse `PageDocument` without its `key`, domains,
+actualités, media and projects reuse the seam document types, and jobs add the
+two corpus-only fields (`status`, `featured`) — while `FixtureScenario`
+describes one gate map, keyed by `RubriqueKey` for rubriques and by slug for
+domains, projects and jobs. The module imports the type leaf with `import type`
+only and carries no runtime import. Until #93 converts the corpus to
+type-checked modules, the provider trusts the JSON into these contracts at its
+import boundary.
 
 A scenario is a **gate map**, not code:
 
