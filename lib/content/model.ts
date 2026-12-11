@@ -70,8 +70,12 @@ const _everyKindIsInventoried: Exclude<
   ? true
   : never = true
 
-/** A page document as the corpus stores it: the seam shape without its key. */
-type CorpusPage = Omit<PageDocument, "key">
+/**
+ * A page document as the corpus stores it: the seam shape without its `key`.
+ * The corpus keys pages by rubrique, so the map key already carries it.
+ * Exported so the corpus modules and the seed share one derivation.
+ */
+export type FixturePageDocument = Omit<PageDocument, "key">
 
 /**
  * A job record as the corpus stores it: the seam's opening record plus the two
@@ -89,7 +93,7 @@ export interface FixtureJob extends JobOpening {
 /** The documents every fixture scenario shares. */
 export interface FixtureCorpus {
   /** Keyed by rubrique; a page with no document is simply absent. */
-  readonly pages: Readonly<Partial<Record<RubriqueKey, CorpusPage>>>
+  readonly pages: Readonly<Partial<Record<RubriqueKey, FixturePageDocument>>>
   readonly domains: readonly DomainDocument[]
   readonly actualites: readonly ActualiteDocument[]
   readonly jobs: readonly FixtureJob[]

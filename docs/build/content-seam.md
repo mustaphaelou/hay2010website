@@ -112,8 +112,9 @@ Identity and navigation constants never become CMS-editable (content model §3).
 registered address are code-owned (`lib/site/company.ts`). The channels the
 facts register has **not** cleared — phone, opening hours, map, social profiles
 — are absent from the content model: no block kind carries them, and the #30
-contact global holds only `intro`, `contactCta`, `sections` and `steps` — it has
-no channel fields at all, so there was never a mapping to a channel block (an
+contact global declares only the content fields `intro`, `contactCta`,
+`sections` and `steps`, plus the global's `title`/`seo` group — it has no
+channel fields at all, so there was never a mapping to a channel block (an
 earlier version of this paragraph claimed one). The contact page renders
 nothing for them: no empty shell, no placeholder. Clearing a channel today is
 a code-owned change; re-adding a content block for it would be a deliberate
@@ -142,6 +143,7 @@ content/fixtures/
     domains: [ { slug, title, description?, blocks: [] } ]   ← the five CDC domains
     actualites: []
     jobs: [ { slug, title, contractType, location, summary, status, postedAt?, closingAt? } ]
+    projects: [ { slug, title, service, domains, location, year, … } ]   ← the three case studies
     media: []
   scenarios/
     p1.ts                    launch state
@@ -150,33 +152,29 @@ content/fixtures/
     p1-gates-closed.ts       P1 with À propos and Éclairage public closed
     p1-recrutement.ts        + the F-113 careers mailbox live and openings published
     p1-hero-image.ts         P1 + one cleared hero photograph (#23, test-only)
+    p1-portfolio.ts          P1 + three sample Réalisations published (prototype)
 ```
 
-`lib/content/model.ts` is the corpus contract. `FixtureCorpus` describes the
-shared documents — pages reuse `PageDocument` without its `key`, domains,
-actualités, media and projects reuse the seam document types, and jobs add the
-two corpus-only fields (`status`, `featured`) — while `FixtureScenario`
-describes one gate map, keyed by `RubriqueKey` for rubriques and by slug for
-domains, projects and jobs. Every corpus module imports the contract with
-`import type` only, so it carries no runtime import and loads under both the
-Payload CLI and the Next bundler. Each module is a default export declared with
-`satisfies` — not a type annotation — which keeps its literal `kind`
-discriminators, so the provider imports the corpus without a cast.
+The corpus modules are TypeScript data whose default exports are checked with
+`satisfies FixtureCorpus` / `satisfies FixtureScenario` from
+`lib/content/model.ts`.
 
-A scenario is a **gate map**, not code:
+A scenario is a **gate map** — data, not behaviour:
 
-```json
-{
-  "tier": "P1",
-  "rubriques": {
-    "accueil": { "published": true },
-    "a-propos": { "published": false, "reason": "…" }
+```ts
+import type { FixtureScenario } from "@/lib/content/model"
+
+export default {
+  tier: "P1",
+  rubriques: {
+    accueil: { published: true },
+    "a-propos": { published: false, reason: "…" },
   },
-  "domains": { "eclairage-public": { "published": true } }
-}
+  domains: { "eclairage-public": { published: true } },
+} satisfies FixtureScenario
 ```
 
-`CONTENT_SCENARIO` selects the file; `scripts/test-http.mjs` builds and starts
+`CONTENT_SCENARIO` selects the module; `scripts/test-http.mjs` builds and starts
 the production app once per scenario. Unknown scenario names throw at startup —
 a gate test must never pass against the wrong corpus.
 
@@ -241,7 +239,7 @@ reuse the same registry for their qualification blocks.
 
 ### Change a gate
 
-Edit the scenario JSON. Nothing else: nav, drawer, footer, internal links,
+Edit the scenario module. Nothing else: nav, drawer, footer, internal links,
 sitemap and the gated route all follow. For a single scenario, re-run
 `TEST_HTTP_SCENARIO=<name> SKIP_BUILD=1 npm test` against the existing build —
 the scenario is a runtime variable, so no rebuild is needed (the gate command
