@@ -10,7 +10,7 @@ never leak through a surface nobody remembered to update.
 
 ```
 proxy.ts ─┐
-pages ────┼─→ lib/content/index.ts ─→ ContentSource ─→ fixture JSON corpus
+pages ────┼─→ lib/content/index.ts ─→ ContentSource ─→ fixture corpus modules
 header ───┤                               └───────────→ Payload CMS (#29, dynamic import)
 drawer ───┤
 footer ───┤
@@ -34,7 +34,7 @@ getContentProviderName(): "fixture" | "cms"
 
 | Env var            | Default   | Meaning                                          |
 | ------------------ | --------- | ------------------------------------------------ |
-| `CONTENT_SOURCE`   | `fixture` | `fixture` (JSON corpus) or `cms` (#29).          |
+| `CONTENT_SOURCE`   | `fixture` | `fixture` (checked-in corpus) or `cms` (#29).     |
 | `CONTENT_SCENARIO` | `p1`      | Fixture gate scenario, see §3. Ignored by `cms`. |
 
 These values are parsed and validated once by `lib/runtime-config.ts` (#79): the
@@ -134,19 +134,19 @@ metadata defaults are code-owned in `lib/legal/metadata.ts` until #32's
 
 ```
 content/fixtures/
-  site.json                  documents shared by every scenario
+  site.ts                    documents shared by every scenario
     pages:   { "<rubriqueKey>": { title?, description?, blocks: [] } }
     domains: [ { slug, title, description?, blocks: [] } ]   ← the five CDC domains
     actualites: []
     jobs: [ { slug, title, contractType, location, summary, status, postedAt?, closingAt? } ]
     media: []
   scenarios/
-    p1.json                  launch state
-    p2.json                  + Moyens, Références, all five domains
-    p3.json                  + Actualités
-    p1-gates-closed.json     P1 with À propos and Éclairage public closed
-    p1-recrutement.json      + the F-113 careers mailbox live and openings published
-    p1-hero-image.json       P1 + one cleared hero photograph (#23, test-only)
+    p1.ts                    launch state
+    p2.ts                    + Moyens, Références, all five domains
+    p3.ts                    + Actualités
+    p1-gates-closed.ts       P1 with À propos and Éclairage public closed
+    p1-recrutement.ts        + the F-113 careers mailbox live and openings published
+    p1-hero-image.ts         P1 + one cleared hero photograph (#23, test-only)
 ```
 
 `lib/content/model.ts` is the corpus contract. `FixtureCorpus` describes the
@@ -154,10 +154,11 @@ shared documents — pages reuse `PageDocument` without its `key`, domains,
 actualités, media and projects reuse the seam document types, and jobs add the
 two corpus-only fields (`status`, `featured`) — while `FixtureScenario`
 describes one gate map, keyed by `RubriqueKey` for rubriques and by slug for
-domains, projects and jobs. The module imports the type leaf with `import type`
-only and carries no runtime import. Until #93 converts the corpus to
-type-checked modules, the provider trusts the JSON into these contracts at its
-import boundary.
+domains, projects and jobs. Every corpus module imports the contract with
+`import type` only, so it carries no runtime import and loads under both the
+Payload CLI and the Next bundler. Each module is a default export declared with
+`satisfies` — not a type annotation — which keeps its literal `kind`
+discriminators, so the provider imports the corpus without a cast.
 
 A scenario is a **gate map**, not code:
 
@@ -190,7 +191,7 @@ simulation cannot emit a 404 URL.
    the trame. Page families outside that module (the legal pages and the gated
    `[slug]` routes) still open with their own `requirePublished*()` guard (§5).
 2. Add `"<rubriqueKey>": { "title": … , "description": …, "blocks": [ … ] }` to
-   `content/fixtures/site.json` with **decided copy only**. The module fails the
+   `content/fixtures/site.ts` with **decided copy only**. The module fails the
    build when the document has no usable title and no description is available
    from the document, the caller or the route's approved default.
 3. The URL joins the sitemap automatically (published + document present).
@@ -200,7 +201,7 @@ simulation cannot emit a 404 URL.
 ### Add a domain
 
 Domains are content documents, never navigation entries: add the object to
-`site.json` and its publish state to each scenario. `listPublishedDomains()`
+`site.ts` and its publish state to each scenario. `listPublishedDomains()`
 and the sitemap pick it up; the `[slug]` route already exists.
 
 A domain document carries `title` (h1/metadata), `summary` (one-line row on the
@@ -226,7 +227,8 @@ reuse the same registry for their qualification blocks.
 
 ### Add a scenario
 
-1. `content/fixtures/scenarios/<name>.json` (copy `p1.json`, change gates).
+1. `content/fixtures/scenarios/<name>.ts` (copy `p1.ts`, change gates; the
+   module's default export `satisfies FixtureScenario`).
 2. Register the name in `lib/content/providers/fixture.ts` (`SCENARIOS` map) and
    add its expectation block in `tests/http/scenarios.ts`.
 3. Add the name to `SCENARIOS` in `scripts/test-http.mjs`.
@@ -275,7 +277,7 @@ but can never open a code-gated one.
 `/carrieres` is a footer-only utility page. Two extra pieces of state come
 through the seam, never from a page branch:
 
-- **Job openings** are content documents (`site.json` → `jobs`, the CMS `jobs`
+- **Job openings** are content documents (`site.ts` → `jobs`, the CMS `jobs`
   collection from #30). A record renders when its publish gate is open and it
   is still open (status open, closing date absent or in the future); the
   provider filters and orders them (`featured` first, then `postedAt`
@@ -519,8 +521,8 @@ seam methods that still return empty (domains, actualités).
   collection is gone. Field names follow `docs/content/content-model.md` §5
   where the delivered trame renders them; the mapping and the trame-specific
   fields are documented in `docs/build/cms.md` §4.
-- **Seed:** `scripts/seed.ts` reproduces `content/fixtures/site.json` with the
-  launch gate state of `content/fixtures/scenarios/p1.json`, idempotently and
+- **Seed:** `scripts/seed.ts` imports `content/fixtures/site.ts` and the
+  launch gate state of `content/fixtures/scenarios/p1.ts`, idempotently and
   through the Local API (`overrideAccess: true`, hooks run).
 - **Parity:** `scripts/parity.mjs` captures the P1 route matrix under both
   providers (statuses, metadata, normalised `<main>` structure/text, header and

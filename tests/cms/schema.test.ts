@@ -12,9 +12,9 @@
  *   `payload.config.ts` stays loadable by the Payload CLI) derives its labels
  *   and tier gates from the one pure rubrique registry, so a tier or label can
  *   never drift silently between the CMS admin and the site navigation;
- * - the seed must reproduce the fixture corpus (it reads
- *   `content/fixtures/site.json` + the `p1` scenario), which is what makes the
- *   parity comparison meaningful.
+ * - the seed must reproduce the fixture corpus (it imports
+ *   `content/fixtures/site.ts` + the `p1` scenario module and reads no JSON),
+ *   which is what makes the parity comparison meaningful.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
@@ -224,10 +224,24 @@ describe("Payload schema (#30)", () => {
     }
   })
 
-  it("seeds the corpus from the fixture files, never invented copy", () => {
+  it("seeds from the imported corpus modules, never from JSON or invented copy", () => {
     const seed = read("scripts/seed.ts")
-    expect(seed).toContain("content/fixtures/site.json")
-    expect(seed).toContain("content/fixtures/scenarios/p1.json")
+    expect(seed, "the seed must import the shared corpus module").toMatch(
+      /from\s+["'][^"']*content\/fixtures\/site["']/
+    )
+    expect(seed, "the seed must import the launch scenario module").toMatch(
+      /from\s+["'][^"']*content\/fixtures\/scenarios\/p1["']/
+    )
+    // The corpus is code: the seed imports it and never re-parses a file.
+    expect(seed, "the seed must not parse JSON").not.toMatch(
+      /\b(?:readFileSync|readFile|JSON\.parse|readJson|readdir)\b/
+    )
+    expect(seed, "the seed must not use the filesystem").not.toMatch(
+      /from\s+["']node:(?:fs|path|url)["']/
+    )
+    expect(seed, "the seed must not reference the old JSON corpus").not.toMatch(
+      /\.json\b/
+    )
     // The seed writes through the Local API, not raw SQL, so hooks run.
     expect(seed).toContain("payload.create")
     expect(seed).not.toMatch(/INSERT\s+INTO/i)

@@ -8,10 +8,9 @@
  * runtime imports, so the development seed can load it outside the Next.js
  * graph and the Payload CLI graph never evaluates it.
  *
- * The fixture corpus is still trusted JSON at this boundary (#93 converts it to
- * type-checked modules); `FixtureCorpus` and `FixtureScenario` are the shapes
- * the provider asserts its imports against, so a corpus typo has one named
- * place to break.
+ * The fixture corpus is code at this boundary (#93): `content/fixtures/*.ts`
+ * are default exports declared with `satisfies FixtureCorpus` /
+ * `satisfies FixtureScenario`, so a corpus typo has one named place to break.
  */
 import type {
   ActualiteDocument,

@@ -2,28 +2,28 @@
  * Fixture provider — the default content source for development, the build
  * gate and the whole HTTP test strategy (spec: "Testing Decisions").
  *
- * It reads a JSON corpus tracked in `content/fixtures/`:
- * - `site.json` holds the documents (pages, domains, actualités, media);
- * - `scenarios/<name>.json` holds every publish gate for one site state.
+ * It imports the type-checked corpus tracked in `content/fixtures/`:
+ * - `site.ts` holds the documents (pages, domains, actualités, media, projects);
+ * - `scenarios/<name>.ts` holds every publish gate for one site state.
  *
  * The scenario is selected by `CONTENT_SCENARIO` (default `p1`). Scenarios are
- * data, never `if` branches in components: opening or closing a gate is a JSON
- * edit. No database, no network, no filesystem access at request time — the
- * corpus is imported statically so it is bundled with the server build.
+ * data, never `if` branches in components: opening or closing a gate is a
+ * corpus edit. No database, no network, no filesystem access at request time —
+ * the corpus is imported statically so it is bundled with the server build.
  *
  * `lib/content/model.ts` declares the model this corpus must satisfy: the total
  * block-kind inventory and the `FixtureCorpus` / `FixtureScenario` contracts.
- * The corpus is still plain JSON (#93 converts it to type-checked modules), so
- * the imports below are trusted into that contract at this boundary.
+ * The corpus modules are code, declared with `satisfies`, so the imports below
+ * are checked into that contract rather than trusted into it.
  */
-import siteFixture from "@/content/fixtures/site.json"
-import p1Scenario from "@/content/fixtures/scenarios/p1.json"
-import p2Scenario from "@/content/fixtures/scenarios/p2.json"
-import p3Scenario from "@/content/fixtures/scenarios/p3.json"
-import p1GatesClosedScenario from "@/content/fixtures/scenarios/p1-gates-closed.json"
-import p1RecrutementScenario from "@/content/fixtures/scenarios/p1-recrutement.json"
-import p1HeroImageScenario from "@/content/fixtures/scenarios/p1-hero-image.json"
-import p1PortfolioScenario from "@/content/fixtures/scenarios/p1-portfolio.json"
+import siteFixture from "@/content/fixtures/site"
+import p1Scenario from "@/content/fixtures/scenarios/p1"
+import p2Scenario from "@/content/fixtures/scenarios/p2"
+import p3Scenario from "@/content/fixtures/scenarios/p3"
+import p1GatesClosedScenario from "@/content/fixtures/scenarios/p1-gates-closed"
+import p1RecrutementScenario from "@/content/fixtures/scenarios/p1-recrutement"
+import p1HeroImageScenario from "@/content/fixtures/scenarios/p1-hero-image"
+import p1PortfolioScenario from "@/content/fixtures/scenarios/p1-portfolio"
 
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import { readRuntimeConfig } from "@/lib/runtime-config"
@@ -52,22 +52,22 @@ import type {
  * launch state — a gate test must never pass against the wrong corpus.
  */
 const SCENARIOS: Readonly<Record<string, FixtureScenario>> = {
-  p1: p1Scenario as unknown as FixtureScenario,
-  p2: p2Scenario as unknown as FixtureScenario,
-  p3: p3Scenario as unknown as FixtureScenario,
-  "p1-gates-closed": p1GatesClosedScenario as unknown as FixtureScenario,
-  "p1-recrutement": p1RecrutementScenario as unknown as FixtureScenario,
+  p1: p1Scenario,
+  p2: p2Scenario,
+  p3: p3Scenario,
+  "p1-gates-closed": p1GatesClosedScenario,
+  "p1-recrutement": p1RecrutementScenario,
   // Test-only hero image corpus (#23): the launch state plus one cleared hero
   // media record, proving the image path without shipping unlicensed imagery.
-  "p1-hero-image": p1HeroImageScenario as unknown as FixtureScenario,
+  "p1-hero-image": p1HeroImageScenario,
   // Portfolio prototype corpus: the launch state plus three sample projects,
   // all published, so cards and fiches can be reviewed before the owner's
   // document is imported. The records carry no real client name and no photo.
-  "p1-portfolio": p1PortfolioScenario as unknown as FixtureScenario,
+  "p1-portfolio": p1PortfolioScenario,
 }
 
-/** The corpus is trusted build data: JSON modules are typed at this boundary. */
-const SITE = siteFixture as unknown as FixtureCorpus
+/** The shared corpus: checked against `FixtureCorpus` by the module itself. */
+const SITE: FixtureCorpus = siteFixture
 
 /** Resolved once per server process; scenarios never change at request time. */
 let resolvedScenario: FixtureScenario | null = null

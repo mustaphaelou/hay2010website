@@ -79,7 +79,7 @@ The suite must pass from an empty `.next`; `npm test` builds it itself.
 > [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md)).
 > The counts below are the shipped fixture scenarios, not the new baseline.
 
-`content/fixtures/scenarios/<name>.json` is a gate map (which rubriques and
+`content/fixtures/scenarios/<name>.ts` is a gate map (which rubriques and
 domains are open), not code. `tests/http/scenarios.ts` holds the matching
 expectations derived from the IA, the SEO sitemap rule and the CDC tiers as they
 were decided when those fixtures shipped — the tiers are a historical input,
