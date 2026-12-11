@@ -22,7 +22,7 @@ Without `PORTFOLIO_HOMEPAGE=1` the approved institutional homepage and index ren
 
 ## What was built
 
-- **Data:** `CaseStudyDocument` gains `domains` and `featured`; the seam gains `listPublishedCaseStudies()` / `getPublishedCaseStudy()`; three sample projects live in `content/fixtures/site.json`, published only by `p1-portfolio`; the sitemap lists published fiches.
+- **Data:** `CaseStudyDocument` gains `domains` and `featured`; the seam gains `listPublishedCaseStudies()` / `getPublishedCaseStudy()`; three sample projects live in `content/fixtures/site.ts`, published only by `p1-portfolio`; the sitemap lists published fiches.
 - **Gate:** the code constant `CASE_STUDIES_LIVE` is gone. `/realisations/{slug}` opens on the first published project (`lib/site/route-gate.ts`, `lib/site/gates.ts`); the fixture gate closes the family while the corpus is empty, and CMS mode resolves the record at render time.
 - **Homepage:** `PortfolioHomePage` — hero → client logos → **Réalisations choisies** (three cards, fallback when empty) → domains → **Ce que nous garantissons** (one-line intro, three repères, three engagements) → contact CTA. New: `ProjectCard`, `HomeSelectedProjects`, `HomeCredibility`.
 - **Index:** `ProjectIndex` — h1, short intro, server-side `?domaine=` tabs from two domains, grid, contact CTA.

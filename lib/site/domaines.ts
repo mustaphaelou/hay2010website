@@ -3,7 +3,7 @@
  *
  * Domains are content documents, not navigation entries (the flat row has no
  * dropdowns). Their five canonical slugs and CDC titles live in the content
- * source (`content/fixtures/site.json` today, the CMS from #30), while the
+ * source (`content/fixtures/site.ts` today, the CMS from #30), while the
  * route pattern is code-owned here.
  *
  * `listPublishedDomains` / `getDomain` already apply the gate inside the

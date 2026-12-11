@@ -474,7 +474,7 @@ export const CLEARED_MAILBOXES = ["contact@hay2010.ma", "donnees@hay2010.ma"]
 
 /**
  * Documented fixture-only exceptions. `p1-recrutement` is the F-113-granted
- * simulation (`content/fixtures/scenarios/p1-recrutement.json`, comment: the
+ * simulation (`content/fixtures/scenarios/p1-recrutement.ts`, comment: the
  * CNDP reference is fictitious on purpose); it must prove the live careers copy
  * path, never ship. Anywhere else these rules are absolute.
  */

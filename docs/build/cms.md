@@ -426,13 +426,13 @@ Implementation notes:
 
 ## 8. The seed (#30)
 
-`scripts/seed.ts` reproduces the fixture corpus of `content/fixtures/site.json`
-with the launch gate state of `content/fixtures/scenarios/p1.json`:
+`scripts/seed.ts` imports the fixture corpus of `content/fixtures/site.ts`
+with the launch gate state of `content/fixtures/scenarios/p1.ts`:
 
 - the three seed accounts (`lib/payload/seed-accounts.ts`);
 - two **test-only** media records — one rights-pending, one cleared — used by
   the verification suite to prove the rights gate and the revocation behaviour.
-  The launch corpus has no photography (`content/fixtures/site.json` `media: []`)
+  The launch corpus has no photography (`content/fixtures/site.ts` `media: []`)
   and the seeded pages never reference these files;
 - the six published page globals (Accueil, À propos, Domaines index,
   Réalisations, Contact, Carrières) with the decided French copy read from the

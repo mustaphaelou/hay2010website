@@ -4,6 +4,7 @@ import path from "node:path"
 import yaml from "js-yaml"
 import { describe, expect, it } from "vitest"
 
+import siteFixture from "../content/fixtures/site"
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
 import {
   MEDIA_PUBLIC_HOST,
@@ -451,8 +452,6 @@ describe("code-owned legal pages (#28)", () => {
     "15 000 000 MAD",
     "donnees@hay2010.ma",
   ]
-  const SITE_FIXTURE = path.join("content", "fixtures", "site.json")
-
   it("keeps the legal identity and approved copy out of the content corpus", () => {
     // `content/fixtures/` is what the CMS provider seeds and what the fixture
     // provider serves: if a legal string lived here, the admin could edit it.
@@ -467,12 +466,11 @@ describe("code-owned legal pages (#28)", () => {
 
     // The legal page documents register the route only: no blocks, title or
     // description, so there is no legal copy in the content source (#28).
-    const site = JSON.parse(readFileSync(path.join(ROOT, SITE_FIXTURE), "utf8")) as {
-      pages: Record<string, unknown>
-    }
-    const legalDocuments = ["mentions-legales", "politique-de-confidentialite"].map(
-      (key) => site.pages[key]
-    )
+    const legalKeys = [
+      "mentions-legales",
+      "politique-de-confidentialite",
+    ] as const
+    const legalDocuments = legalKeys.map((key) => siteFixture.pages[key])
     expect(
       legalDocuments,
       "the legal page documents must stay empty route markers (#28)"

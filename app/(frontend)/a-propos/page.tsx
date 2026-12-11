@@ -13,7 +13,7 @@ import { getRubrique } from "@/lib/site/rubriques"
  *
  * Trame (spec §"Static rubriques"): identity and positioning, activity and
  * perimeter, mission/vision/values, then the qualité/sécurité/conformité block.
- * Copy is content-owned (`content/fixtures/site.json` today, CMS from #29/#30);
+ * Copy is content-owned (`content/fixtures/site.ts` today, CMS from #29/#30);
  * the cleared claims (experience line, gérant line) stay code-owned in
  * `lib/site/company.ts`. No history claim, no team block, no photograph and no
  * certification claim is rendered while the facts register gates them.

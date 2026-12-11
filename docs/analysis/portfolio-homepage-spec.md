@@ -57,7 +57,7 @@ CMS fields used, already present in `collections/Projects.ts`: `title, slug, ser
 
 - `PORTFOLIO_HOMEPAGE=1` switches the homepage and `/realisations` to the portfolio variant; the legacy renderers stay intact so the existing HTTP suite remains meaningful until the trame is approved.
 - The fiche route is always wired to the published-project gate; the launch corpus has zero projects, so it still 404s under the default scenario.
-- `content/fixtures/scenarios/p1-portfolio.json` publishes three **sample** projects (clearly marked, no real client names, no photography) to prove cards and fiches. The real document replaces them at import.
+- `content/fixtures/scenarios/p1-portfolio.ts` publishes three **sample** projects (clearly marked, no real client names, no photography) to prove cards and fiches. The real document replaces them at import.
 
 ## 8. Implementation phase (after approval)
 
