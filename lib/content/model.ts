@@ -43,18 +43,14 @@ export const CONTENT_BLOCK_KINDS = [
   "presentation",
   "prestations",
   "methods",
-  "photos",
-  "associees",
   "domaines",
   "reperes",
   "engagements",
   "credentials",
   "qualifications",
   "contact-cta",
-  "contact-channels",
   "sections",
   "steps",
-  "openings",
 ] as const satisfies readonly ContentBlock["kind"][]
 
 /** The kind literals the inventory declares. */

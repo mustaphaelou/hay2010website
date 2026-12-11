@@ -6,7 +6,6 @@ import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
 import { CONTACT_CNDP_REFERENCE, CONTACT_NOTICE } from "@/lib/site/contact"
 import { getRubrique } from "@/lib/site/rubriques"
 import type {
-  ContactChannelsBlock,
   ContactCtaBlock,
   IntroBlock,
   PageDocument,
@@ -26,10 +25,10 @@ import type {
  * `ContactCopyButton` copies the same address for visitors without a configured
  * mail client.
  *
- * Gated channels (phone, opening hours, map, social profiles) are modelled by
- * `ContactChannelsBlock`: while the block is absent — the P1 state — nothing
- * renders, not even an empty shell. Clearing a channel is a content-data change
- * that switches the block on without touching the renderer.
+ * Gated channels (phone, opening hours, map, social profiles) are absent from
+ * the content model at P1: no block carries them, so nothing renders for them,
+ * not even an empty shell. Giving them content would be a deliberate model
+ * change (a block kind plus its inventory entry), not a data edit.
  *
  * Composition follows the decided trame (docs/forms/contact-careers-forms.md
  * §3.1): hero title + intro, the email card, what to write, what happens next,
@@ -69,9 +68,6 @@ export function ContactPage({ page }: { readonly page: PageDocument }) {
             return <ContactSection key={index} block={block} index={index} />
           case "steps":
             return <ContactSteps key={index} block={block} index={index} />
-          case "contact-channels":
-            // Absent at P1: the gated block renders nothing at all.
-            return <ContactChannels key={index} block={block} index={index} />
           default:
             // A block this trame does not know is omitted, never replaced by a
             // placeholder (DEV-006). #30 keeps the union and the renderer in sync.
@@ -254,99 +250,6 @@ function ContactSteps({
             </li>
           ))}
         </ol>
-      </div>
-    </section>
-  )
-}
-
-/**
- * Gated optional channels — phone, opening hours, map and social profiles.
- *
- * Absent at P1 (facts register §2.3). Every field is optional and rendered only
- * from content that the facts register has cleared; an empty block renders
- * nothing, never a placeholder row.
- */
-function ContactChannels({
-  block,
-  index,
-}: {
-  readonly block: ContactChannelsBlock
-  readonly index: number
-}) {
-  const phones = block.phones ?? []
-  const openingHours = block.openingHours ?? []
-  const rows = [...phones, ...openingHours]
-  const hasContent =
-    rows.length > 0 || Boolean(block.map) || (block.social?.length ?? 0) > 0
-  if (!hasContent) return null
-  const headingId = `contact-channels-${index}`
-
-  return (
-    <section
-      aria-labelledby={block.title ? headingId : undefined}
-      className="border-be border-line"
-    >
-      <div className={SHELL}>
-        {block.title ? (
-          <h2 id={headingId} className="max-w-[26ch] text-title-sm text-ink">
-            {block.title}
-          </h2>
-        ) : null}
-
-        <dl className="mbs-8 grid gap-6 sm:grid-cols-2">
-          {rows.map((row) => (
-            <div key={`${row.label}-${row.value}`}>
-              <dt className="text-label text-copper uppercase">{row.label}</dt>
-              <dd className="mbs-2 text-copy text-ink">
-                {row.href ? (
-                  <a
-                    href={row.href}
-                    className="underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
-                  >
-                    {row.value}
-                  </a>
-                ) : (
-                  row.value
-                )}
-              </dd>
-            </div>
-          ))}
-
-          {block.map ? (
-            <div>
-              <dt className="text-label text-copper uppercase">
-                {block.map.label}
-              </dt>
-              <dd className="mbs-2 text-copy">
-                <a
-                  href={block.map.href}
-                  className="text-ink underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
-                >
-                  {block.map.label}
-                </a>
-              </dd>
-            </div>
-          ) : null}
-
-          {block.social?.length
-            ? block.social.map((profile) => (
-                <div key={profile.href}>
-                  <dt className="text-label text-copper uppercase">
-                    {profile.label}
-                  </dt>
-                  <dd className="mbs-2 text-copy">
-                    <a
-                      href={profile.href}
-                      rel="noopener noreferrer"
-                      className="text-ink underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
-                    >
-                      {profile.label}
-                    </a>
-                  </dd>
-                </div>
-              ))
-            : null}
-        </dl>
       </div>
     </section>
   )

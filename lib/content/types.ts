@@ -118,20 +118,6 @@ export interface MethodsBlock {
   readonly items: readonly TitledItem[]
 }
 
-/** Optional photo gallery — omitted entirely until rights are cleared. */
-export interface PhotosBlock {
-  readonly kind: "photos"
-  readonly mediaIds: readonly MediaId[]
-  readonly caption?: string
-}
-
-/** Optional associated réalisations — omitted at P1 (fiches are gated). */
-export interface AssocieesBlock {
-  readonly kind: "associees"
-  readonly title?: string
-  readonly items: readonly ContentLink[]
-}
-
 /** Homepage: the published domain blocks, rendered from the seam. */
 export interface DomainesBlock {
   readonly kind: "domaines"
@@ -190,42 +176,6 @@ export interface ContactCtaBlock {
   readonly link?: ContentLink
 }
 
-/**
- * A cleared optional contact channel row (phone number, opening-hours line).
- *
- * The channel value is content so the owner can clear it as a data change; the
- * primary mailbox and the registered address stay code-owned in
- * `lib/site/company.ts` (content model §3 "one fact, one source").
- */
-export interface ContactChannelValue {
-  readonly label: string
-  readonly value: string
-  /** `tel:` href for a cleared phone number; omitted for plain values. */
-  readonly href?: string
-}
-
-/**
- * Contact page: optional channels that stay gated until the facts register
- * clears them — phone, opening hours, map and social profiles are absent at
- * P1 (facts register §2.3, spec "Static rubriques" Contact).
- *
- * The block is omitted from the document while nothing is cleared (DEV-006);
- * when the owner clears a channel it is added here as a data change and the
- * renderer switches the block on with no refactor.
- */
-export interface ContactChannelsBlock {
-  readonly kind: "contact-channels"
-  readonly title?: string
-  /** Cleared phone numbers only; never a number the register has not confirmed. */
-  readonly phones?: readonly ContactChannelValue[]
-  /** Cleared opening hours only. */
-  readonly openingHours?: readonly ContactChannelValue[]
-  /** A cleared public map/reception link; no embedded third-party map. */
-  readonly map?: ContentLink
-  /** Cleared official social profiles only. */
-  readonly social?: readonly ContentLink[]
-}
-
 /** An ordered sequence of steps, e.g. « Ce qui se passe ensuite ». */
 export interface StepsBlock {
   readonly kind: "steps"
@@ -238,13 +188,6 @@ export interface SectionsBlock {
   readonly kind: "sections"
   readonly title?: string
   readonly items: readonly TitledItem[]
-}
-
-/** Carrières: openings listed inline by the owner (legacy page-document block). */
-export interface OpeningsBlock {
-  readonly kind: "openings"
-  readonly title?: string
-  readonly items: readonly LabelledItem[]
 }
 
 /**
@@ -306,18 +249,14 @@ export type ContentBlock =
   | PresentationBlock
   | PrestationsBlock
   | MethodsBlock
-  | PhotosBlock
-  | AssocieesBlock
   | DomainesBlock
   | ReperesBlock
   | EngagementsBlock
   | CredentialsBlock
   | QualificationsBlock
   | ContactCtaBlock
-  | ContactChannelsBlock
   | SectionsBlock
   | StepsBlock
-  | OpeningsBlock
 
 /** A page document, addressed by its rubrique key. */
 export interface PageDocument {

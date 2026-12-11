@@ -231,8 +231,9 @@ import a component and never assert class names or call order.
 - the registered address renders verbatim from the code-owned identity block
   (postal `<address>` markup);
 - no gated channel leaks: no `tel:` link, phone, opening hours, map/iframe or
-  social profile at P1 (facts register §2.3); clearing one is a content-data
-  change (`ContactChannelsBlock`), not a renderer refactor;
+  social profile at P1 (facts register §2.3); the content model carries no
+  channel block, so clearing one is a deliberate model change (block kind,
+  inventory entry and renderer), not a content-data edit;
 - no form control, no browser storage hook, no analytics script or API marker,
   no tracking cookie, no consent banner, no `Set-Cookie`;
 - the privacy policy is linked and the code-owned short law 09-08 notice is

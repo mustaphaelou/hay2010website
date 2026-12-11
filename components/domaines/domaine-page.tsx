@@ -21,9 +21,11 @@ import type {
  *   → contact CTA
  *
  * The optional photo and associated-réalisations blocks of the CDC trame are
- * absent at P1 (DEV-006): this renderer simply does not render them — no
- * placeholder, no empty frame. Blocks come from the content source in their
- * render order; a block whose content is absent is omitted, never filled.
+ * not modelled by the current content model (Phase 2 would re-add them
+ * deliberately, union and inventory included): this renderer has nothing to
+ * render for them — no placeholder, no empty frame. Blocks come from the
+ * content source in their render order; a block whose content is absent is
+ * omitted, never filled.
  *
  * Section headings come from the page content (`title`), with the CDC trame
  * wording as a code-owned fallback for interface labels.
@@ -236,8 +238,8 @@ export function DomainePage({ domain }: { readonly domain: DomainDocument }) {
         contactCta = block
         break
       default:
-        // The CDC photo and associated-réalisations blocks are omitted at P1
-        // (DEV-006); an unknown/absent block is skipped, never filled.
+        // The CDC photo and associated-réalisations blocks are not modelled at
+        // P1; an unknown/absent block is skipped, never filled (DEV-006).
         break
     }
   }

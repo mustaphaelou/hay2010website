@@ -68,15 +68,14 @@ a database driver or `payload.config.ts`.
 
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
-`photos`, `associees`, `domaines`, `reperes`, `engagements`, `credentials`,
-`contact-cta`, `sections`, `openings`. **A block is optional**: a renderer omits
+`domaines`, `reperes`, `engagements`, `credentials`, `qualifications`,
+`contact-cta`, `sections`, `steps`. **A block is optional**: a renderer omits
 an absent block, it never fills a placeholder (DEV-006). Page tickets may add
 block kinds, but must keep the existing ones working. The total list lives in
 `CONTENT_BLOCK_KINDS` (`lib/content/model.ts`), asserted both ways against the
 union: adding a kind without inventorying it fails the build in one named
-place. The `openings` block predates the jobs collection: jobs are content
-documents returned by `getOpenJobs()` and rendered inline (below), not a
-page-document block.
+place. Jobs are content documents returned by `getOpenJobs()` and rendered
+inline (below), never a page-document block: there is no `openings` kind.
 
 `PageDocument` / `DomainDocument` carry `title` and `description` for the page
 h1 and metadata; page tickets add the decided copy, #32 wires metadata.
@@ -112,10 +111,14 @@ Identity and navigation constants never become CMS-editable (content model §3).
 **Contact channels (#26).** The primary mailbox (`contact@hay2010.ma`) and the
 registered address are code-owned (`lib/site/company.ts`). The channels the
 facts register has **not** cleared — phone, opening hours, map, social profiles
-— are modelled as an optional `contact-channels` block in the page document:
-while the block is absent, the contact page renders nothing for them (no empty
-shell, no placeholder). Clearing a channel is a content-data change (the #30
-contact global maps onto the same block) and needs no renderer change.
+— are absent from the content model: no block kind carries them, and the #30
+contact global holds only `intro`, `contactCta`, `sections` and `steps` — it has
+no channel fields at all, so there was never a mapping to a channel block (an
+earlier version of this paragraph claimed one). The contact page renders
+nothing for them: no empty shell, no placeholder. Clearing a channel today is
+a code-owned change; re-adding a content block for it would be a deliberate
+model change — a new kind in `ContentBlock`, its `CONTENT_BLOCK_KINDS` entry
+and a renderer — not a content-data edit.
 
 **Legal exception (#28).** The mentions légales and the politique de
 confidentialité are code-owned in `lib/legal/`: the identity block (facts
@@ -214,9 +217,12 @@ the CDC trame in render order (#22):
 3. `methods` — titled items: methods, means and competences;
 4. `contact-cta` — title, body and the link to the cleared contact route.
 
-The CDC trame's optional `photos` and `associees` blocks are **absent at P1**
-(DEV-006): they are not in the content and the renderer omits them — never a
-placeholder frame.
+The CDC trame's optional photo and associated-réalisations blocks are **not
+modelled** by the current content model: they are not block kinds, there is no
+data for them, and the renderer has nothing to omit. Re-adding either in Phase
+2 is a deliberate model change — a new union member plus its inventory entry —
+not a fixture-only edit; the renderer still never fills a placeholder
+(DEV-006).
 
 Approved claims (for example the ONEE agréments wording) are **code-owned** in
 `lib/site/claims.ts`, not content. A claim names the `domains` whose pages may
