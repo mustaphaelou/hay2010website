@@ -10,6 +10,11 @@
  * data, never `if` branches in components: opening or closing a gate is a JSON
  * edit. No database, no network, no filesystem access at request time — the
  * corpus is imported statically so it is bundled with the server build.
+ *
+ * `lib/content/model.ts` declares the model this corpus must satisfy: the total
+ * block-kind inventory and the `FixtureCorpus` / `FixtureScenario` contracts.
+ * The corpus is still plain JSON (#93 converts it to type-checked modules), so
+ * the imports below are trusted into that contract at this boundary.
  */
 import siteFixture from "@/content/fixtures/site.json"
 import p1Scenario from "@/content/fixtures/scenarios/p1.json"
@@ -23,11 +28,15 @@ import p1PortfolioScenario from "@/content/fixtures/scenarios/p1-portfolio.json"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import { readRuntimeConfig } from "@/lib/runtime-config"
 import type {
+  FixtureCorpus,
+  FixtureJob,
+  FixtureScenario,
+} from "@/lib/content/model"
+import type {
   ActualiteDocument,
   CareersChannel,
   CaseStudyDocument,
   ClientLogo,
-  ContentBlock,
   ContentSource,
   DomainDocument,
   JobOpening,
@@ -35,105 +44,35 @@ import type {
   PageDocument,
   PublishState,
   RubriqueKey,
-  Tier,
 } from "@/lib/content/types"
-
-/**
- * One gate scenario: the publish state of every rubrique, domain and job
- * opening, plus the simulated F-113 careers channel state. Everything here is
- * gate data, never copy — a scenario opens or closes a gate, it does not write
- * the page. The one test-only exception is the hero media hook (#23), which
- * exists solely to prove the image path while no licensed photo exists.
- */
-interface ScenarioFixture {
-  readonly tier: Tier
-  readonly rubriques: Readonly<Record<string, PublishState>>
-  readonly domains: Readonly<Record<string, PublishState>>
-  /**
-   * Case-study publish gates (portfolio prototype). A project record lives in
-   * `site.json`; it renders only when this scenario publishes its slug, so the
-   * launch corpus keeps zero projects and the approved fallback stays honest.
-   */
-  readonly projects?: Readonly<Record<string, PublishState>>
-  readonly jobs?: Readonly<Record<string, PublishState>>
-  readonly careers?: CareersChannel
-  /**
-   * Test-only content variant (#23): the cleared media id a page's hero must
-   * carry in this corpus. Scenarios are gate maps; this single hook exists
-   * because no licensed hero photograph exists at launch, so the image path is
-   * proven by the `p1-hero-image` corpus instead of by the launch fixture. The
-   * launch scenarios omit it and render the typographic fallback.
-   */
-  readonly heroMedia?: Readonly<Record<string, string>>
-  /** Test-only media records supplied by the scenario (cleared ones only). */
-  readonly media?: readonly MediaRecord[]
-}
-
-/** A job record as stored in the fixture corpus (state + opening metadata). */
-interface JobFixture extends JobOpening {
-  readonly status: "open" | "closed"
-  readonly featured?: boolean
-}
-
-/** The documents shared by every scenario. */
-interface SiteFixture {
-  readonly pages: Readonly<
-    Record<
-      string,
-      {
-        readonly title?: string
-        readonly description?: string
-        readonly metadataTitle?: string
-        readonly blocks: readonly ContentBlock[]
-      }
-    >
-  >
-  readonly domains: readonly {
-    readonly slug: string
-    readonly title: string
-    readonly summary?: string
-    readonly description?: string
-    readonly blocks: readonly ContentBlock[]
-  }[]
-  readonly actualites: readonly {
-    readonly slug: string
-    readonly title: string
-    readonly publishedAt?: string
-    readonly blocks: readonly ContentBlock[]
-  }[]
-  readonly jobs: readonly JobFixture[]
-  readonly media: readonly MediaRecord[]
-  /** Case-study records; the scenario decides which of them are published. */
-  readonly projects: readonly CaseStudyDocument[]
-}
 
 /**
  * The scenarios the fixture provider accepts. Keeping the map explicit means
  * a mistyped `CONTENT_SCENARIO` fails loudly instead of silently serving the
  * launch state — a gate test must never pass against the wrong corpus.
  */
-const SCENARIOS: Readonly<Record<string, ScenarioFixture>> = {
-  p1: p1Scenario as unknown as ScenarioFixture,
-  p2: p2Scenario as unknown as ScenarioFixture,
-  p3: p3Scenario as unknown as ScenarioFixture,
-  "p1-gates-closed": p1GatesClosedScenario as unknown as ScenarioFixture,
-  "p1-recrutement": p1RecrutementScenario as unknown as ScenarioFixture,
+const SCENARIOS: Readonly<Record<string, FixtureScenario>> = {
+  p1: p1Scenario as unknown as FixtureScenario,
+  p2: p2Scenario as unknown as FixtureScenario,
+  p3: p3Scenario as unknown as FixtureScenario,
+  "p1-gates-closed": p1GatesClosedScenario as unknown as FixtureScenario,
+  "p1-recrutement": p1RecrutementScenario as unknown as FixtureScenario,
   // Test-only hero image corpus (#23): the launch state plus one cleared hero
   // media record, proving the image path without shipping unlicensed imagery.
-  "p1-hero-image": p1HeroImageScenario as unknown as ScenarioFixture,
+  "p1-hero-image": p1HeroImageScenario as unknown as FixtureScenario,
   // Portfolio prototype corpus: the launch state plus three sample projects,
   // all published, so cards and fiches can be reviewed before the owner's
   // document is imported. The records carry no real client name and no photo.
-  "p1-portfolio": p1PortfolioScenario as unknown as ScenarioFixture,
+  "p1-portfolio": p1PortfolioScenario as unknown as FixtureScenario,
 }
 
 /** The corpus is trusted build data: JSON modules are typed at this boundary. */
-const SITE = siteFixture as unknown as SiteFixture
+const SITE = siteFixture as unknown as FixtureCorpus
 
 /** Resolved once per server process; scenarios never change at request time. */
-let resolvedScenario: ScenarioFixture | null = null
+let resolvedScenario: FixtureScenario | null = null
 
-function getScenario(): ScenarioFixture {
+function getScenario(): FixtureScenario {
   if (resolvedScenario) return resolvedScenario
 
   // Runtime Config normalises `CONTENT_SCENARIO` (trimmed, `p1` default);
@@ -150,11 +89,9 @@ function getScenario(): ScenarioFixture {
   return scenario
 }
 
-const PAGE_KEYS = new Set(Object.keys(SITE.pages))
-
 function toPageDocument(key: RubriqueKey): PageDocument | null {
-  if (!PAGE_KEYS.has(key)) return null
   const page = SITE.pages[key]
+  if (!page) return null
   return {
     key,
     title: page.title,
@@ -199,7 +136,7 @@ function toDomainDocument(slug: string): DomainDocument | null {
 }
 
 /** A job record still counts as an opening today (forms doc §4.2). */
-function isJobStillOpen(job: JobFixture, now: number): boolean {
+function isJobStillOpen(job: FixtureJob, now: number): boolean {
   if (job.status !== "open") return false
   if (!job.closingAt) return true
   const closing = Date.parse(`${job.closingAt}T23:59:59Z`)
@@ -207,7 +144,7 @@ function isJobStillOpen(job: JobFixture, now: number): boolean {
 }
 
 /** Cards render `featured` first, then the most recently posted (§4.2). */
-function compareJobs(a: JobFixture, b: JobFixture): number {
+function compareJobs(a: FixtureJob, b: FixtureJob): number {
   if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
   return (b.postedAt ?? "").localeCompare(a.postedAt ?? "")
 }
@@ -227,7 +164,7 @@ function publishedProjects(): readonly CaseStudyDocument[] {
 }
 
 /** Strip the record's internal state before it leaves the seam. */
-function toJobOpening(job: JobFixture): JobOpening {
+function toJobOpening(job: FixtureJob): JobOpening {
   return {
     slug: job.slug,
     title: job.title,
@@ -254,7 +191,7 @@ const fixtureSource: ContentSource = {
   async listPublishedRubriques(): Promise<readonly RubriqueKey[]> {
     const rubriques = getScenario().rubriques
     return Object.keys(rubriques)
-      .filter((key) => rubriques[key]?.published === true)
+      .filter((key) => rubriques[key as RubriqueKey]?.published === true)
       .map((key) => key as RubriqueKey)
   },
 
@@ -294,7 +231,9 @@ const fixtureSource: ContentSource = {
     const gates = getScenario().jobs ?? {}
     const now = Date.now()
     return SITE.jobs
-      .filter((job) => gates[job.slug]?.published === true && isJobStillOpen(job, now))
+      .filter(
+        (job) => gates[job.slug]?.published === true && isJobStillOpen(job, now)
+      )
       .sort(compareJobs)
       .map(toJobOpening)
   },
@@ -331,9 +270,7 @@ const fixtureSource: ContentSource = {
   },
 
   async getPublishedCaseStudy(slug: string): Promise<CaseStudyDocument | null> {
-    return (
-      publishedProjects().find((project) => project.slug === slug) ?? null
-    )
+    return publishedProjects().find((project) => project.slug === slug) ?? null
   },
 }
 
