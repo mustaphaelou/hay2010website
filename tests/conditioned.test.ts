@@ -230,15 +230,29 @@ describe("conditioned-element registry", () => {
 
   it("keeps every recorded Preuve tied to a declared requirement, dated and non-blank", () => {
     for (const element of CONDITIONED_ELEMENTS) {
-      const declared = new Set(
-        element.requirements.map((requirement) => requirement.id)
+      const requirementsById = new Map(
+        element.requirements.map((requirement) => [requirement.id, requirement])
       )
 
-      for (const proof of element.proofs) {
+      for (const requirement of element.requirements) {
         expect(
-          declared.has(proof.requirementId),
+          requirement.id.trim(),
+          `${element.id}: a requirement id is mandatory`
+        ).not.toBe("")
+        if (requirement.validUntil !== undefined) {
+          expect(
+            requirement.validUntil,
+            `${element.id}/${requirement.id}: the declared validity end must be YYYY-MM-DD`
+          ).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        }
+      }
+
+      for (const proof of element.proofs) {
+        const requirement = requirementsById.get(proof.requirementId)
+        expect(
+          requirement,
           `${element.id}: Preuve for undeclared requirement ${proof.requirementId}`
-        ).toBe(true)
+        ).toBeDefined()
         expect(
           proof.reference.trim(),
           `${element.id}/${proof.requirementId}: a blank reference proves nothing`
@@ -247,6 +261,23 @@ describe("conditioned-element registry", () => {
           proof.recordedOn,
           `${element.id}/${proof.requirementId}: recordedOn must be YYYY-MM-DD`
         ).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        if (proof.validUntil !== undefined) {
+          expect(
+            proof.validUntil,
+            `${element.id}/${proof.requirementId}: the Preuve's validity end must be YYYY-MM-DD`
+          ).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        }
+        // Phase 2 fail-closed: a recorded Preuve may not outlive the
+        // certificate period the Registre des faits declares for its
+        // requirement. The evaluator reads only the Preuve's validity end, so
+        // this invariant is what stops a future entry from silently extending
+        // the element's life past the declared period.
+        if (requirement?.validUntil !== undefined) {
+          expect(
+            proof.validUntil,
+            `${element.id}/${proof.requirementId}: a recorded Preuve must not outlive the declared certificate period (${requirement.validUntil})`
+          ).toBe(requirement.validUntil)
+        }
       }
     }
   })
