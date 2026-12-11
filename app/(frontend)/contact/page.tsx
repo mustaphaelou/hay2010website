@@ -10,8 +10,8 @@ import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
  *
  * No form: the primary action is a `mailto:` to the cleared public mailbox, the
  * registered address renders from the code-owned identity block, and the
- * gated channels (phone, hours, map, social) render only when content clears
- * them (see `ContactChannelsBlock`). The page links the privacy policy and
+ * gated channels (phone, hours, map, social) are absent from the content model,
+ * so the page renders nothing for them. The page links the privacy policy and
  * carries the code-owned short law 09-08 notice.
  *
  * The publication gate, the copy guarantee and the metadata resolution belong

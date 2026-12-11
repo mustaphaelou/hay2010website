@@ -125,7 +125,7 @@ function withScenarioHeroMedia(
 function toDomainDocument(slug: string): DomainDocument | null {
   const domain = SITE.domains.find((candidate) => candidate.slug === slug)
   if (!domain) return null
-  // Only cleared media may ever leave the seam: filter the photo blocks.
+  // Domain documents are copy-only: no media record is attached on this path.
   return {
     slug: domain.slug,
     title: domain.title,
