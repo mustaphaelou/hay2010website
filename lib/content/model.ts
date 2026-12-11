@@ -46,7 +46,6 @@ export const CONTENT_BLOCK_KINDS = [
   "reperes",
   "engagements",
   "credentials",
-  "qualifications",
   "contact-cta",
   "sections",
   "steps",

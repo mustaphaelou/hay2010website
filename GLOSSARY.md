@@ -21,7 +21,7 @@ The internal evidence — a certificate, contract, authorization, receipt, licen
 _Avoid_: screenshot, placeholder, assertion
 
 **Élément conditionné**:
-A fact, figure, name, coordinate, Qualification or image that may not appear publicly until its confirmation checklist is complete and its Preuve documentaire is recorded by the Administrateur.
+A fact, figure, name, coordinate, Qualification or image that may not appear publicly until its confirmation checklist is complete and its Preuve documentaire is recorded by the Administrateur. It is eligible only when every required Preuve documentaire is recorded and unexpired; eligibility is derived from those Preuves, never stored as a state.
 _Avoid_: gated claim, hidden field, draft
 
 **Droits sur l'image**:

@@ -53,8 +53,8 @@ const REALISATIONS = "/realisations"
 const UNKNOWN_CASE_STUDY = "/realisations/un-autre-projet"
 
 /**
- * Fixed page metadata (docs/seo/seo-metadata.md §3.3, `agrementLive` false
- * variant): the page is indexable at launch and must not carry gated wording.
+ * Fixed page metadata (docs/seo/seo-metadata.md §3.3, closed-claim variant):
+ * the page is indexable at launch and must not carry gated wording.
  */
 const TITLE = "Réalisations et références — HAY2010"
 const DESCRIPTION =
@@ -290,8 +290,8 @@ describe(`réalisations page: credentials-led (${scenario.name})`, () => {
       "L’état à jour des qualifications est communiqué sur demande"
     )
 
-    // The ONEE wording is gated by `lib/site/claims.ts` (`live: false` while
-    // both certificates are missing): no part of it may reach the page.
+    // The ONEE wording is a conditioned element (`lib/content/conditioned.ts`)
+    // with no recorded Preuve at Phase 1: no part of it may reach the page.
     expect(mainText).not.toMatch(GATED_CLAIM)
     expect(canonical.main.querySelectorAll("blockquote")).toHaveLength(0)
   })

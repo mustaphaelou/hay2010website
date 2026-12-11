@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { RealisationsPage } from "@/components/realisations/realisations-page"
 import { ProjectIndex } from "@/components/realisations/project-index"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
+import { eligibleForPage } from "@/lib/content/conditioned"
 import type {
   ContactCtaBlock,
   CredentialsBlock,
@@ -37,9 +38,9 @@ import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 const KEY = "realisations" as const
 
 /**
- * Docs/seo/seo-metadata.md §3.3 fixes the title and the `agrementLive: false`
- * description variant ships until both ONEE certificates are filed; the
- * description stays the page model's decided copy.
+ * Docs/seo/seo-metadata.md §3.3 fixes the title and the closed-claim
+ * description variant ships until both ONEE certificates are recorded as
+ * Preuves; the description stays the page model's decided copy.
  */
 export async function generateMetadata(): Promise<Metadata> {
   const { seo } = await getPublishedRubriquePage(KEY)
@@ -55,6 +56,10 @@ export default async function Page({
     getPublishedRubriquePage(KEY),
     getPublishedDomains(),
   ])
+  // The route owns the selection; both renderers receive the values. The
+  // conditioned-element module decides element eligibility, never route
+  // reachability (ADR-0005).
+  const qualifications = eligibleForPage({ kind: "rubrique", key: KEY })
 
   if (isPortfolioHomepageEnabled()) {
     const { domaine } = await searchParams
@@ -91,6 +96,7 @@ export default async function Page({
           activeDomain={activeDomain}
           contactCta={contactCta}
           fallback={fallback}
+          qualifications={qualifications}
         />
       </>
     )
@@ -99,7 +105,11 @@ export default async function Page({
   return (
     <>
       <PageJsonLd seo={seo} />
-      <RealisationsPage page={page} domains={domains} />
+      <RealisationsPage
+        page={page}
+        domains={domains}
+        qualifications={qualifications}
+      />
     </>
   )
 }

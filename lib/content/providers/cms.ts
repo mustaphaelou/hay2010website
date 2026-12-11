@@ -15,8 +15,9 @@
  *                  teaser, engagements, contact CTA)
  *   entreprise   → À propos document (intro + chapters + contact CTA)
  *   metiers      → domain index document (intro + domain list placement)
- *   realisations → Réalisations document (hero, intro, services, qualifications,
- *                  references, documentation, method, contact CTA)
+ *   realisations → Réalisations document (hero, intro, services, references,
+ *                  documentation, method, contact CTA; the qualifications
+ *                  section is structural and code-owned, not a content block)
  *   contact      → Contact document (intro, email band, sections, steps)
  *   carrieres    → Carrières document (hero + culture intro)
  *   domaines     → domain documents (presentation, prestations, methods, CTA)
@@ -32,7 +33,8 @@
  *
  * Code-owned content injected here on purpose (never CMS-editable):
  * - the repères band (`lib/site/facts.ts`);
- * - the qualifications block placement (`lib/site/realisations.ts`);
+ * - the qualifications section placement and fallback
+ *   (`lib/site/realisations.ts`, `lib/content/conditioned.ts`);
  * - the F-113 careers channel and the legal pages' publish state;
  * - link destinations (the admin stores a target enum, `lib/payload/link-targets.ts`).
  */
@@ -457,10 +459,6 @@ async function mapRealisations(
   if (servicesBandTitle) {
     blocks.push({ kind: "domaines", title: servicesBandTitle })
   }
-
-  // Placement marker: the qualifications content is code-owned and gated by
-  // `agrementLive` (lib/site/realisations.ts); the trame renders the block title.
-  blocks.push({ kind: "qualifications", title: text(doc.qualifications?.title) })
 
   const references = doc.references
   const statement = richTextToPlainText(references?.fallbackText)

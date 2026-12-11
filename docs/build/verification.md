@@ -267,8 +267,8 @@ import a component and never assert class names or call order.
 - it states the approved `Références sur demande.` wording and the exact
   fallback sentence, and the qualification block prints the honest code-owned
   position — with no ONEE/agrément/certification/« entreprise agréée » wording
-  in any P1 scenario (the claim's `live` flag in `lib/site/claims.ts` is false
-  while both certificates are missing);
+  in any P1 scenario (the ONEE element has no recorded Preuve in
+  `lib/content/conditioned.ts` while both certificates are missing);
 - the service rows are exactly the scenario's published domains, each linking
   its live domain page; a gated domain is absent from the rows and their links;
 - the page explains what a reference request covers (object/service, place and
@@ -282,8 +282,8 @@ import a component and never assert class names or call order.
 - the four-step method renders as an ordered list under `De l’étude à la
   réception`, and the contact CTA links `/contact` while the reference CTA is
   the exact `mailto:contact@hay2010.ma` with the decided subject;
-- metadata: the decided unique title, the 120–170 character `agrementLive:
-  false` description, one canonical apex URL without a slash, indexable, and no
+- metadata: the decided unique title, the 120–170 character closed-claim
+  description, one canonical apex URL without a slash, indexable, and no
   JSON-LD at all (`#32` owns structured data; no ItemList/CreativeWork/Review
   before three published projects); the title/description are unique against
   every other open route of the scenario;
