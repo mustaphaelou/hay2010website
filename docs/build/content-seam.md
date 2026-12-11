@@ -10,7 +10,7 @@ never leak through a surface nobody remembered to update.
 
 ```
 proxy.ts ─┐
-pages ────┼─→ lib/content/index.ts ─→ ContentSource ─→ fixture JSON corpus
+pages ────┼─→ lib/content/index.ts ─→ ContentSource ─→ fixture corpus modules
 header ───┤                               └───────────→ Payload CMS (#29, dynamic import)
 drawer ───┤
 footer ───┤
@@ -34,7 +34,7 @@ getContentProviderName(): "fixture" | "cms"
 
 | Env var            | Default   | Meaning                                          |
 | ------------------ | --------- | ------------------------------------------------ |
-| `CONTENT_SOURCE`   | `fixture` | `fixture` (JSON corpus) or `cms` (#29).          |
+| `CONTENT_SOURCE`   | `fixture` | `fixture` (checked-in corpus) or `cms` (#29).     |
 | `CONTENT_SCENARIO` | `p1`      | Fixture gate scenario, see §3. Ignored by `cms`. |
 
 These values are parsed and validated once by `lib/runtime-config.ts` (#79): the
@@ -68,12 +68,14 @@ a database driver or `payload.config.ts`.
 
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
-`photos`, `associees`, `domaines`, `reperes`, `engagements`, `credentials`,
-`contact-cta`, `sections`, `openings`. **A block is optional**: a renderer omits
+`domaines`, `reperes`, `engagements`, `credentials`, `qualifications`,
+`contact-cta`, `sections`, `steps`. **A block is optional**: a renderer omits
 an absent block, it never fills a placeholder (DEV-006). Page tickets may add
-block kinds, but must keep the existing ones working. The `openings` block
-predates the jobs collection: jobs are content documents returned by
-`getOpenJobs()` and rendered inline (below), not a page-document block.
+block kinds, but must keep the existing ones working. The total list lives in
+`CONTENT_BLOCK_KINDS` (`lib/content/model.ts`), asserted both ways against the
+union: adding a kind without inventorying it fails the build in one named
+place. Jobs are content documents returned by `getOpenJobs()` and rendered
+inline (below), never a page-document block: there is no `openings` kind.
 
 `PageDocument` / `DomainDocument` carry `title` and `description` for the page
 h1 and metadata; page tickets add the decided copy, #32 wires metadata.
@@ -109,10 +111,15 @@ Identity and navigation constants never become CMS-editable (content model §3).
 **Contact channels (#26).** The primary mailbox (`contact@hay2010.ma`) and the
 registered address are code-owned (`lib/site/company.ts`). The channels the
 facts register has **not** cleared — phone, opening hours, map, social profiles
-— are modelled as an optional `contact-channels` block in the page document:
-while the block is absent, the contact page renders nothing for them (no empty
-shell, no placeholder). Clearing a channel is a content-data change (the #30
-contact global maps onto the same block) and needs no renderer change.
+— are absent from the content model: no block kind carries them, and the #30
+contact global declares only the content fields `intro`, `contactCta`,
+`sections` and `steps`, plus the global's `title`/`seo` group — it has no
+channel fields at all, so there was never a mapping to a channel block (an
+earlier version of this paragraph claimed one). The contact page renders
+nothing for them: no empty shell, no placeholder. Clearing a channel today is
+a code-owned change; re-adding a content block for it would be a deliberate
+model change — a new kind in `ContentBlock`, its `CONTENT_BLOCK_KINDS` entry
+and a renderer — not a content-data edit.
 
 **Legal exception (#28).** The mentions légales and the politique de
 confidentialité are code-owned in `lib/legal/`: the identity block (facts
@@ -131,35 +138,43 @@ metadata defaults are code-owned in `lib/legal/metadata.ts` until #32's
 
 ```
 content/fixtures/
-  site.json                  documents shared by every scenario
+  site.ts                    documents shared by every scenario
     pages:   { "<rubriqueKey>": { title?, description?, blocks: [] } }
     domains: [ { slug, title, description?, blocks: [] } ]   ← the five CDC domains
     actualites: []
     jobs: [ { slug, title, contractType, location, summary, status, postedAt?, closingAt? } ]
+    projects: [ { slug, title, service, domains, location, year, … } ]   ← the three case studies
     media: []
   scenarios/
-    p1.json                  launch state
-    p2.json                  + Moyens, Références, all five domains
-    p3.json                  + Actualités
-    p1-gates-closed.json     P1 with À propos and Éclairage public closed
-    p1-recrutement.json      + the F-113 careers mailbox live and openings published
-    p1-hero-image.json       P1 + one cleared hero photograph (#23, test-only)
+    p1.ts                    launch state
+    p2.ts                    + Moyens, Références, all five domains
+    p3.ts                    + Actualités
+    p1-gates-closed.ts       P1 with À propos and Éclairage public closed
+    p1-recrutement.ts        + the F-113 careers mailbox live and openings published
+    p1-hero-image.ts         P1 + one cleared hero photograph (#23, test-only)
+    p1-portfolio.ts          P1 + three sample Réalisations published (prototype)
 ```
 
-A scenario is a **gate map**, not code:
+The corpus modules are TypeScript data whose default exports are checked with
+`satisfies FixtureCorpus` / `satisfies FixtureScenario` from
+`lib/content/model.ts`.
 
-```json
-{
-  "tier": "P1",
-  "rubriques": {
-    "accueil": { "published": true },
-    "a-propos": { "published": false, "reason": "…" }
+A scenario is a **gate map** — data, not behaviour:
+
+```ts
+import type { FixtureScenario } from "@/lib/content/model"
+
+export default {
+  tier: "P1",
+  rubriques: {
+    accueil: { published: true },
+    "a-propos": { published: false, reason: "…" },
   },
-  "domains": { "eclairage-public": { "published": true } }
-}
+  domains: { "eclairage-public": { published: true } },
+} satisfies FixtureScenario
 ```
 
-`CONTENT_SCENARIO` selects the file; `scripts/test-http.mjs` builds and starts
+`CONTENT_SCENARIO` selects the module; `scripts/test-http.mjs` builds and starts
 the production app once per scenario. Unknown scenario names throw at startup —
 a gate test must never pass against the wrong corpus.
 
@@ -177,7 +192,7 @@ simulation cannot emit a 404 URL.
    the trame. Page families outside that module (the legal pages and the gated
    `[slug]` routes) still open with their own `requirePublished*()` guard (§5).
 2. Add `"<rubriqueKey>": { "title": … , "description": …, "blocks": [ … ] }` to
-   `content/fixtures/site.json` with **decided copy only**. The module fails the
+   `content/fixtures/site.ts` with **decided copy only**. The module fails the
    build when the document has no usable title and no description is available
    from the document, the caller or the route's approved default.
 3. The URL joins the sitemap automatically (published + document present).
@@ -187,7 +202,7 @@ simulation cannot emit a 404 URL.
 ### Add a domain
 
 Domains are content documents, never navigation entries: add the object to
-`site.json` and its publish state to each scenario. `listPublishedDomains()`
+`site.ts` and its publish state to each scenario. `listPublishedDomains()`
 and the sitemap pick it up; the `[slug]` route already exists.
 
 A domain document carries `title` (h1/metadata), `summary` (one-line row on the
@@ -201,9 +216,12 @@ the CDC trame in render order (#22):
 3. `methods` — titled items: methods, means and competences;
 4. `contact-cta` — title, body and the link to the cleared contact route.
 
-The CDC trame's optional `photos` and `associees` blocks are **absent at P1**
-(DEV-006): they are not in the content and the renderer omits them — never a
-placeholder frame.
+The CDC trame's optional photo and associated-réalisations blocks are **not
+modelled** by the current content model: they are not block kinds, there is no
+data for them, and the renderer has nothing to omit. Re-adding either in Phase
+2 is a deliberate model change — a new union member plus its inventory entry —
+not a fixture-only edit; the renderer still never fills a placeholder
+(DEV-006).
 
 Approved claims (for example the ONEE agréments wording) are **code-owned** in
 `lib/site/claims.ts`, not content. A claim names the `domains` whose pages may
@@ -213,14 +231,15 @@ reuse the same registry for their qualification blocks.
 
 ### Add a scenario
 
-1. `content/fixtures/scenarios/<name>.json` (copy `p1.json`, change gates).
+1. `content/fixtures/scenarios/<name>.ts` (copy `p1.ts`, change gates; the
+   module's default export `satisfies FixtureScenario`).
 2. Register the name in `lib/content/providers/fixture.ts` (`SCENARIOS` map) and
    add its expectation block in `tests/http/scenarios.ts`.
 3. Add the name to `SCENARIOS` in `scripts/test-http.mjs`.
 
 ### Change a gate
 
-Edit the scenario JSON. Nothing else: nav, drawer, footer, internal links,
+Edit the scenario module. Nothing else: nav, drawer, footer, internal links,
 sitemap and the gated route all follow. For a single scenario, re-run
 `TEST_HTTP_SCENARIO=<name> SKIP_BUILD=1 npm test` against the existing build —
 the scenario is a runtime variable, so no rebuild is needed (the gate command
@@ -262,7 +281,7 @@ but can never open a code-gated one.
 `/carrieres` is a footer-only utility page. Two extra pieces of state come
 through the seam, never from a page branch:
 
-- **Job openings** are content documents (`site.json` → `jobs`, the CMS `jobs`
+- **Job openings** are content documents (`site.ts` → `jobs`, the CMS `jobs`
   collection from #30). A record renders when its publish gate is open and it
   is still open (status open, closing date absent or in the future); the
   provider filters and orders them (`featured` first, then `postedAt`
@@ -506,8 +525,8 @@ seam methods that still return empty (domains, actualités).
   collection is gone. Field names follow `docs/content/content-model.md` §5
   where the delivered trame renders them; the mapping and the trame-specific
   fields are documented in `docs/build/cms.md` §4.
-- **Seed:** `scripts/seed.ts` reproduces `content/fixtures/site.json` with the
-  launch gate state of `content/fixtures/scenarios/p1.json`, idempotently and
+- **Seed:** `scripts/seed.ts` imports `content/fixtures/site.ts` and the
+  launch gate state of `content/fixtures/scenarios/p1.ts`, idempotently and
   through the Local API (`overrideAccess: true`, hooks run).
 - **Parity:** `scripts/parity.mjs` captures the P1 route matrix under both
   providers (statuses, metadata, normalised `<main>` structure/text, header and

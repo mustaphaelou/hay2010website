@@ -10,7 +10,7 @@
  * service names of the domain registry.
  *
  * The fixture provider carries the same six values as decided copy in
- * `content/fixtures/site.json`; `npm run test:cms` compares the rendered pages
+ * `content/fixtures/site.ts`; `npm run test:cms` compares the rendered pages
  * under both providers, so a drift between this module and the fixture is a red
  * parity check rather than a silent difference.
  */

@@ -4,6 +4,14 @@ import path from "node:path"
 import yaml from "js-yaml"
 import { describe, expect, it } from "vitest"
 
+import siteFixture from "../content/fixtures/site"
+import p1Scenario from "../content/fixtures/scenarios/p1"
+import p2Scenario from "../content/fixtures/scenarios/p2"
+import p3Scenario from "../content/fixtures/scenarios/p3"
+import p1GatesClosedScenario from "../content/fixtures/scenarios/p1-gates-closed"
+import p1RecrutementScenario from "../content/fixtures/scenarios/p1-recrutement"
+import p1HeroImageScenario from "../content/fixtures/scenarios/p1-hero-image"
+import p1PortfolioScenario from "../content/fixtures/scenarios/p1-portfolio"
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
 import {
   MEDIA_PUBLIC_HOST,
@@ -57,10 +65,6 @@ function allFiles(relativeDir: string): string[] {
     else files.push(child)
   }
   return files
-}
-
-function readSources(files: readonly string[]): string {
-  return files.map((file) => readFileSync(path.join(ROOT, file), "utf8")).join("\n")
 }
 
 /** `from "payload"`, `from "@payloadcms/next"`, etc. */
@@ -451,12 +455,20 @@ describe("code-owned legal pages (#28)", () => {
     "15 000 000 MAD",
     "donnees@hay2010.ma",
   ]
-  const SITE_FIXTURE = path.join("content", "fixtures", "site.json")
-
   it("keeps the legal identity and approved copy out of the content corpus", () => {
-    // `content/fixtures/` is what the CMS provider seeds and what the fixture
-    // provider serves: if a legal string lived here, the admin could edit it.
-    const corpus = readSources(allFiles(path.join("content", "fixtures")))
+    // The imported corpus data is what the CMS provider seeds and what the
+    // fixture provider serves: if a legal string lived here, the admin could
+    // edit it.
+    const corpus = JSON.stringify([
+      siteFixture,
+      p1Scenario,
+      p2Scenario,
+      p3Scenario,
+      p1GatesClosedScenario,
+      p1RecrutementScenario,
+      p1HeroImageScenario,
+      p1PortfolioScenario,
+    ])
 
     for (const value of LEGAL_ONLY_VALUES) {
       expect(
@@ -467,12 +479,11 @@ describe("code-owned legal pages (#28)", () => {
 
     // The legal page documents register the route only: no blocks, title or
     // description, so there is no legal copy in the content source (#28).
-    const site = JSON.parse(readFileSync(path.join(ROOT, SITE_FIXTURE), "utf8")) as {
-      pages: Record<string, unknown>
-    }
-    const legalDocuments = ["mentions-legales", "politique-de-confidentialite"].map(
-      (key) => site.pages[key]
-    )
+    const legalKeys = [
+      "mentions-legales",
+      "politique-de-confidentialite",
+    ] as const
+    const legalDocuments = legalKeys.map((key) => siteFixture.pages[key])
     expect(
       legalDocuments,
       "the legal page documents must stay empty route markers (#28)"

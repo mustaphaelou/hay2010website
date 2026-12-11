@@ -8,7 +8,7 @@
  *      with no database: every public route is request-time (#80), so `next
  *      build` never reads a content provider, a database or the site origin.
  *      A regression that reintroduces build-time coupling fails here;
- *   2. for each fixture scenario (`content/fixtures/scenarios/`), starts that
+ *   2. for each fixture scenario module (`content/fixtures/scenarios/`), starts that
  *      same build on TEST_HTTP_PORT with `CONTENT_SCENARIO=<scenario>` and runs
  *      the single HTTP suite (`vitest run`) with
  *      `TEST_HTTP_SCENARIO=<scenario>`;
@@ -63,7 +63,7 @@ const FIXTURE_ORIGIN = "https://hay2010.ma"
 
 /**
  * Fixture scenarios to run. Each name is a file in
- * `content/fixtures/scenarios/<name>.json`; the suite's expectations live in
+ * `content/fixtures/scenarios/<name>.ts`; the suite's expectations live in
  * `tests/http/scenarios.ts`.
  */
 const SCENARIOS = [

@@ -466,7 +466,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
     /*
      * #23 hero image state: the P1 launch gates with a cleared documentary image
      * supplied through the content seam (see content/fixtures/scenarios/
-     * p1-hero-image.json). No licensed photograph exists at launch, so this
+     * p1-hero-image.ts). No licensed photograph exists at launch, so this
      * test-only corpus is how the image path is proven; `p1` keeps the
      * typographic fallback.
      */
