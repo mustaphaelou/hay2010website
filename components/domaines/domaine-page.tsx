@@ -4,7 +4,7 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
-import { getLiveClaimsForDomain, type ApprovedClaim } from "@/lib/site/claims"
+import type { EligibleConditionedElement } from "@/lib/content/conditioned"
 import type {
   ContactCtaBlock,
   DomainDocument,
@@ -127,14 +127,14 @@ function Methods({ block }: { readonly block: MethodsBlock }) {
 function ApprovedClaims({
   claims,
 }: {
-  readonly claims: readonly ApprovedClaim[]
+  readonly claims: readonly EligibleConditionedElement[]
 }) {
   return (
     <>
       {claims.map((claim) => (
         <TrameSection
-          key={claim.key}
-          id={`domaine-${claim.key}`}
+          key={claim.id}
+          id={`domaine-${claim.id}`}
           label={claim.title}
         >
           <p className="max-w-[62ch] text-copy text-body">{claim.wording}</p>
@@ -190,9 +190,22 @@ function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
   )
 }
 
-/** The published domain page body. */
-export function DomainePage({ domain }: { readonly domain: DomainDocument }) {
-  const claims = getLiveClaimsForDomain(domain.slug)
+/**
+ * The published domain page body.
+ *
+ * `claims` is the route's selection of the conditioned elements eligible on
+ * this page (`eligibleForPage`): the renderer never selects behind the gate.
+ * The section is structural — it renders after the content blocks and before
+ * the closing band, whether or not the document carries a `contact-cta` block,
+ * so a content edit cannot silence a compliance section.
+ */
+export function DomainePage({
+  domain,
+  claims,
+}: {
+  readonly domain: DomainDocument
+  readonly claims: readonly EligibleConditionedElement[]
+}) {
   const blocks: ReactNode[] = []
   let contactCta: ContactCtaBlock | null = null
 
@@ -232,9 +245,8 @@ export function DomainePage({ domain }: { readonly domain: DomainDocument }) {
         )
         break
       case "contact-cta":
-        // Gated claims sit with the qualifications, before the closing CTA;
-        // the band itself closes the page full-bleed, outside the article shell.
-        blocks.push(<ApprovedClaims key="claims" claims={claims} />)
+        // The band itself closes the page full-bleed, outside the article
+        // shell; it never decides whether a conditioned section exists.
         contactCta = block
         break
       default:
@@ -253,6 +265,7 @@ export function DomainePage({ domain }: { readonly domain: DomainDocument }) {
 
         <div className="mbs-14 flex flex-col gap-14 lg:mbs-20 lg:gap-20">
           {blocks}
+          <ApprovedClaims claims={claims} />
         </div>
       </article>
 

@@ -3,23 +3,21 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
 import { Button } from "@/components/ui/button"
+import type { EligibleConditionedElement } from "@/lib/content/conditioned"
 import type {
   ContactCtaBlock,
+  ContentBlock,
   CredentialsBlock,
   DomainesBlock,
   DomainDocument,
   HeroBlock,
   IntroBlock,
   PageDocument,
-  QualificationsBlock,
   SectionsBlock,
   StepsBlock,
 } from "@/lib/content/types"
 import { getDomainPath } from "@/lib/site/domaines"
-import {
-  getLiveQualificationsClaim,
-  QUALIFICATIONS_POSITION,
-} from "@/lib/site/realisations"
+import { QUALIFICATIONS_POSITION } from "@/lib/site/realisations"
 import { getRubrique } from "@/lib/site/rubriques"
 
 /**
@@ -281,32 +279,34 @@ function RealisationsServices({
 }
 
 /**
- * The qualifications position.
+ * One qualifications band.
  *
- * With the ONEE claim gate open, the approved wording renders verbatim from
- * `lib/site/claims.ts`. While it is closed — the P1 state — the block prints
- * the code-owned honest position instead: no agrément, certification or
- * "entreprise agréée" wording, no placeholder. The switch is the claim's
- * `live` flag, never a copy edit.
+ * The values come from the route's selection (`eligibleForPage`): the renderer
+ * never selects behind the gate and the content block's title is never read.
+ * An eligible element prints its code-owned approved title and wording; the
+ * closed state prints the code-owned fallback title and the approved honest
+ * position — no agrément, certification or "entreprise agréée" wording, no
+ * placeholder.
  */
-function RealisationsQualifications({
-  block,
+function QualificationsSection({
+  id,
+  title,
+  claim,
 }: {
-  readonly block: QualificationsBlock
+  readonly id: string
+  readonly title: string
+  readonly claim: EligibleConditionedElement | null
 }) {
-  const claim = getLiveQualificationsClaim()
-  const title = claim?.title ?? block.title ?? FALLBACK_TITLES.qualifications
-
   return (
     <section
-      aria-labelledby="realisations-qualifications"
+      aria-labelledby={id}
       className="border-be border-line bg-ink text-surface"
     >
       <div className={BAND}>
         <div className="md:col-span-4">
           <SectionIndex value="02" tone="orange" />
           <h2
-            id="realisations-qualifications"
+            id={id}
             className="mbs-4 max-w-[18ch] text-title text-balance text-surface"
           >
             {title}
@@ -339,6 +339,42 @@ function RealisationsQualifications({
         </div>
       </div>
     </section>
+  )
+}
+
+/**
+ * The qualifications section(s) of the fixed Trame position.
+ *
+ * One section per eligible claim, or the approved fallback once. Shared by the
+ * institutional page and the portfolio index on purpose: the prototype cannot
+ * silently drop the honest position. The title is code-owned in both states.
+ */
+export function RealisationsQualifications({
+  claims,
+}: {
+  readonly claims: readonly EligibleConditionedElement[]
+}) {
+  if (claims.length === 0) {
+    return (
+      <QualificationsSection
+        id="realisations-qualifications"
+        title={FALLBACK_TITLES.qualifications}
+        claim={null}
+      />
+    )
+  }
+
+  return (
+    <>
+      {claims.map((claim) => (
+        <QualificationsSection
+          key={claim.id}
+          id={`realisations-qualifications-${claim.id}`}
+          title={claim.title}
+          claim={claim}
+        />
+      ))}
+    </>
   )
 }
 
@@ -543,13 +579,65 @@ function RealisationsContactCta({
   )
 }
 
+/**
+ * Kinds that sit after the qualifications section in the fixed Trame order
+ * (strategy §2.2). The section is inserted before the first of them, so it
+ * keeps its position whether or not the document carries the blocks around it.
+ */
+const AFTER_QUALIFICATIONS: ReadonlySet<ContentBlock["kind"]> = new Set([
+  "credentials",
+  "sections",
+  "steps",
+  "contact-cta",
+])
+
+/** Render one content block of the Réalisations trame; unknown kinds vanish. */
+function renderContentBlock(
+  block: ContentBlock,
+  index: number,
+  domains: readonly DomainDocument[]
+) {
+  switch (block.kind) {
+    case "domaines":
+      return (
+        <RealisationsServices
+          key={`domaines-${index}`}
+          block={block}
+          domains={domains}
+        />
+      )
+    case "credentials":
+      return (
+        <RealisationsReferences key={`references-${index}`} block={block} />
+      )
+    case "sections":
+      return (
+        <RealisationsDocumentation
+          key={`documentation-${index}`}
+          block={block}
+        />
+      )
+    case "steps":
+      return <RealisationsMethod key={`methode-${index}`} block={block} />
+    case "contact-cta":
+      return <RealisationsContactCta key={`contact-${index}`} block={block} />
+    default:
+      // A block this trame does not know is omitted, never replaced by a
+      // placeholder (DEV-006). The content model keeps the union and the
+      // renderer in sync.
+      return null
+  }
+}
+
 /** The whole page body, from the page document plus the published domain set. */
 export function RealisationsPage({
   page,
   domains,
+  qualifications,
 }: {
   readonly page: PageDocument & { readonly title: string }
   readonly domains: readonly DomainDocument[]
+  readonly qualifications: readonly EligibleConditionedElement[]
 }) {
   const hero = page.blocks.find(
     (block): block is HeroBlock => block.kind === "hero"
@@ -562,54 +650,31 @@ export function RealisationsPage({
   const contentBlocks = page.blocks.filter(
     (block) => block !== hero && block !== intro
   )
+  // Fixed Trame position: after the service rows, before the references. The
+  // section is structural, so no missing content block can drop it.
+  const insertionIndex = contentBlocks.findIndex((block) =>
+    AFTER_QUALIFICATIONS.has(block.kind)
+  )
+  const blocksBefore =
+    insertionIndex === -1
+      ? contentBlocks
+      : contentBlocks.slice(0, insertionIndex)
+  const blocksAfter =
+    insertionIndex === -1 ? [] : contentBlocks.slice(insertionIndex)
 
   return (
     <article>
       <RealisationsHero title={page.title} hero={hero} intro={intro} />
 
-      {contentBlocks.map((block, index) => {
-        switch (block.kind) {
-          case "domaines":
-            return (
-              <RealisationsServices
-                key={`domaines-${index}`}
-                block={block}
-                domains={domains}
-              />
-            )
-          case "qualifications":
-            return (
-              <RealisationsQualifications
-                key={`qualifications-${index}`}
-                block={block}
-              />
-            )
-          case "credentials":
-            return (
-              <RealisationsReferences
-                key={`references-${index}`}
-                block={block}
-              />
-            )
-          case "sections":
-            return (
-              <RealisationsDocumentation
-                key={`documentation-${index}`}
-                block={block}
-              />
-            )
-          case "steps":
-            return <RealisationsMethod key={`methode-${index}`} block={block} />
-          case "contact-cta":
-            return (
-              <RealisationsContactCta key={`contact-${index}`} block={block} />
-            )
-          default:
-            // A block this trame does not know is omitted, never replaced by a
-            // placeholder (DEV-006). #30 keeps the union and the renderer in sync.
-            return null
-        }
-      })}
+      {blocksBefore.map((block, index) =>
+        renderContentBlock(block, index, domains)
+      )}
+
+      <RealisationsQualifications claims={qualifications} />
+
+      {blocksAfter.map((block, index) =>
+        renderContentBlock(block, index + blocksBefore.length, domains)
+      )}
     </article>
   )
 }

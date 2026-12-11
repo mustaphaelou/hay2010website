@@ -409,7 +409,6 @@ function realisationsData(
   const hero = blockOf(page, "hero")
   const intro = blockOf(page, "intro")
   const domaines = blockOf(page, "domaines")
-  const qualifications = blockOf(page, "qualifications")
   const references = blockOf(page, "credentials")
   const documentation = blockOf(page, "sections")
   const method = blockOf(page, "steps")
@@ -433,7 +432,9 @@ function realisationsData(
       linkTarget: targetOf(intro?.link?.href),
     },
     servicesBand: { title: domaines?.title },
-    qualifications: { title: qualifications?.title },
+    // The Payload `qualifications.title` group is kept for schema
+    // compatibility and is no longer read: the section title is code-owned
+    // (ADR-0005), so the seed leaves the dead field empty.
     references: {
       title: references?.title,
       fallbackText: richTextOf(references?.statement),

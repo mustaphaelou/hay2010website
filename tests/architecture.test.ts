@@ -12,6 +12,7 @@ import p1GatesClosedScenario from "../content/fixtures/scenarios/p1-gates-closed
 import p1RecrutementScenario from "../content/fixtures/scenarios/p1-recrutement"
 import p1HeroImageScenario from "../content/fixtures/scenarios/p1-hero-image"
 import p1PortfolioScenario from "../content/fixtures/scenarios/p1-portfolio"
+import { CONTENT_BLOCK_KINDS } from "../lib/content/model"
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
 import {
   MEDIA_PUBLIC_HOST,
@@ -1414,5 +1415,285 @@ describe("build-vs-runtime seam (#80)", () => {
       readFileSync(path.join(ROOT, "package.json"), "utf8")
     ) as { scripts: Record<string, string> }
     expect(manifest.scripts["verify:build-env"]).toBeUndefined()
+  })
+})
+/**
+ * Conditioned elements (#97, [ADR-0005](../../docs/adr/0005-phase-1-conditioned-element-eligibility.md)).
+ *
+ * One module owns the decision, the registry and the selector; pages select and
+ * renderers only render. These guards protect the structure a served document
+ * cannot show (no claim is eligible at Phase 1, so the HTTP suite can only
+ * prove the absence): a renderer cannot reach the registry, a content block
+ * cannot hide a conditioned section again, and the dashboard derives from the
+ * same computation as the public filter.
+ */
+describe("conditioned-element architecture (#97)", () => {
+  const MODULE = path.join("lib", "content", "conditioned.ts")
+  const DOMAINE_PAGE = path.join("components", "domaines", "domaine-page.tsx")
+  const REALISATIONS_PAGE = path.join(
+    "components",
+    "realisations",
+    "realisations-page.tsx"
+  )
+  const PROJECT_INDEX = path.join(
+    "components",
+    "realisations",
+    "project-index.tsx"
+  )
+  const CMS_PROVIDER = path.join("lib", "content", "providers", "cms.ts")
+  const FIXTURE_CORPUS = path.join("content", "fixtures", "site.ts")
+  const SEED = path.join("scripts", "seed.ts")
+  const DASHBOARD = path.join("components", "admin", "dashboard-panels.tsx")
+  const CONTENT_MAP = path.join("lib", "payload", "content-map.ts")
+  const DOMAINE_ROUTE = path.join(
+    "app",
+    "(frontend)",
+    "domaines-activite",
+    "[slug]",
+    "page.tsx"
+  )
+  const REALISATIONS_ROUTE = path.join(
+    "app",
+    "(frontend)",
+    "realisations",
+    "page.tsx"
+  )
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  /** Source without comments: identifiers named in prose are not selections. */
+  function code(relative: string): string {
+    return read(relative)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "")
+  }
+
+  /**
+   * The body of the braced block that follows `marker`, braces included.
+   * Enough for these source guards: the files it reads carry balanced braces.
+   */
+  function bracedBody(source: string, marker: string): string {
+    const start = source.indexOf(marker)
+    expect(
+      start,
+      `the guard needs the "${marker}" block to exist`
+    ).toBeGreaterThan(-1)
+    const open = source.indexOf("{", start)
+    let depth = 0
+    for (let cursor = open; cursor < source.length; cursor += 1) {
+      if (source[cursor] === "{") depth += 1
+      else if (source[cursor] === "}") {
+        depth -= 1
+        if (depth === 0) return source.slice(open, cursor + 1)
+      }
+    }
+    throw new Error(`the "${marker}" block is not closed`)
+  }
+
+  it("defines the conditioned-element decision, registry and selector once", () => {
+    const definers = (pattern: RegExp) =>
+      allSourceFiles().filter((file) => pattern.test(read(file)))
+
+    expect(
+      definers(/export const CONDITIONED_ELEMENTS\b/),
+      "the registry must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function evaluateEligibility\b/),
+      "the evaluator must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function eligibleForPage\b/),
+      "the page selector must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function selectEligibleElements\b/),
+      "the selection rule must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function auditConditionedElements\b/),
+      "the audit must have exactly one definition"
+    ).toEqual([MODULE])
+  })
+
+  it("keeps the conditioned-element module pure and type-only at the seam", () => {
+    const source = read(MODULE)
+
+    expect(source, "the module must import the seam's leaf type only").toMatch(
+      /import\s+type\s*\{[^}]*\bRubriqueKey\b[^}]*\}\s*from\s*["']\.\/types["']/
+    )
+
+    // No runtime import of its own: every import is `import type`. This is
+    // what lets the Payload CLI graph load collections and admin components
+    // without evaluating application code.
+    const imports = source.match(/^\s*import\b[^\n]*$/gm) ?? []
+    expect(
+      imports.filter((line) => !/^\s*import\s+type\b/.test(line)),
+      "the conditioned-element module must have no runtime import"
+    ).toEqual([])
+
+    for (const forbidden of [
+      /\bfrom\s+["'](?:payload|@payloadcms\/)/,
+      /\bfrom\s+["']next(?:\/|["'])/,
+      /\bfrom\s+["']react(?:\/|["'])/,
+      /\bfrom\s+["'](?:@\/lib\/site|@\/lib\/content\/providers)/,
+    ]) {
+      expect(source, `the module must not import ${forbidden}`).not.toMatch(
+        forbidden
+      )
+    }
+  })
+
+  it("selects in the route and never behind the gate", () => {
+    const domaineRoute = read(DOMAINE_ROUTE)
+    expect(
+      domaineRoute,
+      "the Domaine d'activité route must select the element values"
+    ).toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']domaine["']/)
+    expect(
+      domaineRoute,
+      "the route must pass the selected values to the renderer"
+    ).toMatch(/<DomainePage\b[^>]*\bclaims=\{claims\}/)
+
+    const realisationsRoute = read(REALISATIONS_ROUTE)
+    expect(
+      realisationsRoute,
+      "the Réalisations route must select the qualifications values"
+    ).toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']rubrique["']/)
+    expect(
+      realisationsRoute,
+      "the institutional page must receive the selected values"
+    ).toMatch(/<RealisationsPage\b[^>]*\bqualifications=\{qualifications\}/)
+    expect(
+      realisationsRoute,
+      "the portfolio index must receive the selected values"
+    ).toMatch(/<ProjectIndex\b[^>]*\bqualifications=\{qualifications\}/)
+
+    for (const file of [DOMAINE_PAGE, REALISATIONS_PAGE, PROJECT_INDEX]) {
+      expect(
+        code(file),
+        `${file} must not select behind the gate (no registry, no selector)`
+      ).not.toMatch(
+        /\b(?:eligibleForPage|selectEligibleElements|evaluateEligibility|CONDITIONED_ELEMENTS)\b/
+      )
+    }
+  })
+
+  it("renders the Domaine claims section outside every block case", () => {
+    const source = read(DOMAINE_PAGE)
+
+    expect(source, "DomainePage must require the selected claims").toMatch(
+      /readonly claims: readonly EligibleConditionedElement\[\]/
+    )
+    expect(
+      source,
+      "the section must render once, after the block loop"
+    ).toMatch(/<ApprovedClaims claims=\{claims\} \/>/)
+    expect(
+      source.indexOf("<ApprovedClaims"),
+      "the section must land after the block loop, not inside it"
+    ).toBeGreaterThan(source.indexOf("for (const block of domain.blocks)"))
+    expect(
+      bracedBody(source, "switch (block.kind)"),
+      "no content block may decide whether the claims section exists"
+    ).not.toMatch(/ApprovedClaims|claims/)
+  })
+
+  it("renders the qualifications section outside every block case, in both variants", () => {
+    const realisations = read(REALISATIONS_PAGE)
+
+    expect(
+      bracedBody(realisations, "switch (block.kind)"),
+      "no content block may decide whether the qualifications section exists"
+    ).not.toMatch(/qualifications/i)
+    expect(
+      realisations,
+      "the institutional section is the shared component the portfolio uses"
+    ).toMatch(/export function RealisationsQualifications\b/)
+
+    const portfolio = read(PROJECT_INDEX)
+    expect(
+      portfolio,
+      "the portfolio index must use the same qualifications section"
+    ).toMatch(/from\s+["']@\/components\/realisations\/realisations-page["']/)
+    expect(portfolio).toMatch(/<RealisationsQualifications\b/)
+  })
+
+  it("retires the qualifications marker block everywhere", () => {
+    const cmsProvider = read(CMS_PROVIDER)
+    expect(
+      cmsProvider,
+      "the CMS provider must not emit the retired marker block"
+    ).not.toMatch(/kind:\s*["']qualifications["']/)
+    expect(
+      cmsProvider,
+      "the CMS provider must not read the dead qualifications title field"
+    ).not.toMatch(/doc\.qualifications/)
+
+    expect(
+      read(FIXTURE_CORPUS),
+      "the fixture corpus must not carry the retired block"
+    ).not.toMatch(/kind:\s*["']qualifications["']/)
+
+    const seed = read(SEED)
+    expect(
+      seed,
+      "the development seed must not map the retired block"
+    ).not.toMatch(/blockOf\(page,\s*["']qualifications["']\)/)
+    expect(
+      seed,
+      "the development seed must not write the dead title"
+    ).not.toMatch(/^\s*qualifications:\s*\{/m)
+
+    expect(CONTENT_BLOCK_KINDS).not.toContain("qualifications")
+    expect(
+      read(path.join("lib", "content", "types.ts")),
+      "the block union must lose the marker kind"
+    ).not.toMatch(/QualificationsBlock/)
+    expect(
+      read(REALISATIONS_PAGE),
+      "the renderer must lose the marker case"
+    ).not.toMatch(/case\s+["']qualifications["']/)
+  })
+
+  it("keeps the five claims answers deleted", () => {
+    expect(
+      existsSync(path.join(ROOT, "lib", "site", "claims.ts")),
+      "lib/site/claims.ts is deleted with its readers"
+    ).toBe(false)
+
+    const offenders = [...allSourceFiles(), SEED].filter((file) =>
+      /APPROVED_CLAIMS|getLiveClaimsForDomain|getLiveQualificationsClaim/.test(
+        code(file)
+      )
+    )
+    expect(
+      offenders,
+      "no bespoke claims reader may survive the module"
+    ).toEqual([])
+  })
+
+  it("derives the dashboard from the module audit, never from a live flag", () => {
+    const dashboard = read(DASHBOARD)
+    expect(
+      dashboard,
+      "the dashboard must import the conditioned-element audit"
+    ).toMatch(/from\s+["']@\/lib\/content\/conditioned["']/)
+    expect(dashboard).toMatch(/\bauditConditionedElements\b/)
+    expect(
+      dashboard,
+      "the dashboard must not read the deleted claims registry or its live flag"
+    ).not.toMatch(/APPROVED_CLAIMS|\.live\b|@\/lib\/site\/claims/)
+
+    const contentMap = read(CONTENT_MAP)
+    expect(
+      contentMap,
+      "the ONEE gate row leaves CODE_GATE_NOTES: the dashboard derives it"
+    ).not.toMatch(/agrementLive/)
+    expect(contentMap, "the F-113 row waits for increment 2 (#98)").toMatch(
+      /recrutementMailboxLive/
+    )
   })
 })

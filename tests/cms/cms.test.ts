@@ -577,6 +577,21 @@ describe("embedded admin and gate visibility", () => {
     expect(html).toContain("caseStudiesLive")
     expect(html).toContain("actualitesLive")
     expect(html).toContain("recrutementMailboxLive")
+
+    // Panel 2's conditioned elements come from the module audit, not from a
+    // `live` flag: the derived state and the missing labels are rendered.
+    expect(html).toContain(
+      "Éléments conditionnés (registre des faits, ADR-0005)"
+    )
+    expect(html).toContain("Agréments ONEE")
+    expect(html).toContain("inéligible")
+    expect(html).toContain("Certificat ONEE EE HTA-BT")
+    expect(html).toContain("Certificat ONEE HTA-BT3")
+    expect(html).toContain("Aucune Preuve documentaire enregistrée.")
+    // The frozen field is documented as no longer read, and the retired code
+    // gate row is gone: the dashboard derives the state instead.
+    expect(html).toContain("n’est plus lu")
+    expect(html).not.toContain("<code>agrementLive</code>")
   })
 
   it("does not advertise the framework on the public site", async () => {

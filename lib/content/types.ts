@@ -154,20 +154,6 @@ export interface CredentialsBlock {
   readonly link?: ContentLink
 }
 
-/**
- * Réalisations: the qualifications block anchor.
- *
- * The block is a placement marker, not claim content: the qualifications are
- * code-owned in `lib/site/realisations.ts` and read the approved claim registry
- * in `lib/site/claims.ts`. While the claim gate is closed (both ONEE
- * certificates missing at P1) the renderer prints the honest code-owned
- * position instead of any agrément wording, and never a placeholder.
- */
-export interface QualificationsBlock {
-  readonly kind: "qualifications"
-  readonly title?: string
-}
-
 /** A call to the cleared contact channel. */
 export interface ContactCtaBlock {
   readonly kind: "contact-cta"
@@ -253,7 +239,6 @@ export type ContentBlock =
   | ReperesBlock
   | EngagementsBlock
   | CredentialsBlock
-  | QualificationsBlock
   | ContactCtaBlock
   | SectionsBlock
   | StepsBlock

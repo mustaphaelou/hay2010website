@@ -171,7 +171,7 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | `homepage` | `/` | `hero` (title, subtitle, image, two link-target CTAs), `intro.body`, `servicesBand.title`, `referencesTeaser` (fallbackText, body, link), `engagements[]`, `contactCta`, `seo` |
 | `entreprise` | `/a-propos` | `hero.title` (h1), `intro.body`, `chapters[]` (title + titled items), `contactCta`, `seo` |
 | `metiers` | `/domaines-activite` | `title`, `intro.body`, `seo` — the domain list itself is derived from published domains |
-| `realisations` | `/realisations` | `title`, `hero` (accroche + two CTAs), `intro` (+ link), `servicesBand.title`, `qualifications.title`, `references` (title, fallbackText, body, items, link), `documentation`, `method`, `contactCta`, `seo` |
+| `realisations` | `/realisations` | `title`, `hero` (accroche + two CTAs), `intro` (+ link), `servicesBand.title`, `qualifications.title` (**kept for schema compatibility, no longer read**: the section title is code-owned, ADR-0005), `references` (title, fallbackText, body, items, link), `documentation`, `method`, `contactCta`, `seo` |
 | `contact` | `/contact` | `title`, `intro.body`, `contactCta` (no link: the mailto is code-owned), `sections`, `steps`, `seo` |
 | `carrieres` | `/carrieres` | `hero` (title, subtitle), `intro.body`, `seo` — openings come from `jobs` |
 | `actualites` | `/actualites` (gated) | `hero`, `intro`, `seo` — model only; the P3 route stays closed |
@@ -248,9 +248,15 @@ Modelled nowhere in Payload, therefore impossible to edit from the admin:
 
 - legal identity (`lib/site/company.ts`, `lib/legal/identity.ts`) and the legal
   pages' approved copy (rendered from `lib/legal/`, no CMS document);
-- approved claims and the ONEE agréments wording (`lib/site/claims.ts`);
+- the conditioned elements and the ONEE agréments wording
+  (`lib/content/conditioned.ts`): a Phase 1 exception recorded in
+  [ADR-0005](../adr/0005-phase-1-conditioned-element-eligibility.md) — the
+  Payload schema is frozen by #91, so the registry is code-owned until it can
+  become CMS adapters; eligibility is derived from recorded Preuves and the
+  admin cannot edit it;
 - the homepage « repères » band (`lib/site/facts.ts`, injected by the provider);
 - the qualification position and the case-study gate (`lib/site/realisations.ts`);
+  the Réalisations qualifications section title itself is code-owned (ADR-0005);
 - navigation labels/order, routes, tiers and gate reasons
   (`lib/site/rubrique-registry.ts`, re-exported by `lib/site/rubriques.ts`;
   `lib/payload/content-map.ts` derives its labels/tiers from it);
@@ -272,13 +278,19 @@ change them):
    code-gated domains, the named-case-study family, with the reason and the
    plain statement that the admin cannot open them;
 2. **Barrières et interrupteurs associés** — `caseStudiesLive`, `actualitesLive`,
-   `agrementLive`, `recrutementMailboxLive`, `mapLive`, `formLive`, with state
-   and reason;
+   `recrutementMailboxLive` (until the F-113 increment moves it to the audit),
+   `mapLive`, `formLive`, with state and reason;
 3. **Constantes code-owned (référence en lecture seule)** — identity block,
-   approved claims, navigation labels/tiers and SEO defaults, for copying only.
+   navigation labels/tiers and SEO defaults, for copying only. The conditioned
+   elements (ONEE agréments) are a subsection fed by the module's audit
+   (`lib/content/conditioned.ts`): derived state, missing requirement labels,
+   declared validity ends and recorded Preuves — the same computation as the
+   public filter, never a second verdict. There is no `agrementLive` flag to
+   read, and the `qualifications.title` field of the `realisations` global is
+   kept for schema compatibility and no longer read.
 
-Opening a gate is always a code change (and, for a claim, a facts-register
-change). Publishing a record for a code-gated page or domain is allowed and has
+Opening a gate is always a code change (and, for a conditioned element, a
+Preuve recorded in the registry — a Phase 1 exception, ADR-0005). Publishing a record for a code-gated page or domain is allowed and has
 no public effect: the content adapter checks the code-owned gate before the CMS
 publish state (`npm run test:cms` asserts this for a published
 `energies-renouvelables` record).
