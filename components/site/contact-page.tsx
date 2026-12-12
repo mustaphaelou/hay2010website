@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import { ContactCopyButton } from "@/components/site/contact-copy-button"
 import { Button } from "@/components/ui/button"
+import { cndpReceiptEligibility } from "@/lib/content/conditioned"
 import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
 import { CONTACT_CNDP_REFERENCE, CONTACT_NOTICE } from "@/lib/site/contact"
 import { getRubrique } from "@/lib/site/rubriques"
@@ -279,11 +280,15 @@ function ContactAddress() {
 /**
  * The code-owned short data notice plus the privacy-policy link.
  *
- * The CNDP sentence is rendered only from a real receipt reference; at P1 the
- * constant is `null`, so nothing about a declaration appears.
+ * The CNDP sentence is a conditioned element: it renders only when the receipt
+ * adapter finds a non-blank number and date. At P1 the constant is `null`, so
+ * nothing about a declaration appears — and an empty object can never print
+ * "sous le n° du .".
  */
 function ContactNotice() {
   const privacy = getRubrique("politique-de-confidentialite")
+  const receipt = CONTACT_CNDP_REFERENCE
+  const receiptEligible = cndpReceiptEligibility(receipt).eligible
 
   return (
     <section aria-labelledby="contact-notice-title">
@@ -297,11 +302,10 @@ function ContactNotice() {
         <div className="flex max-w-[62ch] flex-col gap-4 text-copy text-body">
           <p>{CONTACT_NOTICE.processing}</p>
           <p>{CONTACT_NOTICE.noCollection}</p>
-          {CONTACT_CNDP_REFERENCE ? (
+          {receipt && receiptEligible ? (
             <p>
               Ce traitement a fait l’objet d’une déclaration auprès de la CNDP
-              sous le n° {CONTACT_CNDP_REFERENCE.number} du{" "}
-              {CONTACT_CNDP_REFERENCE.date}.
+              sous le n° {receipt.number} du {receipt.date}.
             </p>
           ) : null}
           <p>

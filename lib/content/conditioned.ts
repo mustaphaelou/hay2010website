@@ -25,7 +25,7 @@
  * at call time and is always explicit in tests. A Preuve is valid on its
  * `validUntil` day and expires the day after it.
  */
-import type { RubriqueKey } from "./types"
+import type { CareersChannel, RubriqueKey } from "./types"
 
 /** An ISO calendar date, `YYYY-MM-DD` (UTC), compared as a string. */
 export type IsoDate = string
@@ -355,4 +355,103 @@ export function auditConditionedElements(
       asOf,
     }),
   }))
+}
+
+/* ------------------------------------------------------------------------- *
+ * Channel gates — F-113 careers mailbox and F-211 CNDP receipt
+ * ------------------------------------------------------------------------- */
+
+/**
+ * The closed F-113 channel: the one "closed" value in the code. The CMS
+ * provider and the fixture fallback import it instead of writing their own
+ * copy, so opening the mailbox is a single declaration. Frozen so a consumer
+ * cannot open it by mutation.
+ */
+export const CAREERS_CHANNEL_CLOSED: CareersChannel = Object.freeze({
+  recruitmentMailboxLive: false,
+})
+
+/**
+ * F-113 requirements (forms doc §4.4, registre des faits §2.3/§3).
+ *
+ * The channel is not a registry element: its evidence is the seam's
+ * `CareersChannel` record, not a Preuve list, so the adapter derives the same
+ * `Eligibility` from the record's fields. The labels are the ones the dashboard
+ * shows as missing, and every requirement names its register entry.
+ */
+const CAREERS_MAILBOX_REQUIREMENT: ConditionedRequirement = {
+  id: "f113-mailbox-live",
+  label: "Boîte recrutement@hay2010.ma ouverte (F-113)",
+  registerReference: "Registre des faits §2.3",
+}
+
+const CAREERS_AUTHORIZATION_REQUIREMENT: ConditionedRequirement = {
+  id: "f113-cndp-authorization",
+  label: "Autorisation CNDP F-113 (numéro et date)",
+  registerReference: "Registre des faits §3",
+}
+
+/** F-211 receipt requirement (forms doc §3.11, registre des faits §3). */
+const CNDP_RECEIPT_REQUIREMENT: ConditionedRequirement = {
+  id: "f211-cndp-receipt",
+  label: "Reçu CNDP F-211 (numéro et date)",
+  registerReference: "Registre des faits §3",
+}
+
+/**
+ * Build the ineligible decision for an adapter that reads its requirements
+ * from record fields rather than from a Preuve list. The French refusal
+ * sentence comes from the module's one vocabulary, so every gate reads the
+ * same and the dashboard can render any of them unchanged.
+ */
+function ineligible(missing: readonly ConditionedRequirement[]): Eligibility {
+  return {
+    eligible: false,
+    missing,
+    expired: [],
+    reason: refusalReason(missing, []),
+  }
+}
+
+/**
+ * F-113 adapter: the careers mailbox is eligible only when the channel is live
+ * **and** the CNDP authorization carries a non-blank number and date. A live
+ * mailbox without its reference fails closed (forms doc §4.9), and the closed
+ * channel reports both requirements missing.
+ */
+export function careersChannelEligibility(
+  channel: CareersChannel
+): Eligibility {
+  const missing: ConditionedRequirement[] = []
+
+  if (!channel.recruitmentMailboxLive) {
+    missing.push(CAREERS_MAILBOX_REQUIREMENT)
+  }
+
+  const authorization = channel.authorization
+  if (
+    !authorization ||
+    authorization.number.trim() === "" ||
+    authorization.date.trim() === ""
+  ) {
+    missing.push(CAREERS_AUTHORIZATION_REQUIREMENT)
+  }
+
+  if (missing.length > 0) return ineligible(missing)
+  return { eligible: true, expiresAt: null }
+}
+
+/**
+ * F-211 adapter: the contact notice may publish a CNDP reference only when the
+ * receipt carries both a non-blank number and a non-blank date after trim.
+ * `null` and `{ number: "", date: "" }` are ineligible, so the « n° du . »
+ * path can never render.
+ */
+export function cndpReceiptEligibility(
+  receipt: { readonly number: string; readonly date: string } | null
+): Eligibility {
+  if (receipt && receipt.number.trim() !== "" && receipt.date.trim() !== "") {
+    return { eligible: true, expiresAt: null }
+  }
+  return ineligible([CNDP_RECEIPT_REQUIREMENT])
 }

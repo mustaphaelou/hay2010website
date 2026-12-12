@@ -163,9 +163,9 @@ export function rubriqueGateReason(key: RubriqueKey): string | null {
 /**
  * Gated families and switches the admin dashboard lists read-only. They are not
  * fields anywhere in the schema — code decisions (`lib/runtime-config.ts`,
- * `lib/site/realisations.ts`, forms/F-113) — so the owner sees their current
- * state and the reason, and knows to ask the developer. Conditioned elements
- * are not listed here: the dashboard derives their state from
+ * forms) — so the owner sees their current state and the reason, and knows to
+ * ask the developer. Conditioned elements (the ONEE agréments and the F-113
+ * careers channel) are not listed here: the dashboard derives their state from
  * `lib/content/conditioned.ts` (ADR-0005).
  */
 export interface CodeGateNote {
@@ -189,13 +189,6 @@ export const CODE_GATE_NOTES: readonly CodeGateNote[] = [
     state: "Fermé",
     reason:
       "Palier P3 : le modèle de communiqués existe dans l’admin, la route et le lien de navigation restent fermés (code-owned).",
-  },
-  {
-    key: "recrutementMailboxLive",
-    label: "Boîte recrutement@hay2010.ma (F-113)",
-    state: "Fermé",
-    reason:
-      "S’ouvre uniquement quand l’autorisation CNDP F-113 couvre la boîte ; jamais depuis l’admin (registre des faits §2.3).",
   },
   {
     key: "mapLive",

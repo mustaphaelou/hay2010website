@@ -4,9 +4,11 @@
  *
  * - The owner creates, edits, publishes and closes an opening (drafts +
  *   `status: open/closed`); nothing is deleted except by the developer.
- * - `applicationEmail` is a read-only code-owned field: `recrutement@` only when
- *   the F-113 authorization covers the mailbox, `contact@` until then. The
- *   admin can never publish the gated mailbox (registre des faits §2.3).
+ * - `applicationEmail` is a read-only code-owned field, derived on every write
+ *   from the F-113 channel state (`lib/content/conditioned.ts`): `recrutement@`
+ *   only when the CNDP authorization covers the mailbox, `contact@` until then.
+ *   A submitted value is ignored; the admin can never publish the gated mailbox
+ *   (registre des faits §2.3).
  * - `closingAt` auto-hides an opening from the public list; the content
  *   provider applies the filter even if the record stays published.
  * - No detail route and no `JobPosting` structured data at launch: the slug is
@@ -23,7 +25,11 @@ import {
   readPublishedOrStaff,
   updateContent,
 } from "../access/roles"
-import { COMPANY } from "../lib/site/company"
+import {
+  CAREERS_CHANNEL_CLOSED,
+  careersChannelEligibility,
+} from "../lib/content/conditioned"
+import { COMPANY, RECRUITMENT_EMAIL } from "../lib/site/company"
 import { richTextField, seoField, textareaField, textField } from "../lib/payload/fields"
 import { preventEditorPublish } from "../lib/payload/media-rights"
 import { CONTENT_TAGS, invalidateContent } from "../lib/payload/revalidate"
@@ -50,6 +56,21 @@ const validateJobDates: CollectionBeforeChangeHook = ({ data, originalDoc }) => 
   return data
 }
 
+/**
+ * F-113: the stored application address is never supplied by the editor or the
+ * API. It is derived on every write from the same channel decision the public
+ * careers page uses — the gated mailbox only when the channel is eligible,
+ * `contact@` otherwise — so a record cannot keep a mailbox the gate closed.
+ */
+const deriveApplicationEmail: CollectionBeforeChangeHook = ({ data }) => {
+  const mailboxLive =
+    careersChannelEligibility(CAREERS_CHANNEL_CLOSED).eligible
+  return {
+    ...data,
+    applicationEmail: mailboxLive ? RECRUITMENT_EMAIL : COMPANY.email,
+  }
+}
+
 export const Jobs: CollectionConfig = {
   slug: "jobs",
   labels: { singular: "Offre d’emploi", plural: "Offres d’emploi" },
@@ -71,7 +92,7 @@ export const Jobs: CollectionConfig = {
     delete: deleteDeveloperOnly,
   },
   hooks: {
-    beforeChange: [preventEditorPublish, validateJobDates],
+    beforeChange: [preventEditorPublish, validateJobDates, deriveApplicationEmail],
     afterChange: [
       async ({ doc }) => {
         invalidateContent({ paths: ["/carrieres"], tags: [CONTENT_TAGS.jobs] })
@@ -158,7 +179,6 @@ export const Jobs: CollectionConfig = {
       name: "applicationEmail",
       type: "email",
       label: "Adresse de candidature",
-      defaultValue: COMPANY.email,
       access: { create: developerOnlyField, update: developerOnlyField },
       admin: {
         readOnly: true,

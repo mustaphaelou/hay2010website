@@ -18,7 +18,9 @@
  * (`lib/content/conditioned.ts`), the same computation the public filter uses:
  * the dashboard shows the derived state, the missing requirement labels, the
  * declared validity ends and the recorded Preuves. It never prints its own
- * verdict, and there is no `live` flag to read (ADR-0005).
+ * verdict, and there is no `live` flag to read (ADR-0005). The F-113 careers
+ * row uses `careersChannelEligibility` over the module's one closed channel —
+ * the same adapter the public careers page and the jobs hook use.
  *
  * The component is a server component wired through
  * `admin.components.beforeDashboard`; it imports only literal modules (no
@@ -26,7 +28,11 @@
  * content change. Regenerate the import map after touching it:
  * `npm run generate:importmap`.
  */
-import { auditConditionedElements } from "@/lib/content/conditioned"
+import {
+  CAREERS_CHANNEL_CLOSED,
+  auditConditionedElements,
+  careersChannelEligibility,
+} from "@/lib/content/conditioned"
 import { COMPANY } from "@/lib/site/company"
 import { getSiteOrigin } from "@/lib/seo/site"
 import { NOT_FOUND_TITLE } from "@/lib/site/site"
@@ -91,6 +97,7 @@ function ReferenceList({ items }: { readonly items: ReadonlyArray<[string, strin
 export function DashboardPanels() {
   const siteOrigin = getSiteOrigin()
   const conditionedElements = auditConditionedElements()
+  const careersEligibility = careersChannelEligibility(CAREERS_CHANNEL_CLOSED)
   const domainLabel = (slug: string): string =>
     DOMAIN_KEYS.find((domain) => domain.slug === slug)?.label ?? slug
   const gatedDomains = Object.entries(DOMAIN_GATES).filter(([, gate]) => !gate.open)
@@ -256,6 +263,34 @@ export function DashboardPanels() {
               </div>
             </li>
           ))}
+        </ul>
+
+        <h3 style={{ ...headingStyle, fontSize: "14px", marginTop: "16px" }}>
+          Boîte de recrutement (F-113)
+        </h3>
+        <p style={{ ...mutedStyle, fontSize: "13px", margin: "0 0 10px" }}>
+          État dérivé par <code>careersChannelEligibility</code>, la même
+          décision que la page Carrières et l’adresse enregistrée sur les offres.
+          Aucun écran de l’admin ne peut ouvrir cette boîte : l’ouverture est une
+          modification de code qui porte l’autorisation CNDP.
+        </p>
+        <ul style={{ fontSize: "13px", margin: 0, paddingLeft: "18px" }}>
+          <li>
+            <strong>recrutement@hay2010.ma</strong> —{" "}
+            {careersEligibility.eligible ? "éligible" : "inéligible"}
+            {careersEligibility.eligible ? null : (
+              <>
+                <div style={mutedStyle}>{careersEligibility.reason}</div>
+                <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
+                  {careersEligibility.missing.map((requirement) => (
+                    <li key={`careers-missing-${requirement.id}`}>
+                      {requirement.label} — {requirement.registerReference}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </li>
         </ul>
 
         <h3 style={{ ...headingStyle, fontSize: "14px", marginTop: "16px" }}>

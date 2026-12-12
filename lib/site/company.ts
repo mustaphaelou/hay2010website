@@ -26,3 +26,12 @@ export const COMPANY = {
 } as const
 
 export const CONTACT_MAILTO = `mailto:${COMPANY.email}` as const
+
+/**
+ * Careers mailbox — approved (facts register §2.3) but published only once the
+ * CNDP F-113 authorization covers it. The gate is decided by
+ * `lib/content/conditioned.ts`; this constant is the address it publishes, kept
+ * here with the other contact channels so the site layer and the `jobs`
+ * collection cannot drift.
+ */
+export const RECRUITMENT_EMAIL = "recrutement@hay2010.ma" as const
