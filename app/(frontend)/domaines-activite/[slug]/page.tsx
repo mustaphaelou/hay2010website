@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 
 import { DomainePage } from "@/components/domaines/domaine-page"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
+import { eligibleForPage } from "@/lib/content/conditioned"
 import { pageMetadata } from "@/lib/seo"
 import { domainPageSeo, getPublishedDomain } from "@/lib/site/domaines"
 import { requirePublishedDomain } from "@/lib/site/gates"
@@ -45,11 +46,15 @@ export default async function Page({
   const { slug } = await params
   const domain = await requirePublishedDomain(slug)
   const seo = domainPageSeo(domain)
+  // The page owns the selection; the renderer only renders the values. The
+  // conditioned-element module decides element eligibility, never route
+  // reachability (ADR-0005).
+  const claims = eligibleForPage({ kind: "domaine", slug })
 
   return (
     <>
       <PageJsonLd seo={seo} />
-      <DomainePage domain={domain} />
+      <DomainePage domain={domain} claims={claims} />
     </>
   )
 }

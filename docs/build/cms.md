@@ -171,7 +171,7 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | `homepage` | `/` | `hero` (title, subtitle, image, two link-target CTAs), `intro.body`, `servicesBand.title`, `referencesTeaser` (fallbackText, body, link), `engagements[]`, `contactCta`, `seo` |
 | `entreprise` | `/a-propos` | `hero.title` (h1), `intro.body`, `chapters[]` (title + titled items), `contactCta`, `seo` |
 | `metiers` | `/domaines-activite` | `title`, `intro.body`, `seo` — the domain list itself is derived from published domains |
-| `realisations` | `/realisations` | `title`, `hero` (accroche + two CTAs), `intro` (+ link), `servicesBand.title`, `qualifications.title`, `references` (title, fallbackText, body, items, link), `documentation`, `method`, `contactCta`, `seo` |
+| `realisations` | `/realisations` | `title`, `hero` (accroche + two CTAs), `intro` (+ link), `servicesBand.title`, `qualifications.title` (**kept for schema compatibility, no longer read**: the section title is code-owned, ADR-0005), `references` (title, fallbackText, body, items, link), `documentation`, `method`, `contactCta`, `seo` |
 | `contact` | `/contact` | `title`, `intro.body`, `contactCta` (no link: the mailto is code-owned), `sections`, `steps`, `seo` |
 | `carrieres` | `/carrieres` | `hero` (title, subtitle), `intro.body`, `seo` — openings come from `jobs` |
 | `actualites` | `/actualites` (gated) | `hero`, `intro`, `seo` — model only; the P3 route stays closed |
@@ -191,12 +191,20 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | Collection | Public surface | Fields / rules |
 | --- | --- | --- |
 | `domaines` | `/domaines-activite/{slug}` | `slug` (code-owned enum, developer-only), `title`, `summary`, `presentation`, `prestations[]`, `methods[]`, `contactCta`, `seo`; publish validation refuses an empty trame |
-| `jobs` | inline on `/carrieres` | `title`, `slug`, `openingStatus` (open/closed), `contractType`, `location`, `department`, `experienceLevel`, `summary`, `description`, `responsibilities[]`, `requirements[]`, `postedAt`, `closingAt` (validated after posting date), `applicationEmail` (code-owned, developer-only), `featured`, drafts. No detail route, no application form, no CV upload, no `JobPosting` data |
-| `projects` | none at P1 (gated family) | Case studies: `clientName` requires `clientPermission` + reference; an anonymized card requires `evidenceReference`; images pass the media-rights gate; a testimonial requires its permission. Publishable only when the permission fields are recorded |
+| `jobs` | inline on `/carrieres` | `title`, `slug`, `openingStatus` (open/closed), `contractType`, `location`, `department`, `experienceLevel`, `summary`, `description`, `responsibilities[]`, `requirements[]`, `postedAt`, `closingAt` (validated after posting date), `applicationEmail` (code-owned, developer-only, no default: derived on create and update by the F-113 hook from `careersChannelEligibility` in `lib/content/conditioned.ts` — `contact@hay2010.ma` while the channel is closed), `featured`, drafts. No detail route, no application form, no CV upload, no `JobPosting` data |
+| `projects` | none at P1 (gated family) | Case studies: `clientName` requires `clientPermission` + reference; an anonymized card requires `evidenceReference`; images pass the media-rights gate; a testimonial requires its permission and reference. Publishable only when the permission fields are recorded: the synchronous requirements are the pure `projectEligibility` (shared `Eligibility` type), and the media-derived `peopleRelease` check stays in the publish hook |
 | `communiques` | none at P1 (gated actualités) | `publishedAt`, `excerpt`, `cover`, `body`, `legalReviewed`/`legalReviewRef` (developer-only), maximum six per calendar year, publish refused without the legal review |
 | `media` | rights-cleared files only | #29 rights evidence; the owner may clear only company-owned images with no people/marks |
 | `client-logos` | Accueil trust strip | #69 operational Logo client: `name` (required, admin title + image `alt`), `isActive` (default `true`, indexed), native `orderable` `_order`; uploads limited to SVG, PNG and WebP and served as uploaded (no `imageSizes`), capped at 500 KB with Payload's magic-byte and SVG-safety rejection (#70); `owner` + `developer` full CRUD **including delete** (ADR-0003); `editor` has no access; anonymous reads return active records only |
 | `users` | none | #29 roles: `developer` / `owner` / `editor` |
+
+The `projects` publish chain is `lib/payload/project-eligibility.ts` →
+`projectEligibility`, which returns the shared `Eligibility` decision of
+`lib/content/conditioned.ts` (the same type §9's image decision uses).
+`validateProjectPublish` reads the merged record — a publish PATCH carries only
+`_status` — maps each unmet requirement onto the same French `ValidationError`
+field path, and keeps the media-derived `peopleRelease` rule because it needs
+`resolveMediaValue`.
 
 **Field name note:** the jobs opening state is `openingStatus`, not `status`.
 A drafts-enabled Payload collection reserves the `enum_<collection>_status` enum
@@ -248,19 +256,30 @@ Modelled nowhere in Payload, therefore impossible to edit from the admin:
 
 - legal identity (`lib/site/company.ts`, `lib/legal/identity.ts`) and the legal
   pages' approved copy (rendered from `lib/legal/`, no CMS document);
-- approved claims and the ONEE agréments wording (`lib/site/claims.ts`);
+- the conditioned elements and the ONEE agréments wording
+  (`lib/content/conditioned.ts`): a Phase 1 exception recorded in
+  [ADR-0005](../adr/0005-phase-1-conditioned-element-eligibility.md) — the
+  Payload schema is frozen by #91, so the registry is code-owned until it can
+  become CMS adapters; eligibility is derived from recorded Preuves and the
+  admin cannot edit it;
 - the homepage « repères » band (`lib/site/facts.ts`, injected by the provider);
 - the qualification position and the case-study gate (`lib/site/realisations.ts`);
+  the Réalisations qualifications section title itself is code-owned (ADR-0005);
 - navigation labels/order, routes, tiers and gate reasons
   (`lib/site/rubrique-registry.ts`, re-exported by `lib/site/rubriques.ts`;
   `lib/payload/content-map.ts` derives its labels/tiers from it);
 - SEO patterns/defaults (`lib/seo/*`: canonical origin, title template, launch
   metadata table — #32 delivered the system, the CMS stores no default);
-- the F-113 careers mailbox state and the internal-link destinations
-  (`lib/payload/link-targets.ts`).
+- the F-113 careers mailbox state: one closed constant and the
+  `careersChannelEligibility` adapter in `lib/content/conditioned.ts`, imported
+  by both content providers; `lib/site/careers.ts` keeps the approved copy and
+  derives the page state from that adapter. The internal-link destinations
+  (`lib/payload/link-targets.ts`) are code-owned too;
 - `domaines.slug`, `jobs.applicationEmail` and every permission/review reference
   are developer-only **fields** (verified over HTTP: an owner write is dropped
-  or rejected, the stored value never changes).
+  or rejected). `jobs.applicationEmail` carries no default: its `beforeChange`
+  hook derives it from the same F-113 state on create and update, so a submitted
+  address is replaced by `contact@hay2010.ma` while the channel is closed.
 
 ### 4.4 Gate visibility in the admin (#30)
 
@@ -272,13 +291,22 @@ change them):
    code-gated domains, the named-case-study family, with the reason and the
    plain statement that the admin cannot open them;
 2. **Barrières et interrupteurs associés** — `caseStudiesLive`, `actualitesLive`,
-   `agrementLive`, `recrutementMailboxLive`, `mapLive`, `formLive`, with state
-   and reason;
+   `mapLive`, `formLive`, with state and reason. The F-113 careers mailbox is no
+   longer a code-gate row: it is a conditioned element and renders in the audit
+   subsection below;
 3. **Constantes code-owned (référence en lecture seule)** — identity block,
-   approved claims, navigation labels/tiers and SEO defaults, for copying only.
+   navigation labels/tiers and SEO defaults, for copying only. The conditioned
+   elements are a subsection fed by the module: the ONEE agréments from the
+   registry audit (`auditConditionedElements`) and the F-113 careers mailbox from
+   `careersChannelEligibility(CAREERS_CHANNEL_CLOSED)` — the same computation
+   the public careers page and the jobs hook use. It shows the derived state,
+   the missing requirement labels, the declared validity ends and the recorded
+   Preuves, never a second verdict. There is no `agrementLive` or
+   `recrutementMailboxLive` flag to read, and the `qualifications.title` field of
+   the `realisations` global is kept for schema compatibility and no longer read.
 
-Opening a gate is always a code change (and, for a claim, a facts-register
-change). Publishing a record for a code-gated page or domain is allowed and has
+Opening a gate is always a code change (and, for a conditioned element, a
+Preuve recorded in the registry — a Phase 1 exception, ADR-0005). Publishing a record for a code-gated page or domain is allowed and has
 no public effect: the content adapter checks the code-owned gate before the CMS
 publish state (`npm run test:cms` asserts this for a published
 `energies-renouvelables` record).
@@ -413,6 +441,10 @@ Implementation notes:
 - Field-level access on an optional field drops a forbidden value silently; on
   create, a required field with a forbidden value returns 400. Assert stored
   values, not only status codes (`domaines.slug`, `jobs.applicationEmail`).
+  `jobs.applicationEmail` is derived on every write by its `beforeChange` hook
+  from `careersChannelEligibility` in `lib/content/conditioned.ts`: a submitted
+  value is ignored and the stored address is always the F-113 one
+  (`contact@hay2010.ma` while the channel is closed).
 - Anonymous `GET /api/users` and any anonymous write answer 403. Anonymous
   content reads only return published documents.
 - The seed and the admin write through the same hooks; `overrideAccess: true`
@@ -468,6 +500,18 @@ types:
    silently publishes uncleared media — verified in #29 research).
 3. The content adapter only returns cleared media, and anonymous media reads are
    filtered to `rightsStatus: cleared`.
+
+The visibility verdict is also expressed once as the shared decision:
+`lib/content/media-rights.ts` keeps `mediaRightsCleared` as its only predicate
+and exports `mediaEligibility(rights)` beside it, which delegates to that
+predicate and returns the module's `Eligibility` type — the same type §4.2's
+project requirements use. The Payload hook consumes that decision
+(`mediaIsCleared`) instead of re-deriving the boolean, so the admin, the publish
+gate and the rendered site speak one vocabulary; the predicate itself and the
+save-time coherence rules (`mediaRightsProblems`) are intentionally unchanged
+(ADR-0005). `seo.ogImage` is still validated by the publish gate though nothing
+renders it: that discrepancy is recorded as out of scope (§13), not resolved
+here.
 
 Revocation: `media.afterChange` invalidates the whole frontend layout
 (`revalidatePath("/", "layout")`) so an image that loses its rights disappears
@@ -647,7 +691,7 @@ normalised and compared field by field.
 | owner publish/close a job | appears/disappears on `/carrières` without a rebuild |
 | owner delete a domain/media | 403 (developer delete works) |
 | editor publish (collection + global) | 403; editor draft edit 200 |
-| code-owned fields (`domaines.slug`, `jobs.applicationEmail`) | owner write dropped/rejected, stored value unchanged |
+| code-owned fields (`domaines.slug`, `jobs.applicationEmail`) | `domaines.slug` owner write dropped/rejected; `jobs.applicationEmail` ignored and replaced by the derived F-113 address |
 | owner creates a domain | 403 (structural change is developer-only) |
 | unknown global field (`navLabel`, `legalIdentity`, `agrementLive`) | ignored (not modelled) |
 | publish a page with a rights-pending image | 400 on the upload field |
@@ -699,8 +743,9 @@ corpus modules and uses no raw SQL. Plus the pure object-storage unit checks
   (status 404; see §11 trade-off).
 - `seo.title` is stored and mapped to `PageDocument.metadataTitle`; when the
   owner fills it, the P1 rubrique page's browser, share-card and JSON-LD titles
-  change while its heading does not (#42). `seo.ogImage` is stored but not
-  rendered.
+  change while its heading does not (#42). `seo.ogImage` is stored and validated
+  by the publish gate but never rendered: the discrepancy is recorded as out of
+  scope for the conditioned-element work (#99), not resolved here.
 - The admin has no 2FA and no login rate limiting in the codebase; #31 puts the
   staging host behind the access layer, and #34 documents account ownership.
 - `homepage.referencesTeaser.featuredProjects` is not modelled: no project is

@@ -25,6 +25,7 @@ import p1RecrutementScenario from "@/content/fixtures/scenarios/p1-recrutement"
 import p1HeroImageScenario from "@/content/fixtures/scenarios/p1-hero-image"
 import p1PortfolioScenario from "@/content/fixtures/scenarios/p1-portfolio"
 
+import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import { readRuntimeConfig } from "@/lib/runtime-config"
 import type {
@@ -240,9 +241,9 @@ const fixtureSource: ContentSource = {
 
   async getCareersChannel(): Promise<CareersChannel> {
     // Fail closed: a scenario that does not say the F-113 gate is open gets the
-    // questions-only state, and a live channel without its authorization
-    // reference is not live (the page re-checks, forms doc §4.9).
-    return getScenario().careers ?? { recruitmentMailboxLive: false }
+    // module's one closed state, and a live channel without its authorization
+    // reference is not live (the site adapter re-checks, forms doc §4.9).
+    return getScenario().careers ?? CAREERS_CHANNEL_CLOSED
   },
 
   async getMedia(id: string): Promise<MediaRecord | null> {

@@ -10,8 +10,9 @@
  * routes) and its gated named-case-study family: `/realisations/{slug}` is
  * closed at every tier by the code-owned CASE_STUDIES_LIVE gate, absent from
  * navigation, footer, sitemap and every internal link; its page block set is
- * hero, intro, domaines, qualifications, credentials, sections, steps and
- * contact-cta. #25 delivered the À propos page (identity, perimeter,
+ * hero, intro, domaines, credentials, sections, steps and contact-cta (the
+ * qualifications section is structural and code-owned, never a block). #25
+ * delivered the À propos page (identity, perimeter,
  * mission/vision/values, compliance). #26 delivered the email-first Contact
  * page (no channel block, no form). #27 delivered the Carrières
  * page document (hero and culture intro only: openings are the jobs records
@@ -263,10 +264,6 @@ export default {
         {
           kind: "domaines",
           title: "Ce que nous réalisons",
-        },
-        {
-          kind: "qualifications",
-          title: "Nos qualifications",
         },
         {
           kind: "credentials",

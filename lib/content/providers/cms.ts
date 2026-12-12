@@ -15,8 +15,9 @@
  *                  teaser, engagements, contact CTA)
  *   entreprise   → À propos document (intro + chapters + contact CTA)
  *   metiers      → domain index document (intro + domain list placement)
- *   realisations → Réalisations document (hero, intro, services, qualifications,
- *                  references, documentation, method, contact CTA)
+ *   realisations → Réalisations document (hero, intro, services, references,
+ *                  documentation, method, contact CTA; the qualifications
+ *                  section is structural and code-owned, not a content block)
  *   contact      → Contact document (intro, email band, sections, steps)
  *   carrieres    → Carrières document (hero + culture intro)
  *   domaines     → domain documents (presentation, prestations, methods, CTA)
@@ -32,10 +33,12 @@
  *
  * Code-owned content injected here on purpose (never CMS-editable):
  * - the repères band (`lib/site/facts.ts`);
- * - the qualifications block placement (`lib/site/realisations.ts`);
+ * - the qualifications section placement and fallback
+ *   (`lib/site/realisations.ts`, `lib/content/conditioned.ts`);
  * - the F-113 careers channel and the legal pages' publish state;
  * - link destinations (the admin stores a target enum, `lib/payload/link-targets.ts`).
  */
+import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import type { Payload } from "payload"
 import type { Config } from "@/payload-types"
@@ -76,11 +79,6 @@ import { RUBRIQUE_ROUTES } from "@/lib/payload/revalidate"
 
 /** A global slug of the generated config (page trames + gated listing). */
 type PageGlobal = keyof Config["globals"]
-
-/** F-113 closed state: questions go to contact@, no CV invitation (fail closed). */
-const CAREERS_CHANNEL_CLOSED: CareersChannel = Object.freeze({
-  recruitmentMailboxLive: false,
-})
 
 /** `actualitesLive` is code-owned and false at launch (content model §6). */
 const ACTUALITES_LIVE = false
@@ -458,10 +456,6 @@ async function mapRealisations(
     blocks.push({ kind: "domaines", title: servicesBandTitle })
   }
 
-  // Placement marker: the qualifications content is code-owned and gated by
-  // `agrementLive` (lib/site/realisations.ts); the trame renders the block title.
-  blocks.push({ kind: "qualifications", title: text(doc.qualifications?.title) })
-
   const references = doc.references
   const statement = richTextToPlainText(references?.fallbackText)
   if (statement) {
@@ -838,7 +832,9 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       // covers the mailbox (facts register §2.3/§3, forms doc §4.4/§4.9). At
       // launch the gate is closed: the page points at contact@ only and never
       // invites a CV. Opening it is a code change that carries the real
-      // authorization number and date — not an admin action (#30/#34).
+      // authorization number and date — not an admin action (#30/#34). The one
+      // closed value lives in the conditioned-element module; this provider
+      // imports it instead of writing a second copy.
       return CAREERS_CHANNEL_CLOSED
     },
 

@@ -62,14 +62,14 @@ a database driver or `payload.config.ts`.
 | `getDomain(slug)` | `DomainDocument \| null` | `null` for a closed **or unknown** slug — the route cannot leak a gated page. |
 | `getActualites()` | `ActualiteDocument[]` | Published only; empty at P1. |
 | `getOpenJobs()` | `JobOpening[]` | Published **and** still open (`status=open`, closing date absent/future), ordered `featured` first then `postedAt` descending (forms doc §4.2). Powers the inline `/carrieres` cards; no detail route exists. |
-| `getCareersChannel()` | `CareersChannel` | The F-113 gate: `recruitmentMailboxLive` plus the real CNDP reference. Fails closed. Never CMS-editable (#30). |
+| `getCareersChannel()` | `CareersChannel` | The F-113 channel state: `recruitmentMailboxLive` plus the CNDP reference. `lib/content/conditioned.ts` decides eligibility (`careersChannelEligibility`) and the site layer derives from it. Fails closed; never CMS-editable (#30). |
 | `getMedia(id)` | `MediaRecord \| null` | Only rights-cleared records leave the seam. |
 | `getClientLogos()` | `ClientLogo[]` | Active **Logos client** only, in display order (`_order` ascending, `createdAt` fallback). `[]` in fixture mode and on a fresh database, so the Accueil band is omitted. |
 
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
-`domaines`, `reperes`, `engagements`, `credentials`, `qualifications`,
-`contact-cta`, `sections`, `steps`. **A block is optional**: a renderer omits
+`domaines`, `reperes`, `engagements`, `credentials`, `contact-cta`, `sections`,
+`steps`. **A block is optional**: a renderer omits
 an absent block, it never fills a placeholder (DEV-006). Page tickets may add
 block kinds, but must keep the existing ones working. The total list lives in
 `CONTENT_BLOCK_KINDS` (`lib/content/model.ts`), asserted both ways against the
@@ -96,14 +96,15 @@ as its own seam record rather than a `MediaRecord`.
 
 ## 2. Code-owned vs content-owned
 
-| Code-owned (`lib/site/`)                                             | Content-owned (`content/` today, CMS from #30)            |
+| Code-owned (`lib/site/`, `lib/content/conditioned.ts`)               | Content-owned (`content/` today, CMS from #30)            |
 | -------------------------------------------------------------------- | --------------------------------------------------------- |
-| Legal identity, claims, contact channels: `company.ts`               | Page copy and blocks                                      |
+| Legal identity and contact channels: `company.ts`                    | Page copy and blocks                                      |
+| Conditioned-element eligibility and registry: `conditioned.ts` — it decides whether an element may appear on a page that is already reachable, never route reachability (ADR-0005) | — |
 | Rubrique keys, CDC titles, nav labels, routes, tiers: `rubriques.ts` | Publish state per scenario (then per document in the CMS) |
 | Domain route prefix: `domaines.ts` | Domain documents and their titles |
 | Gate plumbing: `gates.ts`, `route-gate.ts` | Utility page copy |
 | Accueil trust-strip heading (`home-client-logos.tsx`) | **Logo client** records and their display order (`client-logos`) |
-| Careers channel gate, approved careers behaviour strings and metadata: `careers.ts` | Job opening records |
+| Careers F-113 gate (the adapter and the one closed constant): `conditioned.ts`; approved careers copy, metadata and `mailto:` builders: `careers.ts` | Job opening records |
 | Canonical origin (until #32): `site.ts` | Actualités documents |
 
 Identity and navigation constants never become CMS-editable (content model §3).
@@ -223,11 +224,19 @@ data for them, and the renderer has nothing to omit. Re-adding either in Phase
 not a fixture-only edit; the renderer still never fills a placeholder
 (DEV-006).
 
-Approved claims (for example the ONEE agréments wording) are **code-owned** in
-`lib/site/claims.ts`, not content. A claim names the `domains` whose pages may
-display it and carries a `live` gate; while `live` is false the domain renderer
-omits the block entirely, so no gated wording reaches a published page. #24/#25
-reuse the same registry for their qualification blocks.
+Approved conditioned wording (for example the ONEE agréments) is **code-owned**
+in `lib/content/conditioned.ts`, not content (ADR-0005). Each entry declares the
+approved wording, a code-owned title, the pages it may appear on, its
+requirements — each tied to the **Registre des faits** — and the recorded
+**Preuves**. There is no `live` flag: an element is eligible only when every
+requirement has a non-blank, unexpired Preuve at the evaluated date. Pages call
+the one selector for their page reference (`{ kind: "rubrique", key }` or
+`{ kind: "domaine", slug }`) and pass the eligible values to the renderer, which
+never selects and has no access to the registry. A page the declaration does not
+name gets nothing — there is no "all pages" default. The domain claims section
+and the Réalisations qualifications section are structural: they render after
+the content blocks at their fixed **Trame** position, so no content edit can hide
+them. The module decides element eligibility, never route reachability.
 
 ### Add a scenario
 
@@ -290,13 +299,21 @@ through the seam, never from a page branch:
 - **The careers application channel** is the F-113 gate (forms doc §4.4):
   `contact@hay2010.ma` for questions until the CNDP authorization covers
   `recrutement@hay2010.ma`. `getCareersChannel()` exposes
-  `{ recruitmentMailboxLive, authorization? }`; the page renders the
-  questions-only state unless the flag is true **and** a real authorization
-  number/date is present — and then the approved notice with that reference,
-  never a blank `n°` (§4.9). The switch is data: a fixture scenario field
+  `{ recruitmentMailboxLive, authorization? }` as data; the
+  `careersChannelEligibility` adapter in `lib/content/conditioned.ts` is the one
+  decision, returning the shared `Eligibility` — eligible only when the mailbox
+  is live **and** the authorization carries a non-blank number and date.
+  `lib/site/careers.ts` keeps the approved copy, the metadata selection, the
+  notice and the `mailto:` builders, and derives `CareersApplicationState` from
+  that adapter: the questions-only state unless eligible, and then the approved
+  notice with the real reference, never a blank `n°` (§4.9). "Closed" is written
+  once, as `CAREERS_CHANNEL_CLOSED` in the module, imported by the CMS provider
+  and the fixture fallback. The switch stays data — a fixture scenario field
   (`"careers": { recruitmentMailboxLive, authorization }`) today, code-owned
-  deployment configuration in the CMS provider (#29/#30) — the admin can never
-  open it (content model §3/§5.1). The `p1-recrutement` scenario simulates the
+  deployment configuration in the CMS provider (#29/#30) — and the admin can
+  never open it (content model §3/§5.1). `collections/Jobs.ts` derives the stored
+  `applicationEmail` on every write from the same adapter, so a job record cannot
+  keep a mailbox the gate has closed. The `p1-recrutement` scenario simulates the
   open state with a deliberately fictitious reference.
 
 ## 5. Gate semantics — two layers

@@ -3,7 +3,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
 import { ProjectCard } from "@/components/realisations/project-card"
+import { RealisationsQualifications } from "@/components/realisations/qualifications-section"
 import { Button } from "@/components/ui/button"
+import type { EligibleConditionedElement } from "@/lib/content/conditioned"
 import type {
   CaseStudyDocument,
   ContactCtaBlock,
@@ -37,6 +39,7 @@ export function ProjectIndex({
   activeDomain,
   contactCta,
   fallback,
+  qualifications,
 }: {
   readonly page: PageDocument
   readonly projects: readonly CaseStudyDocument[]
@@ -46,6 +49,12 @@ export function ProjectIndex({
   readonly activeDomain: string | null
   readonly contactCta: ContactCtaBlock | null
   readonly fallback: CredentialsBlock | null
+  /**
+   * The route's selection of the conditioned elements eligible on this page:
+   * the portfolio renders the same section as the institutional page, so the
+   * honest position cannot disappear from the prototype.
+   */
+  readonly qualifications: readonly EligibleConditionedElement[]
 }) {
   const projectDomains = [
     ...new Set(projects.flatMap((project) => project.domains ?? [])),
@@ -149,6 +158,10 @@ export function ProjectIndex({
           )}
         </div>
       </section>
+
+      {/* Fixed Trame position: after the project list, before the closing
+          band. The institutional page renders the same component. */}
+      <RealisationsQualifications claims={qualifications} />
 
       {contactCta ? <HomeContactCta block={contactCta} /> : null}
     </>

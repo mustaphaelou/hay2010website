@@ -10,23 +10,27 @@
  *
  * The gate state is data: it comes from the content source (a fixture scenario
  * today, code-owned deployment configuration once the CMS provider lands —
- * #29/#30), never from a component branch. Everything in this module is
- * code-owned: the mailbox values, the approved fixed behaviour strings from
- * forms doc §4.9 and the approved metadata from the SEO decision §3.3. Page
- * copy (culture text, openings) lives in the content source.
+ * #29/#30), never from a component branch. The F-113 decision itself lives in
+ * `lib/content/conditioned.ts`; this module keeps the approved copy, the
+ * metadata selection, the notice and the `mailto:` builders, and derives the
+ * effective state from that adapter. The mailbox addresses are code-owned in
+ * `lib/site/company.ts`. Page copy (culture text, openings) lives in the
+ * content source.
  */
 import { cache } from "react"
 
+import { careersChannelEligibility } from "@/lib/content/conditioned"
 import { getContentSource } from "@/lib/content"
 import type { CareersChannel, JobOpening } from "@/lib/content/types"
-import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
+import {
+  COMPANY,
+  CONTACT_MAILTO,
+  RECRUITMENT_EMAIL,
+} from "@/lib/site/company"
 import { getPublishState } from "@/lib/site/rubriques"
 
 /** Canonical route of the utility page (code-owned, registry source of truth). */
 export const CAREERS_ROUTE = "/carrieres"
-
-/** Careers mailbox — approved but gated by F-113 (facts register §2.3). */
-export const RECRUITMENT_EMAIL = "recrutement@hay2010.ma"
 
 /**
  * Approved metadata (SEO decision §3.3). The live description invites a
@@ -75,9 +79,10 @@ export const CAREERS_COPY = {
 export interface CareersApplicationState {
   readonly channel: CareersChannel
   /**
-   * Effective gate: the scenario says live *and* a real CNDP reference is
-   * present. A live channel without a reference fails closed — the notice must
-   * never render with a blank number (forms doc §4.9).
+   * Effective gate, derived by `careersChannelEligibility`: the scenario says
+   * live *and* the CNDP authorization carries a non-blank number and date. A
+   * live channel without a reference fails closed — the notice must never
+   * render with a blank number (forms doc §4.9).
    */
   readonly mailboxLive: boolean
   /** Visible application/contact address for this state. */
@@ -108,12 +113,11 @@ export async function getOpenJobs(): Promise<readonly JobOpening[]> {
 export function resolveCareersApplicationState(
   channel: CareersChannel
 ): CareersApplicationState {
+  // The one F-113 decision, shared with the dashboard and the jobs hook: the
+  // channel is eligible only when the mailbox is live and the CNDP
+  // authorization has a non-blank number and date.
+  const mailboxLive = careersChannelEligibility(channel).eligible
   const authorization = channel.authorization
-  const mailboxLive = Boolean(
-    channel.recruitmentMailboxLive &&
-      authorization?.number.trim() &&
-      authorization?.date.trim()
-  )
   const email = mailboxLive ? RECRUITMENT_EMAIL : COMPANY.email
   return {
     channel,

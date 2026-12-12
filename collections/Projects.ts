@@ -35,10 +35,8 @@ import {
   publishedMediaRightsHook,
   resolveMediaValue,
 } from "../lib/payload/media-rights"
+import { projectEligibility } from "../lib/payload/project-eligibility"
 import { CONTENT_TAGS, invalidateContent } from "../lib/payload/revalidate"
-
-const nonEmpty = (value: unknown): boolean =>
-  typeof value === "string" && value.trim().length > 0
 
 /** Resolve every upload referenced by a project (cover + gallery images). */
 async function referencedMediaIds(merged: Record<string, unknown>): Promise<unknown[]> {
@@ -60,6 +58,12 @@ async function referencedMediaIds(merged: Record<string, unknown>): Promise<unkn
  * It reads the merged (effective) record because a publish PATCH carries only
  * `_status`; without the merge, a permission could be "missing" on the update
  * payload and the publish would silently pass (or falsely fail).
+ *
+ * The synchronous requirements are `projectEligibility` (ticket #99,
+ * lib/payload/project-eligibility.ts): the pure module returns the shared
+ * `Eligibility` decision and this hook only maps each unmet requirement onto
+ * its Payload field error. The media-derived `peopleRelease` rule needs an
+ * asynchronous upload read, so it stays here.
  */
 export const validateProjectPublish: CollectionBeforeValidateHook = async ({
   data,
@@ -74,43 +78,10 @@ export const validateProjectPublish: CollectionBeforeValidateHook = async ({
 
   const errors: Array<{ message: string; path: string }> = []
 
-  const services = Array.isArray(merged.services) ? merged.services : []
-  if (services.length === 0) {
-    errors.push({
-      message: "Une étude de cas doit être rattachée à au moins un domaine d’activité.",
-      path: "services",
-    })
-  }
-
-  if (nonEmpty(merged.clientName)) {
-    if (merged.clientPermission !== true) {
-      errors.push({
-        message:
-          "Nom du client : l’autorisation écrite du client est requise avant publication.",
-        path: "clientPermission",
-      })
-    }
-    if (!nonEmpty(merged.clientPermissionRef)) {
-      errors.push({
-        message: "Nom du client : la référence de l’autorisation écrite est requise.",
-        path: "clientPermissionRef",
-      })
-    }
-  } else if (!nonEmpty(merged.evidenceReference)) {
-    errors.push({
-      message:
-        "Carte anonymisée : la référence de preuve (contrat ou procès-verbal de réception) est requise.",
-      path: "evidenceReference",
-    })
-  }
-
-  if (nonEmpty(merged.testimonial)) {
-    if (merged.testimonialPermission !== true || !nonEmpty(merged.testimonialPermissionRef)) {
-      errors.push({
-        message:
-          "Témoignage : l’accord écrit de son auteur et sa référence sont requis avant publication.",
-        path: "testimonialPermission",
-      })
+  const eligibility = projectEligibility(merged)
+  if (!eligibility.eligible) {
+    for (const requirement of eligibility.missing) {
+      errors.push({ message: requirement.message, path: requirement.path })
     }
   }
 

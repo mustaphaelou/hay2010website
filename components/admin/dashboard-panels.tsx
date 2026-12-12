@@ -9,10 +9,18 @@
  *    acceptance criterion "gated pages are listed for the owner with the reason
  *    for their gate".
  *
- * 2. **Constantes code-owned** — the identity block, approved claims, navigation
- *    labels and SEO defaults the owner may copy but must ask the developer to
- *    change. None of them is a Payload field, which is what makes them
- *    untouchable from the admin (content model §3).
+ * 2. **Constantes code-owned** — the identity block, conditioned elements,
+ *    navigation labels and SEO defaults the owner may copy but must ask the
+ *    developer to change. None of them is a Payload field, which is what makes
+ *    them untouchable from the admin (content model §3).
+ *
+ * The conditioned-element rows come from the module's audit
+ * (`lib/content/conditioned.ts`), the same computation the public filter uses:
+ * the dashboard shows the derived state, the missing requirement labels, the
+ * declared validity ends and the recorded Preuves. It never prints its own
+ * verdict, and there is no `live` flag to read (ADR-0005). The F-113 careers
+ * row uses `careersChannelEligibility` over the module's one closed channel —
+ * the same adapter the public careers page and the jobs hook use.
  *
  * The component is a server component wired through
  * `admin.components.beforeDashboard`; it imports only literal modules (no
@@ -20,7 +28,12 @@
  * content change. Regenerate the import map after touching it:
  * `npm run generate:importmap`.
  */
-import { APPROVED_CLAIMS } from "@/lib/site/claims"
+import {
+  CAREERS_CHANNEL_CLOSED,
+  auditConditionedElements,
+  careersChannelEligibility,
+  type ConditionedRequirement,
+} from "@/lib/content/conditioned"
 import { COMPANY } from "@/lib/site/company"
 import { getSiteOrigin } from "@/lib/seo/site"
 import { NOT_FOUND_TITLE } from "@/lib/site/site"
@@ -82,8 +95,45 @@ function ReferenceList({ items }: { readonly items: ReadonlyArray<[string, strin
   )
 }
 
+/**
+ * The unmet-requirement list shared by the conditioned-element audit and the
+ * F-113 careers row: one rendering of the same derived decision, so the two
+ * panels cannot drift. A requirement that declares a validity end prints it;
+ * the channel requirements declare none, so their row is unchanged.
+ */
+function MissingRequirementList({
+  missing,
+  expired = [],
+  keyPrefix = "missing",
+}: {
+  readonly missing: readonly ConditionedRequirement[]
+  readonly expired?: readonly ConditionedRequirement[]
+  readonly keyPrefix?: string
+}) {
+  return (
+    <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
+      {missing.map((requirement) => (
+        <li key={`${keyPrefix}-${requirement.id}`}>
+          {requirement.label} — {requirement.registerReference}
+          {requirement.validUntil
+            ? ` (fin de validité : ${requirement.validUntil})`
+            : ""}
+        </li>
+      ))}
+      {expired.map((requirement) => (
+        <li key={`${keyPrefix}-expired-${requirement.id}`}>
+          {requirement.label} — preuve expirée
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function DashboardPanels() {
   const siteOrigin = getSiteOrigin()
+  const conditionedElements = auditConditionedElements()
+  // F-113 input: the same closed constant the CMS provider returns (never a fixture scenario).
+  const careersEligibility = careersChannelEligibility(CAREERS_CHANNEL_CLOSED)
   const domainLabel = (slug: string): string =>
     DOMAIN_KEYS.find((domain) => domain.slug === slug)?.label ?? slug
   const gatedDomains = Object.entries(DOMAIN_GATES).filter(([, gate]) => !gate.open)
@@ -197,15 +247,72 @@ export function DashboardPanels() {
         />
 
         <h3 style={{ ...headingStyle, fontSize: "14px", marginTop: "16px" }}>
-          Revendications approuvées (registre des faits §2.2)
+          Éléments conditionnés (registre des faits, ADR-0005)
         </h3>
+        <p style={{ ...mutedStyle, fontSize: "13px", margin: "0 0 10px" }}>
+          L’état est calculé à partir des Preuves enregistrées dans le code, comme
+          sur le site. Le champ « qualifications » de la page Réalisations est
+          conservé pour la compatibilité du schéma et n’est plus lu : le titre de
+          la section est code-owned.
+        </p>
         <ul style={{ fontSize: "13px", margin: 0, paddingLeft: "18px" }}>
-          {APPROVED_CLAIMS.map((claim) => (
-            <li key={claim.key} style={{ marginBottom: "6px" }}>
-              <strong>{claim.title}</strong> — {claim.live ? "publiée" : "fermée (preuves manquantes)"}
-              <div style={mutedStyle}>{claim.wording}</div>
+          {conditionedElements.map((element) => (
+            <li key={element.id} style={{ marginBottom: "12px" }}>
+              <strong>{element.title}</strong> —{" "}
+              {element.eligibility.eligible ? "éligible" : "inéligible"}
+              {element.eligibility.eligible ? (
+                <div style={mutedStyle}>
+                  {element.eligibility.expiresAt
+                    ? `Valable jusqu’au ${element.eligibility.expiresAt}.`
+                    : "Aucune date d’expiration enregistrée."}
+                </div>
+              ) : (
+                <>
+                  <div style={mutedStyle}>{element.eligibility.reason}</div>
+                  <MissingRequirementList
+                    missing={element.eligibility.missing}
+                    expired={element.eligibility.expired}
+                  />
+                </>
+              )}
+              <div style={mutedStyle}>
+                {element.proofs.length === 0
+                  ? "Aucune Preuve documentaire enregistrée."
+                  : element.proofs
+                      .map(
+                        (proof) =>
+                          `${proof.requirementId} — ${proof.reference} (enregistrée le ${proof.recordedOn}` +
+                          `${proof.validUntil ? `, valable jusqu’au ${proof.validUntil}` : ""})`
+                      )
+                      .join(" · ")}
+              </div>
             </li>
           ))}
+        </ul>
+
+        <h3 style={{ ...headingStyle, fontSize: "14px", marginTop: "16px" }}>
+          Boîte de recrutement (F-113)
+        </h3>
+        <p style={{ ...mutedStyle, fontSize: "13px", margin: "0 0 10px" }}>
+          État dérivé par <code>careersChannelEligibility</code>, la même
+          décision que la page Carrières et l’adresse enregistrée sur les offres.
+          Aucun écran de l’admin ne peut ouvrir cette boîte : l’ouverture est une
+          modification de code qui porte l’autorisation CNDP.
+        </p>
+        <ul style={{ fontSize: "13px", margin: 0, paddingLeft: "18px" }}>
+          <li>
+            <strong>recrutement@hay2010.ma</strong> —{" "}
+            {careersEligibility.eligible ? "éligible" : "inéligible"}
+            {careersEligibility.eligible ? null : (
+              <>
+                <div style={mutedStyle}>{careersEligibility.reason}</div>
+                <MissingRequirementList
+                  missing={careersEligibility.missing}
+                  keyPrefix="careers-missing"
+                />
+              </>
+            )}
+          </li>
         </ul>
 
         <h3 style={{ ...headingStyle, fontSize: "14px", marginTop: "16px" }}>

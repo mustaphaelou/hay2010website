@@ -12,6 +12,7 @@ import p1GatesClosedScenario from "../content/fixtures/scenarios/p1-gates-closed
 import p1RecrutementScenario from "../content/fixtures/scenarios/p1-recrutement"
 import p1HeroImageScenario from "../content/fixtures/scenarios/p1-hero-image"
 import p1PortfolioScenario from "../content/fixtures/scenarios/p1-portfolio"
+import { CONTENT_BLOCK_KINDS } from "../lib/content/model"
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
 import {
   MEDIA_PUBLIC_HOST,
@@ -187,8 +188,12 @@ describe("content seam architecture", () => {
   })
 
   it("defines the public-media rights rule once", () => {
-    // One predicate, used by both providers and by the Payload publish hook:
-    // the seam and the admin must never disagree about what may be published.
+    // One predicate, used by both providers, plus one shared decision that
+    // delegates to it and is what the Payload hook consumes: the seam and the
+    // admin must never disagree about what may be published. The guards match
+    // call sites (`name(`), never a bare name in prose: a comment must not be
+    // able to satisfy a "uses the rule" assertion.
+    const seamFile = path.join("lib", "content", "media-rights.ts")
     const definers = allSourceFiles().filter((file) =>
       /export function mediaRightsCleared\b/.test(
         readFileSync(path.join(ROOT, file), "utf8")
@@ -197,18 +202,45 @@ describe("content seam architecture", () => {
     expect(
       definers,
       "the media-rights predicate must have exactly one definition"
-    ).toEqual([path.join("lib", "content", "media-rights.ts")])
+    ).toEqual([seamFile])
 
+    const decisionDefiners = allSourceFiles().filter((file) =>
+      /export function mediaEligibility\b/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      decisionDefiners,
+      "the shared media decision must have exactly one definition"
+    ).toEqual([seamFile])
+
+    const seam = readFileSync(path.join(ROOT, seamFile), "utf8")
+    expect(
+      seam,
+      "mediaEligibility must delegate to the one predicate, not re-derive it"
+    ).toMatch(
+      /export function mediaEligibility\b[\s\S]*?mediaRightsCleared\(rights\)/
+    )
+
+    // Both providers apply the predicate itself…
     for (const file of [
       path.join("lib", "content", "providers", "fixture.ts"),
       path.join("lib", "content", "providers", "cms.ts"),
-      path.join("lib", "payload", "media-rights.ts"),
     ]) {
       expect(
         readFileSync(path.join(ROOT, file), "utf8"),
-        `${file} must use the shared media-rights predicate`
-      ).toMatch(/mediaRightsCleared/)
+        `${file} must call the shared media-rights predicate`
+      ).toMatch(/mediaRightsCleared\(/)
     }
+
+    // …and the Payload hook consumes the shared decision.
+    expect(
+      readFileSync(
+        path.join(ROOT, "lib", "payload", "media-rights.ts"),
+        "utf8"
+      ),
+      "the Payload hook must call the shared media decision"
+    ).toMatch(/mediaEligibility\(/)
   })
 
   /**
@@ -1414,5 +1446,463 @@ describe("build-vs-runtime seam (#80)", () => {
       readFileSync(path.join(ROOT, "package.json"), "utf8")
     ) as { scripts: Record<string, string> }
     expect(manifest.scripts["verify:build-env"]).toBeUndefined()
+  })
+})
+/**
+ * Conditioned elements (#97, [ADR-0005](../../docs/adr/0005-phase-1-conditioned-element-eligibility.md)).
+ *
+ * One module owns the decision, the registry and the selector; pages select and
+ * renderers only render. These guards protect the structure a served document
+ * cannot show (no claim is eligible at Phase 1, so the HTTP suite can only
+ * prove the absence): a renderer cannot reach the registry, a content block
+ * cannot hide a conditioned section again, and the dashboard derives from the
+ * same computation as the public filter.
+ */
+describe("conditioned-element architecture (#97)", () => {
+  const MODULE = path.join("lib", "content", "conditioned.ts")
+  const DOMAINE_PAGE = path.join("components", "domaines", "domaine-page.tsx")
+  const REALISATIONS_PAGE = path.join(
+    "components",
+    "realisations",
+    "realisations-page.tsx"
+  )
+  const PROJECT_INDEX = path.join(
+    "components",
+    "realisations",
+    "project-index.tsx"
+  )
+  const QUALIFICATIONS_SECTION = path.join(
+    "components",
+    "realisations",
+    "qualifications-section.tsx"
+  )
+  const CMS_PROVIDER = path.join("lib", "content", "providers", "cms.ts")
+  const FIXTURE_CORPUS = path.join("content", "fixtures", "site.ts")
+  const SEED = path.join("scripts", "seed.ts")
+  const DASHBOARD = path.join("components", "admin", "dashboard-panels.tsx")
+  const CONTENT_MAP = path.join("lib", "payload", "content-map.ts")
+  const DOMAINE_ROUTE = path.join(
+    "app",
+    "(frontend)",
+    "domaines-activite",
+    "[slug]",
+    "page.tsx"
+  )
+  const REALISATIONS_ROUTE = path.join(
+    "app",
+    "(frontend)",
+    "realisations",
+    "page.tsx"
+  )
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  /** Source without comments: identifiers named in prose are not selections. */
+  function code(relative: string): string {
+    return read(relative)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "")
+  }
+
+  /**
+   * The body of the braced block that follows `marker`, braces included.
+   * Enough for these source guards: the files it reads carry balanced braces.
+   */
+  function bracedBody(source: string, marker: string): string {
+    const start = source.indexOf(marker)
+    expect(
+      start,
+      `the guard needs the "${marker}" block to exist`
+    ).toBeGreaterThan(-1)
+    const open = source.indexOf("{", start)
+    let depth = 0
+    for (let cursor = open; cursor < source.length; cursor += 1) {
+      if (source[cursor] === "{") depth += 1
+      else if (source[cursor] === "}") {
+        depth -= 1
+        if (depth === 0) return source.slice(open, cursor + 1)
+      }
+    }
+    throw new Error(`the "${marker}" block is not closed`)
+  }
+
+  it("defines the conditioned-element decision, registry and selector once", () => {
+    const definers = (pattern: RegExp) =>
+      allSourceFiles().filter((file) => pattern.test(read(file)))
+
+    expect(
+      definers(/export const CONDITIONED_ELEMENTS\b/),
+      "the registry must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function evaluateEligibility\b/),
+      "the evaluator must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function eligibleForPage\b/),
+      "the page selector must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function selectEligibleElements\b/),
+      "the selection rule must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function auditConditionedElements\b/),
+      "the audit must have exactly one definition"
+    ).toEqual([MODULE])
+  })
+
+  it("keeps the conditioned-element module pure and type-only at the seam", () => {
+    const source = read(MODULE)
+
+    expect(source, "the module must import the seam's leaf type only").toMatch(
+      /import\s+type\s*\{[^}]*\bRubriqueKey\b[^}]*\}\s*from\s*["']\.\/types["']/
+    )
+
+    // No runtime import of its own: every import is `import type`. This is
+    // what lets the Payload CLI graph load collections and admin components
+    // without evaluating application code.
+    const imports = source.match(/^\s*import\b[^\n]*$/gm) ?? []
+    expect(
+      imports.filter((line) => !/^\s*import\s+type\b/.test(line)),
+      "the conditioned-element module must have no runtime import"
+    ).toEqual([])
+
+    for (const forbidden of [
+      /\bfrom\s+["'](?:payload|@payloadcms\/)/,
+      /\bfrom\s+["']next(?:\/|["'])/,
+      /\bfrom\s+["']react(?:\/|["'])/,
+      /\bfrom\s+["'](?:@\/lib\/site|@\/lib\/content\/providers)/,
+    ]) {
+      expect(source, `the module must not import ${forbidden}`).not.toMatch(
+        forbidden
+      )
+    }
+  })
+
+  it("selects in the route and never behind the gate", () => {
+    const domaineRoute = read(DOMAINE_ROUTE)
+    expect(
+      domaineRoute,
+      "the Domaine d'activité route must select the element values"
+    ).toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']domaine["']/)
+    expect(
+      domaineRoute,
+      "the route must pass the selected values to the renderer"
+    ).toMatch(/<DomainePage\b[^>]*\bclaims=\{claims\}/)
+
+    const realisationsRoute = read(REALISATIONS_ROUTE)
+    expect(
+      realisationsRoute,
+      "the Réalisations route must select the qualifications values"
+    ).toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']rubrique["']/)
+    expect(
+      realisationsRoute,
+      "the institutional page must receive the selected values"
+    ).toMatch(/<RealisationsPage\b[^>]*\bqualifications=\{qualifications\}/)
+    expect(
+      realisationsRoute,
+      "the portfolio index must receive the selected values"
+    ).toMatch(/<ProjectIndex\b[^>]*\bqualifications=\{qualifications\}/)
+
+    for (const file of [
+      DOMAINE_PAGE,
+      REALISATIONS_PAGE,
+      PROJECT_INDEX,
+      QUALIFICATIONS_SECTION,
+    ]) {
+      expect(
+        code(file),
+        `${file} must not select behind the gate (no registry, no selector)`
+      ).not.toMatch(
+        /\b(?:eligibleForPage|selectEligibleElements|evaluateEligibility|CONDITIONED_ELEMENTS)\b/
+      )
+    }
+  })
+
+  it("renders the Domaine claims section outside every block case", () => {
+    const source = read(DOMAINE_PAGE)
+
+    expect(source, "DomainePage must require the selected claims").toMatch(
+      /readonly claims: readonly EligibleConditionedElement\[\]/
+    )
+    expect(
+      source,
+      "the section must render once, after the block loop"
+    ).toMatch(/<ApprovedClaims claims=\{claims\} \/>/)
+    expect(
+      source.indexOf("<ApprovedClaims"),
+      "the section must land after the block loop, not inside it"
+    ).toBeGreaterThan(source.indexOf("for (const block of domain.blocks)"))
+    expect(
+      bracedBody(source, "switch (block.kind)"),
+      "no content block may decide whether the claims section exists"
+    ).not.toMatch(/ApprovedClaims|claims/)
+  })
+
+  it("renders the qualifications section outside every block case, in both variants", () => {
+    const realisations = read(REALISATIONS_PAGE)
+
+    expect(
+      bracedBody(realisations, "switch (block.kind)"),
+      "no content block may decide whether the qualifications section exists"
+    ).not.toMatch(/qualifications/i)
+    expect(
+      realisations,
+      "the institutional page must import the section from its own module"
+    ).toMatch(
+      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
+    )
+    expect(
+      realisations,
+      "the institutional page must render the section outside the switch"
+    ).toMatch(/<RealisationsQualifications\b/)
+    expect(
+      realisations,
+      "the page module is not the section's home (no page-to-page component)"
+    ).not.toMatch(/export function RealisationsQualifications\b/)
+
+    const section = read(QUALIFICATIONS_SECTION)
+    expect(
+      section,
+      "the qualifications section must have exactly one module"
+    ).toMatch(/export function RealisationsQualifications\b/)
+
+    const portfolio = read(PROJECT_INDEX)
+    expect(
+      portfolio,
+      "the portfolio index must import the section from its own module"
+    ).toMatch(
+      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
+    )
+    expect(portfolio).toMatch(/<RealisationsQualifications\b/)
+    expect(
+      portfolio,
+      "the portfolio index must not reach into the institutional page module"
+    ).not.toMatch(
+      /from\s+["']@\/components\/realisations\/realisations-page["']/
+    )
+  })
+
+  it("retires the qualifications marker block everywhere", () => {
+    const cmsProvider = read(CMS_PROVIDER)
+    expect(
+      cmsProvider,
+      "the CMS provider must not emit the retired marker block"
+    ).not.toMatch(/kind:\s*["']qualifications["']/)
+    expect(
+      cmsProvider,
+      "the CMS provider must not read the dead qualifications title field"
+    ).not.toMatch(/doc\.qualifications/)
+
+    expect(
+      read(FIXTURE_CORPUS),
+      "the fixture corpus must not carry the retired block"
+    ).not.toMatch(/kind:\s*["']qualifications["']/)
+
+    const seed = read(SEED)
+    expect(
+      seed,
+      "the development seed must not map the retired block"
+    ).not.toMatch(/blockOf\(page,\s*["']qualifications["']\)/)
+    expect(
+      seed,
+      "the development seed must not write the dead title"
+    ).not.toMatch(/^\s*qualifications:\s*\{/m)
+
+    expect(CONTENT_BLOCK_KINDS).not.toContain("qualifications")
+    expect(
+      read(path.join("lib", "content", "types.ts")),
+      "the block union must lose the marker kind"
+    ).not.toMatch(/QualificationsBlock/)
+    expect(
+      read(REALISATIONS_PAGE),
+      "the renderer must lose the marker case"
+    ).not.toMatch(/case\s+["']qualifications["']/)
+  })
+
+  it("keeps the five claims answers deleted", () => {
+    expect(
+      existsSync(path.join(ROOT, "lib", "site", "claims.ts")),
+      "lib/site/claims.ts is deleted with its readers"
+    ).toBe(false)
+
+    const offenders = [...allSourceFiles(), SEED].filter((file) =>
+      /APPROVED_CLAIMS|getLiveClaimsForDomain|getLiveQualificationsClaim/.test(
+        code(file)
+      )
+    )
+    expect(
+      offenders,
+      "no bespoke claims reader may survive the module"
+    ).toEqual([])
+  })
+
+  it("derives the dashboard from the module audit, never from a live flag", () => {
+    const dashboard = read(DASHBOARD)
+    expect(
+      dashboard,
+      "the dashboard must import the conditioned-element audit"
+    ).toMatch(/from\s+["']@\/lib\/content\/conditioned["']/)
+    expect(dashboard).toMatch(/\bauditConditionedElements\b/)
+    expect(
+      dashboard,
+      "the F-113 careers row comes from the module adapter, not a code gate"
+    ).toMatch(/\bcareersChannelEligibility\(CAREERS_CHANNEL_CLOSED\)/)
+    expect(
+      dashboard,
+      "the dashboard must not read the deleted claims registry or its live flag"
+    ).not.toMatch(/APPROVED_CLAIMS|\.live\b|@\/lib\/site\/claims/)
+
+    const contentMap = read(CONTENT_MAP)
+    expect(
+      contentMap,
+      "the ONEE gate row leaves CODE_GATE_NOTES: the dashboard derives it"
+    ).not.toMatch(/agrementLive/)
+    expect(
+      contentMap,
+      "the F-113 row leaves CODE_GATE_NOTES: the dashboard derives it too"
+    ).not.toMatch(/recrutementMailboxLive/)
+  })
+})
+
+/**
+ * Channel gates (#98).
+ *
+ * The F-113 careers mailbox and the F-211 CNDP receipt are conditioned elements
+ * whose evidence lives in record fields. These guards protect the structure no
+ * served document can show at Phase 1: the closed channel is written once, both
+ * providers import it, and the site, the jobs collection and the contact page
+ * ask the module instead of recomputing a boolean.
+ */
+describe("channel gates (#98)", () => {
+  const MODULE = path.join("lib", "content", "conditioned.ts")
+  const CMS_PROVIDER = path.join("lib", "content", "providers", "cms.ts")
+  const FIXTURE_PROVIDER = path.join(
+    "lib",
+    "content",
+    "providers",
+    "fixture.ts"
+  )
+  const CAREERS = path.join("lib", "site", "careers.ts")
+  const JOBS = path.join("collections", "Jobs.ts")
+  const CONTACT_PAGE = path.join("components", "site", "contact-page.tsx")
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  /** Source without comments: identifiers named in prose are not definitions. */
+  function code(relative: string): string {
+    return read(relative)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "")
+  }
+
+  it("defines the closed channel and both adapters once", () => {
+    const definers = (pattern: RegExp) =>
+      allSourceFiles().filter((file) => pattern.test(read(file)))
+
+    expect(
+      definers(/export const CAREERS_CHANNEL_CLOSED\b/),
+      "the closed F-113 channel must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function careersChannelEligibility\b/),
+      "the F-113 adapter must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function cndpReceiptEligibility\b/),
+      "the F-211 adapter must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function eligibleCndpReceipt\b/),
+      "the F-211 render adapter must have exactly one definition"
+    ).toEqual([MODULE])
+  })
+
+  it("imports the one closed channel in both providers", () => {
+    for (const provider of [CMS_PROVIDER, FIXTURE_PROVIDER]) {
+      const source = code(provider)
+      expect(
+        source,
+        `${provider} must import the module's closed channel`
+      ).toMatch(
+        /import\s*\{[^}]*\bCAREERS_CHANNEL_CLOSED\b[^}]*\}\s*from\s*["']@\/lib\/content\/conditioned["']/
+      )
+      expect(
+        source,
+        `${provider} must not define a second closed channel`
+      ).not.toMatch(/(?:const|let|var)\s+CAREERS_CHANNEL_CLOSED\b/)
+    }
+
+    expect(
+      code(FIXTURE_PROVIDER),
+      "the fixture fallback must not inline the closed literal"
+    ).not.toMatch(/\?\?\s*\{\s*recruitmentMailboxLive:\s*false\s*\}/)
+  })
+
+  it("derives the careers state from the adapter, never a second boolean", () => {
+    const careers = code(CAREERS)
+
+    expect(
+      careers,
+      "the site layer must derive the mailbox state from the module"
+    ).toMatch(/\bcareersChannelEligibility\(channel\)/)
+    expect(
+      careers,
+      "no second live-with-reference computation may survive"
+    ).not.toMatch(/mailboxLive\s*=\s*Boolean\(/)
+  })
+
+  it("derives the stored job address from the same adapter", () => {
+    const jobs = code(JOBS)
+
+    expect(
+      jobs,
+      "the jobs hook must ask the F-113 adapter"
+    ).toMatch(/\bcareersChannelEligibility\(CAREERS_CHANNEL_CLOSED\)/)
+    expect(
+      jobs,
+      "the field must not carry a hand-written default"
+    ).not.toMatch(/defaultValue:\s*COMPANY\.email/)
+    expect(
+      jobs,
+      "the derivation must run before create and update"
+    ).toMatch(/beforeChange:\s*\[[^\]]*\bderiveApplicationEmail\b/)
+  })
+
+  it("asks the receipt adapter instead of testing the constant's truthiness", () => {
+    const contact = code(CONTACT_PAGE)
+
+    expect(
+      contact,
+      "the contact page must call the F-211 render adapter"
+    ).toMatch(/\beligibleCndpReceipt\(/)
+
+    // The constant may reach the adapter and nothing else: an alias such as
+    // `const receipt = CONTACT_CNDP_REFERENCE` followed by a truthiness test is
+    // exactly the evasion this guard exists to catch.
+    const uses = contact
+      .split("\n")
+      .filter(
+        (line) =>
+          /\bCONTACT_CNDP_REFERENCE\b/.test(line) &&
+          !/^\s*import\b/.test(line)
+      )
+    expect(
+      uses,
+      "the constant must be passed straight to the adapter, never aliased or tested"
+    ).toHaveLength(1)
+    expect(uses[0]).toMatch(
+      /\beligibleCndpReceipt\(\s*CONTACT_CNDP_REFERENCE\s*\)/
+    )
+
+    expect(
+      contact,
+      "no conditional may read the raw receipt constant"
+    ).not.toMatch(/(?:\?|&&|\|\||\bif\s*\()[^\n]*CONTACT_CNDP_REFERENCE/)
   })
 })
