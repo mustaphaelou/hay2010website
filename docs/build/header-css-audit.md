@@ -1,5 +1,14 @@
 # Header — one navbar, container-query switches
 
+> **Surface superseded 2026-12-12 (glass pass).** The solid bar and the navy
+> pill are gone: the header is now one floating glass capsule
+> (`components/site/site-navigation.tsx`, `.site-header-glass` in
+> `app/(frontend)/globals.css`), with a masked scroll-edge blur and an opaque
+> "lens" on the current rubrique. Every mechanism this record verifies is
+> untouched — the `@container` switches, the CTA label and pad, the arrow
+> transition, the press opacities and the no-JS fallback all still hold, and
+> `tests/http/header.test.ts` still passes unchanged.
+
 Status: **applied on the working tree** (2026-12-12), on `integ/conditioned-element`
 atop `b46b5ce`. This is verification evidence, not a gate: `npm test` stays the
 single HTTP suite, and the browser pass below is not wired into it.
@@ -10,9 +19,10 @@ Scope: the `good-css` pass on the shared navbar —
 route, replaces the `sm:` / `lg:` viewport ladders with `@container` queries on
 the header itself, moves the CTA leading pad onto one `clamp()` token, names
 `translate` in the arrow transition, and keeps press opacity outside the
-reduced-motion block. The surface treatment still follows the page — frosted
-glass over the Accueil hero, navy pill elsewhere — but structure, labels, active
-state and hit areas no longer differ by route.
+reduced-motion block. The surface treatment at the time followed the page —
+frosted glass over the Accueil hero, navy pill elsewhere (since replaced by the
+glass capsule above) — but structure, labels, active state and hit areas no
+longer differ by route.
 
 | Item | Value |
 | --- | --- |
