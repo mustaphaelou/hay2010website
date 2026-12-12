@@ -440,13 +440,19 @@ appears there.
 
 - `components/site/site-header.tsx` (server) reads the published set and passes
   it to `site-navigation.tsx` (client).
-- `site-navigation.tsx` is the one navigation component: desktop row ≥1024 px,
-  burger below, native modal `<dialog>` drawer. Accessibility contract:
+- `site-navigation.tsx` is the one navigation component, and it renders the
+  same navbar on every route: badge, pill row at ≥64 rem of header width
+  (1024 px at the default type size), `Nous contacter` CTA, burger below. Only
+  the surface follows the page — over the Accueil hero the bar is an absolute
+  overlay (white stencil, glass pill), elsewhere the sticky solid bar (colour
+  badge, navy pill) — so no route gets a second, different header. It also
+  owns the native modal `<dialog>` drawer. Accessibility contract:
   `aria-current="page"` on the current section (domain children mark their
   parent), `aria-expanded`/`aria-controls` on the trigger, native `showModal()`
   focus trap, Escape, body scroll lock, focus returned to the trigger, closed
   drawer display:none (inert), `<noscript>` fallback for the mobile drawer.
-  It has no animation, so reduced-motion needs no special case.
+  Drawer and hover motion is opt-in (`prefers-reduced-motion: no-preference`);
+  colour and press states stay outside that query.
 - `components/site/site-footer.tsx` (server): four columns — identity,
   published rubriques, published utilities (column omitted while empty), siège
   - contact. Same published set, so gates cannot diverge.

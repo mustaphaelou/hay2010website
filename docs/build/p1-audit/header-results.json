@@ -1,0 +1,1437 @@
+{
+  "meta": {
+    "pass": "header",
+    "scenario": "p1",
+    "commit": "b46b5cefb6110a0165667553ab46d22537265257",
+    "timestamp": "2026-12-12T20:01:36.314Z",
+    "node": "v26.15.0",
+    "playwrightCore": "1.65.1",
+    "axeCore": "4.14.1",
+    "chromium": "159.0.8154.34",
+    "chrome": "/Applications/Opera.app/Contents/MacOS/Opera",
+    "baseUrl": "http://127.0.0.1:3131",
+    "dirty": true,
+    "widths": [
+      320,
+      375,
+      639,
+      640,
+      768,
+      1023,
+      1024,
+      1280,
+      1440
+    ],
+    "routes": [
+      "/",
+      "/a-propos",
+      "/contact",
+      "/header-container-audit-404"
+    ],
+    "thresholds": {
+      "navMinWidthPx": 1024,
+      "labelMinWidthPx": 640,
+      "rootFontSizePx": 16
+    },
+    "method": "production build served by `next start`; Chromium launched by playwright-core; the switch is asserted against the header's measured inline size because the header is its own query container."
+  },
+  "checks": [
+    {
+      "label": "the header is an inline-size container",
+      "findings": []
+    },
+    {
+      "label": "the nav and drawer trigger follow the header width at every matrix point",
+      "findings": []
+    },
+    {
+      "label": "the CTA is present at every matrix point",
+      "findings": []
+    },
+    {
+      "label": "the CTA label follows the header width (short at 390, full at 640+)",
+      "findings": []
+    },
+    {
+      "label": "no item overlap and no horizontal overflow at any matrix point",
+      "findings": []
+    },
+    {
+      "label": "the CTA leading pad is 16 px at 390 and 20 px at 1440",
+      "findings": []
+    },
+    {
+      "label": "200 % text: the inline nav yields to the drawer and the row stays inside",
+      "findings": []
+    },
+    {
+      "label": "the CTA arrow nudges 2 px over 150 ms on translate",
+      "findings": []
+    },
+    {
+      "label": "reduced motion: press feedback is an opacity change, scale stays none",
+      "findings": []
+    },
+    {
+      "label": "no-JS: the drawer fallback follows the header container width",
+      "findings": []
+    },
+    {
+      "label": "axe-core: 0 header violations at mobile and desktop",
+      "findings": []
+    }
+  ],
+  "matrix": {
+    "widths": [
+      320,
+      375,
+      639,
+      640,
+      768,
+      1023,
+      1024,
+      1280,
+      1440
+    ],
+    "routes": [
+      "/",
+      "/a-propos",
+      "/contact",
+      "/header-container-audit-404"
+    ],
+    "measured": {
+      "/@320": {
+        "innerWidth": 320,
+        "clientWidth": 320,
+        "containerType": "inline-size",
+        "headerWidth": 320,
+        "row": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "page": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/a-propos@320": {
+        "innerWidth": 320,
+        "clientWidth": 320,
+        "containerType": "inline-size",
+        "headerWidth": 320,
+        "row": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "page": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/contact@320": {
+        "innerWidth": 320,
+        "clientWidth": 320,
+        "containerType": "inline-size",
+        "headerWidth": 320,
+        "row": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "page": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@320": {
+        "innerWidth": 320,
+        "clientWidth": 320,
+        "containerType": "inline-size",
+        "headerWidth": 320,
+        "row": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "page": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/@375": {
+        "innerWidth": 375,
+        "clientWidth": 375,
+        "containerType": "inline-size",
+        "headerWidth": 375,
+        "row": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "page": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/a-propos@375": {
+        "innerWidth": 375,
+        "clientWidth": 375,
+        "containerType": "inline-size",
+        "headerWidth": 375,
+        "row": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "page": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/contact@375": {
+        "innerWidth": 375,
+        "clientWidth": 375,
+        "containerType": "inline-size",
+        "headerWidth": 375,
+        "row": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "page": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@375": {
+        "innerWidth": 375,
+        "clientWidth": 375,
+        "containerType": "inline-size",
+        "headerWidth": 375,
+        "row": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "page": {
+          "scrollWidth": 375,
+          "clientWidth": 375
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/@639": {
+        "innerWidth": 639,
+        "clientWidth": 639,
+        "containerType": "inline-size",
+        "headerWidth": 639,
+        "row": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "page": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9466px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/a-propos@639": {
+        "innerWidth": 639,
+        "clientWidth": 639,
+        "containerType": "inline-size",
+        "headerWidth": 639,
+        "row": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "page": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9466px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/contact@639": {
+        "innerWidth": 639,
+        "clientWidth": 639,
+        "containerType": "inline-size",
+        "headerWidth": 639,
+        "row": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "page": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9466px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@639": {
+        "innerWidth": 639,
+        "clientWidth": 639,
+        "containerType": "inline-size",
+        "headerWidth": 639,
+        "row": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "page": {
+          "scrollWidth": 639,
+          "clientWidth": 639
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9466px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/@640": {
+        "innerWidth": 640,
+        "clientWidth": 640,
+        "containerType": "inline-size",
+        "headerWidth": 640,
+        "row": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "page": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9504px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@640": {
+        "innerWidth": 640,
+        "clientWidth": 640,
+        "containerType": "inline-size",
+        "headerWidth": 640,
+        "row": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "page": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9504px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/contact@640": {
+        "innerWidth": 640,
+        "clientWidth": 640,
+        "containerType": "inline-size",
+        "headerWidth": 640,
+        "row": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "page": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9504px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@640": {
+        "innerWidth": 640,
+        "clientWidth": 640,
+        "containerType": "inline-size",
+        "headerWidth": 640,
+        "row": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "page": {
+          "scrollWidth": 640,
+          "clientWidth": 640
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "16.9504px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/@768": {
+        "innerWidth": 768,
+        "clientWidth": 768,
+        "containerType": "inline-size",
+        "headerWidth": 768,
+        "row": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "page": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "17.4381px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@768": {
+        "innerWidth": 768,
+        "clientWidth": 768,
+        "containerType": "inline-size",
+        "headerWidth": 768,
+        "row": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "page": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "17.4381px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/contact@768": {
+        "innerWidth": 768,
+        "clientWidth": 768,
+        "containerType": "inline-size",
+        "headerWidth": 768,
+        "row": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "page": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "17.4381px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@768": {
+        "innerWidth": 768,
+        "clientWidth": 768,
+        "containerType": "inline-size",
+        "headerWidth": 768,
+        "row": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "page": {
+          "scrollWidth": 768,
+          "clientWidth": 768
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "17.4381px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/@1023": {
+        "innerWidth": 1023,
+        "clientWidth": 1023,
+        "containerType": "inline-size",
+        "headerWidth": 1023,
+        "row": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "page": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "18.4096px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@1023": {
+        "innerWidth": 1023,
+        "clientWidth": 1023,
+        "containerType": "inline-size",
+        "headerWidth": 1023,
+        "row": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "page": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "18.4096px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/contact@1023": {
+        "innerWidth": 1023,
+        "clientWidth": 1023,
+        "containerType": "inline-size",
+        "headerWidth": 1023,
+        "row": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "page": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "18.4096px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@1023": {
+        "innerWidth": 1023,
+        "clientWidth": 1023,
+        "containerType": "inline-size",
+        "headerWidth": 1023,
+        "row": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "page": {
+          "scrollWidth": 1023,
+          "clientWidth": 1023
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "18.4096px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/@1024": {
+        "innerWidth": 1024,
+        "clientWidth": 1024,
+        "containerType": "inline-size",
+        "headerWidth": 1024,
+        "row": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "page": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "18.4134px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@1024": {
+        "innerWidth": 1024,
+        "clientWidth": 1024,
+        "containerType": "inline-size",
+        "headerWidth": 1024,
+        "row": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "page": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "18.4134px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/contact@1024": {
+        "innerWidth": 1024,
+        "clientWidth": 1024,
+        "containerType": "inline-size",
+        "headerWidth": 1024,
+        "row": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "page": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "18.4134px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@1024": {
+        "innerWidth": 1024,
+        "clientWidth": 1024,
+        "containerType": "inline-size",
+        "headerWidth": 1024,
+        "row": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "page": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "18.4134px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/@1280": {
+        "innerWidth": 1280,
+        "clientWidth": 1280,
+        "containerType": "inline-size",
+        "headerWidth": 1280,
+        "row": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "page": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.3888px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@1280": {
+        "innerWidth": 1280,
+        "clientWidth": 1280,
+        "containerType": "inline-size",
+        "headerWidth": 1280,
+        "row": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "page": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.3888px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/contact@1280": {
+        "innerWidth": 1280,
+        "clientWidth": 1280,
+        "containerType": "inline-size",
+        "headerWidth": 1280,
+        "row": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "page": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.3888px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@1280": {
+        "innerWidth": 1280,
+        "clientWidth": 1280,
+        "containerType": "inline-size",
+        "headerWidth": 1280,
+        "row": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "page": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.3888px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/@1440": {
+        "innerWidth": 1440,
+        "clientWidth": 1440,
+        "containerType": "inline-size",
+        "headerWidth": 1440,
+        "row": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "page": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.9984px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@1440": {
+        "innerWidth": 1440,
+        "clientWidth": 1440,
+        "containerType": "inline-size",
+        "headerWidth": 1440,
+        "row": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "page": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.9984px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/contact@1440": {
+        "innerWidth": 1440,
+        "clientWidth": 1440,
+        "containerType": "inline-size",
+        "headerWidth": 1440,
+        "row": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "page": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.9984px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/header-container-audit-404@1440": {
+        "innerWidth": 1440,
+        "clientWidth": 1440,
+        "containerType": "inline-size",
+        "headerWidth": 1440,
+        "row": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "page": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "nav": {
+          "display": "flex",
+          "visible": true
+        },
+        "trigger": {
+          "display": "none",
+          "visible": false
+        },
+        "cta": {
+          "padInlineStart": "19.9984px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      }
+    }
+  },
+  "textScale": {
+    "rootFontSize": "32px",
+    "widths": [
+      1024,
+      1280,
+      1440
+    ],
+    "routes": [
+      "/",
+      "/a-propos"
+    ],
+    "measured": {
+      "/@1024": {
+        "innerWidth": 1024,
+        "clientWidth": 1024,
+        "containerType": "inline-size",
+        "headerWidth": 1024,
+        "row": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "page": {
+          "scrollWidth": 1112,
+          "clientWidth": 1024
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "32.9254px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/a-propos@1024": {
+        "innerWidth": 1024,
+        "clientWidth": 1024,
+        "containerType": "inline-size",
+        "headerWidth": 1024,
+        "row": {
+          "scrollWidth": 1024,
+          "clientWidth": 1024
+        },
+        "page": {
+          "scrollWidth": 1112,
+          "clientWidth": 1024
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "32.9254px",
+          "labelFull": "none",
+          "labelShort": "inline"
+        },
+        "overlap": []
+      },
+      "/@1280": {
+        "innerWidth": 1280,
+        "clientWidth": 1280,
+        "containerType": "inline-size",
+        "headerWidth": 1280,
+        "row": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "page": {
+          "scrollWidth": 1300,
+          "clientWidth": 1280
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "33.9008px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@1280": {
+        "innerWidth": 1280,
+        "clientWidth": 1280,
+        "containerType": "inline-size",
+        "headerWidth": 1280,
+        "row": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280
+        },
+        "page": {
+          "scrollWidth": 1300,
+          "clientWidth": 1280
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "33.9008px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/@1440": {
+        "innerWidth": 1440,
+        "clientWidth": 1440,
+        "containerType": "inline-size",
+        "headerWidth": 1440,
+        "row": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "page": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "34.5104px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      },
+      "/a-propos@1440": {
+        "innerWidth": 1440,
+        "clientWidth": 1440,
+        "containerType": "inline-size",
+        "headerWidth": 1440,
+        "row": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "page": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        },
+        "nav": {
+          "display": "none",
+          "visible": false
+        },
+        "trigger": {
+          "display": "flex",
+          "visible": true
+        },
+        "cta": {
+          "padInlineStart": "34.5104px",
+          "labelFull": "inline",
+          "labelShort": "none"
+        },
+        "overlap": []
+      }
+    }
+  },
+  "arrow": {
+    "running": {
+      "arrow": {
+        "translate": "1.75411px -1.75411px",
+        "rect": 1363.754150390625
+      },
+      "animations": [
+        {
+          "property": "background-color",
+          "duration": 150,
+          "playState": "running"
+        },
+        {
+          "property": "color",
+          "duration": 150,
+          "playState": "running"
+        },
+        {
+          "property": "translate",
+          "duration": 150,
+          "playState": "running"
+        }
+      ]
+    },
+    "settled": "2px -2px"
+  },
+  "reducedMotion": {
+    "cta": {
+      "cta": {
+        "opacity": "0.9",
+        "scale": "none"
+      },
+      "logo": {
+        "opacity": "1",
+        "scale": "none"
+      },
+      "current": {
+        "opacity": "1",
+        "scale": "none"
+      }
+    },
+    "logo": {
+      "cta": {
+        "opacity": "1",
+        "scale": "none"
+      },
+      "logo": {
+        "opacity": "0.8",
+        "scale": "none"
+      },
+      "current": {
+        "opacity": "1",
+        "scale": "none"
+      }
+    },
+    "current": {
+      "cta": {
+        "opacity": "1",
+        "scale": "none"
+      },
+      "logo": {
+        "opacity": "1",
+        "scale": "none"
+      },
+      "current": {
+        "opacity": "0.9",
+        "scale": "none"
+      }
+    },
+    "trigger": {
+      "opacity": "0.8",
+      "scale": "none"
+    }
+  },
+  "noJs": {
+    "a-propos@390": {
+      "open": false,
+      "display": "block",
+      "position": "static",
+      "height": 690,
+      "linksInFlow": 5,
+      "links": 5
+    },
+    "a-propos@1440": {
+      "open": false,
+      "display": "none",
+      "position": "absolute",
+      "height": 0,
+      "linksInFlow": 0,
+      "links": 5
+    },
+    "a-propos@1440@32px": {
+      "display": "block",
+      "position": "static",
+      "linksInFlow": 5,
+      "links": 5
+    }
+  },
+  "axe": {
+    "scope": "header",
+    "viewports": [
+      {
+        "label": "mobile",
+        "width": 390,
+        "height": 844
+      },
+      {
+        "label": "desktop",
+        "width": 1440,
+        "height": 900
+      }
+    ],
+    "byViewport": {
+      "mobile": {
+        "/": {
+          "violations": [],
+          "passes": 12
+        },
+        "/a-propos": {
+          "violations": [],
+          "passes": 12
+        }
+      },
+      "desktop": {
+        "/": {
+          "violations": [],
+          "passes": 11
+        },
+        "/a-propos": {
+          "violations": [],
+          "passes": 11
+        }
+      }
+    }
+  },
+  "screenshots": [
+    "docs/build/p1-audit/screens/header-accueil-1440.png",
+    "docs/build/p1-audit/screens/header-accueil-390.png",
+    "docs/build/p1-audit/screens/header-a-propos-1440.png",
+    "docs/build/p1-audit/screens/header-a-propos-390.png"
+  ],
+  "pass": true
+}

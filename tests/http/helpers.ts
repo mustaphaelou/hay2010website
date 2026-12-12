@@ -190,41 +190,85 @@ export async function fetchStylesheets(
   return stylesheets
 }
 
-/** A CSS `@media` block: its query and the text inside its braces. */
-export interface MediaBlock {
+/** A CSS at-rule block: its condition and the text inside its braces. */
+export interface AtRuleBlock {
   readonly condition: string
   readonly body: string
 }
 
+/** A CSS `@media` block; the shape is shared with every other at-rule. */
+export type MediaBlock = AtRuleBlock
+
 /**
- * Read every `@media` block of a served stylesheet, nested queries included.
+ * Read every block of one at-rule (`@media`, `@container`, …) of a served
+ * stylesheet, nested blocks included.
  *
  * A declaration only means something inside the right query — a `transform` in
- * a hover block, a transition in a `prefers-reduced-motion` block — and the
- * production stylesheet is minified to one line, so a regular expression cannot
- * tell whether a declaration sits inside the query or after it. Brace counting
- * can. Tests use this to assert the capability and motion policy of a rule
- * instead of a list of class names.
+ * a hover block, a transition in a `prefers-reduced-motion` block, a display
+ * flip in a `@container` — and the production stylesheet is minified to one
+ * line, so a regular expression cannot tell whether a declaration sits inside
+ * the query or after it. Brace counting can. Tests use this to assert the
+ * capability and motion policy of a rule instead of a list of class names.
  */
-export function mediaBlocks(css: string): MediaBlock[] {
-  const blocks: MediaBlock[] = []
-  const opener = /@media\s*([^{]+)\{/g
+export function atRuleBlocks(css: string, atRule: string): AtRuleBlock[] {
+  const blocks: AtRuleBlock[] = []
+  const opener = new RegExp(`@${atRule}\\s*([^{]+)\\{`, "g")
   let match: RegExpExecArray | null
   while ((match = opener.exec(css)) !== null) {
     const start = match.index + match[0].length - 1
-    let depth = 1
-    let index = start + 1
-    while (index < css.length && depth > 0) {
-      if (css[index] === "{") depth += 1
-      else if (css[index] === "}") depth -= 1
-      index += 1
-    }
+    const end = blockEnd(css, start)
     blocks.push({
       condition: match[1].trim(),
-      body: css.slice(start + 1, index - 1),
+      body: css.slice(start + 1, end - 1),
     })
   }
   return blocks
+}
+
+/** Index just past the `}` that closes the block whose `{` sits at `open`. */
+function blockEnd(css: string, open: number): number {
+  let depth = 1
+  let index = open + 1
+  while (index < css.length && depth > 0) {
+    if (css[index] === "{") depth += 1
+    else if (css[index] === "}") depth -= 1
+    index += 1
+  }
+  return index
+}
+
+/** Read every `@media` block of a served stylesheet. */
+export function mediaBlocks(css: string): MediaBlock[] {
+  return atRuleBlocks(css, "media")
+}
+
+/** Read every `@container` block of a served stylesheet. */
+export function containerBlocks(css: string): AtRuleBlock[] {
+  return atRuleBlocks(css, "container")
+}
+
+/**
+ * Remove every `@media` and `@container` block from a served stylesheet, so a
+ * declaration can be read "at rest": the rules every visitor gets before any
+ * environment query applies. `@layer` wrappers stay — layered rules apply.
+ */
+export function withoutEnvironmentBlocks(css: string): string {
+  return stripAtRuleBlocks(css, ["media", "container"])
+}
+
+function stripAtRuleBlocks(css: string, atRules: readonly string[]): string {
+  const opener = new RegExp(`@(?:${atRules.join("|")})\\s*[^{]+\\{`, "gu")
+  let stripped = ""
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = opener.exec(css)) !== null) {
+    const start = match.index + match[0].length - 1
+    const end = blockEnd(css, start)
+    stripped += css.slice(cursor, match.index)
+    cursor = end
+    opener.lastIndex = end
+  }
+  return stripped + css.slice(cursor)
 }
 
 /** Body text of every media block whose query matches `condition`. */
@@ -264,6 +308,19 @@ export function elementDeclarations(
   css: string,
   element: HTMLElement
 ): Map<string, string> {
+  return declarationsFor(css, element, "(?::[a-zA-Z-]+)?")
+}
+
+/**
+ * Declarations the served stylesheet gives an element through the classes it
+ * carries, matching `selectorSuffix` after each class selector; a later
+ * declaration wins.
+ */
+function declarationsFor(
+  css: string,
+  element: HTMLElement,
+  selectorSuffix: string
+): Map<string, string> {
   const declarations = new Map<string, string>()
   const classes = (element.getAttribute("class") ?? "")
     .split(/\s+/u)
@@ -271,7 +328,7 @@ export function elementDeclarations(
 
   for (const token of classes) {
     const pattern = new RegExp(
-      `\\.${classSelectorPattern(token)}(?::[a-zA-Z-]+)?\\s*\\{([^{}]*)\\}`,
+      `\\.${classSelectorPattern(token)}${selectorSuffix}\\s*\\{([^{}]*)\\}`,
       "gu"
     )
     for (const match of css.matchAll(pattern)) {
@@ -286,6 +343,28 @@ export function elementDeclarations(
     }
   }
   return declarations
+}
+
+/**
+ * The declarations the served stylesheet applies to an element in one state
+ * (a pseudo-class such as `:active`), at rest; a later declaration wins.
+ *
+ * `elementDeclarations` cannot answer this: it matches a class followed by any
+ * one pseudo-class, so a `disabled:opacity-50` rule and an `active:opacity-80`
+ * rule both land in its map and the last one in the stylesheet wins. A press
+ * state must be read from the `:active` rule alone — that is the rule that
+ * tells a touch visitor the target registered the tap.
+ */
+export function elementStateDeclarations(
+  css: string,
+  element: HTMLElement,
+  state: string
+): Map<string, string> {
+  return declarationsFor(
+    css,
+    element,
+    state.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")
+  )
 }
 
 /**
