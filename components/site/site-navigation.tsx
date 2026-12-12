@@ -241,14 +241,9 @@ export function SiteNavigation({
               aria-controls={DRAWER_ID}
               aria-label="Ouvrir le menu"
               onClick={() => setOpen(true)}
-              variant="outline"
+              variant={overlay ? "glass-inverse" : "glass"}
               size="icon"
-              className={cn(
-                "active:opacity-80 @5xl:hidden",
-                overlay
-                  ? "border-surface/15 bg-surface/10 text-surface hover:border-surface/35 hover:bg-surface/20 focus-visible:outline-surface"
-                  : "border-ink/10 text-ink hover:border-ink/25 hover:bg-ink/5"
-              )}
+              className="@5xl:hidden"
             >
               <HugeiconsIcon
                 icon={Menu01Icon}

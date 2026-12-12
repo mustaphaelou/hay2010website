@@ -82,11 +82,10 @@ export function ContactCopyButton({
     <>
       <Button
         type="button"
-        variant="outline"
+        variant="outline-inverse"
         data-copy-button="true"
         data-copy-state={state}
         aria-label={`${IDLE_LABEL} ${COMPANY.email}`}
-        className="border-surface/50 text-surface hover:border-surface focus-visible:outline-surface"
         onClick={copyAddress}
       >
         <span className="grid justify-items-center">
