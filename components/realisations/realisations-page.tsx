@@ -1,8 +1,10 @@
-import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import Link from "next/link"
-
-import { Button } from "@/components/ui/button"
+import { RealisationsQualifications } from "@/components/realisations/qualifications-section"
+import {
+  BAND,
+  CtaLink,
+  SHELL,
+  SectionIndex,
+} from "@/components/realisations/trame"
 import type { EligibleConditionedElement } from "@/lib/content/conditioned"
 import type {
   ContactCtaBlock,
@@ -17,8 +19,6 @@ import type {
   StepsBlock,
 } from "@/lib/content/types"
 import { getDomainPath } from "@/lib/site/domaines"
-import { QUALIFICATIONS_POSITION } from "@/lib/site/realisations"
-import { getRubrique } from "@/lib/site/rubriques"
 
 /**
  * Réalisations — the credentials-led page body (ticket #24).
@@ -33,10 +33,10 @@ import { getRubrique } from "@/lib/site/rubriques"
  * - **Absent over placeholder (DEV-006):** a block whose content is missing is
  *   omitted, never filled with an empty frame or "à venir" copy.
  * - **The gate is authoritative:** the service rows derive from the published
- *   domain set, the qualification block prints the ONEE wording only when
- *   `lib/site/claims.ts` says the claim is live, and no client name, logo,
- *   quote, amount or project photograph can render — the data does not exist
- *   and must not be invented.
+ *   domain set, and the qualifications section prints the ONEE wording only
+ *   when `lib/content/conditioned.ts` derives that element eligible from its
+ *   recorded Preuves. No client name, logo, quote, amount or project photograph
+ *   can render — the data does not exist and must not be invented.
  *
  * Layout and interaction are the site's, not this page's: every band shares the
  * one shell (`max-w-page` + `px-gutter` + `py-section`) and the one type scale
@@ -45,101 +45,12 @@ import { getRubrique } from "@/lib/site/rubriques"
  * a hand-rolled pill, and no `<button>` element can reach this `<main>`.
  */
 
-/** Section shell: the 1440 px page, the fluid gutter and the section rhythm. */
-const SHELL = "mx-auto max-w-page px-gutter"
-
-/** The 12-column band body shared by every editorial section. */
-const BAND = `${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`
-
 /** Section heading text used when the content does not carry a title. */
 const FALLBACK_TITLES = {
   domains: "Ce que nous réalisons",
-  qualifications: "Nos qualifications",
   references: "Références",
   method: "De l’étude à la réception",
 } as const
-
-type CtaVariant = NonNullable<React.ComponentProps<typeof Button>["variant"]>
-
-/** The trailing vector arrow of every CTA (§2.6: 1.4 px stroke). */
-function CtaArrow() {
-  return (
-    <HugeiconsIcon
-      icon={ArrowRight02Icon}
-      strokeWidth={1.4}
-      data-icon="inline-end"
-    />
-  )
-}
-
-/**
- * One call to action, always the shared `Button` primitive.
- *
- * `mailto:` and external URLs leave the site, so they stay real anchors; the
- * site's own routes go through the Next router. `nativeButton={false}` keeps
- * the rendered element an `<a>` — the page is anchor-only by contract.
- */
-function CtaLink({
-  href,
-  children,
-  variant = "default",
-  className,
-}: {
-  readonly href: string
-  readonly children: React.ReactNode
-  readonly variant?: CtaVariant
-  readonly className?: string
-}) {
-  const leavesSite = href.startsWith("mailto:") || href.startsWith("http")
-  const content = (
-    <>
-      {children}
-      <CtaArrow />
-    </>
-  )
-
-  if (leavesSite) {
-    return (
-      <Button
-        render={<a href={href} />}
-        nativeButton={false}
-        variant={variant}
-        className={className}
-      >
-        {content}
-      </Button>
-    )
-  }
-
-  return (
-    <Button
-      render={<Link href={href} />}
-      nativeButton={false}
-      variant={variant}
-      className={className}
-    >
-      {content}
-    </Button>
-  )
-}
-
-/** A decorative section index (`01`…), tabular so the numbers align. */
-function SectionIndex({
-  value,
-  tone,
-}: {
-  readonly value: string
-  readonly tone: "copper" | "orange"
-}) {
-  return (
-    <p
-      aria-hidden="true"
-      className={`text-label uppercase tabular-nums ${tone === "orange" ? "text-orange" : "text-copper"}`}
-    >
-      {value}
-    </p>
-  )
-}
 
 /** The page opener: title, the approved reference statement and the intro. */
 function RealisationsHero({
@@ -275,106 +186,6 @@ function RealisationsServices({
         </ul>
       </div>
     </section>
-  )
-}
-
-/**
- * One qualifications band.
- *
- * The values come from the route's selection (`eligibleForPage`): the renderer
- * never selects behind the gate and the content block's title is never read.
- * An eligible element prints its code-owned approved title and wording; the
- * closed state prints the code-owned fallback title and the approved honest
- * position — no agrément, certification or "entreprise agréée" wording, no
- * placeholder.
- */
-function QualificationsSection({
-  id,
-  title,
-  claim,
-}: {
-  readonly id: string
-  readonly title: string
-  readonly claim: EligibleConditionedElement | null
-}) {
-  return (
-    <section
-      aria-labelledby={id}
-      className="border-be border-line bg-ink text-surface"
-    >
-      <div className={BAND}>
-        <div className="md:col-span-4">
-          <SectionIndex value="02" tone="orange" />
-          <h2
-            id={id}
-            className="mbs-4 max-w-[18ch] text-title text-balance text-surface"
-          >
-            {title}
-          </h2>
-        </div>
-
-        <div className="md:col-span-7 md:col-start-6">
-          {claim ? (
-            <>
-              <p className="max-w-[58ch] text-lead text-surface">
-                {claim.wording}
-              </p>
-              <CtaLink
-                href={getRubrique("a-propos").href}
-                variant="link-inverse"
-                className="mbs-8"
-              >
-                En savoir plus sur l’entreprise
-              </CtaLink>
-            </>
-          ) : (
-            <div className="flex max-w-[58ch] flex-col gap-5">
-              {QUALIFICATIONS_POSITION.map((paragraph) => (
-                <p key={paragraph} className="text-copy text-surface/75">
-                  {paragraph}
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/**
- * The qualifications section(s) of the fixed Trame position.
- *
- * One section per eligible claim, or the approved fallback once. Shared by the
- * institutional page and the portfolio index on purpose: the prototype cannot
- * silently drop the honest position. The title is code-owned in both states.
- */
-export function RealisationsQualifications({
-  claims,
-}: {
-  readonly claims: readonly EligibleConditionedElement[]
-}) {
-  if (claims.length === 0) {
-    return (
-      <QualificationsSection
-        id="realisations-qualifications"
-        title={FALLBACK_TITLES.qualifications}
-        claim={null}
-      />
-    )
-  }
-
-  return (
-    <>
-      {claims.map((claim) => (
-        <QualificationsSection
-          key={claim.id}
-          id={`realisations-qualifications-${claim.id}`}
-          title={claim.title}
-          claim={claim}
-        />
-      ))}
-    </>
   )
 }
 

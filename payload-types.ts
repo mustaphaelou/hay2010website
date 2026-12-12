@@ -160,7 +160,7 @@ export interface User {
    */
   role: 'developer' | 'owner' | 'editor';
   /**
-   * Un compte inactif ne peut plus se connecter.
+   * Un compte inactif ne peut plus se connecter, et ses sessions ouvertes sont fermées immédiatement.
    */
   active?: boolean | null;
   updatedAt: string;
@@ -200,9 +200,12 @@ export interface Media {
    * Photographe ou source de l’image.
    */
   credit?: string | null;
+  /**
+   * Classe l’image (propriété de l’entreprise, licence, fournie par le client). Réservé au développeur : c’est la preuve sur laquelle repose la validation des droits.
+   */
   rightsBasis: 'company-owned' | 'licensed' | 'client-supplied' | 'unknown';
   /**
-   * Seul un média « Validés » peut illustrer une page publiée. Le propriétaire ne peut valider que les images propriété de l’entreprise, sans personne identifiable et sans marque client. « Retirés » supprime définitivement le fichier du stockage public : pour remettre l’image en ligne, téléversez un nouveau fichier et validez de nouveau ses droits.
+   * Seul un média « Validés » peut illustrer une page publiée. Le propriétaire ne peut valider qu’une image déjà classée « propriété de l’entreprise » par le développeur, sans personne identifiable et sans marque client. « Retirés » supprime définitivement le fichier du stockage public : pour remettre l’image en ligne, téléversez un nouveau fichier et validez de nouveau ses droits.
    */
   rightsStatus: 'pending' | 'cleared' | 'revoked';
   /**
@@ -1486,7 +1489,7 @@ export interface Metier {
   createdAt?: string | null;
 }
 /**
- * Page Réalisations : formulation « Références sur demande », bloc références, règles de documentation, méthode et bandeau contact. Les qualifications et les fiches détaillées restent gated (code-owned).
+ * Page Réalisations : formulation « Références sur demande », bloc références, règles de documentation, méthode et bandeau contact. La section qualifications et les fiches détaillées sont code-owned (ADR-0005).
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "realisations".
@@ -1583,7 +1586,7 @@ export interface Realisation {
   };
   qualifications?: {
     /**
-     * Le contenu du bloc (position honnête ou agréments approuvés) est code-owned et suit la barrière `agrementLive`.
+     * Champ conservé pour la compatibilité du schéma : il n’est plus lu. Le titre et le contenu de la section qualifications sont code-owned (ADR-0005).
      */
     title?: string | null;
   };

@@ -1471,6 +1471,11 @@ describe("conditioned-element architecture (#97)", () => {
     "realisations",
     "project-index.tsx"
   )
+  const QUALIFICATIONS_SECTION = path.join(
+    "components",
+    "realisations",
+    "qualifications-section.tsx"
+  )
   const CMS_PROVIDER = path.join("lib", "content", "providers", "cms.ts")
   const FIXTURE_CORPUS = path.join("content", "fixtures", "site.ts")
   const SEED = path.join("scripts", "seed.ts")
@@ -1602,7 +1607,12 @@ describe("conditioned-element architecture (#97)", () => {
       "the portfolio index must receive the selected values"
     ).toMatch(/<ProjectIndex\b[^>]*\bqualifications=\{qualifications\}/)
 
-    for (const file of [DOMAINE_PAGE, REALISATIONS_PAGE, PROJECT_INDEX]) {
+    for (const file of [
+      DOMAINE_PAGE,
+      REALISATIONS_PAGE,
+      PROJECT_INDEX,
+      QUALIFICATIONS_SECTION,
+    ]) {
       expect(
         code(file),
         `${file} must not select behind the gate (no registry, no selector)`
@@ -1641,15 +1651,39 @@ describe("conditioned-element architecture (#97)", () => {
     ).not.toMatch(/qualifications/i)
     expect(
       realisations,
-      "the institutional section is the shared component the portfolio uses"
+      "the institutional page must import the section from its own module"
+    ).toMatch(
+      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
+    )
+    expect(
+      realisations,
+      "the institutional page must render the section outside the switch"
+    ).toMatch(/<RealisationsQualifications\b/)
+    expect(
+      realisations,
+      "the page module is not the section's home (no page-to-page component)"
+    ).not.toMatch(/export function RealisationsQualifications\b/)
+
+    const section = read(QUALIFICATIONS_SECTION)
+    expect(
+      section,
+      "the qualifications section must have exactly one module"
     ).toMatch(/export function RealisationsQualifications\b/)
 
     const portfolio = read(PROJECT_INDEX)
     expect(
       portfolio,
-      "the portfolio index must use the same qualifications section"
-    ).toMatch(/from\s+["']@\/components\/realisations\/realisations-page["']/)
+      "the portfolio index must import the section from its own module"
+    ).toMatch(
+      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
+    )
     expect(portfolio).toMatch(/<RealisationsQualifications\b/)
+    expect(
+      portfolio,
+      "the portfolio index must not reach into the institutional page module"
+    ).not.toMatch(
+      /from\s+["']@\/components\/realisations\/realisations-page["']/
+    )
   })
 
   it("retires the qualifications marker block everywhere", () => {
@@ -1783,6 +1817,10 @@ describe("channel gates (#98)", () => {
       definers(/export function cndpReceiptEligibility\b/),
       "the F-211 adapter must have exactly one definition"
     ).toEqual([MODULE])
+    expect(
+      definers(/export function eligibleCndpReceipt\b/),
+      "the F-211 render adapter must have exactly one definition"
+    ).toEqual([MODULE])
   })
 
   it("imports the one closed channel in both providers", () => {
@@ -1841,11 +1879,30 @@ describe("channel gates (#98)", () => {
 
     expect(
       contact,
-      "the contact page must ask the F-211 adapter"
-    ).toMatch(/\bcndpReceiptEligibility\(/)
+      "the contact page must call the F-211 render adapter"
+    ).toMatch(/\beligibleCndpReceipt\(/)
+
+    // The constant may reach the adapter and nothing else: an alias such as
+    // `const receipt = CONTACT_CNDP_REFERENCE` followed by a truthiness test is
+    // exactly the evasion this guard exists to catch.
+    const uses = contact
+      .split("\n")
+      .filter(
+        (line) =>
+          /\bCONTACT_CNDP_REFERENCE\b/.test(line) &&
+          !/^\s*import\b/.test(line)
+      )
+    expect(
+      uses,
+      "the constant must be passed straight to the adapter, never aliased or tested"
+    ).toHaveLength(1)
+    expect(uses[0]).toMatch(
+      /\beligibleCndpReceipt\(\s*CONTACT_CNDP_REFERENCE\s*\)/
+    )
+
     expect(
       contact,
-      "the page must not render from the raw receipt object"
-    ).not.toMatch(/\{\s*CONTACT_CNDP_REFERENCE\s*\?/)
+      "no conditional may read the raw receipt constant"
+    ).not.toMatch(/(?:\?|&&|\|\||\bif\s*\()[^\n]*CONTACT_CNDP_REFERENCE/)
   })
 })

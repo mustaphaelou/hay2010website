@@ -32,6 +32,7 @@ import {
   CAREERS_CHANNEL_CLOSED,
   auditConditionedElements,
   careersChannelEligibility,
+  type ConditionedRequirement,
 } from "@/lib/content/conditioned"
 import { COMPANY } from "@/lib/site/company"
 import { getSiteOrigin } from "@/lib/seo/site"
@@ -94,9 +95,44 @@ function ReferenceList({ items }: { readonly items: ReadonlyArray<[string, strin
   )
 }
 
+/**
+ * The unmet-requirement list shared by the conditioned-element audit and the
+ * F-113 careers row: one rendering of the same derived decision, so the two
+ * panels cannot drift. A requirement that declares a validity end prints it;
+ * the channel requirements declare none, so their row is unchanged.
+ */
+function MissingRequirementList({
+  missing,
+  expired = [],
+  keyPrefix = "missing",
+}: {
+  readonly missing: readonly ConditionedRequirement[]
+  readonly expired?: readonly ConditionedRequirement[]
+  readonly keyPrefix?: string
+}) {
+  return (
+    <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
+      {missing.map((requirement) => (
+        <li key={`${keyPrefix}-${requirement.id}`}>
+          {requirement.label} — {requirement.registerReference}
+          {requirement.validUntil
+            ? ` (fin de validité : ${requirement.validUntil})`
+            : ""}
+        </li>
+      ))}
+      {expired.map((requirement) => (
+        <li key={`${keyPrefix}-expired-${requirement.id}`}>
+          {requirement.label} — preuve expirée
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function DashboardPanels() {
   const siteOrigin = getSiteOrigin()
   const conditionedElements = auditConditionedElements()
+  // F-113 input: the same closed constant the CMS provider returns (never a fixture scenario).
   const careersEligibility = careersChannelEligibility(CAREERS_CHANNEL_CLOSED)
   const domainLabel = (slug: string): string =>
     DOMAIN_KEYS.find((domain) => domain.slug === slug)?.label ?? slug
@@ -233,21 +269,10 @@ export function DashboardPanels() {
               ) : (
                 <>
                   <div style={mutedStyle}>{element.eligibility.reason}</div>
-                  <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
-                    {element.eligibility.missing.map((requirement) => (
-                      <li key={`missing-${requirement.id}`}>
-                        {requirement.label} — {requirement.registerReference}
-                        {requirement.validUntil
-                          ? ` (fin de validité : ${requirement.validUntil})`
-                          : ""}
-                      </li>
-                    ))}
-                    {element.eligibility.expired.map((requirement) => (
-                      <li key={`expired-${requirement.id}`}>
-                        {requirement.label} — preuve expirée
-                      </li>
-                    ))}
-                  </ul>
+                  <MissingRequirementList
+                    missing={element.eligibility.missing}
+                    expired={element.eligibility.expired}
+                  />
                 </>
               )}
               <div style={mutedStyle}>
@@ -281,13 +306,10 @@ export function DashboardPanels() {
             {careersEligibility.eligible ? null : (
               <>
                 <div style={mutedStyle}>{careersEligibility.reason}</div>
-                <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
-                  {careersEligibility.missing.map((requirement) => (
-                    <li key={`careers-missing-${requirement.id}`}>
-                      {requirement.label} — {requirement.registerReference}
-                    </li>
-                  ))}
-                </ul>
+                <MissingRequirementList
+                  missing={careersEligibility.missing}
+                  keyPrefix="careers-missing"
+                />
               </>
             )}
           </li>

@@ -35,11 +35,7 @@ import {
   publishedMediaRightsHook,
   resolveMediaValue,
 } from "../lib/payload/media-rights"
-import {
-  PROJECT_REQUIREMENT_ERRORS,
-  projectEligibility,
-  type ProjectRequirementId,
-} from "../lib/payload/project-eligibility"
+import { projectEligibility } from "../lib/payload/project-eligibility"
 import { CONTENT_TAGS, invalidateContent } from "../lib/payload/revalidate"
 
 /** Resolve every upload referenced by a project (cover + gallery images). */
@@ -85,10 +81,7 @@ export const validateProjectPublish: CollectionBeforeValidateHook = async ({
   const eligibility = projectEligibility(merged)
   if (!eligibility.eligible) {
     for (const requirement of eligibility.missing) {
-      // `projectEligibility` only reports its own declared requirements.
-      const problem =
-        PROJECT_REQUIREMENT_ERRORS[requirement.id as ProjectRequirementId]
-      errors.push({ message: problem.message, path: problem.path })
+      errors.push({ message: requirement.message, path: requirement.path })
     }
   }
 
