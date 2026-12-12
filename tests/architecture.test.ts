@@ -188,8 +188,12 @@ describe("content seam architecture", () => {
   })
 
   it("defines the public-media rights rule once", () => {
-    // One predicate, used by both providers and by the Payload publish hook:
-    // the seam and the admin must never disagree about what may be published.
+    // One predicate, used by both providers, plus one shared decision that
+    // delegates to it and is what the Payload hook consumes: the seam and the
+    // admin must never disagree about what may be published. The guards match
+    // call sites (`name(`), never a bare name in prose: a comment must not be
+    // able to satisfy a "uses the rule" assertion.
+    const seamFile = path.join("lib", "content", "media-rights.ts")
     const definers = allSourceFiles().filter((file) =>
       /export function mediaRightsCleared\b/.test(
         readFileSync(path.join(ROOT, file), "utf8")
@@ -198,18 +202,45 @@ describe("content seam architecture", () => {
     expect(
       definers,
       "the media-rights predicate must have exactly one definition"
-    ).toEqual([path.join("lib", "content", "media-rights.ts")])
+    ).toEqual([seamFile])
 
+    const decisionDefiners = allSourceFiles().filter((file) =>
+      /export function mediaEligibility\b/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      decisionDefiners,
+      "the shared media decision must have exactly one definition"
+    ).toEqual([seamFile])
+
+    const seam = readFileSync(path.join(ROOT, seamFile), "utf8")
+    expect(
+      seam,
+      "mediaEligibility must delegate to the one predicate, not re-derive it"
+    ).toMatch(
+      /export function mediaEligibility\b[\s\S]*?mediaRightsCleared\(rights\)/
+    )
+
+    // Both providers apply the predicate itself…
     for (const file of [
       path.join("lib", "content", "providers", "fixture.ts"),
       path.join("lib", "content", "providers", "cms.ts"),
-      path.join("lib", "payload", "media-rights.ts"),
     ]) {
       expect(
         readFileSync(path.join(ROOT, file), "utf8"),
-        `${file} must use the shared media-rights predicate`
-      ).toMatch(/mediaRightsCleared/)
+        `${file} must call the shared media-rights predicate`
+      ).toMatch(/mediaRightsCleared\(/)
     }
+
+    // …and the Payload hook consumes the shared decision.
+    expect(
+      readFileSync(
+        path.join(ROOT, "lib", "payload", "media-rights.ts"),
+        "utf8"
+      ),
+      "the Payload hook must call the shared media decision"
+    ).toMatch(/mediaEligibility\(/)
   })
 
   /**

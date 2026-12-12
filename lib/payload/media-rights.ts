@@ -24,7 +24,7 @@
  * applied by both providers and by `mediaIsCleared` below; this module only
  * adds the admin-side save-time validation and the publish hooks around it.
  */
-import { mediaRightsCleared } from "../content/media-rights"
+import { mediaEligibility } from "../content/media-rights"
 import type { MediaRights } from "../content/types"
 import { Forbidden, ValidationError } from "payload"
 import type {
@@ -120,16 +120,17 @@ function toSeamRights(media: MediaRightsValues): MediaRights {
 /**
  * May this media record be attached to published content?
  *
- * The visibility rule is the seam predicate (`mediaRightsCleared`,
- * lib/content/media-rights.ts) — the exact rule the providers apply when they
- * read media — so the admin and the rendered site can never disagree. On top of
- * it, the admin requires coherent evidence (`mediaRightsProblems`): a
- * `cleared` record must name its rights reference, which is a save-time
- * validation the seam record does not need to judge.
+ * The visibility verdict is the seam decision (`mediaEligibility`,
+ * lib/content/media-rights.ts), which delegates to the one predicate,
+ * `mediaRightsCleared` — the exact rule the providers apply when they read
+ * media — so the admin and the rendered site can never disagree. On top of it,
+ * the admin requires coherent evidence (`mediaRightsProblems`): a `cleared`
+ * record must name its rights reference, which is a save-time validation the
+ * seam record does not need to judge.
  */
 export function mediaIsCleared(media: MediaRightsValues): boolean {
   return (
-    mediaRightsCleared(toSeamRights(media)) &&
+    mediaEligibility(toSeamRights(media)).eligible &&
     mediaRightsProblems(media).length === 0
   )
 }
