@@ -1,21 +1,31 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  CAREERS_CHANNEL_CLOSED,
   CONDITIONED_ELEMENTS,
   auditConditionedElements,
+  careersChannelEligibility,
+  cndpReceiptEligibility,
   eligibleForPage,
   evaluateEligibility,
   selectEligibleElements,
   type ConditionedElement,
 } from "../lib/content/conditioned"
+import {
+  renderApplicationNotice,
+  resolveCareersApplicationState,
+} from "../lib/site/careers"
+import { COMPANY, RECRUITMENT_EMAIL } from "../lib/site/company"
 
 /**
  * The conditioned-element decision, tested as a pure computation.
  *
- * Seam: `lib/content/conditioned.ts` only — no component is rendered and no
- * HTTP document is fetched (the HTTP suite owns served behaviour). Dates are
- * ISO `YYYY-MM-DD` strings and every test passes `asOf` explicitly, so a
- * change of wall clock can never move a result.
+ * Seam: `lib/content/conditioned.ts` for the eligibility computation (dates are
+ * ISO `YYYY-MM-DD` strings and every eligibility test passes `asOf` explicitly,
+ * so a change of wall clock can never move a result), plus the thin
+ * `lib/site/careers.ts` state resolver that consumes the F-113 adapter. No
+ * component is rendered and no HTTP document is fetched (the HTTP suite owns
+ * served behaviour).
  */
 
 /**
@@ -437,5 +447,192 @@ describe("conditioned-element audit", () => {
         ).toBe(entry.eligibility.eligible)
       }
     }
+  })
+})
+
+/**
+ * F-113 — the careers mailbox (#98).
+ *
+ * The channel is already data (`CareersChannel`), but its effective state was
+ * recomputed in `lib/site/careers.ts` and "closed" was written twice in the
+ * providers. The adapter is the one computation; these cases pin its matrix,
+ * including the branch the HTTP suite deliberately does not cover (a live
+ * mailbox without an authorization).
+ */
+describe("F-113 careers channel eligibility (#98)", () => {
+  it("freezes the one closed channel constant", () => {
+    expect(CAREERS_CHANNEL_CLOSED).toEqual({ recruitmentMailboxLive: false })
+    expect(Object.isFrozen(CAREERS_CHANNEL_CLOSED)).toBe(true)
+  })
+
+  it("is ineligible for the closed channel, with both requirements missing", () => {
+    const result = careersChannelEligibility(CAREERS_CHANNEL_CLOSED)
+
+    expect(result.eligible).toBe(false)
+    if (result.eligible) throw new Error("the closed channel must stay closed")
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "f113-mailbox-live",
+      "f113-cndp-authorization",
+    ])
+    expect(result.expired).toEqual([])
+    expect(result.reason).toMatch(/^Élément conditionné inéligible/)
+    expect(result.reason).toContain("Boîte recrutement@hay2010.ma")
+    expect(result.reason).toContain("Autorisation CNDP F-113")
+    for (const requirement of result.missing) {
+      expect(requirement.registerReference).toContain("Registre des faits")
+    }
+  })
+
+  it("is ineligible when the mailbox is live without a CNDP authorization", () => {
+    const result = careersChannelEligibility({
+      recruitmentMailboxLive: true,
+    })
+
+    expect(result.eligible).toBe(false)
+    if (result.eligible) throw new Error("a live mailbox needs F-113")
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "f113-cndp-authorization",
+    ])
+    expect(result.reason).toContain("Autorisation CNDP F-113")
+  })
+
+  it("is ineligible when the live authorization has a blank number", () => {
+    const result = careersChannelEligibility({
+      recruitmentMailboxLive: true,
+      authorization: { number: "   ", date: "01/01/2027" },
+    })
+
+    expect(result.eligible).toBe(false)
+    if (result.eligible) throw new Error("a blank number proves nothing")
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "f113-cndp-authorization",
+    ])
+  })
+
+  it("is ineligible when the live authorization has a blank date", () => {
+    const result = careersChannelEligibility({
+      recruitmentMailboxLive: true,
+      authorization: { number: "F113-SIMULATION", date: "  " },
+    })
+
+    expect(result.eligible).toBe(false)
+    if (result.eligible) throw new Error("a blank date proves nothing")
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "f113-cndp-authorization",
+    ])
+  })
+
+  it("is eligible when the mailbox is live and the authorization is complete", () => {
+    expect(
+      careersChannelEligibility({
+        recruitmentMailboxLive: true,
+        authorization: { number: "F113-SIMULATION", date: "01/01/2027" },
+      })
+    ).toEqual({ eligible: true, expiresAt: null })
+  })
+})
+
+/**
+ * The site-layer state (#98).
+ *
+ * `resolveCareersApplicationState` is the only place the careers page reads the
+ * gate. The adapter matrix above proves the decision; this block proves the
+ * state the page consumes — including the live-without-authorization branch the
+ * HTTP suite deliberately does not model.
+ */
+describe("careers application state (#98)", () => {
+  it("falls back to contact@ when a live mailbox lacks its CNDP reference", () => {
+    const states = [
+      resolveCareersApplicationState({ recruitmentMailboxLive: true }),
+      resolveCareersApplicationState({
+        recruitmentMailboxLive: true,
+        authorization: { number: "   ", date: "01/01/2027" },
+      }),
+      resolveCareersApplicationState({
+        recruitmentMailboxLive: true,
+        authorization: { number: "F113-SIMULATION", date: "  " },
+      }),
+    ]
+
+    for (const state of states) {
+      expect(state.mailboxLive).toBe(false)
+      expect(state.email).toBe(COMPANY.email)
+      expect(state.mailto).toBe(`mailto:${COMPANY.email}`)
+      expect(state.authorization).toBeUndefined()
+      expect(renderApplicationNotice(state)).toBeNull()
+    }
+  })
+
+  it("keeps the gated mailbox and its real reference only when eligible", () => {
+    const state = resolveCareersApplicationState({
+      recruitmentMailboxLive: true,
+      authorization: { number: "F113-SIMULATION", date: "01/01/2027" },
+    })
+
+    expect(state.mailboxLive).toBe(true)
+    expect(state.email).toBe(RECRUITMENT_EMAIL)
+    expect(state.mailto).toBe(`mailto:${RECRUITMENT_EMAIL}`)
+    expect(state.authorization).toEqual({
+      number: "F113-SIMULATION",
+      date: "01/01/2027",
+    })
+    expect(renderApplicationNotice(state)).toContain("F113-SIMULATION")
+  })
+
+  it("keeps the closed channel on contact@ with no notice", () => {
+    const state = resolveCareersApplicationState(CAREERS_CHANNEL_CLOSED)
+
+    expect(state.mailboxLive).toBe(false)
+    expect(state.email).toBe(COMPANY.email)
+    expect(renderApplicationNotice(state)).toBeNull()
+  })
+})
+
+/**
+ * F-211 — the CNDP receipt on the contact notice (#98).
+ *
+ * The page used to test the receipt object's truthiness, so an empty object
+ * printed "sous le n° du .". The adapter requires both fields after trim.
+ */
+describe("F-211 CNDP receipt eligibility (#98)", () => {
+  it("is ineligible for a null receipt", () => {
+    const result = cndpReceiptEligibility(null)
+
+    expect(result.eligible).toBe(false)
+    if (result.eligible) throw new Error("no receipt, no sentence")
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "f211-cndp-receipt",
+    ])
+    expect(result.reason).toMatch(/^Élément conditionné inéligible/)
+    expect(result.reason).toContain("Reçu CNDP F-211")
+  })
+
+  it("is ineligible for an empty receipt object (the blank n° path)", () => {
+    const result = cndpReceiptEligibility({ number: "", date: "" })
+
+    expect(result.eligible).toBe(false)
+    if (result.eligible) throw new Error("an empty receipt proves nothing")
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "f211-cndp-receipt",
+    ])
+    expect(result.reason).toContain("Reçu CNDP F-211")
+  })
+
+  it("is ineligible when one field is blank after trim", () => {
+    expect(
+      cndpReceiptEligibility({ number: "  ", date: "12/01/2026" }).eligible
+    ).toBe(false)
+    expect(
+      cndpReceiptEligibility({ number: "F211-2026-001", date: " " }).eligible
+    ).toBe(false)
+  })
+
+  it("is eligible for a complete receipt", () => {
+    expect(
+      cndpReceiptEligibility({
+        number: "F211-2026-001",
+        date: "12/01/2026",
+      })
+    ).toEqual({ eligible: true, expiresAt: null })
   })
 })

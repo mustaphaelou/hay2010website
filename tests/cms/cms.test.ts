@@ -576,7 +576,6 @@ describe("embedded admin and gate visibility", () => {
     expect(html).toContain("SOCIETE HAY 2010")
     expect(html).toContain("caseStudiesLive")
     expect(html).toContain("actualitesLive")
-    expect(html).toContain("recrutementMailboxLive")
 
     // Panel 2's conditioned elements come from the module audit, not from a
     // `live` flag: the derived state and the missing labels are rendered.
@@ -588,10 +587,16 @@ describe("embedded admin and gate visibility", () => {
     expect(html).toContain("Certificat ONEE EE HTA-BT")
     expect(html).toContain("Certificat ONEE HTA-BT3")
     expect(html).toContain("Aucune Preuve documentaire enregistrée.")
+    // The F-113 careers row is derived by the channel adapter, with its missing
+    // requirement labels, instead of a `recrutementMailboxLive` code-gate key.
+    expect(html).toContain("Boîte de recrutement (F-113)")
+    expect(html).toContain("Boîte recrutement@hay2010.ma ouverte (F-113)")
+    expect(html).toContain("Autorisation CNDP F-113 (numéro et date)")
     // The frozen field is documented as no longer read, and the retired code
-    // gate row is gone: the dashboard derives the state instead.
+    // gate rows are gone: the dashboard derives the states instead.
     expect(html).toContain("n’est plus lu")
     expect(html).not.toContain("<code>agrementLive</code>")
+    expect(html).not.toContain("<code>recrutementMailboxLive</code>")
   })
 
   it("does not advertise the framework on the public site", async () => {
@@ -2744,6 +2749,63 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
         css,
         "the admin stylesheet must ship the preview mark classes"
       ).toContain(".hay-logo-preview__mark")
+    }
+  })
+})
+
+/**
+ * F-113 — the stored application address (#98).
+ *
+ * `jobs.applicationEmail` no longer carries a default: a `beforeChange` hook
+ * rewrites it on every write from the same channel decision the careers page
+ * uses. The check is over HTTP like the rest of this suite: submit a forbidden
+ * address as the developer (the field's only writer) and read back the stored
+ * document on create and on update.
+ */
+describe("F-113 job application address is derived on write (#98)", () => {
+  it("replaces a submitted address on create and on update", async () => {
+    const created = await rest(developer, "/api/jobs", {
+      method: "POST",
+      body: {
+        title: "Contrôle #98 — adresse dérivée",
+        slug: "controle-98-adresse-derivee",
+        openingStatus: "open",
+        contractType: "CDI",
+        summary: "Adresse dérivée par le hook F-113.",
+        applicationEmail: "candidature@exemple.test",
+        _status: "draft",
+      },
+    })
+    expect([200, 201]).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestJob }>(created)
+
+    try {
+      const afterCreate = await restJson<RestJob>(
+        await rest(developer, `/api/jobs/${doc.id}`)
+      )
+      expect(
+        afterCreate.applicationEmail,
+        "a submitted address must be replaced by the derived one on create"
+      ).toBe("contact@hay2010.ma")
+
+      const update = await rest(developer, `/api/jobs/${doc.id}`, {
+        method: "PATCH",
+        body: { applicationEmail: "candidature@exemple.test" },
+      })
+      expect(update.status).toBe(200)
+
+      const afterUpdate = await restJson<RestJob>(
+        await rest(developer, `/api/jobs/${doc.id}`)
+      )
+      expect(
+        afterUpdate.applicationEmail,
+        "a submitted address must be replaced by the derived one on update"
+      ).toBe("contact@hay2010.ma")
+    } finally {
+      expect(
+        (await rest(developer, `/api/jobs/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
     }
   })
 })

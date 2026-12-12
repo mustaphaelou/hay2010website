@@ -191,7 +191,7 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | Collection | Public surface | Fields / rules |
 | --- | --- | --- |
 | `domaines` | `/domaines-activite/{slug}` | `slug` (code-owned enum, developer-only), `title`, `summary`, `presentation`, `prestations[]`, `methods[]`, `contactCta`, `seo`; publish validation refuses an empty trame |
-| `jobs` | inline on `/carrieres` | `title`, `slug`, `openingStatus` (open/closed), `contractType`, `location`, `department`, `experienceLevel`, `summary`, `description`, `responsibilities[]`, `requirements[]`, `postedAt`, `closingAt` (validated after posting date), `applicationEmail` (code-owned, developer-only), `featured`, drafts. No detail route, no application form, no CV upload, no `JobPosting` data |
+| `jobs` | inline on `/carrieres` | `title`, `slug`, `openingStatus` (open/closed), `contractType`, `location`, `department`, `experienceLevel`, `summary`, `description`, `responsibilities[]`, `requirements[]`, `postedAt`, `closingAt` (validated after posting date), `applicationEmail` (code-owned, developer-only, no default: derived on create and update by the F-113 hook from `careersChannelEligibility` in `lib/content/conditioned.ts` — `contact@hay2010.ma` while the channel is closed), `featured`, drafts. No detail route, no application form, no CV upload, no `JobPosting` data |
 | `projects` | none at P1 (gated family) | Case studies: `clientName` requires `clientPermission` + reference; an anonymized card requires `evidenceReference`; images pass the media-rights gate; a testimonial requires its permission. Publishable only when the permission fields are recorded |
 | `communiques` | none at P1 (gated actualités) | `publishedAt`, `excerpt`, `cover`, `body`, `legalReviewed`/`legalReviewRef` (developer-only), maximum six per calendar year, publish refused without the legal review |
 | `media` | rights-cleared files only | #29 rights evidence; the owner may clear only company-owned images with no people/marks |
@@ -262,11 +262,16 @@ Modelled nowhere in Payload, therefore impossible to edit from the admin:
   `lib/payload/content-map.ts` derives its labels/tiers from it);
 - SEO patterns/defaults (`lib/seo/*`: canonical origin, title template, launch
   metadata table — #32 delivered the system, the CMS stores no default);
-- the F-113 careers mailbox state and the internal-link destinations
-  (`lib/payload/link-targets.ts`).
+- the F-113 careers mailbox state: one closed constant and the
+  `careersChannelEligibility` adapter in `lib/content/conditioned.ts`, imported
+  by both content providers; `lib/site/careers.ts` keeps the approved copy and
+  derives the page state from that adapter. The internal-link destinations
+  (`lib/payload/link-targets.ts`) are code-owned too;
 - `domaines.slug`, `jobs.applicationEmail` and every permission/review reference
   are developer-only **fields** (verified over HTTP: an owner write is dropped
-  or rejected, the stored value never changes).
+  or rejected). `jobs.applicationEmail` carries no default: its `beforeChange`
+  hook derives it from the same F-113 state on create and update, so a submitted
+  address is replaced by `contact@hay2010.ma` while the channel is closed.
 
 ### 4.4 Gate visibility in the admin (#30)
 
@@ -278,16 +283,19 @@ change them):
    code-gated domains, the named-case-study family, with the reason and the
    plain statement that the admin cannot open them;
 2. **Barrières et interrupteurs associés** — `caseStudiesLive`, `actualitesLive`,
-   `recrutementMailboxLive` (until the F-113 increment moves it to the audit),
-   `mapLive`, `formLive`, with state and reason;
+   `mapLive`, `formLive`, with state and reason. The F-113 careers mailbox is no
+   longer a code-gate row: it is a conditioned element and renders in the audit
+   subsection below;
 3. **Constantes code-owned (référence en lecture seule)** — identity block,
    navigation labels/tiers and SEO defaults, for copying only. The conditioned
-   elements (ONEE agréments) are a subsection fed by the module's audit
-   (`lib/content/conditioned.ts`): derived state, missing requirement labels,
-   declared validity ends and recorded Preuves — the same computation as the
-   public filter, never a second verdict. There is no `agrementLive` flag to
-   read, and the `qualifications.title` field of the `realisations` global is
-   kept for schema compatibility and no longer read.
+   elements are a subsection fed by the module: the ONEE agréments from the
+   registry audit (`auditConditionedElements`) and the F-113 careers mailbox from
+   `careersChannelEligibility(CAREERS_CHANNEL_CLOSED)` — the same computation
+   the public careers page and the jobs hook use. It shows the derived state,
+   the missing requirement labels, the declared validity ends and the recorded
+   Preuves, never a second verdict. There is no `agrementLive` or
+   `recrutementMailboxLive` flag to read, and the `qualifications.title` field of
+   the `realisations` global is kept for schema compatibility and no longer read.
 
 Opening a gate is always a code change (and, for a conditioned element, a
 Preuve recorded in the registry — a Phase 1 exception, ADR-0005). Publishing a record for a code-gated page or domain is allowed and has
@@ -425,6 +433,10 @@ Implementation notes:
 - Field-level access on an optional field drops a forbidden value silently; on
   create, a required field with a forbidden value returns 400. Assert stored
   values, not only status codes (`domaines.slug`, `jobs.applicationEmail`).
+  `jobs.applicationEmail` is derived on every write by its `beforeChange` hook
+  from `careersChannelEligibility` in `lib/content/conditioned.ts`: a submitted
+  value is ignored and the stored address is always the F-113 one
+  (`contact@hay2010.ma` while the channel is closed).
 - Anonymous `GET /api/users` and any anonymous write answer 403. Anonymous
   content reads only return published documents.
 - The seed and the admin write through the same hooks; `overrideAccess: true`
@@ -659,7 +671,7 @@ normalised and compared field by field.
 | owner publish/close a job | appears/disappears on `/carrières` without a rebuild |
 | owner delete a domain/media | 403 (developer delete works) |
 | editor publish (collection + global) | 403; editor draft edit 200 |
-| code-owned fields (`domaines.slug`, `jobs.applicationEmail`) | owner write dropped/rejected, stored value unchanged |
+| code-owned fields (`domaines.slug`, `jobs.applicationEmail`) | `domaines.slug` owner write dropped/rejected; `jobs.applicationEmail` ignored and replaced by the derived F-113 address |
 | owner creates a domain | 403 (structural change is developer-only) |
 | unknown global field (`navLabel`, `legalIdentity`, `agrementLive`) | ignored (not modelled) |
 | publish a page with a rights-pending image | 400 on the upload field |

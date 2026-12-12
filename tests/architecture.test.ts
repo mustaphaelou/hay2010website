@@ -1684,6 +1684,10 @@ describe("conditioned-element architecture (#97)", () => {
     expect(dashboard).toMatch(/\bauditConditionedElements\b/)
     expect(
       dashboard,
+      "the F-113 careers row comes from the module adapter, not a code gate"
+    ).toMatch(/\bcareersChannelEligibility\(CAREERS_CHANNEL_CLOSED\)/)
+    expect(
+      dashboard,
       "the dashboard must not read the deleted claims registry or its live flag"
     ).not.toMatch(/APPROVED_CLAIMS|\.live\b|@\/lib\/site\/claims/)
 
@@ -1692,8 +1696,125 @@ describe("conditioned-element architecture (#97)", () => {
       contentMap,
       "the ONEE gate row leaves CODE_GATE_NOTES: the dashboard derives it"
     ).not.toMatch(/agrementLive/)
-    expect(contentMap, "the F-113 row waits for increment 2 (#98)").toMatch(
-      /recrutementMailboxLive/
-    )
+    expect(
+      contentMap,
+      "the F-113 row leaves CODE_GATE_NOTES: the dashboard derives it too"
+    ).not.toMatch(/recrutementMailboxLive/)
+  })
+})
+
+/**
+ * Channel gates (#98).
+ *
+ * The F-113 careers mailbox and the F-211 CNDP receipt are conditioned elements
+ * whose evidence lives in record fields. These guards protect the structure no
+ * served document can show at Phase 1: the closed channel is written once, both
+ * providers import it, and the site, the jobs collection and the contact page
+ * ask the module instead of recomputing a boolean.
+ */
+describe("channel gates (#98)", () => {
+  const MODULE = path.join("lib", "content", "conditioned.ts")
+  const CMS_PROVIDER = path.join("lib", "content", "providers", "cms.ts")
+  const FIXTURE_PROVIDER = path.join(
+    "lib",
+    "content",
+    "providers",
+    "fixture.ts"
+  )
+  const CAREERS = path.join("lib", "site", "careers.ts")
+  const JOBS = path.join("collections", "Jobs.ts")
+  const CONTACT_PAGE = path.join("components", "site", "contact-page.tsx")
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  /** Source without comments: identifiers named in prose are not definitions. */
+  function code(relative: string): string {
+    return read(relative)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "")
+  }
+
+  it("defines the closed channel and both adapters once", () => {
+    const definers = (pattern: RegExp) =>
+      allSourceFiles().filter((file) => pattern.test(read(file)))
+
+    expect(
+      definers(/export const CAREERS_CHANNEL_CLOSED\b/),
+      "the closed F-113 channel must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function careersChannelEligibility\b/),
+      "the F-113 adapter must have exactly one definition"
+    ).toEqual([MODULE])
+    expect(
+      definers(/export function cndpReceiptEligibility\b/),
+      "the F-211 adapter must have exactly one definition"
+    ).toEqual([MODULE])
+  })
+
+  it("imports the one closed channel in both providers", () => {
+    for (const provider of [CMS_PROVIDER, FIXTURE_PROVIDER]) {
+      const source = code(provider)
+      expect(
+        source,
+        `${provider} must import the module's closed channel`
+      ).toMatch(
+        /import\s*\{[^}]*\bCAREERS_CHANNEL_CLOSED\b[^}]*\}\s*from\s*["']@\/lib\/content\/conditioned["']/
+      )
+      expect(
+        source,
+        `${provider} must not define a second closed channel`
+      ).not.toMatch(/(?:const|let|var)\s+CAREERS_CHANNEL_CLOSED\b/)
+    }
+
+    expect(
+      code(FIXTURE_PROVIDER),
+      "the fixture fallback must not inline the closed literal"
+    ).not.toMatch(/\?\?\s*\{\s*recruitmentMailboxLive:\s*false\s*\}/)
+  })
+
+  it("derives the careers state from the adapter, never a second boolean", () => {
+    const careers = code(CAREERS)
+
+    expect(
+      careers,
+      "the site layer must derive the mailbox state from the module"
+    ).toMatch(/\bcareersChannelEligibility\(channel\)/)
+    expect(
+      careers,
+      "no second live-with-reference computation may survive"
+    ).not.toMatch(/mailboxLive\s*=\s*Boolean\(/)
+  })
+
+  it("derives the stored job address from the same adapter", () => {
+    const jobs = code(JOBS)
+
+    expect(
+      jobs,
+      "the jobs hook must ask the F-113 adapter"
+    ).toMatch(/\bcareersChannelEligibility\(CAREERS_CHANNEL_CLOSED\)/)
+    expect(
+      jobs,
+      "the field must not carry a hand-written default"
+    ).not.toMatch(/defaultValue:\s*COMPANY\.email/)
+    expect(
+      jobs,
+      "the derivation must run before create and update"
+    ).toMatch(/beforeChange:\s*\[[^\]]*\bderiveApplicationEmail\b/)
+  })
+
+  it("asks the receipt adapter instead of testing the constant's truthiness", () => {
+    const contact = code(CONTACT_PAGE)
+
+    expect(
+      contact,
+      "the contact page must ask the F-211 adapter"
+    ).toMatch(/\bcndpReceiptEligibility\(/)
+    expect(
+      contact,
+      "the page must not render from the raw receipt object"
+    ).not.toMatch(/\{\s*CONTACT_CNDP_REFERENCE\s*\?/)
   })
 })

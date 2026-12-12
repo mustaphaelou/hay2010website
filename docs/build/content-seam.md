@@ -62,7 +62,7 @@ a database driver or `payload.config.ts`.
 | `getDomain(slug)` | `DomainDocument \| null` | `null` for a closed **or unknown** slug — the route cannot leak a gated page. |
 | `getActualites()` | `ActualiteDocument[]` | Published only; empty at P1. |
 | `getOpenJobs()` | `JobOpening[]` | Published **and** still open (`status=open`, closing date absent/future), ordered `featured` first then `postedAt` descending (forms doc §4.2). Powers the inline `/carrieres` cards; no detail route exists. |
-| `getCareersChannel()` | `CareersChannel` | The F-113 gate: `recruitmentMailboxLive` plus the real CNDP reference. Fails closed. Never CMS-editable (#30). |
+| `getCareersChannel()` | `CareersChannel` | The F-113 channel state: `recruitmentMailboxLive` plus the CNDP reference. `lib/content/conditioned.ts` decides eligibility (`careersChannelEligibility`) and the site layer derives from it. Fails closed; never CMS-editable (#30). |
 | `getMedia(id)` | `MediaRecord \| null` | Only rights-cleared records leave the seam. |
 | `getClientLogos()` | `ClientLogo[]` | Active **Logos client** only, in display order (`_order` ascending, `createdAt` fallback). `[]` in fixture mode and on a fresh database, so the Accueil band is omitted. |
 
@@ -104,7 +104,7 @@ as its own seam record rather than a `MediaRecord`.
 | Domain route prefix: `domaines.ts` | Domain documents and their titles |
 | Gate plumbing: `gates.ts`, `route-gate.ts` | Utility page copy |
 | Accueil trust-strip heading (`home-client-logos.tsx`) | **Logo client** records and their display order (`client-logos`) |
-| Careers channel gate, approved careers behaviour strings and metadata: `careers.ts` | Job opening records |
+| Careers F-113 gate (the adapter and the one closed constant): `conditioned.ts`; approved careers copy, metadata and `mailto:` builders: `careers.ts` | Job opening records |
 | Canonical origin (until #32): `site.ts` | Actualités documents |
 
 Identity and navigation constants never become CMS-editable (content model §3).
@@ -299,13 +299,21 @@ through the seam, never from a page branch:
 - **The careers application channel** is the F-113 gate (forms doc §4.4):
   `contact@hay2010.ma` for questions until the CNDP authorization covers
   `recrutement@hay2010.ma`. `getCareersChannel()` exposes
-  `{ recruitmentMailboxLive, authorization? }`; the page renders the
-  questions-only state unless the flag is true **and** a real authorization
-  number/date is present — and then the approved notice with that reference,
-  never a blank `n°` (§4.9). The switch is data: a fixture scenario field
+  `{ recruitmentMailboxLive, authorization? }` as data; the
+  `careersChannelEligibility` adapter in `lib/content/conditioned.ts` is the one
+  decision, returning the shared `Eligibility` — eligible only when the mailbox
+  is live **and** the authorization carries a non-blank number and date.
+  `lib/site/careers.ts` keeps the approved copy, the metadata selection, the
+  notice and the `mailto:` builders, and derives `CareersApplicationState` from
+  that adapter: the questions-only state unless eligible, and then the approved
+  notice with the real reference, never a blank `n°` (§4.9). "Closed" is written
+  once, as `CAREERS_CHANNEL_CLOSED` in the module, imported by the CMS provider
+  and the fixture fallback. The switch stays data — a fixture scenario field
   (`"careers": { recruitmentMailboxLive, authorization }`) today, code-owned
-  deployment configuration in the CMS provider (#29/#30) — the admin can never
-  open it (content model §3/§5.1). The `p1-recrutement` scenario simulates the
+  deployment configuration in the CMS provider (#29/#30) — and the admin can
+  never open it (content model §3/§5.1). `collections/Jobs.ts` derives the stored
+  `applicationEmail` on every write from the same adapter, so a job record cannot
+  keep a mailbox the gate has closed. The `p1-recrutement` scenario simulates the
   open state with a deliberately fictitious reference.
 
 ## 5. Gate semantics — two layers
