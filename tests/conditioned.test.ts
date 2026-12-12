@@ -6,6 +6,7 @@ import {
   auditConditionedElements,
   careersChannelEligibility,
   cndpReceiptEligibility,
+  eligibleCndpReceipt,
   eligibleForPage,
   evaluateEligibility,
   selectEligibleElements,
@@ -190,6 +191,24 @@ describe("conditioned-element eligibility", () => {
     expect(afterExpiry.reason).toContain("expirée")
     expect(afterExpiry.reason).toContain("Certificat A")
   })
+
+  it("fails closed when an element declares no requirement", () => {
+    const result = evaluateEligibility({
+      asOf: "2026-12-11",
+      requirements: [],
+      proofs: [],
+    })
+
+    expect(
+      result.eligible,
+      "an element with no requirement would publish with no Preuve"
+    ).toBe(false)
+    if (result.eligible) throw new Error("no requirement, no eligibility")
+    expect(result.missing).toEqual([])
+    expect(result.expired).toEqual([])
+    expect(result.reason).toMatch(/^Élément conditionné inéligible/)
+    expect(result.reason).toContain("aucune exigence")
+  })
 })
 
 describe("conditioned-element registry", () => {
@@ -227,6 +246,19 @@ describe("conditioned-element registry", () => {
     expect(
       onee.requirements.map((requirement) => requirement.validUntil)
     ).toEqual(ends)
+  })
+
+  it("declares at least one requirement per element", () => {
+    // The evaluator fails closed on an empty declaration; this invariant keeps
+    // a future entry from relying on that by accident instead of declaring the
+    // Preuve its wording needs.
+    expect(CONDITIONED_ELEMENTS.length).toBeGreaterThan(0)
+    for (const element of CONDITIONED_ELEMENTS) {
+      expect(
+        element.requirements.length,
+        `${element.id}: a conditioned element must declare at least one requirement`
+      ).toBeGreaterThan(0)
+    }
   })
 
   it("records no Preuve and is ineligible at Phase 1", () => {
@@ -645,6 +677,21 @@ describe("F-211 CNDP receipt eligibility (#98)", () => {
       })
     ).toEqual({ eligible: true, expiresAt: null })
   })
+
+  it("returns only the eligible receipt, never the raw object", () => {
+    // The render adapter is what the contact page consumes: it converts the
+    // decision back into the value the sentence prints, so the page cannot
+    // test `CONTACT_CNDP_REFERENCE` for truthiness through an alias.
+    expect(eligibleCndpReceipt(null)).toBeNull()
+    expect(eligibleCndpReceipt({ number: "", date: "" })).toBeNull()
+    expect(eligibleCndpReceipt({ number: "  ", date: "12/01/2026" })).toBeNull()
+    expect(
+      eligibleCndpReceipt({ number: "F211-2026-001", date: " " })
+    ).toBeNull()
+
+    const receipt = { number: "F211-2026-001", date: "12/01/2026" }
+    expect(eligibleCndpReceipt(receipt)).toBe(receipt)
+  })
 })
 
 /**
@@ -845,6 +892,34 @@ describe("Réalisation publish eligibility (projects)", () => {
       "Rattachement à au moins un domaine d’activité"
     )
   })
+
+  it("narrows the missing requirements to their Payload field errors", () => {
+    // The hook reads `message` and `path` off each missing requirement: they
+    // must be on the declared project requirement, not an erased shared id
+    // looked up through a cast.
+    const eligibility = projectEligibility({
+      services: [],
+      clientName: "Client de contrôle",
+      testimonial: "Témoignage de contrôle.",
+    })
+    expect(eligibility.eligible).toBe(false)
+    if (eligibility.eligible) return
+
+    expect(eligibility.missing.map((requirement) => requirement.path)).toEqual([
+      "services",
+      "clientPermission",
+      "clientPermissionRef",
+      "testimonialPermission",
+    ])
+    expect(
+      eligibility.missing.map((requirement) => requirement.message)
+    ).toEqual([
+      PROJECT_REQUIREMENT_ERRORS.services.message,
+      PROJECT_REQUIREMENT_ERRORS.clientPermission.message,
+      PROJECT_REQUIREMENT_ERRORS.clientPermissionRef.message,
+      PROJECT_REQUIREMENT_ERRORS.testimonialPermission.message,
+    ])
+  })
 })
 
 /**
@@ -916,12 +991,17 @@ describe("Droits sur l’image eligibility (media)", () => {
 
   it("agrees with mediaRightsCleared on every rights branch", () => {
     for (const [label, rights, eligible] of matrix) {
+      const decision = mediaEligibility(rights)
       expect(
         mediaRightsCleared(rights),
         `${label}: the predicate's verdict`
       ).toBe(eligible)
       expect(
-        mediaEligibility(rights).eligible,
+        decision.eligible,
+        `${label}: the shared decision must equal the predicate, branch by branch`
+      ).toBe(mediaRightsCleared(rights))
+      expect(
+        decision.eligible,
         `${label}: the shared decision must delegate to the predicate`
       ).toBe(eligible)
     }
@@ -995,5 +1075,33 @@ describe("Droits sur l’image eligibility (media)", () => {
     ])
     expect(result.reason).toContain("personnes identifiables")
     expect(result.reason).toContain("marques client")
+  })
+
+  it("carries the three exact French reason labels", () => {
+    // The labels are the dashboard wording for the three branches of the one
+    // predicate; pin them literally so a reworded clause cannot drift.
+    const cases: ReadonlyArray<[string, MediaRights]> = [
+      [
+        "le statut des droits n’est pas « cleared »",
+        { ...cleared, status: "pending" },
+      ],
+      [
+        "les personnes identifiables n’ont pas d’autorisation de diffusion (« cleared »)",
+        { ...cleared, peoplePresent: true, releaseStatus: "pending" },
+      ],
+      [
+        "les marques client n’ont pas leurs deux autorisations (client et titulaire de la marque)",
+        { ...cleared, clientMarks: true, clientPermission: true },
+      ],
+    ]
+
+    for (const [label, rights] of cases) {
+      const result = mediaEligibility(rights)
+      expect(result.eligible).toBe(false)
+      if (result.eligible) return
+      expect(result.reason, `${label}: exact French label`).toBe(
+        `Droits sur l’image non validés : ${label}.`
+      )
+    }
   })
 })

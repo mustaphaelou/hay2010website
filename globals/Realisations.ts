@@ -34,7 +34,7 @@ export const Realisations: GlobalConfig = {
   admin: {
     group: "Contenu",
     description:
-      "Page Réalisations : formulation « Références sur demande », bloc références, règles de documentation, méthode et bandeau contact. Les qualifications et les fiches détaillées restent gated (code-owned).",
+      "Page Réalisations : formulation « Références sur demande », bloc références, règles de documentation, méthode et bandeau contact. La section qualifications et les fiches détaillées sont code-owned (ADR-0005).",
   },
   versions: {
     drafts: { autosave: false },
@@ -103,7 +103,7 @@ export const Realisations: GlobalConfig = {
         textField(
           "title",
           "Titre du bloc",
-          "Le contenu du bloc (position honnête ou agréments approuvés) est code-owned et suit la barrière `agrementLive`."
+          "Champ conservé pour la compatibilité du schéma : il n’est plus lu. Le titre et le contenu de la section qualifications sont code-owned (ADR-0005)."
         ),
       ],
     },

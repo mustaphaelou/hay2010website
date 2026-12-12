@@ -63,7 +63,16 @@ interface MediaFailure {
   readonly clause: string
 }
 
-/** Which visibility requirements the rights fail, and why, in predicate order. */
+/**
+ * Which visibility requirements the rights fail, and why, in predicate order.
+ *
+ * The three branches below intentionally mirror the three branches of
+ * `mediaRightsCleared`, which stays the one visibility verdict: this list only
+ * maps a failed branch to the French clause the dashboard shows, so it must be
+ * changed whenever the predicate is. The pure matrix asserts
+ * `mediaEligibility(rights).eligible === mediaRightsCleared(rights)` on every
+ * branch to keep the two from drifting.
+ */
 function mediaFailures(rights: MediaRights): MediaFailure[] {
   const failures: MediaFailure[] = []
 

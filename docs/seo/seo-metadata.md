@@ -105,8 +105,8 @@ The root homepage canonical resolves to `https://hay2010.ma` (no trailing slash)
 
 | Layer | Owner | Contents |
 |---|---|---|
-| `lib/company.ts` | Developer | Legal identity, address, `contact@hay2010.ma`, approved claims, ONEE wording and gate. |
-| `lib/flags.ts` | Developer | `actualitesLive`, `mediathequeLive`, `solaireLive`, `agrementLive`, `mapLive`, `formLive`, `applicationFormLive`, `cvUploadLive`, `caseStudiesLive`, `recrutementMailboxLive`, `analyticsLive`. |
+| `lib/company.ts` | Developer | Legal identity, address, `contact@hay2010.ma`, ONEE wording via the conditioned-element registry (ADR-0005). |
+| `lib/flags.ts` | Developer | `actualitesLive`, `mediathequeLive`, `solaireLive`, `mapLive`, `formLive`, `applicationFormLive`, `cvUploadLive`, `caseStudiesLive`, `analyticsLive`. |
 | `lib/seo.ts` | Developer | `SITE`, title/description defaults, canonical builder, OG defaults, JSON-LD builders, robots/sitemap values. |
 | Page copy | Owner (Payload) | Body copy, headings, service copy, images with rights. |
 | Payload `seo` group | Owner (`seo.title` on the six P1 page globals), Developer (defaults) | Optional `title`, `description`, `ogImage`; no canonical, robots, keywords or free-form suffix. The owner's title replaces the launch phrase; code still adds the brand suffix. |
@@ -136,14 +136,14 @@ title: {
 
 ### 3.3 Title and description table
 
-These are the launch defaults. The CMS `seo` values are optional; if empty, these render. `agrementLive` toggles the longer `/entreprise` and `/realisations` descriptions.
+These are the launch defaults. The CMS `seo` values are optional; if empty, these render. The longer `/entreprise` and `/realisations` descriptions publish only when the ONEE conditioned element is eligible — both ONEE Preuves recorded and unexpired (ADR-0005, `lib/content/conditioned.ts`) — never because a flag was toggled.
 
 | Route | `<title>` | `<meta name="description">` |
 |---|---|---|
 | `/` | `HAY2010 — Éclairage public et électrification à Rabat` | `Entreprise d’éclairage public et d’électrification HTA/MT, MT/BT, postes de transformation et CFO/CFA à Rabat. Plus de 10 ans d’expérience. Études et travaux.` |
-| `/entreprise` | `L’Entreprise, électricité et éclairage public — HAY2010` | Without `agrementLive`: `HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience au service des collectivités et des entreprises. Études et travaux.`<br>With `agrementLive`: `HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience et agréments ONEE EE HTA-BT et HTA-BT3. Études et travaux.` |
+| `/entreprise` | `L’Entreprise, électricité et éclairage public — HAY2010` | ONEE element ineligible: `HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience au service des collectivités et des entreprises. Études et travaux.`<br>ONEE element eligible: `HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience et agréments ONEE EE HTA-BT et HTA-BT3. Études et travaux.` |
 | `/metiers` | `Éclairage public, réseaux HTA/MT et CFO/CFA — HAY2010` | `Les quatre métiers de HAY2010 à Rabat : éclairage public, réseaux HTA/MT et MT/BT, postes de transformation et CFO/CFA. Études et travaux d’électrification.` |
-| `/realisations` | `Réalisations et références — HAY2010` | Without `agrementLive`: `Références de HAY2010 en éclairage public et électrification : méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience.`<br>With `agrementLive`: `Références de HAY2010 en éclairage public et électrification : agréments ONEE, méthode de projet et références transmises sur demande. Depuis plus de 10 ans.` |
+| `/realisations` | `Réalisations et références — HAY2010` | ONEE element ineligible: `Références de HAY2010 en éclairage public et électrification : méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience.`<br>ONEE element eligible: `Références de HAY2010 en éclairage public et électrification : agréments ONEE, méthode de projet et références transmises sur demande. Depuis plus de 10 ans.` |
 | `/carrieres` | `Carrières et offres d’emploi — HAY2010` | `Rejoignez HAY2010, entreprise d’éclairage public et d’électrification à Rabat. Consultez nos offres d’emploi et envoyez votre candidature spontanée.` |
 | `/contact` | `Contact à Rabat — HAY2010` | `Contactez HAY2010 à Rabat : Local N° 21, Hay El Manzeh, Hay Er-Riad. Écrivez-nous à contact@hay2010.ma pour vos projets d’éclairage public. Devis sur demande.` |
 | `/mentions-legales` | `Mentions légales — HAY2010` | `Mentions légales de SOCIETE HAY 2010 (SARL, RC 87305, ICE 001459327000056) : éditeur, propriété intellectuelle, données personnelles et cookies.` |
@@ -160,7 +160,7 @@ The `/contact` description contains `contact@hay2010.ma` and the `/politique-de-
 
 The public launch gate is the tested mailbox, not the presence of the address in metadata.
 
-The `/realisations` and `/entreprise` variants that mention ONEE only publish when `agrementLive` is true **and** both certificates are filed; otherwise use the gated variant. The gated variant must not say "agréments", "ONEE", "certifié" or "entreprise agréée".
+The `/realisations` and `/entreprise` variants that mention ONEE publish only when the ONEE conditioned element is eligible — both certificates recorded as Preuves and unexpired at the render date (`lib/content/conditioned.ts`, ADR-0005); otherwise use the gated variant. The gated variant must not say "agréments", "ONEE", "certifié" or "entreprise agréée".
 
 ### 3.4 Description rules
 
@@ -759,12 +759,12 @@ French only. No search-volume claim is made; the table is intent-led. The primar
 | Page / anchor | Primary | Secondary |
 |---|---|---|
 | `/` | `éclairage public Rabat` | `entreprise électricité Rabat`, `électrification Rabat`, `travaux électriques Rabat`, `entreprise d’éclairage public` |
-| `/entreprise` | `HAY2010` / `SOCIETE HAY 2010` | `entreprise d’électricité Rabat`, `plus de 10 ans d’expérience`, `agrément ONEE EE HTA-BT`, `agrément ONEE HTA-BT3` (only when `agrementLive`) |
+| `/entreprise` | `HAY2010` / `SOCIETE HAY 2010` | `entreprise d’électricité Rabat`, `plus de 10 ans d’expérience`, `agrément ONEE EE HTA-BT`, `agrément ONEE HTA-BT3` (only when the ONEE conditioned element is eligible) |
 | `/metiers#eclairage-public` | `éclairage public` | `travaux d’éclairage public Rabat`, `réseau d’éclairage public`, `maintenance éclairage public` (only if offered) |
 | `/metiers#reseaux-hta-mt` | `réseaux HTA` | `lignes MT`, `électrification HTA/BT`, `réseaux MT/BT`, `raccordement HTA` |
 | `/metiers#postes-de-transformation` | `poste de transformation` | `poste HTA/BT`, `construction poste de transformation`, `transformation électrique` |
 | `/metiers#cfo-cfa` | `CFO CFA` | `courants forts courants faibles`, `installation CFO/CFA`, `câblage courant faible` |
-| `/realisations` | `références éclairage public` | `réalisations électricité Rabat`, `agréments ONEE` (when live) |
+| `/realisations` | `références éclairage public` | `réalisations électricité Rabat`, `agréments ONEE` (only when the ONEE conditioned element is eligible) |
 | `/carrieres` | `offres d’emploi électricité Rabat` | `recrutement éclairage public`, job titles (`électricien HTA`, `chef de chantier éclairage public`, `technicien CFO/CFA`) |
 | `/contact` | `contact HAY2010` | `devis éclairage public Rabat`, `adresse HAY2010 Rabat` |
 
@@ -871,8 +871,8 @@ The lint is a backstop, not a substitute for review. A legitimate use (e.g. `don
 
 | File | Responsibility |
 |---|---|
-| `lib/company.ts` | Legal identity, address, `contact@`, approved claims, ONEE wording + `agrementLive`. |
-| `lib/flags.ts` | Gates; no SEO field reads a gate except `agrementLive`, `actualitesLive`, `mediathequeLive`, `solaireLive`, `caseStudiesLive`. |
+| `lib/company.ts` | Legal identity, address, `contact@`, ONEE wording via the conditioned-element registry (ADR-0005). |
+| `lib/flags.ts` | Gates; no SEO field reads a gate. The ONEE metadata variant publishes only when the ONEE conditioned element is eligible — both Preuves recorded and unexpired. |
 | `lib/seo.ts` | `SITE_URL`, `SITE`, title/description defaults, `buildMetadata`, canonical, OG/Twitter, JSON-LD builders, robots/sitemap helpers. |
 | `components/seo/json-ld.tsx` | Native `<script type="application/ld+json">` with sanitisation. |
 | `app/(frontend)/layout.tsx` | `metadataBase`, title template, default OG, `viewport`, `lang="fr"`, icons, Organization JSON-LD. |
@@ -1060,7 +1060,7 @@ Rules for `pageMetadata`:
 | 1 | Confirm the OG card design and produce `public/og/hay2010-default.jpg` (1200×630, text-only wordmark) | Share previews | Build/design |
 | 2 | Confirm logo ownership in writing; produce the tested favicon crop and 180 px Apple icon | JSON-LD `logo`, icon metadata, badge OG variant | Owner + design |
 | 3 | Run the mailbox send/receive tests for `contact@` and `donnees@` | Contact/policy descriptions with emails | Owner ([#10](https://github.com/mustaphaelou/hay2010website/issues/10) §6) |
-| 4 | File both ONEE certificates | `agrementLive` descriptions and JSON-LD | Owner ([#3](https://github.com/mustaphaelou/hay2010website/issues/3) §8) |
+| 4 | File both ONEE certificates as Preuves, recorded and unexpired | ONEE-eligible descriptions and JSON-LD | Owner ([#3](https://github.com/mustaphaelou/hay2010website/issues/3) §8) |
 | 5 | Confirm phone, public reception, hours and a GBP, or confirm they stay omitted | Future LocalBusiness/`areaServed`/contact metadata | Owner |
 | 6 | Confirm any official social accounts, or confirm none permanently | Future `sameAs` and social links | Owner |
 | 7 | Approve the exact title/description table in §3.3 before the build freezes copy | Metadata implementation | Owner |

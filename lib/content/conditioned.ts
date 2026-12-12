@@ -17,7 +17,8 @@
  * requirement carries a recorded Preuve whose reference is non-blank and whose
  * optional validity end has not passed at the date being evaluated. A missing
  * Preuve, a blank reference or an expired Preuve closes the element, and the
- * missing requirements are the reason.
+ * missing requirements are the reason. An element that declares no requirement
+ * is never eligible: it would otherwise publish wording with no Preuve.
  *
  * **Dates are ISO calendar dates (`YYYY-MM-DD`, UTC) compared as strings.**
  * Lexicographic order is chronological order for that format, so the evaluator
@@ -213,6 +214,19 @@ function refusalReason(
  */
 export function evaluateEligibility(input: EligibilityInput): Eligibility {
   const asOf = input.asOf ?? currentIsoDate()
+
+  // Fail closed: an element with no requirement would publish with no Preuve.
+  // There is nothing to report as missing, so the decision carries its own
+  // French reason instead of an empty refusal sentence.
+  if (input.requirements.length === 0) {
+    return {
+      eligible: false,
+      missing: [],
+      expired: [],
+      reason: "Élément conditionné inéligible : aucune exigence déclarée.",
+    }
+  }
+
   const missing: ConditionedRequirement[] = []
   const expired: ConditionedRequirement[] = []
   let expiresAt: IsoDate | null = null
@@ -454,4 +468,19 @@ export function cndpReceiptEligibility(
     return { eligible: true, expiresAt: null }
   }
   return ineligible([CNDP_RECEIPT_REQUIREMENT])
+}
+
+/**
+ * F-211 render adapter: the receipt the contact notice may print, or `null`.
+ *
+ * The page renders from this value and never from `CONTACT_CNDP_REFERENCE`
+ * itself, so the old truthiness test cannot return through an alias: an
+ * ineligible receipt (`null`, an empty object, a blank field) yields `null`,
+ * and only a complete receipt yields the number and date to print.
+ */
+export function eligibleCndpReceipt(
+  receipt: { readonly number: string; readonly date: string } | null
+): { number: string; date: string } | null {
+  if (receipt === null) return null
+  return cndpReceiptEligibility(receipt).eligible ? receipt : null
 }

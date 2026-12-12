@@ -3,7 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
 import { ProjectCard } from "@/components/realisations/project-card"
-import { RealisationsQualifications } from "@/components/realisations/realisations-page"
+import { RealisationsQualifications } from "@/components/realisations/qualifications-section"
 import { Button } from "@/components/ui/button"
 import type { EligibleConditionedElement } from "@/lib/content/conditioned"
 import type {

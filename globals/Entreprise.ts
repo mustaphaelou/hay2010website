@@ -10,8 +10,9 @@
  *
  * Code-owned and therefore absent from this schema: the identity block
  * (`lib/site/company.ts`), the approved experience/gerant lines, the ONEE
- * agréments claim (`lib/site/claims.ts`, gated by `agrementLive`), and the
- * certifications link target.
+ * agréments element (`lib/content/conditioned.ts`, eligible only when its
+ * recorded Preuves are complete and unexpired), and the certifications link
+ * target.
  */
 import type { GlobalConfig } from "payload"
 

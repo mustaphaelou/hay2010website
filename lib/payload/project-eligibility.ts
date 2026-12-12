@@ -19,6 +19,7 @@
 import type {
   ConditionedRequirement,
   Eligibility,
+  IsoDate,
 } from "../content/conditioned"
 
 /** Stable ids of the five synchronous publish requirements. */
@@ -43,6 +44,25 @@ export interface ProjectRequirement
   extends
     ConditionedRequirement<ProjectRequirementId>,
     ProjectRequirementError {}
+
+/**
+ * The project decision: the shared `Eligibility` shape, narrowed so an
+ * ineligible result carries its own requirements — the Payload field path and
+ * French message included — instead of the erased ids of the shared union. It
+ * stays assignable to `Eligibility`, which is what lets the audit and the
+ * channel adapters speak one shape.
+ */
+export type ProjectEligibility =
+  | {
+      readonly eligible: true
+      readonly expiresAt: IsoDate | null
+    }
+  | {
+      readonly eligible: false
+      readonly missing: readonly ProjectRequirement[]
+      readonly expired: readonly ProjectRequirement[]
+      readonly reason: string
+    }
 
 /**
  * The exact errors the publish hook throws, keyed by requirement id.
@@ -164,7 +184,7 @@ function refusalReason(missing: readonly ProjectRequirement[]): string {
  */
 export function projectEligibility(
   project: ProjectEligibilityInput
-): Eligibility {
+): ProjectEligibility {
   const namedClient = nonEmpty(project.clientName)
   const hasTestimonial = nonEmpty(project.testimonial)
   const unmet: ProjectRequirement[] = []
@@ -192,12 +212,14 @@ export function projectEligibility(
     unmet.push(DECLARED_REQUIREMENTS.testimonialPermission)
   }
 
-  if (unmet.length === 0) return { eligible: true, expiresAt: null }
+  if (unmet.length === 0) {
+    return { eligible: true, expiresAt: null } satisfies Eligibility
+  }
 
   return {
     eligible: false,
     missing: unmet,
     expired: [],
     reason: refusalReason(unmet),
-  }
+  } satisfies Eligibility
 }
