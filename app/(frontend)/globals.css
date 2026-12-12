@@ -147,6 +147,13 @@
   --container-page: 90rem;
   --header-height: 4.75rem;
 
+  /*
+   * Header CTA leading pad: the 16 px the short mobile label needs at 390 px,
+   * growing to the 20 px the full label wants at 1440 px. One fluid token, so
+   * the pill does not jump at a label breakpoint.
+   */
+  --spacing-header-cta: clamp(1rem, 0.907rem + 0.381vw, 1.25rem);
+
   /* Glass surfaces over the Accueil hero (header pill, menu trigger). */
   --shadow-glass:
     inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(255 255 255 / 0.08),

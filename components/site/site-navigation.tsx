@@ -16,13 +16,26 @@ import type { NavigationItem } from "@/lib/site/rubriques"
 import { cn } from "@/lib/utils"
 
 /**
- * The one header + navigation component:
- * - Home (`/`): absolute hero-overlay bar with white stencil badge on the
- *   start, frosted-glass pill `<nav>` centered on desktop, accent contact pill
- *   and glass mobile trigger on the end.
- * - Inner pages: sticky solid-white bar with full-colour badge, flat desktop
- *   row and outline mobile trigger.
- * - Mobile drawer: native modal `<dialog>` shared by both modes.
+ * The one header + navigation component, identical on every route: the brand
+ * badge on the start, the published rubriques in a centered pill `<nav>`, then
+ * the accent « Nous contacter » pill and (while the bar is narrower than
+ * 64 rem) the menu trigger on the end.
+ *
+ * Only the surface treatment follows the page underneath:
+ * - Accueil (`/`): the bar is an overlay on the navy hero, the badge is the
+ *   white stencil and the pill is frosted glass;
+ * - every other route: the bar is sticky and solid on paper, the badge is the
+ *   full-colour artwork and the pill sits on navy.
+ *
+ * Structure, labels, active state and hit areas never differ between routes, so
+ * a visitor sees the same navbar everywhere.
+ *
+ * The bar is its own size container: the switch between the inline pill and the
+ * drawer trigger is a container query on the header's width (64 rem, i.e. the
+ * 1024 px breakpoint at the default type size), so the bar answers the space it
+ * actually has — including when a reader enlarges the root font size. The row
+ * itself is one three-column grid at every width; the middle column is simply
+ * empty while the pill is hidden.
  *
  * The published item list is computed on the server (gates applied there) and
  * passed as props; the only client-side concerns are the active route and the
@@ -81,102 +94,83 @@ export function SiteNavigation({
   return (
     <header
       data-header-variant={overlay ? "hero-overlay" : "solid"}
-      className={
+      className={cn(
+        "@container inset-bs-0 z-40",
         overlay
-          ? "absolute inset-x-0 inset-bs-0 z-40 text-surface"
-          : "sticky inset-bs-0 z-40 border-be border-line bg-surface"
-      }
+          ? "absolute inset-x-0 text-surface"
+          : "sticky border-be border-line bg-surface"
+      )}
     >
       <div
         className={cn(
-          "mx-auto max-w-page items-center justify-between px-gutter",
+          "mx-auto grid max-w-page grid-cols-[1fr_auto_1fr] items-center gap-4 px-gutter",
           overlay
-            ? "flex min-h-[var(--header-height)] gap-4 pbs-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:pbs-5"
-            : "flex h-[var(--header-height)] gap-8"
+            ? "min-h-[var(--header-height)] pbs-3 @5xl:pbs-5"
+            : "h-[var(--header-height)]"
         )}
       >
         <Link
           href="/"
           aria-label="HAY2010 — accueil"
           className={cn(
-            "flex shrink-0 items-center justify-self-start motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:ease-out motion-safe:active:scale-[0.97]",
+            "col-start-1 flex shrink-0 items-center justify-self-start transition-[opacity] duration-150 ease-out active:opacity-80 motion-safe:transition-[opacity,scale] motion-safe:active:scale-[0.97]",
             overlay && "focus-visible:outline-surface"
           )}
         >
           <SiteLogo priority tone={overlay ? "white" : "color"} />
         </Link>
 
-        {overlay ? (
-          <nav
-            aria-label="Navigation principale"
-            className="hidden items-center gap-1 rounded-full bg-surface/10 p-1 shadow-glass backdrop-blur-lg backdrop-saturate-150 lg:flex lg:justify-self-center"
-          >
-            {items.map((item) => {
-              const current = isCurrentSection(item.href, pathname)
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={current ? "page" : undefined}
-                  className={cn(
-                    "relative inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out focus-visible:outline-surface motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
-                    current
-                      ? "bg-surface text-navy shadow-xs"
-                      : "text-surface/85 hover:bg-surface/12 hover:text-surface active:opacity-80"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              )
-            })}
-          </nav>
-        ) : (
-          <nav
-            aria-label="Navigation principale"
-            className="hidden items-center gap-7 lg:flex"
-          >
-            {items.map((item) => {
-              const current = isCurrentSection(item.href, pathname)
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={current ? "page" : undefined}
-                  className="relative inline-flex min-h-11 items-center text-sm font-medium text-body transition-[color,opacity] duration-150 ease-out hover:text-ink active:text-ink active:opacity-70 aria-[current=page]:text-ink"
-                >
-                  <span className="relative">
-                    {item.label}
-                    {current ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 -bottom-[7px] h-px bg-ink"
-                      />
-                    ) : null}
-                  </span>
-                </Link>
-              )
-            })}
-          </nav>
-        )}
-
-        <div
+        <nav
+          aria-label="Navigation principale"
           className={cn(
-            "flex items-center",
-            overlay ? "gap-2.5 justify-self-end" : "gap-8 lg:hidden"
+            "col-start-2 hidden items-center gap-1 justify-self-center rounded-full p-1 @5xl:flex",
+            overlay
+              ? "bg-surface/10 shadow-glass backdrop-blur-lg backdrop-saturate-150"
+              : "bg-navy shadow-xs"
           )}
         >
-          {overlay && contactItem ? (
+          {items.map((item) => {
+            const current = isCurrentSection(item.href, pathname)
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                aria-current={current ? "page" : undefined}
+                className={cn(
+                  "relative inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out focus-visible:outline-surface motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
+                  current
+                    ? "bg-surface text-navy shadow-xs active:opacity-90"
+                    : "text-surface/85 hover:bg-surface/12 hover:text-surface active:opacity-80"
+                )}
+              >
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
+
+        <div className="col-start-3 flex items-center gap-2.5 justify-self-end">
+          {contactItem ? (
             <Link
               href={contactItem.href}
-              className="group/header-cta inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-orange py-1.5 ps-4 pe-1.5 text-sm font-semibold text-navy transition-[background-color,color] duration-150 ease-out hover:bg-surface focus-visible:outline-surface motion-safe:transition-[background-color,color,scale] motion-safe:active:scale-[0.97] sm:ps-5"
+              className={cn(
+                "group/header-cta inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-orange py-1.5 ps-header-cta pe-1.5 text-sm font-semibold text-navy transition-[background-color,color,opacity] duration-150 ease-out active:opacity-90 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:active:scale-[0.97]",
+                overlay
+                  ? "hover:bg-surface focus-visible:outline-surface"
+                  : "hover:bg-navy hover:text-surface"
+              )}
             >
               <span>
-                <span className="hidden sm:inline">Nous contacter</span>
-                <span className="sm:hidden">{contactItem.label}</span>
+                <span className="hidden @[40rem]:inline">Nous contacter</span>
+                <span className="@[40rem]:hidden">{contactItem.label}</span>
               </span>
               <span
                 aria-hidden="true"
-                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-navy text-surface motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/header-cta:translate-x-0.5 motion-safe:group-hover/header-cta:-translate-y-0.5"
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-full bg-navy text-surface motion-safe:transition-[translate,background-color,color] motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/header-cta:translate-x-0.5 motion-safe:group-hover/header-cta:-translate-y-0.5",
+                  !overlay &&
+                    "group-hover/header-cta:bg-surface group-hover/header-cta:text-navy"
+                )}
               >
                 <HugeiconsIcon
                   icon={ArrowUpRight01Icon}
@@ -197,7 +191,7 @@ export function SiteNavigation({
             variant="outline"
             size="icon"
             className={cn(
-              "lg:hidden",
+              "active:opacity-80 @5xl:hidden",
               overlay &&
                 "border-surface/15 bg-surface/10 text-surface shadow-glass backdrop-blur-lg hover:border-surface/35 hover:bg-surface/20 focus-visible:outline-surface"
             )}
@@ -299,7 +293,7 @@ export function SiteNavigation({
        */}
       <noscript>
         <style>{`
-          @media (max-width: 1023px) {
+          @container (width < 64rem) {
             #${DRAWER_ID} { display: block; position: static; width: auto; height: auto; opacity: 1; translate: none; }
             #${DRAWER_ID} > div { height: auto; }
             #${DRAWER_ID} button { display: none; }
