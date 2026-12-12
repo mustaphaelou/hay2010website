@@ -123,6 +123,30 @@ import a component and never assert class names or call order.
   preloaded and embedded, visible keyboard focus (2 px ring, 2 px offset),
   reduced-motion protection, light theme only.
 
+`tests/http/header.test.ts` (one-navbar `good-css` pass)
+
+- the header is its own `inline-size` container;
+- the pill and drawer-trigger switch is a `@container (min-width: 64rem)` block
+  (nav `display: flex`, trigger `display: none`), and no `@media` rule at
+  64 rem controls either element — a positive and a negative assertion, so the
+  viewport ladder cannot come back;
+- the CTA label switch is a `@container (min-width: 40rem)` block, with no
+  40 rem `@media` rule behind it;
+- the CTA leading pad is one `--spacing-header-cta` clamp, read by
+  `padding-inline-start`;
+- the CTA arrow transitions `translate` for 150 ms under
+  `prefers-reduced-motion: no-preference`, and declares no transition under
+  `reduce`;
+- press opacity for the badge, CTA, current rubrique and trigger lives outside
+  the reduce query;
+- the `<noscript>` drawer fallback is `@container (width < 64rem)`.
+
+The tests read declarations *inside* the at-rule block that scopes them
+(`atRuleBlocks` / `containerBlocks`) and normalise the production minifier's
+whitespace, so they pass against both `next dev` and `next start` formatting.
+See [`header-css-audit.md`](./header-css-audit.md) for the contract, the
+browser measurements and the red run on the old code.
+
 `tests/http/navigation.test.ts` (#21)
 
 - desktop row = exactly the scenario's items in CDC order, flat (no dropdown
@@ -433,8 +457,22 @@ The drawer's focus trap, Escape handling, scroll lock and focus return are
 implemented with the native `<dialog>` element and verified structurally
 (element types, ARIA wiring, closed/inert state, mirrored links). Executing
 them requires a browser; #33's keyboard pass validates the interactive
-behaviour on the built site. No visual regression or e2e tool is added
-preemptively (spec: "Deferred").
+behaviour on the built site.
+
+The header contract is the same split: the CSS tests prove the container
+mechanism cannot revert, and `scripts/audit/header.mjs` proves its consequences
+in Chromium — computed `display` at 320–1440, item overlap, the 200 % text
+switch, the arrow's `translate` transition, press opacity under `reduce`, the
+no-JS drawer and a 0-violation axe scan on the header. Evidence is recorded in
+[`p1-audit/header-results.json`](./p1-audit/header-results.json) and the
+`header-*.png` screenshots; [`header-css-audit.md`](./header-css-audit.md)
+records the measured values and the red run on the old implementation.
+
+Container queries need Safari 16+; the site's floor is already there
+(`:has()`, `@starting-style`), so no `@supports` fallback is added. The browser
+pass was added with the navbar regression that justified it; it is not wired
+into the merge gate, and pixel baselines stay deferred (spec: "Deferred"). The
+audit is release evidence, not a second gate.
 
 ## Files
 
@@ -446,6 +484,8 @@ preemptively (spec: "Deferred").
 | `tests/http/scenarios.ts` | spec-derived expected public shape per scenario |
 | `tests/http/surfaces.ts` | link/nav/drawer/footer assertions |
 | `tests/http/shell.test.ts` | #20 shell acceptance (scenario-aware) |
+| `tests/http/header.test.ts` | one-navbar contract: container-query switches, no viewport ladder, fluid CTA pad, translate arrow, press opacity, no-JS fallback |
+| `scripts/audit/header.mjs` | focused browser header pass: width matrix, 200 % text, arrow transition, reduced-motion press, no-JS drawer, axe; writes `p1-audit/header-results.json` |
 | `tests/http/homepage.test.ts` | #23 homepage trame, hero states, cleared facts, exclusive teasers, motion guard, unique metadata |
 | `tests/http/navigation.test.ts` | registry-driven nav, drawer, footer |
 | `tests/http/gates.test.ts` | publication gates, internal-link and sitemap leaks |

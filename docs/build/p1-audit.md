@@ -52,6 +52,14 @@ Evidence files committed next to this report:
 | [`p1-audit/screens/`](./p1-audit/screens/) | 8 breakpoint screenshots (homepage + Réalisations × 4 widths) and 2 keyboard screenshots |
 | `p1-audit/test-cms.log` | `npm run test:cms` output (migrations, seed idempotence, parity line, CMS suite) |
 
+Later, **focused** pass — not part of this ticket #33 run: the one-navbar
+container-query change was verified separately on `integ/conditioned-element` @
+`b46b5ce` plus the uncommitted working tree. Its contract, browser measurements
+and red run live in [`header-css-audit.md`](./header-css-audit.md); the evidence
+is [`p1-audit/header-results.json`](./p1-audit/header-results.json) and the
+`p1-audit/screens/header-*.png` screenshots. It is release evidence, not a
+merge gate.
+
 ---
 
 ## 1. Route matrix and fixture-vs-CMS parity — PASS

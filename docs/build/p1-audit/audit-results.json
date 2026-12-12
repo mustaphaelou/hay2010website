@@ -1131,6 +1131,11 @@
     }
   },
   "pass": true,
+  "header": {
+    "report": "header-results.json",
+    "documentation": "../header-css-audit.md",
+    "note": "Focused one-navbar container pass, run later on integ/conditioned-element @ b46b5ce + the uncommitted navbar change; not part of this #33 run."
+  },
   "checks": [
     {
       "label": "gated-claim absence",
