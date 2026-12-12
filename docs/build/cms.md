@@ -192,11 +192,19 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | --- | --- | --- |
 | `domaines` | `/domaines-activite/{slug}` | `slug` (code-owned enum, developer-only), `title`, `summary`, `presentation`, `prestations[]`, `methods[]`, `contactCta`, `seo`; publish validation refuses an empty trame |
 | `jobs` | inline on `/carrieres` | `title`, `slug`, `openingStatus` (open/closed), `contractType`, `location`, `department`, `experienceLevel`, `summary`, `description`, `responsibilities[]`, `requirements[]`, `postedAt`, `closingAt` (validated after posting date), `applicationEmail` (code-owned, developer-only, no default: derived on create and update by the F-113 hook from `careersChannelEligibility` in `lib/content/conditioned.ts` — `contact@hay2010.ma` while the channel is closed), `featured`, drafts. No detail route, no application form, no CV upload, no `JobPosting` data |
-| `projects` | none at P1 (gated family) | Case studies: `clientName` requires `clientPermission` + reference; an anonymized card requires `evidenceReference`; images pass the media-rights gate; a testimonial requires its permission. Publishable only when the permission fields are recorded |
+| `projects` | none at P1 (gated family) | Case studies: `clientName` requires `clientPermission` + reference; an anonymized card requires `evidenceReference`; images pass the media-rights gate; a testimonial requires its permission and reference. Publishable only when the permission fields are recorded: the synchronous requirements are the pure `projectEligibility` (shared `Eligibility` type), and the media-derived `peopleRelease` check stays in the publish hook |
 | `communiques` | none at P1 (gated actualités) | `publishedAt`, `excerpt`, `cover`, `body`, `legalReviewed`/`legalReviewRef` (developer-only), maximum six per calendar year, publish refused without the legal review |
 | `media` | rights-cleared files only | #29 rights evidence; the owner may clear only company-owned images with no people/marks |
 | `client-logos` | Accueil trust strip | #69 operational Logo client: `name` (required, admin title + image `alt`), `isActive` (default `true`, indexed), native `orderable` `_order`; uploads limited to SVG, PNG and WebP and served as uploaded (no `imageSizes`), capped at 500 KB with Payload's magic-byte and SVG-safety rejection (#70); `owner` + `developer` full CRUD **including delete** (ADR-0003); `editor` has no access; anonymous reads return active records only |
 | `users` | none | #29 roles: `developer` / `owner` / `editor` |
+
+The `projects` publish chain is `lib/payload/project-eligibility.ts` →
+`projectEligibility`, which returns the shared `Eligibility` decision of
+`lib/content/conditioned.ts` (the same type §9's image decision uses).
+`validateProjectPublish` reads the merged record — a publish PATCH carries only
+`_status` — maps each unmet requirement onto the same French `ValidationError`
+field path, and keeps the media-derived `peopleRelease` rule because it needs
+`resolveMediaValue`.
 
 **Field name note:** the jobs opening state is `openingStatus`, not `status`.
 A drafts-enabled Payload collection reserves the `enum_<collection>_status` enum
@@ -493,6 +501,18 @@ types:
 3. The content adapter only returns cleared media, and anonymous media reads are
    filtered to `rightsStatus: cleared`.
 
+The visibility verdict is also expressed once as the shared decision:
+`lib/content/media-rights.ts` keeps `mediaRightsCleared` as its only predicate
+and exports `mediaEligibility(rights)` beside it, which delegates to that
+predicate and returns the module's `Eligibility` type — the same type §4.2's
+project requirements use. The Payload hook consumes that decision
+(`mediaIsCleared`) instead of re-deriving the boolean, so the admin, the publish
+gate and the rendered site speak one vocabulary; the predicate itself and the
+save-time coherence rules (`mediaRightsProblems`) are intentionally unchanged
+(ADR-0005). `seo.ogImage` is still validated by the publish gate though nothing
+renders it: that discrepancy is recorded as out of scope (§13), not resolved
+here.
+
 Revocation: `media.afterChange` invalidates the whole frontend layout
 (`revalidatePath("/", "layout")`) so an image that loses its rights disappears
 from every page that references it, without a rebuild. `npm run test:cms`
@@ -723,8 +743,9 @@ corpus modules and uses no raw SQL. Plus the pure object-storage unit checks
   (status 404; see §11 trade-off).
 - `seo.title` is stored and mapped to `PageDocument.metadataTitle`; when the
   owner fills it, the P1 rubrique page's browser, share-card and JSON-LD titles
-  change while its heading does not (#42). `seo.ogImage` is stored but not
-  rendered.
+  change while its heading does not (#42). `seo.ogImage` is stored and validated
+  by the publish gate but never rendered: the discrepancy is recorded as out of
+  scope for the conditioned-element work (#99), not resolved here.
 - The admin has no 2FA and no login rate limiting in the codebase; #31 puts the
   staging host behind the access layer, and #34 documents account ownership.
 - `homepage.referencesTeaser.featuredProjects` is not modelled: no project is

@@ -12,6 +12,16 @@ import {
   type ConditionedElement,
 } from "../lib/content/conditioned"
 import {
+  mediaEligibility,
+  mediaRightsCleared,
+} from "../lib/content/media-rights"
+import type { MediaRights } from "../lib/content/types"
+import {
+  PROJECT_REQUIREMENTS,
+  PROJECT_REQUIREMENT_ERRORS,
+  projectEligibility,
+} from "../lib/payload/project-eligibility"
+import {
   renderApplicationNotice,
   resolveCareersApplicationState,
 } from "../lib/site/careers"
@@ -634,5 +644,356 @@ describe("F-211 CNDP receipt eligibility (#98)", () => {
         date: "12/01/2026",
       })
     ).toEqual({ eligible: true, expiresAt: null })
+  })
+})
+
+/**
+ * Réalisation publish permissions (#99) at the pure seam.
+ *
+ * The five synchronous publish requirements of `collections/Projects.ts` moved
+ * into `lib/payload/project-eligibility.ts`. The media-derived `peopleRelease`
+ * read needs the Payload request and stays in the hook, where the CMS suite
+ * exercises it; this suite owns the pure requirement matrix, the exact French
+ * messages and the field paths the hook maps onto its `ValidationError`.
+ */
+describe("Réalisation publish eligibility (projects)", () => {
+  /** An anonymous card that satisfies every synchronous requirement. */
+  const anonymousCard = {
+    services: [17],
+    clientName: "",
+    clientPermission: false,
+    clientPermissionRef: "",
+    evidenceReference: "CONTRAT-2026-01",
+    testimonial: "",
+    testimonialPermission: false,
+    testimonialPermissionRef: "",
+  }
+
+  /** The unmet requirement ids of a record, in declaration order. */
+  function missingIds(
+    project: Parameters<typeof projectEligibility>[0]
+  ): string[] {
+    const eligibility = projectEligibility(project)
+    expect(eligibility.eligible, "the record must be refused").toBe(false)
+    if (eligibility.eligible) return []
+    expect(
+      eligibility.expired,
+      "a record permission never expires: there is no expiry branch"
+    ).toEqual([])
+    return eligibility.missing.map((requirement) => requirement.id)
+  }
+
+  it("is eligible when an anonymous card records its evidence reference", () => {
+    expect(projectEligibility(anonymousCard)).toEqual({
+      eligible: true,
+      expiresAt: null,
+    })
+  })
+
+  it("is eligible when a named client records the authorisation and its reference", () => {
+    expect(
+      projectEligibility({
+        ...anonymousCard,
+        clientName: "Client de contrôle",
+        clientPermission: true,
+        clientPermissionRef: "AUT-CLIENT-2026",
+        evidenceReference: "",
+      })
+    ).toEqual({ eligible: true, expiresAt: null })
+  })
+
+  it("is eligible when a testimonial records its permission and reference", () => {
+    expect(
+      projectEligibility({
+        ...anonymousCard,
+        testimonial: "Témoignage de contrôle.",
+        testimonialPermission: true,
+        testimonialPermissionRef: "TEMOIN-2026",
+      })
+    ).toEqual({ eligible: true, expiresAt: null })
+  })
+
+  it("requires at least one domaine d’activité", () => {
+    expect(missingIds({ ...anonymousCard, services: [] })).toEqual(["services"])
+    expect(missingIds({ ...anonymousCard, services: undefined })).toEqual([
+      "services",
+    ])
+  })
+
+  it("requires the client authorisation for a named client, not for an anonymous card", () => {
+    expect(
+      missingIds({
+        ...anonymousCard,
+        clientName: "Client de contrôle",
+        clientPermissionRef: "AUT-CLIENT-2026",
+      })
+    ).toEqual(["clientPermission"])
+
+    // The anonymised-card evidence is not required once the card is named.
+    expect(
+      missingIds({
+        ...anonymousCard,
+        evidenceReference: "",
+        clientName: "Client de contrôle",
+      })
+    ).toEqual(["clientPermission", "clientPermissionRef"])
+  })
+
+  it("requires the written-authorisation reference for a named client", () => {
+    expect(
+      missingIds({
+        ...anonymousCard,
+        clientName: "Client de contrôle",
+        clientPermission: true,
+      })
+    ).toEqual(["clientPermissionRef"])
+  })
+
+  it("requires the evidence reference for an anonymised card", () => {
+    expect(missingIds({ ...anonymousCard, evidenceReference: "   " })).toEqual([
+      "evidenceReference",
+    ])
+  })
+
+  it("requires the testimonial permission and its reference together", () => {
+    expect(
+      missingIds({
+        ...anonymousCard,
+        testimonial: "Témoignage de contrôle.",
+      })
+    ).toEqual(["testimonialPermission"])
+    expect(
+      missingIds({
+        ...anonymousCard,
+        testimonial: "Témoignage de contrôle.",
+        testimonialPermission: true,
+      })
+    ).toEqual(["testimonialPermission"])
+    expect(
+      missingIds({
+        ...anonymousCard,
+        testimonial: "Témoignage de contrôle.",
+        testimonialPermissionRef: "TEMOIN-2026",
+      })
+    ).toEqual(["testimonialPermission"])
+  })
+
+  it("reports every unmet requirement in declaration order", () => {
+    expect(
+      missingIds({
+        services: [],
+        clientName: "Client de contrôle",
+        testimonial: "Témoignage de contrôle.",
+      })
+    ).toEqual([
+      "services",
+      "clientPermission",
+      "clientPermissionRef",
+      "testimonialPermission",
+    ])
+  })
+
+  it("exports the exact French message and field path of every requirement", () => {
+    // The hook maps these onto `ValidationError`; the strings are the ones the
+    // existing CMS suite and the admin already show, byte for byte.
+    expect(PROJECT_REQUIREMENT_ERRORS).toEqual({
+      services: {
+        path: "services",
+        message:
+          "Une étude de cas doit être rattachée à au moins un domaine d’activité.",
+      },
+      clientPermission: {
+        path: "clientPermission",
+        message:
+          "Nom du client : l’autorisation écrite du client est requise avant publication.",
+      },
+      clientPermissionRef: {
+        path: "clientPermissionRef",
+        message:
+          "Nom du client : la référence de l’autorisation écrite est requise.",
+      },
+      evidenceReference: {
+        path: "evidenceReference",
+        message:
+          "Carte anonymisée : la référence de preuve (contrat ou procès-verbal de réception) est requise.",
+      },
+      testimonialPermission: {
+        path: "testimonialPermission",
+        message:
+          "Témoignage : l’accord écrit de son auteur et sa référence sont requis avant publication.",
+      },
+    })
+  })
+
+  it("declares one requirement per exported field error", () => {
+    expect(PROJECT_REQUIREMENTS.map((requirement) => requirement.id)).toEqual(
+      Object.keys(PROJECT_REQUIREMENT_ERRORS)
+    )
+
+    for (const requirement of PROJECT_REQUIREMENTS) {
+      expect(requirement.label.trim()).not.toBe("")
+      expect(requirement.registerReference).toContain("Modèle de contenu")
+    }
+  })
+
+  it("states a French reason naming every unmet requirement", () => {
+    const eligibility = projectEligibility({ services: [] })
+    expect(eligibility.eligible).toBe(false)
+    if (eligibility.eligible) return
+    expect(eligibility.reason).toContain("Étude de cas inéligible")
+    expect(eligibility.reason).toContain(
+      "Rattachement à au moins un domaine d’activité"
+    )
+  })
+})
+
+/**
+ * Droits sur l’image (#99) at the pure seam.
+ *
+ * `mediaRightsCleared` stays the only visibility predicate; `mediaEligibility`
+ * expresses the same verdict in the shared decision vocabulary so the admin and
+ * the seam speak once. This matrix pins both against each other on every
+ * branch, including the three that block publication.
+ */
+describe("Droits sur l’image eligibility (media)", () => {
+  /** A cleared company-owned image with nothing to release or license. */
+  const cleared: MediaRights = {
+    status: "cleared",
+    basis: "company-owned",
+    peoplePresent: false,
+    releaseStatus: "not-required",
+    clientMarks: false,
+  }
+
+  /** Every branch of the visibility predicate, with its expected verdict. */
+  const matrix: ReadonlyArray<[string, MediaRights, boolean]> = [
+    ["cleared with no people and no marks", cleared, true],
+    ["rights pending", { ...cleared, status: "pending" }, false],
+    ["rights revoked", { ...cleared, status: "revoked" }, false],
+    [
+      "identifiable people without a release",
+      { ...cleared, peoplePresent: true, releaseStatus: "pending" },
+      false,
+    ],
+    [
+      "identifiable people with a cleared release",
+      { ...cleared, peoplePresent: true, releaseStatus: "cleared" },
+      true,
+    ],
+    [
+      "client marks with only the client permission",
+      { ...cleared, clientMarks: true, clientPermission: true },
+      false,
+    ],
+    [
+      "client marks with only the trademark permission",
+      { ...cleared, clientMarks: true, trademarkPermission: true },
+      false,
+    ],
+    [
+      "client marks with both permissions",
+      {
+        ...cleared,
+        clientMarks: true,
+        clientPermission: true,
+        trademarkPermission: true,
+      },
+      true,
+    ],
+    [
+      "people and marks with every permission",
+      {
+        ...cleared,
+        peoplePresent: true,
+        releaseStatus: "cleared",
+        clientMarks: true,
+        clientPermission: true,
+        trademarkPermission: true,
+      },
+      true,
+    ],
+  ]
+
+  it("agrees with mediaRightsCleared on every rights branch", () => {
+    for (const [label, rights, eligible] of matrix) {
+      expect(
+        mediaRightsCleared(rights),
+        `${label}: the predicate's verdict`
+      ).toBe(eligible)
+      expect(
+        mediaEligibility(rights).eligible,
+        `${label}: the shared decision must delegate to the predicate`
+      ).toBe(eligible)
+    }
+  })
+
+  it("returns the eligible decision with no expiry for a cleared image", () => {
+    expect(mediaEligibility(cleared)).toEqual({
+      eligible: true,
+      expiresAt: null,
+    })
+  })
+
+  it("refuses an image whose rights status is not cleared", () => {
+    const result = mediaEligibility({ ...cleared, status: "pending" })
+    expect(result.eligible).toBe(false)
+    if (result.eligible) return
+
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "media-rights-cleared",
+    ])
+    expect(result.expired).toEqual([])
+    expect(result.reason).toMatch(/Droits sur l’image non validés/)
+    expect(result.reason).toContain("cleared")
+  })
+
+  it("names the people release when identifiable people are not released", () => {
+    const result = mediaEligibility({
+      ...cleared,
+      peoplePresent: true,
+      releaseStatus: "pending",
+    })
+    expect(result.eligible).toBe(false)
+    if (result.eligible) return
+
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "media-people-release",
+    ])
+    expect(result.reason).toContain("personnes identifiables")
+    expect(result.reason).toContain("autorisation de diffusion")
+  })
+
+  it("names both mark permissions when one is missing", () => {
+    const result = mediaEligibility({
+      ...cleared,
+      clientMarks: true,
+      clientPermission: true,
+    })
+    expect(result.eligible).toBe(false)
+    if (result.eligible) return
+
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "media-client-marks",
+    ])
+    expect(result.reason).toContain("marques client")
+    expect(result.reason).toContain("titulaire de la marque")
+  })
+
+  it("reports every cause when people and marks are both ungated", () => {
+    const result = mediaEligibility({
+      ...cleared,
+      peoplePresent: true,
+      releaseStatus: "pending",
+      clientMarks: true,
+    })
+    expect(result.eligible).toBe(false)
+    if (result.eligible) return
+
+    expect(result.missing.map((requirement) => requirement.id)).toEqual([
+      "media-people-release",
+      "media-client-marks",
+    ])
+    expect(result.reason).toContain("personnes identifiables")
+    expect(result.reason).toContain("marques client")
   })
 })

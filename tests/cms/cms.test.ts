@@ -1800,6 +1800,196 @@ describe("gated families cannot be opened from the admin", () => {
       ).toBe(200)
     }
   })
+
+  it("requires the people release when a project image shows identifiable people", async () => {
+    // The media gate can already accept this image (its own release is
+    // recorded), while the project-level `peopleRelease` is the separate
+    // permission to diffuse the photograph in this case study. The check needs
+    // the asynchronous upload read, so it lives in the hook, not in
+    // `projectEligibility`; this test proves the branch end to end.
+    const domain = await findDomaine("eclairage-public")
+    let mediaId: number | undefined
+    let projectId: number | undefined
+
+    try {
+      const createdMedia = await uploadMediaAs(
+        developer,
+        "media-personnes-identifiables.png",
+        {
+          alt: "Visuel de contrôle avec des personnes identifiables.",
+          rightsBasis: "company-owned",
+          rightsStatus: "cleared",
+          rightsReference: "AUT-CONTROLE-99-PROPRIETE",
+          peoplePresent: true,
+          releaseStatus: "cleared",
+          releaseReference: "AUT-CONTROLE-99-PERSONNES",
+        }
+      )
+      expect([200, 201]).toContain(createdMedia.status)
+      mediaId = (await restJson<{ doc: RestMedia }>(createdMedia)).doc.id
+
+      const createdProject = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Contrôle #99 — personnes identifiables",
+          slug: "controle-99-personnes",
+          services: [domain.id],
+          evidenceReference: "CONTRAT-CONTROLE-99",
+          cover: mediaId,
+          _status: "draft",
+        },
+      })
+      expect([200, 201]).toContain(createdProject.status)
+      projectId = (await restJson<{ doc: RestProject }>(createdProject)).doc.id
+
+      const refused = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(refused.status).toBe(400)
+      expect(
+        JSON.stringify(await restJson(refused)),
+        "the refusal names the media-derived peopleRelease field"
+      ).toContain("peopleRelease")
+
+      const release = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { peopleRelease: true },
+      })
+      expect(release.status).toBe(200)
+
+      const published = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(published.status).toBe(200)
+    } finally {
+      if (projectId !== undefined) {
+        expect(
+          (
+            await rest(developer, `/api/projects/${projectId}`, {
+              method: "DELETE",
+            })
+          ).status
+        ).toBe(200)
+      }
+      if (mediaId !== undefined) {
+        expect(
+          (await rest(developer, `/api/media/${mediaId}`, { method: "DELETE" }))
+            .status
+        ).toBe(200)
+      }
+    }
+  })
+
+  it("requires the testimonial permission and its reference before publication", async () => {
+    const domain = await findDomaine("eclairage-public")
+    let projectId: number | undefined
+
+    try {
+      const created = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Contrôle #99 — témoignage",
+          slug: "controle-99-temoignage",
+          services: [domain.id],
+          evidenceReference: "CONTRAT-CONTROLE-99",
+          testimonial: "Témoignage de contrôle #99.",
+          _status: "draft",
+        },
+      })
+      expect([200, 201]).toContain(created.status)
+      projectId = (await restJson<{ doc: RestProject }>(created)).doc.id
+
+      const refused = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(await restJson(refused))).toContain(
+        "testimonialPermission"
+      )
+
+      // The permission and its reference are one requirement: both are needed.
+      const permission = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: {
+          testimonialPermission: true,
+          testimonialPermissionRef: "TEMOIN-CONTROLE-99",
+        },
+      })
+      expect(permission.status).toBe(200)
+
+      const published = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(published.status).toBe(200)
+    } finally {
+      if (projectId !== undefined) {
+        expect(
+          (
+            await rest(developer, `/api/projects/${projectId}`, {
+              method: "DELETE",
+            })
+          ).status
+        ).toBe(200)
+      }
+    }
+  })
+
+  it("refuses to publish a named client with a blank authorisation reference", async () => {
+    const domain = await findDomaine("eclairage-public")
+    let projectId: number | undefined
+
+    try {
+      const created = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Contrôle #99 — référence client vide",
+          slug: "controle-99-reference-client",
+          services: [domain.id],
+          clientName: "Client de contrôle #99",
+          clientPermission: true,
+          clientPermissionRef: "   ",
+          _status: "draft",
+        },
+      })
+      expect([200, 201]).toContain(created.status)
+      projectId = (await restJson<{ doc: RestProject }>(created)).doc.id
+
+      const refused = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(await restJson(refused))).toContain(
+        "la référence de l’autorisation écrite est requise"
+      )
+
+      const reference = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { clientPermissionRef: "AUT-CONTROLE-99" },
+      })
+      expect(reference.status).toBe(200)
+
+      const published = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(published.status).toBe(200)
+    } finally {
+      if (projectId !== undefined) {
+        expect(
+          (
+            await rest(developer, `/api/projects/${projectId}`, {
+              method: "DELETE",
+            })
+          ).status
+        ).toBe(200)
+      }
+    }
+  })
 })
 
 /**
