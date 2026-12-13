@@ -3,6 +3,11 @@
   "version": "0.0.1",
   "type": "module",
   "private": true,
+  "packageManager": "npm@10.9.9",
+  "engines": {
+    "node": ">=22.23.5 <23",
+    "npm": ">=10.9.9 <11"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -22,6 +27,8 @@
     "check:ops": "node scripts/check-ops.mjs",
     "verify:compose": "node scripts/verify-compose.mjs",
     "verify:compose:live": "node scripts/verify-compose.mjs --live",
+    "verify:waivers": "node scripts/validate-waivers.mjs",
+    "audit:deps": "node scripts/audit-dependencies.mjs",
     "rehearse:backup": "bash scripts/rehearse-backup-restore.sh",
     "test:cms": "node scripts/test-cms.mjs"
   },

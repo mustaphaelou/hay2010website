@@ -2,20 +2,53 @@
 #
 # Verified design: /tmp/hay2010-build/notes/deploy-pipeline.md §2, §5, §7.
 #
+#   0. changes — the documentation-only detector (`Detect change scope`). It is
+#                a job-level condition, never an `on.*.paths` filter: a filtered
+#                workflow leaves the required `CI required` check pending
+#                forever. It compares the changed path list, sets `docs_only`
+#                and writes the verdict plus the file count to the job summary.
+#                A manual dispatch, a push with no previous commit (new or
+#                force-reset branch) and an empty list are NOT docs-only.
 #   1. verify  — typecheck, lint, the HTTP acceptance suite (next start), the ops
 #                checks (staging noindex + robots, forms floor, /api/health with
 #                and without a database) and a real Postgres backup/restore
 #                rehearsal. Every merge is blocked on this job.
 #   2. cms     — the CMS acceptance check (`npm run test:cms`): disposable
 #                Postgres, migrations from empty, idempotent seed, fixture-vs-CMS
-#                parity and tests/cms over HTTP. Blocked on `verify`.
+#                parity and tests/cms over HTTP. Runs beside `verify` (no
+#                `needs`), so a pull request pays for the longer job, not both
+#                in series.
 #   3. image   — one ARM64 image per merge, built natively on ubuntu-24.04-arm
 #                (no QEMU, explicit platform linux/arm64), push-only, tagged with
-#                the full commit sha and nothing mutable. The sha tag is the
-#                rollback unit.
+#                the full commit sha and nothing mutable. Requires BOTH `verify`
+#                and `cms`, so a CMS regression publishes no image. The sha tag
+#                is the rollback unit.
 #   4. deploy  — Coolify: PATCH the application's image tag to this sha, POST the
-#                deploy, then poll the deployment until it finishes. The official
-#                deploy webhook cannot pin a sha, hence PATCH-then-deploy.
+#                deploy, then poll the deployment until it finishes. Requires the
+#                image, so it inherits the whole gate. The official deploy
+#                webhook cannot pin a sha, hence PATCH-then-deploy.
+#                "Finished" then means "serving this commit": the job reads
+#                /api/health back and fails unless `version` equals the sha,
+#                retrying 12 times 10 s apart for a warm-up (#119).
+#   5. required — the single required check `CI required` (#115): it aggregates
+#                the gate jobs' results, runs even when one of them failed, and
+#                accepts a deliberate skip as a pass. It never deploys anything.
+#
+# `verify` and `cms` depend only on `changes`, so GitHub still queues them
+# together, right after the detection. A failed or skipped `changes`,
+# `verify` or `cms` skips `image` (and therefore `deploy`): no job's `if`
+# calls a status function. `CI required` includes `changes` so a failed
+# detection fails closed instead of leaving only skipped heavy jobs.
+#
+# Concurrency (#118): the run-level group applies to the whole run, so a push
+# queues behind the run for the same ref instead of cancelling it, while a pull
+# request still cancels its predecessor. The `deploy` job then owns a second,
+# job-level group shared with rollback.yml: a workflow-level group governs the
+# whole run, a job-level group governs only that job, and the two names differ,
+# so a push run never waits on a lock it holds itself.
+#
+# `required` is the one status a `main` ruleset will name (#117). It is not a
+# fifth suite and not a deployment: it reads `needs` and reports the gate.
 #
 # Rollback is .github/workflows/rollback.yml (or the commands in docs/ops/deploy.md).
 # Migrations are never run by this workflow or by the app container — Payload
@@ -33,12 +66,17 @@ on:
 permissions:
   contents: read
 
+# A push never cancels a running push (#118). Cancelling mid-deploy sends SIGINT
+# to the step and can leave Coolify pointing at a tag that is not running. GitHub
+# keeps one pending run per group, so two rapid pushes both run in order and a
+# third replaces only the still-pending second, never a running run. The group
+# is stable per ref and names the workflow, so a pull request and a push never
+# share a queue, and a new commit on a pull request still cancels the older run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: "22"
   IMAGE: ghcr.io/${{ github.repository }}
   # No site origin here: `NEXT_PUBLIC_SERVER_URL` is a runtime variable (#80).
   # The image is environment-neutral, so the same digest serves staging and
@@ -46,8 +84,172 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  # Documentation-only detection (#116). A job-level condition, never a
+  # workflow-level `on.push.paths`/`on.pull_request.paths` filter: a filtered
+  # workflow does not run at all, so a required `CI required` check would stay
+  # pending forever on a docs-only pull request.
+  #
+  # Rule (`docs_only=true`): at least one file changed and every changed path
+  # matches `docs/**`, `**/*.md`, `**/*.mdx`, `README*` or `LICENSE*`. Anything
+  # else runs the full gate, including a mixed change, an empty list, a manual
+  # dispatch and a push whose `before` is zero or absent. The detector never
+  # fails the run on a comparison it cannot make: it reports `docs_only=false`
+  # and lets the heavy jobs decide.
+  changes:
+    name: Detect change scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      changed_count: ${{ steps.scope.outputs.changed_count }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # `git diff origin/<base>...HEAD` needs the base branch and its
+          # merge base. A depth-1 checkout has neither, so fetch the full
+          # history: the job costs seconds, a wrong docs-only verdict costs
+          # the gate.
+          fetch-depth: 0
+
+      - name: Detect change scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # The rule, stated once:
+          #   docs-only = at least one changed path, and every changed path
+          #               matches docs/**, **/*.md, **/*.mdx, README* or
+          #               LICENSE*.
+          # An empty list, a manual dispatch and a push with no previous
+          # commit are not docs-only: there is no evidence to skip the gate.
+          docs_only=false
+          changed_count=0
+          reason=""
+          changed_paths=""
+          range=""
+
+          case "${EVENT_NAME}" in
+            pull_request)
+              if [ -z "${BASE_REF:-}" ]; then
+                reason="pull request without a base branch"
+              else
+                # The full checkout above already carries every branch; this
+                # is the explicit base fetch for a restricted checkout or a
+                # fork, where only the merge commit was fetched.
+                if ! git rev-parse --verify --quiet "origin/${BASE_REF}^{commit}" >/dev/null; then
+                  git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}" || true
+                fi
+                if ! git rev-parse --verify --quiet "origin/${BASE_REF}^{commit}" >/dev/null; then
+                  reason="base branch origin/${BASE_REF} is not in the checkout"
+                elif ! git merge-base "origin/${BASE_REF}" HEAD >/dev/null 2>&1; then
+                  reason="no merge base between origin/${BASE_REF} and HEAD"
+                else
+                  range="origin/${BASE_REF}...HEAD"
+                fi
+              fi
+              ;;
+            push)
+              case "${PUSH_BEFORE:-}" in
+                ""|0000000000000000000000000000000000000000)
+                  reason="no previous commit: new branch or forced reset"
+                  ;;
+                *)
+                  if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+                    range="${PUSH_BEFORE}..${HEAD_SHA}"
+                  else
+                    reason="previous commit ${PUSH_BEFORE} is not in the checkout"
+                  fi
+                  ;;
+              esac
+              ;;
+            workflow_dispatch)
+              reason="manual dispatch always runs the full gate"
+              ;;
+            *)
+              reason="unsupported event: ${EVENT_NAME:-unset}"
+              ;;
+          esac
+
+          if [ -n "${range}" ]; then
+            # `--no-renames` makes a rename count as a deletion plus an
+            # addition: otherwise a code -> docs rename would hide the removed
+            # code path and could be misread as docs-only.
+            if ! changed_paths="$(git diff --no-renames --name-only "${range}")"; then
+              changed_paths=""
+              reason="git diff ${range} failed"
+              range=""
+            fi
+          fi
+
+          if [ -n "${range}" ]; then
+            if [ -n "${changed_paths}" ]; then
+              changed_count="$(printf '%s\n' "${changed_paths}" | wc -l | tr -d ' ')"
+            fi
+            if [ "${changed_count}" -gt 0 ]; then
+              docs_only=true
+              while IFS= read -r path; do
+                [ -n "${path}" ] || continue
+                case "${path}" in
+                  docs/*|*.md|*.mdx|README*|LICENSE*)
+                    ;;
+                  *)
+                    docs_only=false
+                    reason="non-documentation path: ${path}"
+                    break
+                    ;;
+                esac
+              done <<< "${changed_paths}"
+              if [ "${docs_only}" = "true" ]; then
+                reason="every changed path is documentation"
+              fi
+            else
+              reason="empty change set"
+            fi
+          fi
+
+          {
+            echo "docs_only=${docs_only}"
+            echo "changed_count=${changed_count}"
+            echo "reason=${reason}"
+          } >> "${GITHUB_OUTPUT}"
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Detect change scope"
+              echo ""
+              echo "| Field | Value |"
+              echo "| --- | --- |"
+              echo "| Event | \`${EVENT_NAME:-unknown}\` |"
+              echo "| Docs-only | \`${docs_only}\` |"
+              echo "| Changed files | ${changed_count} |"
+              echo "| Rule | every path matches \`docs/**\`, \`**/*.md\`, \`**/*.mdx\`, \`README*\` or \`LICENSE*\` |"
+              echo "| Reason | ${reason} |"
+              echo ""
+              if [ "${docs_only}" = "true" ]; then
+                echo "\`verify\`, \`cms\` and \`image\` are skipped; \`CI required\` still reports success."
+              else
+                echo "The full gate runs."
+              fi
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+          echo "docs_only=${docs_only} changed_count=${changed_count} (${reason})"
+
   verify:
     name: Verify (typecheck, lint, HTTP suite, ops checks, restore rehearsal)
+    # Docs-only changes skip the heavy jobs and still report the required
+    # check. A skipped or failed `changes` skips this job too: no status
+    # function in the condition.
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     # Same architecture as the VPS: dependency installs resolve the arm64 native
     # binaries the deployed image will use (decision §5).
     runs-on: ubuntu-24.04-arm
@@ -70,11 +272,21 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install
         run: npm ci --no-audit --no-fund
+
+      # The waiver register and the runtime-reachability audit gate (#123). A
+      # high/critical advisory in the production tree fails unless a valid,
+      # dated waiver names the package and the advisory. The full development
+      # tree is printed by the script but never gates.
+      - name: Waiver register
+        run: npm run verify:waivers
+
+      - name: Dependency audit gate
+        run: npm run audit:deps
 
       - name: Typecheck
         run: npm run typecheck
@@ -92,7 +304,7 @@ jobs:
         env:
           CONTENT_SOURCE: cms
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
-          PAYLOAD_SECRET: ci-ops-check-only-not-a-secret
+          PAYLOAD_SECRET: ci-ops-check-only-not-a-secret-value
           NEXT_PUBLIC_SERVER_URL: https://hay2010.ma
         run: npm run migrate
 
@@ -120,14 +332,56 @@ jobs:
       - name: Backup and restore rehearsal
         run: bash scripts/rehearse-backup-restore.sh
 
+  # Secret scanning (#123). This runs on every pull request and push, including
+  # a documentation-only change: a token in a note is still a leaked token. The
+  # self-test copies the committed synthetic token outside the allowlisted path
+  # and proves the custom rule catches it, so the scan is a control that can
+  # fail rather than a check that only turns green.
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks (pinned)
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION=8.30.0
+          curl -fsSL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+
+      - name: Scan the repository
+        run: gitleaks detect --source . --config .gitleaks.toml --redact --no-banner --verbose
+
+      - name: Prove the synthetic token is caught
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          cp tests/fixtures/secrets/hay2010-test-token.txt "${scratch}/"
+          if gitleaks dir "${scratch}" --config .gitleaks.toml --redact --no-banner; then
+            echo "::error::the gitleaks rule did not catch the committed synthetic token"
+            exit 1
+          fi
+
   cms:
     name: CMS acceptance (migrations, seed, fixture parity, tests/cms)
+    # Same job-level docs-only condition as `verify`, and the same fail-closed
+    # behaviour if the detector failed.
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     # The spec's deployment/ownership section and #31's "runs the full suite and
-    # blocks on failure" make the CMS surface part of the merge gate. It runs
-    # after the database-free `verify` job so a red HTTP suite fails fast, and it
-    # needs a Docker daemon for its disposable `postgres:16-alpine` container —
-    # available on GitHub's ARM64 runner, the same architecture as the VPS.
-    needs: verify
+    # blocks on failure" make the CMS surface part of the merge gate. It shares
+    # no output with `verify`, so it runs beside it rather than after it (and
+    # `image` requires both). It needs a Docker daemon for its disposable
+    # `postgres:16-alpine` container — available on GitHub's ARM64 runner, the
+    # same architecture as the VPS.
     runs-on: ubuntu-24.04-arm
     # ~7 min of builds and servers on this host; 30 min leaves headroom for the
     # Postgres image pull without letting a hung job run for hours.
@@ -137,7 +391,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install
@@ -153,14 +407,24 @@ jobs:
 
   image:
     name: Build ARM64 image and push to GHCR
-    needs: verify
+    # Both halves of the gate must pass: a green verify with a red CMS is still
+    # a CMS regression, and it must publish no image.
+    needs: [verify, cms, changes]
     # One image per merge: PRs verify the code, pushes publish the artefact.
-    if: github.event_name == 'push'
+    # The conditions are bare deliberately — a status function (`always()`,
+    # `failure()`) would run this job after a failed dependency and defeat
+    # `needs`. On a pull request the first condition is false; on a docs-only
+    # push the second is false. Both cases skip the image.
+    if: github.event_name == 'push' && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+      # Signing the artifact attestation takes the job's OIDC identity and
+      # writes the statement to the repository's attestation store (#125).
+      id-token: write
+      attestations: write
     outputs:
       ref: ${{ steps.ref.outputs.ref }}
     steps:
@@ -176,6 +440,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push (native arm64, no QEMU)
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -184,6 +449,11 @@ jobs:
           # Do not add linux/amd64: the VPS cannot run it.
           platforms: linux/arm64
           push: true
+          # Attach the SPDX SBOM and the SLSA provenance to the pushed digest.
+          # Both are explicit so the architecture guard catches a dropped
+          # input instead of the image silently losing its evidence (#125).
+          sbom: true
+          provenance: true
           # Immutable tag per commit. Rollback pins a previous tag, never "latest".
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           labels: |
@@ -195,6 +465,81 @@ jobs:
             APP_VERSION=${{ github.sha }}
           cache-from: type=gha,scope=image
           cache-to: type=gha,mode=max,scope=image
+
+      # buildx stores its SBOM and provenance as registry attestations; those
+      # are not GitHub artifact attestations. Sign the same digest with the
+      # job's OIDC identity so `gh attestation verify` can check it (#125).
+      - name: Attest the pushed image digest
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          # Storage records need `artifact-metadata: write` and an
+          # organisation-owned repository; this job grants neither.
+          create-storage-record: false
+          push-to-registry: true
+
+      # The acceptance criterion is that the evidence can be read back from the
+      # published digest, not that the build step claimed to attach it.
+      - name: Verify the SBOM and the attestation against the digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          digest="${{ steps.build.outputs.digest }}"
+          if [ -z "${digest}" ]; then
+            echo "::error::the build step produced no digest"
+            exit 1
+          fi
+          image_ref="${IMAGE}@${digest}"
+          sbom_file="$(mktemp)"
+          trap 'rm -f "${sbom_file}"' EXIT
+
+          # The SBOM attestation BuildKit attached to this digest. The document
+          # is large, so the summary records its identity and size rather than
+          # the whole SPDX JSON.
+          sbom_command="docker buildx imagetools inspect ${image_ref} --format '{{ json .SBOM }}'"
+          echo "\$ ${sbom_command}"
+          docker buildx imagetools inspect "${image_ref}" \
+            --format '{{ json .SBOM }}' > "${sbom_file}"
+          if ! grep -q '"SPDXID"' "${sbom_file}"; then
+            echo "::error::no SBOM attestation is attached to ${image_ref}"
+            exit 1
+          fi
+          sbom_sha="$(sha256sum "${sbom_file}" | cut -d' ' -f1)"
+          sbom_bytes="$(wc -c < "${sbom_file}" | tr -d ' ')"
+          sbom_entries="$(grep -c '"SPDXID"' "${sbom_file}")"
+          echo "SBOM: ${sbom_bytes} bytes, ${sbom_entries} SPDXID entries, sha256 ${sbom_sha}"
+
+          # The signed GitHub artifact attestation for the same digest.
+          attest_command="gh attestation verify oci://${image_ref} --repo ${GITHUB_REPOSITORY}"
+          echo "\$ ${attest_command}"
+          if ! attestation="$(gh attestation verify "oci://${image_ref}" \
+            --repo "${GITHUB_REPOSITORY}" 2>&1)"; then
+            echo "${attestation}"
+            echo "::error::gh attestation verify failed for ${image_ref}"
+            exit 1
+          fi
+          echo "${attestation}"
+
+          {
+            echo "### Attestation"
+            echo
+            echo "Image: \`${image_ref}\`"
+            echo
+            echo "**SBOM** — ${sbom_bytes} bytes, ${sbom_entries} SPDXID entries, \`sha256:${sbom_sha}\`"
+            echo
+            echo '```'
+            echo "\$ ${sbom_command}"
+            echo '```'
+            echo
+            echo "**GitHub artifact attestation**"
+            echo
+            echo '```'
+            echo "\$ ${attest_command}"
+            echo "${attestation}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Record image reference
         id: ref
@@ -214,14 +559,41 @@ jobs:
         run: |
           set -euo pipefail
           docker pull "${IMAGE}:${GITHUB_SHA}"
-          trap 'docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true' EXIT
+          scratch="$(mktemp -d)"
+          trap 'docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true; rm -rf "$scratch"' EXIT
+
+          # Assertions read a file, never `echo "$value" | grep -q ...`: grep -q
+          # exits at the first match, the writer takes EPIPE, and `pipefail` then
+          # fails a PASSING assertion with "Broken pipe" (#105). A false
+          # assertion names the check and dumps the response it rejected.
+          assert_file_has() {
+            local label="$1" pattern="$2" file="$3"
+            if grep -Eiq -- "$pattern" "$file"; then
+              return 0
+            fi
+            echo "::error::${label}: no line of ${file} matches /${pattern}/"
+            echo "----- ${file} (first 4 KiB) -----"
+            head -c 4000 "$file"
+            echo
+            echo "--------------------"
+            return 1
+          }
+
+          assert_file_lacks() {
+            local label="$1" pattern="$2" file="$3"
+            if grep -Eiq -- "$pattern" "$file"; then
+              echo "::error::${label}: ${file} unexpectedly matches /${pattern}/"
+              grep -Ein -- "$pattern" "$file" || true
+              return 1
+            fi
+          }
 
           # Boot the same image with a fresh runtime environment each time.
           start() {
             docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true
             docker run -d --name hay2010-web-smoke -p 3000:3000 "$@" "${IMAGE}:${GITHUB_SHA}"
             for _ in $(seq 1 60); do
-              if curl -fsS http://127.0.0.1:3000/api/health > /tmp/health.json 2>/dev/null; then
+              if curl -fsS http://127.0.0.1:3000/api/health -o "${scratch}/health.json" 2>/dev/null; then
                 return 0
               fi
               sleep 1
@@ -234,48 +606,117 @@ jobs:
           # 1. Staging posture and release identity injected at runtime.
           start -e SITE_ENV=staging -e FORMS_ENABLED=true \
                 -e NEXT_PUBLIC_SERVER_URL=https://staging.hay2010.ma
-          echo "health: $(cat /tmp/health.json)"
-          grep -q '"status":"ok"' /tmp/health.json
-          grep -q '"forms":false' /tmp/health.json
-          grep -q "\"version\":\"${GITHUB_SHA}\"" /tmp/health.json
-          headers="$(curl -fsSI http://127.0.0.1:3000/)"
-          echo "$headers"
-          echo "$headers" | grep -qi '^x-robots-tag: noindex, nofollow'
-          robots="$(curl -fsS http://127.0.0.1:3000/robots.txt)"
-          echo "$robots"
-          echo "$robots" | grep -qx 'Disallow: /'
+          echo "health: $(cat "${scratch}/health.json")"
+          assert_file_has "health status" '"status":"ok"' "${scratch}/health.json"
+          assert_file_has "health forms flag" '"forms":false' "${scratch}/health.json"
+          assert_file_has "health version" \
+            "\"version\":\"${GITHUB_SHA}\"" "${scratch}/health.json"
+
+          curl -fsSI http://127.0.0.1:3000/ -o "${scratch}/staging-headers.txt"
+          cat "${scratch}/staging-headers.txt"
+          assert_file_has "staging X-Robots-Tag" \
+            '^x-robots-tag: noindex, nofollow' "${scratch}/staging-headers.txt"
+
+          curl -fsS http://127.0.0.1:3000/robots.txt -o "${scratch}/staging-robots.txt"
+          cat "${scratch}/staging-robots.txt"
+          assert_file_has "staging robots.txt disallow-all" \
+            '^Disallow: /$' "${scratch}/staging-robots.txt"
 
           # 2. Production posture, a different origin, same image: canonicals,
           #    sitemap and robots must follow the runtime origin, and the
           #    staging noindex header must disappear.
           ORIGIN="https://runtime-origin.example.test"
           start -e SITE_ENV=production -e NEXT_PUBLIC_SERVER_URL="${ORIGIN}"
-          home="$(curl -fsS http://127.0.0.1:3000/)"
-          echo "$home" | grep -q "rel=\"canonical\" href=\"${ORIGIN}\""
-          sitemap="$(curl -fsS http://127.0.0.1:3000/sitemap.xml)"
-          echo "$sitemap" | grep -q "<loc>${ORIGIN}</loc>"
-          robots="$(curl -fsS http://127.0.0.1:3000/robots.txt)"
-          echo "$robots" | grep -q "^Sitemap: ${ORIGIN}/sitemap.xml$"
-          headers="$(curl -fsSI http://127.0.0.1:3000/)"
-          if echo "$headers" | grep -qi '^x-robots-tag:'; then
-            echo "::error::production must not carry X-Robots-Tag"
-            exit 1
+          curl -fsS http://127.0.0.1:3000/ -o "${scratch}/production-home.html"
+          assert_file_has "production canonical" \
+            "rel=\"canonical\" href=\"${ORIGIN}\"" "${scratch}/production-home.html"
+
+          curl -fsS http://127.0.0.1:3000/sitemap.xml -o "${scratch}/production-sitemap.xml"
+          assert_file_has "sitemap lists the runtime origin" \
+            "<loc>${ORIGIN}</loc>" "${scratch}/production-sitemap.xml"
+
+          curl -fsS http://127.0.0.1:3000/robots.txt -o "${scratch}/production-robots.txt"
+          assert_file_has "robots.txt advertises the sitemap" \
+            "^Sitemap: ${ORIGIN}/sitemap.xml$" "${scratch}/production-robots.txt"
+
+          curl -fsSI http://127.0.0.1:3000/ -o "${scratch}/production-headers.txt"
+          cat "${scratch}/production-headers.txt"
+          assert_file_lacks "production must not carry X-Robots-Tag" \
+            '^x-robots-tag:' "${scratch}/production-headers.txt"
+
+  # A job-level `if` cannot read `secrets`, so configuration presence is decided
+  # in its own job and handed to `deploy` as an output (#120). When Coolify is
+  # not configured the deploy job is **skipped**, not green: a checkmark now
+  # means "deployed", not "configuration absent".
+  deploy-config:
+    name: Check deployment configuration
+    # The image already waited for the gate; reading configuration after the
+    # image means a push that cannot deploy does not delay the gate.
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: staging
+    outputs:
+      configured: ${{ steps.config.outputs.configured }}
+    steps:
+      - name: Read the Coolify configuration
+        id: config
+        env:
+          COOLIFY_API_URL: ${{ vars.COOLIFY_API_URL }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
+        run: |
+          if [ -n "${COOLIFY_API_URL}" ] && [ -n "${COOLIFY_API_TOKEN}" ] && [ -n "${COOLIFY_APP_UUID}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Coolify configured::The staging deploy will run."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Coolify not configured::The deploy job is skipped. Add the vars/secrets listed in docs/ops/external-steps.md §2."
           fi
 
   deploy:
     name: Deploy to staging (Coolify)
-    needs: image
+    # The image already waited for `verify` and `cms`; deploy inherits the gate.
+    # No status function here either: a failed image must never deploy.
+    needs: [image, deploy-config]
     # Staging follows main, per the hosting decision. During the P1 build the
     # integration branch only builds images; the lead promotes to main.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # The configuration job is the only reader of the secrets; an unconfigured
+    # repository leaves this job skipped (not green), and a configured one runs
+    # normally. The push/main checks stay explicit.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.deploy-config.outputs.configured == 'true'
+    # Deploy and rollback are the only writers of the Coolify image tag, so they
+    # share one job-level queue (#118). This group is deliberately different
+    # from the run-level `ci-…` group above: the run holds that group for its
+    # whole life, so a deploy job that also named it would wait on its own run
+    # forever. With two different groups the run and the job gate independently,
+    # and a queued deploy — or a rollback — waits for the running job instead of
+    # cancelling it. With cancellation off, the PATCH/POST pair of one release
+    # cannot interleave with another release's pair.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
       name: staging
       url: ${{ vars.STAGING_URL }}
     steps:
-      # Missing Coolify configuration is a notice, not a failure: the repo-side
-      # workflow lands before the VPS exists (docs/ops/external-steps.md §2).
+      - uses: actions/checkout@v7
+
+      # The version assertion below runs the repository's own script, so the job
+      # needs the checkout and the pinned Node (the script imports a TypeScript
+      # module through Node's type stripping). No dependencies are installed:
+      # the assertion uses the built-in fetch.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # Fail-safe: `deploy-config` should have skipped this job when Coolify is
+      # not configured. If this step is reached without configuration, the
+      # workflow is inconsistent and must fail rather than pretend success.
       - name: Check deployment configuration
         id: config
         env:
@@ -286,8 +727,8 @@ jobs:
           if [ -n "${COOLIFY_API_URL}" ] && [ -n "${COOLIFY_API_TOKEN}" ] && [ -n "${COOLIFY_APP_UUID}" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Coolify not configured::Skipping the staging deploy. Add the vars/secrets listed in docs/ops/external-steps.md §2."
+            echo "::error::Coolify configuration is absent but the deploy job was not skipped"
+            exit 1
           fi
 
       # The deploy webhook can only pull the application's saved tag, so the sha
@@ -344,6 +785,31 @@ jobs:
           echo "::error::Coolify deployment ${deployment_uuid} did not finish in 15 minutes"
           exit 1
 
+      # "Finished" must mean "serving this commit" (#119): Coolify reporting
+      # `finished` says the deployment ran, not that the new container owns the
+      # origin. The health endpoint reports APP_VERSION, which the image build
+      # receives from the sha tag, so reading it back is the end-to-end proof.
+      # The budget (12 attempts, 10 s apart) covers a just-restarted container
+      # and stays inside the job's 20-minute timeout. The same script runs
+      # against a local server in `npm run check:ops`.
+      - name: Assert the deployed version
+        if: steps.config.outputs.configured == 'true'
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          EXPECT_VERSION: ${{ github.sha }}
+          # Access blocks anonymous requests by design. Send the service-token
+          # pair only when the staging smoke test is enabled; the script treats
+          # a half-configured pair as an error and never prints the secret.
+          CF_ACCESS_CLIENT_ID: ${{ vars.STAGING_SMOKE_ENABLED == 'true' && secrets.CF_ACCESS_CLIENT_ID || '' }}
+          CF_ACCESS_CLIENT_SECRET: ${{ vars.STAGING_SMOKE_ENABLED == 'true' && secrets.CF_ACCESS_CLIENT_SECRET || '' }}
+        run: |
+          set -euo pipefail
+          node scripts/assert-deployed-version.mjs \
+            --url "${STAGING_URL}" \
+            --expect-version "${EXPECT_VERSION}" \
+            --attempts 12 \
+            --delay-ms 10000
+
       # Optional: the deployed staging host must answer 200 over Access and stay
       # noindex. Needs STAGING_SMOKE_ENABLED=true plus a Cloudflare Access service
       # token (Access blocks anonymous curl by design).
@@ -375,3 +841,85 @@ jobs:
             echo "Rollback: run the **Rollback staging image** workflow with the previous commit sha,"
             echo "or follow docs/ops/deploy.md (Rollback by tag)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The one required status the `main` ruleset will name (#115/#117). `always()`
+  # is deliberate: without a status function GitHub skips a job whose dependency
+  # failed, and a skipped required check leaves the pull request pending instead
+  # of red. A deliberately skipped gate job — `image` on a pull request, the
+  # heavy jobs on a docs-only run (#116) — is a PASS; only `failure` and
+  # `cancelled` fail. `changes` is in `needs` on purpose: if the detector
+  # failed, every heavy job is skipped, and without its result the aggregate
+  # would see all-skipped and go green. To add a gate job later (`audit`,
+  # `secrets`), add its id to `needs`: the shell below reads every entry, so
+  # there is no second list to keep in sync. It never deploys: no action, no
+  # container or Coolify command, `contents: read` only.
+  required:
+    name: CI required
+    needs: [verify, cms, image, changes, secrets]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Evaluate the gate
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+
+          # The raw payload is the audit trail: which job reported what.
+          echo "Raw needs results:"
+          echo "${NEEDS}" | jq .
+
+          # Why the heavy jobs may be skipped: the detector's verdict, not an
+          # inference from an all-skipped result set. Empty when the detector
+          # failed before writing its outputs.
+          change_scope="$(echo "${NEEDS}" | jq -r '(.changes.outputs.docs_only // "") | tostring')"
+          change_reason="$(echo "${NEEDS}" | jq -r '(.changes.outputs.reason // "") | tostring')"
+          if [ -n "${change_scope}" ]; then
+            echo "Change scope: docs_only=${change_scope}${change_reason:+ (${change_reason})}"
+          fi
+
+          # An aggregate that checks nothing must never pass.
+          rows="$(echo "${NEEDS}" | jq -r 'to_entries[] | [.key, .value.result] | @tsv')"
+          if [ -z "${rows}" ]; then
+            echo "::error::CI required aggregated no jobs; add the gate jobs to needs"
+            exit 1
+          fi
+
+          summary=""
+          failed=""
+          while IFS=$'\t' read -r job result; do
+            case "${result}" in
+              success|skipped)
+                verdict="PASS"
+                ;;
+              *)
+                verdict="FAIL"
+                failed="${failed:+${failed}, }${job} (${result})"
+                ;;
+            esac
+            printf '%-4s %s: %s\n' "${verdict}" "${job}" "${result}"
+            summary="${summary}| \`${job}\` | \`${result}\` | ${verdict} |"$'\n'
+          done <<< "${rows}"
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### CI required"
+              echo ""
+              if [ -n "${change_scope}" ]; then
+                echo "Scope: \`docs_only=${change_scope}\`${change_reason:+ — ${change_reason}}"
+                echo ""
+              fi
+              echo "| Gate job | Result | Verdict |"
+              echo "| --- | --- | --- |"
+              printf '%s' "${summary}"
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+          if [ -n "${failed}" ]; then
+            echo "::error::CI required failed: ${failed}"
+            exit 1
+          fi
+          echo "CI required: every gate job passed or was deliberately skipped"
