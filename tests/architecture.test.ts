@@ -3279,6 +3279,10 @@ describe("documentation-only change scope (#116)", () => {
     ).toContain("${PUSH_BEFORE}..${HEAD_SHA}")
     expect(
       script,
+      "rename detection must not hide a removed code path"
+    ).toContain("git diff --no-renames --name-only")
+    expect(
+      script,
       "a zero previous commit means a new branch: run the full gate"
     ).toContain(ZERO_SHA)
     expect(script, "a manual dispatch always runs the full gate").toContain(
