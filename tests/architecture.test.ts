@@ -344,6 +344,72 @@ describe("content seam architecture", () => {
 })
 
 /**
+ * Honest deploy and watchdog state (#120).
+ *
+ * A job-level `if` cannot read `secrets`, so configuration presence is decided
+ * in `deploy-config` and `deploy` is skipped when it is absent. The watchdog's
+ * deadline is a repository-controlled date: before it, missing configuration is
+ * a notice; on or after it, the script fails. Both are parsed here so a future
+ * edit cannot quietly turn a skip back into a green check.
+ */
+describe("honest deploy and watchdog (#120)", () => {
+  const CI = path.join(ROOT, ".github", "workflows", "ci.yml")
+  const BACKUP = path.join(ROOT, ".github", "workflows", "backup.yml")
+
+  interface Job {
+    needs?: string | string[]
+    if?: string
+    outputs?: Record<string, string>
+    "continue-on-error"?: boolean
+  }
+
+  interface Workflow {
+    jobs: Record<string, Job>
+  }
+
+  function load(file: string): Workflow {
+    return yaml.load(readFileSync(file, "utf8")) as Workflow
+  }
+
+  function needs(job: Job | undefined): string[] {
+    if (!job?.needs) return []
+    return (Array.isArray(job.needs) ? job.needs : [job.needs]).slice().sort()
+  }
+
+  it("skips the deploy when the configuration job reports absent", () => {
+    const jobs = load(CI).jobs
+    expect(jobs["deploy-config"], "deploy-config must exist").toBeDefined()
+    expect(
+      jobs["deploy-config"]?.outputs?.configured,
+      "the configuration job must expose its decision"
+    ).toContain("steps.config.outputs.configured")
+    expect(needs(jobs.deploy), "deploy waits for the image and the decision").toEqual([
+      "deploy-config",
+      "image",
+    ])
+    expect(
+      jobs.deploy?.if,
+      "an unconfigured deploy must be skipped, not run"
+    ).toContain("needs.deploy-config.outputs.configured == 'true'")
+    expect(
+      jobs.deploy?.["continue-on-error"],
+      "continue-on-error would turn a skip back into a green check"
+    ).toBeUndefined()
+  })
+
+  it("fails the watchdog after a stated deadline", () => {
+    const dedent = readFileSync(BACKUP, "utf8")
+    expect(dedent, "the deadline must be explicit").toContain("2027-01-31")
+    expect(
+      dedent,
+      "the deadline must be decided by the testable script"
+    ).toContain("scripts/check-backup-config-deadline.mjs")
+    const workflow = load(BACKUP)
+    expect(workflow.jobs.watchdog, "the watchdog job must exist").toBeDefined()
+  })
+})
+
+/**
  * Dependencies and secrets in the merge check (#123).
  *
  * The audit gate runs inside `verify`; gitleaks is its own job because it needs
@@ -2539,7 +2605,7 @@ describe("CI gate topology (#114)", () => {
   })
 
   it("keeps deploy behind the image without overriding a failed need", () => {
-    expect(needs("deploy")).toEqual(["image"])
+    expect(needs("deploy")).toEqual(["deploy-config", "image"])
     expect(
       canRunAfterFailure(workflow().jobs.deploy?.if),
       "deploy must not run through a failed image"
