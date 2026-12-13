@@ -2397,6 +2397,312 @@ describe("CI gate topology (#114)", () => {
 })
 
 /**
+ * Required aggregate check (#115).
+ *
+ * Branch protection names one status, not one job per suite: `CI required` is
+ * the check the `main` ruleset will require (#117). Two GitHub facts shape it:
+ *
+ *  - a job whose dependency failed is skipped unless its `if` calls a status
+ *    function, so the aggregate needs `always()` to report a verdict at all;
+ *  - a deliberately skipped job (`image` on a pull request, the heavy jobs on a
+ *    docs-only run after #116) is not a failure, or a pull request could never
+ *    merge.
+ *
+ * The guard parses `ci.yml` for that shape, then runs the workflow's own shell
+ * with fabricated `needs` payloads, so a mutated result-set evaluation fails
+ * here instead of turning a red gate green in GitHub.
+ */
+describe("required aggregate check (#115)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const CHECK_NAME = "CI required"
+  const GATE_STEP = "Evaluate the gate"
+
+  interface WorkflowStep {
+    name?: string
+    uses?: string
+    run?: string
+    env?: Record<string, string>
+    "continue-on-error"?: boolean
+  }
+
+  interface WorkflowJob {
+    name?: string
+    needs?: string | string[]
+    if?: string
+    permissions?: Record<string, string>
+    environment?: unknown
+    steps?: WorkflowStep[]
+    "continue-on-error"?: boolean
+  }
+
+  interface Workflow {
+    on?: Record<string, unknown>
+    jobs: Record<string, WorkflowJob>
+  }
+
+  type GateResults = Record<string, { result: string }>
+
+  function workflow(): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    ) as Workflow
+  }
+
+  function entries(): Array<[string, WorkflowJob]> {
+    return Object.entries(workflow().jobs)
+  }
+
+  /** The one job whose `name` is the check branch protection reads. */
+  function requiredJob(): { id: string; job: WorkflowJob } {
+    const matches = entries().filter(([, job]) => job.name === CHECK_NAME)
+    if (matches.length !== 1) {
+      throw new Error(
+        `${CI_WORKFLOW} must define exactly one job named "${CHECK_NAME}" (found ${matches.length})`
+      )
+    }
+    return { id: matches[0][0], job: matches[0][1] }
+  }
+
+  /** `needs` is a scalar or a list in GitHub's schema; normalise to a set. */
+  function sortedNeeds(job: WorkflowJob): string[] {
+    if (job.needs === undefined) return []
+    return (Array.isArray(job.needs) ? job.needs : [job.needs]).slice().sort()
+  }
+
+  /** The inline shell that turns `needs` results into the check's verdict. */
+  function gateStep(): WorkflowStep {
+    const step = (requiredJob().job.steps ?? []).find(
+      (candidate) => candidate.name === GATE_STEP
+    )
+    if (!step) {
+      throw new Error(
+        `the "${CHECK_NAME}" job must keep the "${GATE_STEP}" step (${CI_WORKFLOW})`
+      )
+    }
+    if (typeof step.run !== "string") {
+      throw new Error("the aggregate step must stay an inline shell script")
+    }
+    return step
+  }
+
+  /** Run the workflow's own aggregation shell with fabricated needs results. */
+  function evaluate(results: GateResults): {
+    status: number
+    output: string
+  } {
+    const result = spawnSync("bash", ["-c", gateStep().run as string], {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 15_000,
+      env: {
+        ...process.env,
+        NEEDS: JSON.stringify(results),
+        GITHUB_STEP_SUMMARY: "",
+      },
+    })
+    expect(
+      result.error,
+      `the aggregate step could not run: ${String(result.error)}`
+    ).toBeUndefined()
+    return {
+      status: result.status ?? -1,
+      output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+    }
+  }
+
+  it("defines exactly one check named CI required", () => {
+    const jobEntries = entries()
+    expect(
+      jobEntries.filter(([id]) => id === CHECK_NAME),
+      "the check name is a job `name:`, not a job id"
+    ).toEqual([])
+
+    const named = jobEntries.filter(([, job]) => job.name === CHECK_NAME)
+    expect(
+      named,
+      `${CI_WORKFLOW} must define exactly one "${CHECK_NAME}" job`
+    ).toHaveLength(1)
+    expect(
+      named[0][1]["continue-on-error"],
+      "a continue-on-error aggregate would report green when the gate failed"
+    ).toBeUndefined()
+  })
+
+  it("runs on every pull request and every push, even after a failed need", () => {
+    const triggers = workflow().on ?? {}
+    for (const event of ["push", "pull_request"]) {
+      expect(
+        Object.keys(triggers),
+        `the workflow must still trigger on ${event}`
+      ).toContain(event)
+      const trigger = triggers[event] as Record<string, unknown> | null
+      if (trigger) {
+        expect(
+          trigger,
+          `a workflow-level path filter on ${event} leaves the required check pending`
+        ).not.toHaveProperty("paths")
+        expect(
+          trigger,
+          `a workflow-level path filter on ${event} leaves the required check pending`
+        ).not.toHaveProperty("paths-ignore")
+      }
+    }
+
+    const { job } = requiredJob()
+    expect(
+      job.if,
+      "always() is what runs the check after a failed gate job"
+    ).toBe("always()")
+    expect(
+      job.environment,
+      "an environment rule would hold the required check back"
+    ).toBeUndefined()
+  })
+
+  it("aggregates the gate jobs that exist today and reads their results", () => {
+    const jobs = workflow().jobs
+    const { job } = requiredJob()
+    expect(
+      sortedNeeds(job),
+      "the aggregate names the gate jobs, and only those"
+    ).toEqual(["cms", "image", "verify"])
+    for (const id of ["verify", "cms", "image"]) {
+      expect(jobs[id], `${id} is in needs and must still exist`).toBeDefined()
+    }
+    expect(
+      gateStep().env?.NEEDS,
+      "GitHub hands the job its results through toJSON(needs)"
+    ).toBe("${{ toJSON(needs) }}")
+  })
+
+  it("never deploys anything", () => {
+    const { job } = requiredJob()
+    expect(
+      job.permissions,
+      "the aggregate reads the repository and nothing else"
+    ).toEqual({ contents: "read" })
+    expect(
+      job.environment,
+      "the aggregate must not bind a deployment environment"
+    ).toBeUndefined()
+
+    const steps = job.steps ?? []
+    expect(steps.length, "the aggregate is a shell step, not a pipeline")
+      .toBeGreaterThan(0)
+    for (const step of steps) {
+      expect(
+        step.uses,
+        "the aggregate runs no action, third-party or first-party"
+      ).toBeUndefined()
+      expect(
+        step["continue-on-error"],
+        "a masked step could never fail the gate"
+      ).toBeUndefined()
+      expect(
+        JSON.stringify(step),
+        "the aggregate must hold no deploy, registry or container command"
+      ).not.toMatch(/\b(?:deploy|docker|coolify|ghcr|registry)\b/i)
+    }
+  })
+
+  it("treats success and skipped as pass, and failure and cancelled as fail", () => {
+    const cases: Array<{
+      label: string
+      results: GateResults
+      pass: boolean
+      job: string
+      result: string
+    }> = [
+      {
+        label: "every gate job succeeded",
+        results: {
+          verify: { result: "success" },
+          cms: { result: "success" },
+          image: { result: "success" },
+        },
+        pass: true,
+        job: "verify",
+        result: "success",
+      },
+      {
+        label: "the image was deliberately skipped on a pull request",
+        results: {
+          verify: { result: "success" },
+          cms: { result: "success" },
+          image: { result: "skipped" },
+        },
+        pass: true,
+        job: "image",
+        result: "skipped",
+      },
+      {
+        label: "CMS acceptance failed",
+        results: {
+          verify: { result: "success" },
+          cms: { result: "failure" },
+          image: { result: "skipped" },
+        },
+        pass: false,
+        job: "cms",
+        result: "failure",
+      },
+      {
+        label: "verification was cancelled",
+        results: {
+          verify: { result: "cancelled" },
+          cms: { result: "success" },
+          image: { result: "skipped" },
+        },
+        pass: false,
+        job: "verify",
+        result: "cancelled",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const { status, output } = evaluate(testCase.results)
+      const summary = `${testCase.pass ? "PASS" : "FAIL"} ${testCase.job}: ${testCase.result}`
+      expect(
+        output,
+        `${testCase.label}: the raw needs results must be printed`
+      ).toContain('"result": "success"')
+      expect(
+        output,
+        `${testCase.label}: the readable summary must report ${summary}`
+      ).toContain(summary)
+
+      if (testCase.pass) {
+        expect(status, `${testCase.label}: must pass\n${output}`).toBe(0)
+        expect(
+          output,
+          `${testCase.label}: a pass must not print an annotation error`
+        ).not.toContain("::error::")
+        continue
+      }
+
+      expect(status, `${testCase.label}: must fail\n${output}`).not.toBe(0)
+      expect(
+        output,
+        `${testCase.label}: the annotation must name the failed need`
+      ).toContain("::error::CI required failed:")
+      expect(
+        output,
+        `${testCase.label}: the annotation must name the job and its result`
+      ).toContain(`${testCase.job} (${testCase.result})`)
+    }
+  })
+
+  it("fails closed when it aggregates no job", () => {
+    const { status, output } = evaluate({})
+    expect(
+      status,
+      `an aggregate that checks nothing must never pass\n${output}`
+    ).not.toBe(0)
+    expect(output).toContain("::error::CI required aggregated no jobs")
+  })
+})
+
+/**
  * Repository security automation evidence (#113).
  *
  * CodeQL default setup, Dependabot alerts and secret scanning are GitHub
