@@ -196,6 +196,15 @@ when it is shorter than 32 characters or uses fewer than 12 different
 characters, so generate it (`openssl rand -base64 32`) rather than inventing a
 passphrase. The image build still runs without the secret.
 
+Container hardening is repository-controlled (#112): `web` and `migrator` drop
+every Linux capability, set `no-new-privileges:true` and are capped at 1 CPU and
+1 GiB each. Postgres keeps its image defaults because its entrypoint drops from
+root to the `postgres` user with setuid, which a capability drop would remove.
+Coolify's own container options (such as a read-only root filesystem or further
+resource caps) are dashboard evidence for the quarterly checklist, not settings
+this repository enforces; the read-only root filesystem is adopted only after it
+has been tested on staging (#104).
+
 An ordinary deploy never runs migrations. After a backup, run them explicitly:
 
 ```bash
