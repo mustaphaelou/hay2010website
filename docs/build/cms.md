@@ -135,7 +135,7 @@ the full CMS environment (`DATABASE_URL`, `PAYLOAD_SECRET`,
 | Variable | Scope | Meaning |
 | --- | --- | --- |
 | `DATABASE_URL` | runtime (CMS mode) | Postgres URL. Absent in fixture mode; never needed by `next build`. |
-| `PAYLOAD_SECRET` | runtime | Session/cookie signing. 32 random bytes. Never committed. |
+| `PAYLOAD_SECRET` | runtime | Session/cookie signing. At least 32 characters drawn from at least 12 different characters (#109); a running CMS refuses to start otherwise, while `next build` tolerates an absent value. Never committed. |
 | `NEXT_PUBLIC_SERVER_URL` | runtime (server-side only) | Public origin, validated by Runtime Config; also Payload `serverURL` (CSRF allowlist, absolute media URLs). Changing it needs a restart, not a rebuild (#80). |
 | `CONTENT_SOURCE` | runtime | `fixture` (default, no DB) or `cms`. A build never substitutes one source for the other (#80). |
 | `S3_ENDPOINT` | runtime | R2 S3 API endpoint (`https://<account>.r2.cloudflarestorage.com`). |
@@ -344,7 +344,7 @@ docker run -d --rm --name hay2010-pg-30 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hay2010 \
   -p 5530:5432 postgres:16-alpine
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5530/hay2010
-export PAYLOAD_SECRET=dev-only-not-a-secret
+export PAYLOAD_SECRET=dev-only-placeholder-not-a-real-secret
 npm run migrate && npm run seed
 npm run migrate:status
 ```
@@ -660,7 +660,12 @@ port **5530**, the fixture server on **3129** and the CMS server on **3130**. It
    `5531`), points the CMS server's six `S3_*` variables at it, and runs
    `tests/cms/**` through Vitest — the suite writes real objects through the S3
    adapter, reads them back, and proves withdrawal/delete empties the bucket;
-6. removes the container, the uploads, the S3 objects, the servers and (on
+6. boots the CMS once with a deliberately weak `PAYLOAD_SECRET` on an ephemeral
+   port and asserts it refuses to initialize: `/api/health` reports a
+   configuration error, the login route never answers successfully, and the
+   server log carries the secret-free rule text (#109). The build in step 3 was
+   made with no secret at all, which is the build-phase half of the contract;
+7. removes the container, the uploads, the S3 objects, the servers and (on
    success) the builds.
    On failure it keeps `.next` (including `.next/parity/*.json`) for debugging.
 
@@ -678,6 +683,8 @@ normalised and compared field by field.
 | Assertion | Expected |
 | --- | --- |
 | `GET /admin`, `GET /admin/login` | 200, same origin, `lang="fr"`, French login title |
+| login response `Set-Cookie` (#109) | `payload-token` is `Secure`, `HttpOnly`, `SameSite=Lax`, with an `Expires` eight hours out |
+| five failed logins, then the real password (#109) | 401 with the locked message; `login_attempts = 5`, `lock_until` ten minutes out; the developer's unlock restores the login |
 | authenticated dashboard (JWT) | gate panel with P2/P3 reasons, code-owned constants panel |
 | anonymous `GET /api/users`, any anonymous write | 403 |
 | anonymous `GET /api/globals/homepage`, `/api/domaines`, `/api/media` | published corpus only (3 domains, cleared media only) |
