@@ -1418,14 +1418,11 @@ describe("object storage architecture (ADR-0004)", () => {
   it("documents the bucket and the public origin in the operator template", () => {
     const template = readText(".env.example")
     expect(template, "the bucket name is decided").toMatch(/^S3_BUCKET=hay2010\s*$/m)
-    expect(template).toMatch(
-      new RegExp(
-        `^S3_PUBLIC_URL=${MEDIA_PUBLIC_ORIGIN.replace(
-          /[.*+?^${}()|[\]\\]/g,
-          "\\$&"
-        )}\\s*$`,
-        "m"
-      )
+    expect(
+      template.split(/\r?\n/),
+      "the public origin is the exact advertised value"
+    ).toContain(
+      `S3_PUBLIC_URL=${MEDIA_PUBLIC_ORIGIN}`
     )
   })
 
