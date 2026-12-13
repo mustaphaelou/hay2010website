@@ -775,6 +775,11 @@ describe("production Compose stack (#76)", () => {
     container_name?: string
     entrypoint?: string[] | string
     command?: string[] | string
+    cap_drop?: string[]
+    security_opt?: string[]
+    cpus?: number
+    mem_limit?: string | number
+    read_only?: boolean
   }
 
   interface ComposeConfig {
@@ -788,6 +793,14 @@ describe("production Compose stack (#76)", () => {
 
   function compose(): ComposeConfig {
     return yaml.load(composeText()) as ComposeConfig
+  }
+
+  /** Compose memory syntax ("1g", "768m") as mebibytes, or NaN when absent. */
+  function memLimitMiB(value: unknown): number {
+    const match = /^(\d+)([mg])$/i.exec(String(value))
+    if (!match) return Number.NaN
+    const amount = Number(match[1])
+    return match[2].toLowerCase() === "g" ? amount * 1024 : amount
   }
 
   function envTemplate(): string {
@@ -881,6 +894,48 @@ describe("production Compose stack (#76)", () => {
     expect(postgres.profiles).toBeUndefined()
     expect(web.restart).toBe("unless-stopped")
     expect(postgres.restart).toBe("unless-stopped")
+  })
+
+  /**
+   * #112: the application containers are bounded by the repository, not by a
+   * dashboard setting. Dropping every capability and forbidding privilege
+   * escalation removes the easy paths from a compromised Node process to the
+   * host; CPU and memory limits keep one runaway release from taking Postgres
+   * and Coolify down with it. A read-only root filesystem is deliberately
+   * deferred until it has been tested on staging (spec #104, Out of Scope).
+   */
+  it("bounds the application containers (#112)", () => {
+    const { web, migrator } = compose().services
+    for (const [name, service] of [
+      ["web", web],
+      ["migrator", migrator],
+    ] as const) {
+      expect(
+        service.cap_drop,
+        `${name} must drop every Linux capability`
+      ).toEqual(["ALL"])
+      expect(
+        service.security_opt,
+        `${name} must forbid privilege escalation`
+      ).toContain("no-new-privileges:true")
+
+      const cpus = Number(service.cpus)
+      expect(
+        Number.isFinite(cpus) && cpus >= 0.25 && cpus <= 2,
+        `${name} must cap CPU between 0.25 and 2 cores, got ${String(service.cpus)}`
+      ).toBe(true)
+
+      const memory = memLimitMiB(service.mem_limit)
+      expect(
+        memory >= 256 && memory <= 2048,
+        `${name} must cap memory between 256 MiB and 2 GiB, got ${String(service.mem_limit)}`
+      ).toBe(true)
+
+      expect(
+        service.read_only,
+        `${name} must not adopt a read-only root filesystem before a staging test`
+      ).toBeUndefined()
+    }
   })
 
   it("builds both application services from the unmodified Dockerfile targets", () => {
