@@ -148,10 +148,6 @@ const SEVERITIES: AuditSeverity[] = [
   "critical",
 ]
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 function isAdvisory(value: string | AuditAdvisory): value is AuditAdvisory {
   return typeof value === "object" && value !== null
 }

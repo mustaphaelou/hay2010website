@@ -344,6 +344,90 @@ describe("content seam architecture", () => {
 })
 
 /**
+ * Dependencies and secrets in the merge check (#123).
+ *
+ * The audit gate runs inside `verify`; gitleaks is its own job because it needs
+ * the full history but no Node install. Both are part of `CI required`. The
+ * register and the audit gate are one pair: the gate reads the register, so a
+ * missing register or a scanner that only turns green cannot pass.
+ */
+describe("dependency and secret gate (#123)", () => {
+  const CI = path.join(ROOT, ".github", "workflows", "ci.yml")
+  const GITLEAKS = path.join(ROOT, ".gitleaks.toml")
+  const FIXTURE = path.join(
+    ROOT,
+    "tests",
+    "fixtures",
+    "secrets",
+    "hay2010-test-token.txt"
+  )
+
+  interface Step {
+    name?: string
+    run?: string
+  }
+
+  interface Job {
+    needs?: string | string[]
+    steps?: Step[]
+  }
+
+  interface Workflow {
+    jobs: Record<string, Job>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(readFileSync(CI, "utf8")) as Workflow
+  }
+
+  it("runs the waiver validator and the audit gate inside verify", () => {
+    const verify = workflow().jobs.verify
+    const commands = (verify?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(commands, "verify must validate the waiver register").toContain(
+      "npm run verify:waivers"
+    )
+    expect(commands, "verify must run the runtime-reachability audit").toContain(
+      "npm run audit:deps"
+    )
+  })
+
+  it("runs gitleaks in its own job and includes it in CI required", () => {
+    const jobs = workflow().jobs
+    expect(jobs.secrets, "the secret scan job must exist").toBeDefined()
+    const commands = (jobs.secrets?.steps ?? [])
+      .map((step) => step.run ?? "")
+      .join("\n")
+    expect(commands, "the repository scan must use the committed config").toContain(
+      "gitleaks detect --source . --config .gitleaks.toml"
+    )
+    expect(commands, "the self-test must prove the rule can fail").toContain(
+      "gitleaks dir"
+    )
+    expect(
+      (Array.isArray(jobs.required?.needs)
+        ? jobs.required?.needs
+        : [jobs.required?.needs]
+      ).sort(),
+      "CI required must aggregate the secret scan"
+    ).toContain("secrets")
+  })
+
+  it("keeps a synthetic token that the custom rule matches", () => {
+    const config = readFileSync(GITLEAKS, "utf8")
+    expect(config, "the custom rule must be committed").toContain(
+      "hay2010-synthetic-test-token"
+    )
+    expect(config, "the fixture path must be allowlisted").toContain(
+      "tests/fixtures/secrets/.*"
+    )
+    const fixture = readFileSync(FIXTURE, "utf8")
+    expect(fixture, "the fixture must match the rule").toMatch(
+      /HAY2010_TEST_TOKEN_[A-Za-z0-9]{16,}/
+    )
+  })
+})
+
+/**
  * Runtime Config (#79): every active runtime environment read goes through one
  * deep module. These guards keep the consolidation from drifting back into
  * scattered `process.env` reads or transitive framework dependencies.
@@ -2635,8 +2719,8 @@ describe("required aggregate check (#115)", () => {
     expect(
       sortedNeeds(job),
       "the aggregate names the detector and the gate jobs, and only those"
-    ).toEqual(["changes", "cms", "image", "verify"])
-    for (const id of ["verify", "cms", "image", "changes"]) {
+    ).toEqual(["changes", "cms", "image", "secrets", "verify"])
+    for (const id of ["verify", "cms", "image", "changes", "secrets"]) {
       expect(jobs[id], `${id} is in needs and must still exist`).toBeDefined()
     }
     expect(
@@ -3505,7 +3589,7 @@ describe("documentation-only change scope (#116)", () => {
     expect(
       sortedNeeds(matches[0][0]),
       "the aggregate reads the detector's result too, so a failed detection fails closed"
-    ).toEqual(["changes", "cms", "image", "verify"])
+    ).toEqual(["changes", "cms", "image", "secrets", "verify"])
     expect(
       matches[0][1].if,
       "always() is what reports the gate after a failed need"

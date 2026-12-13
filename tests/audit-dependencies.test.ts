@@ -76,7 +76,15 @@ function auditReport(
 ): AuditReport {
   const counts = { info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0 }
   for (const entry of Object.values(vulnerabilities)) {
-    counts[entry.severity] += 1
+    if (
+      entry.severity === "info" ||
+      entry.severity === "low" ||
+      entry.severity === "moderate" ||
+      entry.severity === "high" ||
+      entry.severity === "critical"
+    ) {
+      counts[entry.severity] += 1
+    }
     counts.total += 1
   }
   return {
