@@ -24,6 +24,11 @@ import { scenario } from "./scenarios"
  * `/_next/static` and `/_next/image`), so `next.config.ts` gives them the
  * transport/type/referrer/opener subset, never the document CSP.
  *
+ * #108 adds a second, report-only policy with a per-request nonce (spec #104
+ * "Browser and session contract": report-only first, enforced later). It never
+ * replaces or loosens the enforced `frame-ancestors 'none'` policy above, and
+ * it covers the back office as well as the public documents.
+ *
  * The expected values are literals from the specification, not imports from
  * the module under test: the served header set is the contract.
  */
@@ -44,6 +49,44 @@ const STATIC_ASSET_SECURITY_HEADERS = [
   ["strict-transport-security", "max-age=300"],
 ] as const
 
+/**
+ * The report-only policy, as the specification lists it. The nonce is the only
+ * per-request value; everything else is an exact literal so a missing, extra
+ * or reordered directive fails the test.
+ */
+function expectedReportOnlyPolicy(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "img-src 'self' data: https://media.hay2010.eguidar.com",
+    "connect-src 'self'",
+  ].join("; ")
+}
+
+/**
+ * A CSP nonce must be unpredictable and unique per request. The implementation
+ * uses the base64 form the Next guide documents; the test only requires a
+ * base64 value with at least 128 bits of material, so a stronger encoding
+ * (base64url, a longer random source) would still pass.
+ */
+const NONCE_SOURCE = /'nonce-([A-Za-z0-9+/]{32,}={0,2})'/
+
+function nonceOf(headers: Headers): string {
+  const policy = headers.get("content-security-policy-report-only")
+  expect(policy, "the report-only CSP must be served").not.toBeNull()
+  const nonce = (policy as string).match(NONCE_SOURCE)?.[1]
+  expect(
+    nonce,
+    `the report-only CSP must carry an unpredictable base64 nonce, got: ${policy}`
+  ).toBeTruthy()
+  return nonce as string
+}
+
 /** The five surfaces the acceptance criteria name explicitly. */
 const DOCUMENT_SURFACES = [
   ["the home page", "/"],
@@ -51,6 +94,12 @@ const DOCUMENT_SURFACES = [
   ["the Contact Rubrique", "/contact"],
   ["a Page utilitaire", "/carrieres"],
   ["the health endpoint", "/api/health"],
+] as const
+
+/** Report-only coverage: public documents plus the authenticated surface. */
+const REPORT_ONLY_SURFACES = [
+  ...DOCUMENT_SURFACES,
+  ["the back-office login", "/admin/login"],
 ] as const
 
 async function fetchHeaders(path: string): Promise<{
@@ -97,12 +146,42 @@ describe(`baseline security headers (${scenario.name})`, () => {
     }
   })
 
-  it("does not ship the report-only CSP before #108", async () => {
-    const { headers } = await fetchHeaders("/")
+  it("serves the report-only CSP with a per-request nonce on public and back-office responses", async () => {
+    for (const [label, path] of REPORT_ONLY_SURFACES) {
+      const { status, headers } = await fetchHeaders(path)
+      expect(status, `${label} must answer`).toBeGreaterThan(0)
+
+      const nonce = nonceOf(headers)
+      expect(
+        headers.get("content-security-policy-report-only"),
+        `${label} must serve the exact report-only directives`
+      ).toBe(expectedReportOnlyPolicy(nonce))
+    }
+  })
+
+  it("generates a unique nonce for every request", async () => {
+    const first = await fetchHeaders("/")
+    const second = await fetchHeaders("/")
+    const firstNonce = nonceOf(first.headers)
+    const secondNonce = nonceOf(second.headers)
+
+    expect(firstNonce, "two requests must not reuse a nonce").not.toBe(
+      secondNonce
+    )
     expect(
-      headers.get("content-security-policy-report-only"),
-      "the report-only policy belongs to #108"
-    ).toBeNull()
+      first.headers.get("content-security-policy-report-only"),
+      "the policy value must differ with the nonce"
+    ).not.toBe(second.headers.get("content-security-policy-report-only"))
+  })
+
+  it("keeps the enforced CSP at frame-ancestors 'none' only", async () => {
+    for (const [label, path] of REPORT_ONLY_SURFACES) {
+      const { headers } = await fetchHeaders(path)
+      expect(
+        headers.get("content-security-policy"),
+        `${label} must not enforce the nonce policy yet`
+      ).toBe("frame-ancestors 'none'")
+    }
   })
 
   it("serves the static asset subset from the framework headers() config", async () => {
@@ -130,6 +209,10 @@ describe(`baseline security headers (${scenario.name})`, () => {
       "the document CSP is not an asset header"
     ).toBeNull()
     expect(
+      asset.headers.get("content-security-policy-report-only"),
+      "an asset is not a document: no report-only policy either"
+    ).toBeNull()
+    expect(
       asset.headers.get("permissions-policy"),
       "Permissions-Policy is a document header"
     ).toBeNull()
@@ -146,6 +229,7 @@ describe(`baseline security headers (${scenario.name})`, () => {
       const observed = await fetchHeaders(path)
       expect(observed.status, `${label} status`).toBe(status)
       expectHeaders(observed.headers, DOCUMENT_SECURITY_HEADERS, label)
+      nonceOf(observed.headers)
     }
 
     // A proxy-owned permanent redirect (the legacy shortlink keeps its value
