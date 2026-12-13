@@ -164,10 +164,11 @@ For a Coolify **Docker Compose** application deployed from `main`, the root
 [`docker-compose.yml`](../../docker-compose.yml) is the single stack definition.
 It builds the unmodified `Dockerfile`: `web` uses the `runner` target (internal
 port 3000 only, no host port, Dockerfile healthcheck inherited, waits for a
-healthy database), `hay2010-postgres` pins `postgres:17-alpine` with the sole
-named volume `postgres_data`, and `migrator` uses the `migrator` target behind an
-opt-in `migrate` profile with `restart: "no"`. No service sets `container_name`,
-so rolling deploys and co-located staging/production stacks do not collide.
+healthy database), `hay2010-postgres` pins `postgres:17-alpine` by digest with
+the sole named volume `postgres_data`, and `migrator` uses the `migrator` target
+behind an opt-in `migrate` profile with `restart: "no"`. No service sets
+`container_name`, so rolling deploys and co-located staging/production stacks do
+not collide.
 
 This is the Compose deployment path added by #76; it does not change the GHCR
 image pipeline above for image-based Coolify applications. A Compose application
