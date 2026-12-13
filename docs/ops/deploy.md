@@ -27,9 +27,13 @@ push to main ──► verify (ubuntu-24.04-arm)
 ```
 
 Workflow: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
-Every merge is blocked on `verify`; the image job runs only for pushes (PRs
-verify the code, not the registry). The merged commit is the image tag — the
-sha is the rollback unit, and `latest` is never used (decision §5).
+The intended required check is `CI required`, which aggregates verification and
+CMS acceptance; the image job runs only for pushes (PRs verify the code, not
+the registry). It is only truly blocking once the `main` ruleset exists
+([#117](https://github.com/mustaphaelou/hay2010website/issues/117)); today
+`main` has no ruleset, so the gate is an intent, not an enforced check. The
+merged commit is the image tag — the sha is the rollback unit, and `latest` is
+never used (decision §5).
 
 The first run on `integ/p1-website` builds an image but does not deploy; staging
 follows `main`, as the decision states.
