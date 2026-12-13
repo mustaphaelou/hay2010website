@@ -8,7 +8,7 @@
 # versions. An "image version" is a package version carrying a tag that is a
 # full 40-hex commit sha: that is the only tag ci.yml publishes, and the sha is
 # the rollback unit. SBOM and attestation versions do not count against the
-# window; untagged versions created after the oldest kept image are kept so an
+# window; versions created after the oldest kept image are kept so an
 # attestation attached to a kept image is never pruned out from under it.
 #
 # Why a script rather than actions/delete-package-versions: that action has had

@@ -95,7 +95,7 @@ The image tag is the rollback unit.
 The GHCR package is bounded by the weekly **Registry retention** workflow
 ([`registry-retention.yml`](../../.github/workflows/registry-retention.yml)):
 it keeps the ten newest image versions tagged with a full commit sha and deletes
-older versions, including old untagged attestations. Those ten tags are the
+older versions, including old attestation versions. Those ten tags are the
 candidates this section rolls back through. Manual runs default to a dry run;
 the scheduled run prunes. The first scheduled run is pending a published image —
 no retention run has been recorded yet
