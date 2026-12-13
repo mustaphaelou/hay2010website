@@ -45,7 +45,11 @@ Coolify features already in use, and open-source scanners only.
 The program note is the operating document, the ASVS checklist is the live
 status and evidence register, the waiver register is the machine-readable
 exception format, and the quarterly checklist is the dated infrastructure
-record. No control is claimed because it appears in a plan: a control is either
+record: [program](../security/security-program.md),
+[ASVS checklist](../security/asvs-checklist.md),
+[waiver register](../security/waiver-register.md) and
+[quarterly checklist](../security/quarterly-checklist.md).
+No control is claimed because it appears in a plan: a control is either
 **Met** with a reproducible evidence path, **Manual** with a dated record, or
 **Planned** with a ticket. The ASVS checklist is deliberately not greener than
 the repository.
