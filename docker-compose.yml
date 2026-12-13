@@ -69,11 +69,29 @@ services:
       hay2010-postgres:
         condition: service_healthy
     restart: unless-stopped
+    # Hardening (#112): the runner stage already runs as the non-root `nextjs`
+    # user, and Compose removes every remaining Linux capability as well as the
+    # setuid path back to root. One CPU and 1 GiB are the bound for the minimum
+    # 2 vCPU / 4 GB host in docs/hosting/deployment-decision.md §3.2: a Next
+    # server fits, while a runaway release cannot starve Postgres or Coolify.
+    # These are non-swarm Compose keys (not `deploy.resources`), so they resolve
+    # on the Compose deployment path. No read-only root filesystem: #104 defers
+    # it until it has been tested on staging. Postgres is left with its image
+    # defaults because its entrypoint uses setuid to become the postgres user,
+    # which `cap_drop: ALL` would remove.
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    cpus: 1.0
+    mem_limit: 1g
     # No healthcheck override: the runner stage's own HEALTHCHECK probes
     # /api/health, including the live `SELECT 1` against Postgres.
 
   hay2010-postgres:
-    image: postgres:17-alpine
+    # postgres:17-alpine, manifest-list digest pinned 2026-12-13 (resolves
+    # PostgreSQL 17.12 / Alpine 3.25): the tag cannot move under a deploy.
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hay2010}
       POSTGRES_DB: ${POSTGRES_DB:-hay2010}
@@ -108,6 +126,14 @@ services:
       hay2010-postgres:
         condition: service_healthy
     restart: "no"
+    # Same bounds as `web` (#112): the migrator runs the same Payload config and
+    # must not be able to exhaust the host while a deploy waits on it.
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    cpus: 1.0
+    mem_limit: 1g
 
   # Optional public entry point for a bare-VPS deployment (`--profile public`).
   #
@@ -120,7 +146,9 @@ services:
   # mean the site is never routed to a web container that cannot serve, e.g. one
   # whose database has not been migrated yet.
   proxy:
-    image: caddy:2.11-alpine
+    # caddy:2.11-alpine, manifest-list digest pinned 2026-12-13 (resolves
+    # Caddy 2.11.9 / Alpine 3.24): the tag cannot move under a deploy.
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     profiles:
       - public
     depends_on:

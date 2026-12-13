@@ -177,10 +177,11 @@ For a Coolify **Docker Compose** application deployed from `main`, the root
 [`docker-compose.yml`](../../docker-compose.yml) is the single stack definition.
 It builds the unmodified `Dockerfile`: `web` uses the `runner` target (internal
 port 3000 only, no host port, Dockerfile healthcheck inherited, waits for a
-healthy database), `hay2010-postgres` pins `postgres:17-alpine` with the sole
-named volume `postgres_data`, and `migrator` uses the `migrator` target behind an
-opt-in `migrate` profile with `restart: "no"`. No service sets `container_name`,
-so rolling deploys and co-located staging/production stacks do not collide.
+healthy database), `hay2010-postgres` pins `postgres:17-alpine` by digest with
+the sole named volume `postgres_data`, and `migrator` uses the `migrator` target
+behind an opt-in `migrate` profile with `restart: "no"`. No service sets
+`container_name`, so rolling deploys and co-located staging/production stacks do
+not collide.
 
 This is the Compose deployment path added by #76; it does not change the GHCR
 image pipeline above for image-based Coolify applications. A Compose application
@@ -199,6 +200,20 @@ to Coolify's `SOURCE_COMMIT` and is the only build argument `web` passes; the
 site origin is runtime-only and `migrator` takes no build arguments (#80). See
 [`.env.example`](../../.env.example) for the safe placeholders and the URL-safe
 password guidance.
+
+`PAYLOAD_SECRET` carries a strength floor (#109): a running CMS refuses to start
+when it is shorter than 32 characters or uses fewer than 12 different
+characters, so generate it (`openssl rand -base64 32`) rather than inventing a
+passphrase. The image build still runs without the secret.
+
+Container hardening is repository-controlled (#112): `web` and `migrator` drop
+every Linux capability, set `no-new-privileges:true` and are capped at 1 CPU and
+1 GiB each. Postgres keeps its image defaults because its entrypoint drops from
+root to the `postgres` user with setuid, which a capability drop would remove.
+Coolify's own container options (such as a read-only root filesystem or further
+resource caps) are dashboard evidence for the quarterly checklist, not settings
+this repository enforces; the read-only root filesystem is adopted only after it
+has been tested on staging (#104).
 
 An ordinary deploy never runs migrations. After a backup, run them explicitly:
 

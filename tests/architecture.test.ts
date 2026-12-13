@@ -775,6 +775,11 @@ describe("production Compose stack (#76)", () => {
     container_name?: string
     entrypoint?: string[] | string
     command?: string[] | string
+    cap_drop?: string[]
+    security_opt?: string[]
+    cpus?: number
+    mem_limit?: string | number
+    read_only?: boolean
   }
 
   interface ComposeConfig {
@@ -790,6 +795,14 @@ describe("production Compose stack (#76)", () => {
     return yaml.load(composeText()) as ComposeConfig
   }
 
+  /** Compose memory syntax ("1g", "768m") as mebibytes, or NaN when absent. */
+  function memLimitMiB(value: unknown): number {
+    const match = /^(\d+)([mg])$/i.exec(String(value))
+    if (!match) return Number.NaN
+    const amount = Number(match[1])
+    return match[2].toLowerCase() === "g" ? amount * 1024 : amount
+  }
+
   function envTemplate(): string {
     return readFileSync(path.join(ROOT, ENV_TEMPLATE), "utf8")
   }
@@ -802,11 +815,13 @@ describe("production Compose stack (#76)", () => {
       "proxy",
       "web",
     ])
-    expect(config.services["hay2010-postgres"].image).toBe("postgres:17-alpine")
+    expect(config.services["hay2010-postgres"].image).toMatch(
+      /^postgres:17-alpine@sha256:/
+    )
     expect(
       config.services.proxy.image,
       "the public proxy must be pinned to a minor Caddy release, never a mutable tag"
-    ).toBe("caddy:2.11-alpine")
+    ).toMatch(/^caddy:2\.11-alpine@sha256:/)
   })
 
   it("binds no host port outside the opt-in public profile", () => {
@@ -881,6 +896,48 @@ describe("production Compose stack (#76)", () => {
     expect(postgres.profiles).toBeUndefined()
     expect(web.restart).toBe("unless-stopped")
     expect(postgres.restart).toBe("unless-stopped")
+  })
+
+  /**
+   * #112: the application containers are bounded by the repository, not by a
+   * dashboard setting. Dropping every capability and forbidding privilege
+   * escalation removes the easy paths from a compromised Node process to the
+   * host; CPU and memory limits keep one runaway release from taking Postgres
+   * and Coolify down with it. A read-only root filesystem is deliberately
+   * deferred until it has been tested on staging (spec #104, Out of Scope).
+   */
+  it("bounds the application containers (#112)", () => {
+    const { web, migrator } = compose().services
+    for (const [name, service] of [
+      ["web", web],
+      ["migrator", migrator],
+    ] as const) {
+      expect(
+        service.cap_drop,
+        `${name} must drop every Linux capability`
+      ).toEqual(["ALL"])
+      expect(
+        service.security_opt,
+        `${name} must forbid privilege escalation`
+      ).toContain("no-new-privileges:true")
+
+      const cpus = Number(service.cpus)
+      expect(
+        Number.isFinite(cpus) && cpus >= 0.25 && cpus <= 2,
+        `${name} must cap CPU between 0.25 and 2 cores, got ${String(service.cpus)}`
+      ).toBe(true)
+
+      const memory = memLimitMiB(service.mem_limit)
+      expect(
+        memory >= 256 && memory <= 2048,
+        `${name} must cap memory between 256 MiB and 2 GiB, got ${String(service.mem_limit)}`
+      ).toBe(true)
+
+      expect(
+        service.read_only,
+        `${name} must not adopt a read-only root filesystem before a staging test`
+      ).toBeUndefined()
+    }
   })
 
   it("builds both application services from the unmodified Dockerfile targets", () => {
@@ -2295,6 +2352,633 @@ describe("release path (#105)", () => {
       ).not.toContain("Broken pipe")
     }
   }, 60_000)
+})
+
+/**
+ * Pinned runtime and base images (#111).
+ *
+ * Reproducibility is a structural contract no served document can reveal: the
+ * package manifest, the committed Node version file and CI must agree on one
+ * exact Node/npm pair, and every external base image must be referenced by
+ * digest so a moved tag cannot change what a clean runner builds. The versions
+ * are asserted literally because the digest-pinned image is the independent
+ * source of truth: `node:22-bookworm-slim@sha256:bb1b…` resolves Node 22.24.0
+ * and npm 10.9.9 (verified 2026-12-13). Bump these values with the digest.
+ */
+describe("pinned runtime and base images (#111)", () => {
+  /** Payload 3's floor: the runtime may move up, never below this. */
+  const PAYLOAD_NODE_FLOOR = "22.23.5"
+  /** Resolved from the digest-pinned `node:22-bookworm-slim` base. */
+  const NODE_VERSION = "22.24.0"
+  const NPM_VERSION = "10.9.9"
+  /** `name:tag@sha256:<64 hex>`: the human tag stays, the digest is mandatory. */
+  const DIGEST_PINNED = /^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/
+  const DIGEST = /@sha256:[0-9a-f]{64}$/
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  function numeric(version: string): number[] {
+    return version.split(".").map(Number)
+  }
+
+  /** `true` when `left` is the same version as or newer than `right`. */
+  function atLeast(left: string, right: string): boolean {
+    const a = numeric(left)
+    const b = numeric(right)
+    for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+      const difference = (a[index] ?? 0) - (b[index] ?? 0)
+      if (difference !== 0) return difference > 0
+    }
+    return true
+  }
+
+  it("declares one exact package manager and a bounded runtime", () => {
+    const manifest = JSON.parse(read("package.json")) as {
+      packageManager?: string
+      engines?: { node?: string; npm?: string }
+    }
+
+    expect(
+      manifest.packageManager,
+      "packageManager must name the exact npm release bundled in the pinned Node image"
+    ).toBe(`npm@${NPM_VERSION}`)
+
+    const nvmrc = read(".nvmrc").trim()
+    expect(
+      nvmrc,
+      "commit the Node version resolved from the digest-pinned base image"
+    ).toBe(NODE_VERSION)
+
+    const nodeRange = manifest.engines?.node ?? ""
+    const nodeFloor = nodeRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1]
+    expect(nodeFloor, "engines.node must declare an explicit floor").toBeDefined()
+    expect(
+      atLeast(nodeFloor ?? "0.0.0", PAYLOAD_NODE_FLOOR),
+      `engines.node must keep Payload 3's ${PAYLOAD_NODE_FLOOR} floor`
+    ).toBe(true)
+    expect(
+      atLeast(nvmrc, nodeFloor ?? "0.0.0"),
+      ".nvmrc must satisfy the engines.node floor"
+    ).toBe(true)
+
+    const nodeCap = nodeRange.match(/<\s*(\d+)/)?.[1]
+    expect(nodeCap, "engines.node must cap the major version").toBeDefined()
+    expect(
+      Number(nvmrc.split(".")[0]),
+      ".nvmrc must stay under the engines.node major cap"
+    ).toBeLessThan(Number(nodeCap))
+
+    const npmRange = manifest.engines?.npm ?? ""
+    expect(
+      npmRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1],
+      "engines.npm must declare the pinned npm floor"
+    ).toBe(NPM_VERSION)
+    expect(npmRange, "engines.npm must cap the major version").toMatch(
+      /<\s*\d+/
+    )
+  })
+
+  it("pins every Dockerfile base image by digest", () => {
+    const text = read("Dockerfile")
+    const fromLines = [...text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+(\w+))?\s*$/gim)]
+    const stages = new Set<string>()
+    const external: string[] = []
+    const unpinned: string[] = []
+    const withoutTag: string[] = []
+
+    for (const match of fromLines) {
+      const reference = match[1]
+      // `FROM deps AS migrator` inherits a stage built by this file.
+      if (stages.has(reference.toLowerCase())) {
+        if (match[2]) stages.add(match[2].toLowerCase())
+        continue
+      }
+      external.push(reference)
+      if (!DIGEST.test(reference)) unpinned.push(reference)
+      else if (!reference.split("@")[0].includes(":")) withoutTag.push(reference)
+      if (match[2]) stages.add(match[2].toLowerCase())
+    }
+
+    expect(
+      unpinned,
+      "every external base image must be `name:tag@sha256:<digest>`"
+    ).toEqual([])
+    expect(
+      withoutTag,
+      "keep the human-readable tag before the digest"
+    ).toEqual([])
+    expect(
+      external.filter((reference) =>
+        reference.startsWith("node:22-bookworm-slim@sha256:")
+      ),
+      "every application stage builds on the pinned Node 22 Debian base"
+    ).toEqual(external)
+    expect(
+      fromLines.length,
+      "the Dockerfile stages must exist"
+    ).toBeGreaterThanOrEqual(4)
+  })
+
+  it("pins every Compose service image by digest", () => {
+    const config = yaml.load(read("docker-compose.yml")) as {
+      services: Record<string, { image?: string }>
+    }
+    const images = Object.entries(config.services)
+      .filter(([, service]) => service.image)
+      .map(([name, service]) => [name, service.image as string] as const)
+
+    expect(images.map(([name]) => name).sort()).toEqual([
+      "hay2010-postgres",
+      "proxy",
+    ])
+    for (const [name, image] of images) {
+      expect(
+        image,
+        `${name} must be pinned as name:tag@sha256:<digest>`
+      ).toMatch(DIGEST_PINNED)
+    }
+    expect(
+      config.services["hay2010-postgres"].image,
+      "the database tag must stay PostgreSQL 17 Alpine"
+    ).toMatch(/^postgres:17-alpine@sha256:/)
+    expect(
+      config.services.proxy.image,
+      "the proxy tag must stay the Caddy 2.11 Alpine line"
+    ).toMatch(/^caddy:2\.11-alpine@sha256:/)
+  })
+
+  it("reads the pinned Node version in both CI jobs", () => {
+    const workflow = yaml.load(read(".github/workflows/ci.yml")) as {
+      env?: Record<string, unknown>
+      jobs: Record<string, { steps?: Array<Record<string, unknown>> }>
+    }
+
+    expect(
+      workflow.env ?? {},
+      "no loose NODE_VERSION variable may remain"
+    ).not.toHaveProperty("NODE_VERSION")
+
+    for (const job of ["verify", "cms"]) {
+      const setup = (workflow.jobs[job]?.steps ?? []).filter(
+        (step) =>
+          typeof step.uses === "string" &&
+          step.uses.startsWith("actions/setup-node@")
+      )
+      expect(setup, `${job} must configure Node exactly once`).toHaveLength(1)
+      const withBlock = (setup[0].with ?? {}) as Record<string, unknown>
+      expect(
+        withBlock["node-version-file"],
+        `${job} must read the pinned Node version from .nvmrc`
+      ).toBe(".nvmrc")
+      expect(
+        withBlock,
+        `${job} must not configure a loose node-version major`
+      ).not.toHaveProperty("node-version")
+    }
+
+    expect(
+      read(".github/workflows/ci.yml"),
+      "a loose NODE_VERSION variable must not return"
+    ).not.toMatch(/NODE_VERSION/)
+  })
+})
+
+/**
+ * CI gate topology (#114).
+ *
+ * CMS acceptance runs beside verification, and only an image that passed both
+ * can be published. Two GitHub facts behind that shape cannot be executed by a
+ * local test: a job with no `needs` is queued as soon as the run starts, and a
+ * job whose dependency failed is skipped unless its `if` calls a status
+ * function — `always()`, `failure()` or `cancelled()` cause the job to
+ * continue; `success()` is the implicit default and does not override the
+ * skip. The remote run graph is the acceptance evidence; this guard parses
+ * `ci.yml` so the graph and those conditions cannot drift back to the serial
+ * topology.
+ */
+describe("CI gate topology (#114)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+
+  interface WorkflowJob {
+    needs?: string | string[]
+    if?: string
+  }
+
+  interface Workflow {
+    on?: Record<string, unknown>
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    ) as Workflow
+  }
+
+  /** `needs` is a scalar or a list in GitHub's schema; normalise to a set. */
+  function needs(jobId: string): string[] {
+    const value = workflow().jobs[jobId]?.needs
+    if (value === undefined) return []
+    return (Array.isArray(value) ? value : [value]).slice().sort()
+  }
+
+  /** Every job the job waits for, directly or through another job. */
+  function ancestors(jobId: string): string[] {
+    const seen = new Set<string>()
+    const visit = (id: string) => {
+      for (const need of needs(id)) {
+        if (seen.has(need)) continue
+        seen.add(need)
+        visit(need)
+      }
+    }
+    visit(jobId)
+    return [...seen].sort()
+  }
+
+  /**
+   * A failed need skips the dependent job. Only a status check function in the
+   * job's `if` makes GitHub run it anyway, so any of those here would let a red
+   * CMS publish an image.
+   */
+  function canRunAfterFailure(condition: string | undefined): boolean {
+    return /\b(?:always|failure|cancelled)\s*\(/.test(condition ?? "")
+  }
+
+  it("runs CMS acceptance beside verification, not after it", () => {
+    expect(ancestors("verify"), "verification waits for nothing").toEqual([])
+    expect(
+      ancestors("cms"),
+      "cms must not wait for verify: it reads no output of that job"
+    ).not.toContain("verify")
+  })
+
+  it("starts the image only after verification and CMS acceptance", () => {
+    expect(needs("image")).toEqual(["cms", "verify"])
+  })
+
+  it("keeps the image push-only and skipped when CMS fails", () => {
+    const job = workflow().jobs.image
+    expect(
+      job?.if,
+      "a push publishes one image; a pull request only verifies"
+    ).toBe("github.event_name == 'push'")
+    expect(
+      canRunAfterFailure(job?.if),
+      "a failed dependency must skip the image, never build it anyway"
+    ).toBe(false)
+    expect(
+      Object.keys(workflow().on ?? {}),
+      "pull requests still run the gate, where only the image is skipped"
+    ).toContain("pull_request")
+  })
+
+  it("keeps deploy behind the image without overriding a failed need", () => {
+    expect(needs("deploy")).toEqual(["image"])
+    expect(
+      canRunAfterFailure(workflow().jobs.deploy?.if),
+      "deploy must not run through a failed image"
+    ).toBe(false)
+  })
+})
+
+/**
+ * Image supply chain evidence (#125).
+ *
+ * No served document can prove that the pushed image carries an SBOM and a
+ * signed attestation, so the proof is the workflow plus the registry commands
+ * that read the evidence back. This guard fails when:
+ *
+ *  - the build stops emitting the SBOM or the provenance (`sbom`/`provenance`);
+ *  - the build step stops exposing its digest, or a later step stops using it;
+ *  - the digest stops being signed into a GitHub artifact attestation;
+ *  - the verification step (`imagetools inspect` + `gh attestation verify`) or
+ *    its job-summary record disappears;
+ *  - a second, mutable tag is added to the pushed image.
+ *
+ * The checks run through a pure `auditImageSupplyChain` so they are exercised
+ * against mutated copies of the real `ci.yml`. A guard that only reads the
+ * current file cannot prove it would catch a regression ("#104: a control that
+ * cannot fail is documentation").
+ */
+describe("image supply chain (#125)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const SHA_TAG = "${{ env.IMAGE }}:${{ github.sha }}"
+
+  interface CiStep {
+    id?: string
+    name?: string
+    uses?: string
+    run?: string
+    env?: Record<string, string>
+    with?: Record<string, unknown>
+  }
+
+  interface CiJob {
+    permissions?: Record<string, string>
+    steps?: CiStep[]
+  }
+
+  interface CiWorkflow {
+    jobs?: Record<string, CiJob>
+  }
+
+  function imageWorkflowText(): string {
+    return readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+  }
+
+  function buildStep(job: CiJob): CiStep {
+    const step = job.steps?.find((candidate) =>
+      candidate.uses?.startsWith("docker/build-push-action@")
+    )
+    if (!step) throw new Error("the image build step is missing")
+    return step
+  }
+
+  function verificationStep(job: CiJob): CiStep {
+    const step = job.steps?.find((candidate) =>
+      candidate.run?.includes("gh attestation verify")
+    )
+    if (!step) throw new Error("the attestation verification step is missing")
+    return step
+  }
+
+  /**
+   * Everything the image job must keep, as human-readable failures. Pure over
+   * the YAML text so the mutation test below can run it on fixtures.
+   */
+  function auditImageSupplyChain(text: string): string[] {
+    const workflow = yaml.load(text) as CiWorkflow
+    const job = workflow?.jobs?.image
+    if (!job) return ["ci.yml must keep the image job"]
+
+    const findings: string[] = []
+    const steps = job.steps ?? []
+
+    // The attestation is signed with the job's OIDC identity and stored in the
+    // repository's attestation store; push-to-registry also writes it beside
+    // the image. Anything beyond these four permissions is scope creep.
+    const requiredPermissions: Record<string, string> = {
+      contents: "read",
+      packages: "write",
+      "id-token": "write",
+      attestations: "write",
+    }
+    for (const [name, value] of Object.entries(requiredPermissions)) {
+      if (job.permissions?.[name] !== value) {
+        findings.push(`the image job must grant ${name}: ${value}`)
+      }
+    }
+    for (const name of Object.keys(job.permissions ?? {})) {
+      if (!(name in requiredPermissions)) {
+        findings.push(`the image job must not grant ${name}`)
+      }
+    }
+
+    const build = steps.find((step) =>
+      step.uses?.startsWith("docker/build-push-action@")
+    )
+    if (!build) {
+      findings.push("the image build step is missing")
+    } else {
+      if (typeof build.id !== "string" || build.id.length === 0) {
+        findings.push(
+          "the image build step must have an id so the digest output is addressable"
+        )
+      }
+      if (build.with?.push !== true) {
+        findings.push("the image build must push to the registry (push: true)")
+      }
+      if (build.with?.sbom !== true) {
+        findings.push("the image build must emit an SBOM (sbom: true)")
+      }
+      if (build.with?.provenance !== true) {
+        findings.push(
+          "the image build must attach provenance (provenance: true)"
+        )
+      }
+
+      const tags = build.with?.tags
+      if (typeof tags !== "string") {
+        findings.push("the image build must declare its one immutable tag")
+      } else {
+        const pushed = tags
+          .split(/[,\n]/)
+          .map((tag) => tag.trim())
+          .filter((tag) => tag.length > 0)
+        if (pushed.length !== 1 || pushed[0] !== SHA_TAG) {
+          findings.push(
+            `the image build must push exactly one tag, ${SHA_TAG}; found ${
+              pushed.join(", ") || "none"
+            }`
+          )
+        }
+      }
+    }
+
+    // The build step owns the digest; every later consumer must read it from
+    // there rather than recompute a tag.
+    const digestExpression =
+      typeof build?.id === "string"
+        ? "${{ steps." + build.id + ".outputs.digest }}"
+        : undefined
+
+    const attest = steps.find((step) => step.uses?.startsWith("actions/attest"))
+    if (!attest) {
+      findings.push(
+        "the digest must be signed into a GitHub artifact attestation (actions/attest)"
+      )
+    } else {
+      if (attest.with?.["subject-name"] !== "${{ env.IMAGE }}") {
+        findings.push("the attestation must name the pushed image")
+      }
+      if (
+        digestExpression === undefined ||
+        attest.with?.["subject-digest"] !== digestExpression
+      ) {
+        findings.push("the attestation must use the build step's digest output")
+      }
+      if (attest.with?.["push-to-registry"] !== true) {
+        findings.push(
+          "the attestation must be pushed to the registry (push-to-registry: true)"
+        )
+      }
+    }
+
+    const verify = steps.find((step) =>
+      step.run?.includes("gh attestation verify")
+    )
+    if (!verify || typeof verify.run !== "string") {
+      findings.push("the attestation verification step is missing")
+    } else {
+      const script = verify.run
+      if (!script.includes("docker buildx imagetools inspect")) {
+        findings.push("the verification must show the SBOM exists")
+      }
+      if (!script.includes("json .SBOM")) {
+        findings.push("the verification must read the SBOM attestation")
+      }
+      if (!script.includes("oci://")) {
+        findings.push("gh attestation verify must read the image over oci://")
+      }
+      if (!script.includes('--repo "${GITHUB_REPOSITORY}"')) {
+        findings.push("gh attestation verify must be scoped to this repository")
+      }
+      if (
+        digestExpression === undefined ||
+        !script.includes(digestExpression)
+      ) {
+        findings.push(
+          "the verification must use the build step's digest output"
+        )
+      }
+      if (!script.includes("@${digest}")) {
+        findings.push(
+          "the verification must address the image by digest, never by tag"
+        )
+      }
+      if (!script.includes("GITHUB_STEP_SUMMARY")) {
+        findings.push(
+          "the verification results must be recorded in the job summary"
+        )
+      }
+      // A command that runs but cannot fail is documentation, not a control.
+      if (!script.includes("if ! grep -q '\"SPDXID\"'")) {
+        findings.push("a missing SBOM must fail the verification step")
+      }
+      if (!script.includes('if ! attestation="$(gh attestation verify')) {
+        findings.push("a failed attestation verification must fail the step")
+      }
+      if (!script.includes('echo "### Attestation"')) {
+        findings.push(
+          'the job summary must record the results under "Attestation"'
+        )
+      }
+      if (verify.env?.GH_TOKEN !== "${{ secrets.GITHUB_TOKEN }}") {
+        findings.push("gh attestation verify needs GH_TOKEN")
+      }
+    }
+
+    return findings
+  }
+
+  /** Parse the real workflow, apply one regression, and serialise it back. */
+  function mutated(mutator: (job: CiJob) => void): string {
+    const workflow = yaml.load(imageWorkflowText()) as CiWorkflow
+    const job = workflow.jobs?.image
+    if (!job) throw new Error("ci.yml must keep the image job")
+    mutator(job)
+    return yaml.dump(workflow)
+  }
+
+  it("attaches an SBOM, provenance and a digest-pinned attestation to the image", () => {
+    expect(
+      auditImageSupplyChain(imageWorkflowText()),
+      "the image job must keep the #125 supply-chain evidence"
+    ).toEqual([])
+  })
+
+  it("fails on a mutation of every property it exists to protect", () => {
+    const cases: Array<{
+      label: string
+      expected: string
+      mutate: (job: CiJob) => void
+    }> = [
+      {
+        label: "SBOM removed",
+        expected: "emit an SBOM",
+        mutate: (job) => {
+          delete buildStep(job).with?.sbom
+        },
+      },
+      {
+        label: "provenance removed",
+        expected: "attach provenance",
+        mutate: (job) => {
+          delete buildStep(job).with?.provenance
+        },
+      },
+      {
+        label: "build id removed",
+        expected: "must have an id",
+        mutate: (job) => {
+          delete buildStep(job).id
+        },
+      },
+      {
+        label: "digest output not used",
+        expected: "the verification must use the build step's digest",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(
+            "${{ steps.build.outputs.digest }}",
+            "${{ steps.build.outputs.imageid }}"
+          )
+        },
+      },
+      {
+        label: "verification removed",
+        expected: "the attestation verification step is missing",
+        mutate: (job) => {
+          job.steps = job.steps?.filter(
+            (step) => !step.run?.includes("gh attestation verify")
+          )
+        },
+      },
+      {
+        label: "failed attestation swallowed",
+        expected: "a failed attestation verification must fail the step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(
+            'if ! attestation="$(gh attestation verify',
+            'attestation="$(gh attestation verify'
+          )
+        },
+      },
+      {
+        label: "missing SBOM swallowed",
+        expected: "a missing SBOM must fail the verification step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(`if ! grep -q '"SPDXID"'`, `if true`)
+        },
+      },
+      {
+        label: "second tag added",
+        expected: "exactly one tag",
+        mutate: (job) => {
+          buildStep(job).with!.tags =
+            `${SHA_TAG},ghcr.io/example/website:latest`
+        },
+      },
+      {
+        label: "attestation step removed",
+        expected: "GitHub artifact attestation",
+        mutate: (job) => {
+          job.steps = job.steps?.filter(
+            (step) => !step.uses?.startsWith("actions/attest")
+          )
+        },
+      },
+      {
+        label: "id-token permission removed",
+        expected: "grant id-token: write",
+        mutate: (job) => {
+          delete job.permissions?.["id-token"]
+        },
+      },
+    ]
+
+    for (const { label, expected, mutate } of cases) {
+      const findings = auditImageSupplyChain(mutated(mutate))
+      expect(findings, `${label}: the guard must fail`).toContainEqual(
+        expect.stringContaining(expected)
+      )
+    }
+  })
 })
 
 /**
