@@ -38,13 +38,15 @@ bundler.
 
 ```bash
 # 1. Production build with the temporary throw in place.
-NEXT_TELEMETRY_DISABLED=1 CONTENT_SOURCE=fixture CONTENT_SCENARIO=p1 \
-DATABASE_URL= PAYLOAD_SECRET= NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
+NEXT_TELEMETRY_DISABLED=1 IS_WEBPACK_TEST=1 CONTENT_SOURCE=fixture \
+CONTENT_SCENARIO=p1 DATABASE_URL= PAYLOAD_SECRET= \
+NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
 node node_modules/next/dist/bin/next build --webpack
 
 # 2. Serve that build and capture stderr separately.
-NEXT_TELEMETRY_DISABLED=1 CONTENT_SOURCE=fixture CONTENT_SCENARIO=p1 \
-DATABASE_URL= PAYLOAD_SECRET= NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
+NEXT_TELEMETRY_DISABLED=1 IS_WEBPACK_TEST=1 CONTENT_SOURCE=fixture \
+CONTENT_SCENARIO=p1 DATABASE_URL= PAYLOAD_SECRET= \
+NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
 node node_modules/next/dist/bin/next start -p 3110 -H 127.0.0.1 \
   > /tmp/t110-server.out 2> /tmp/t110-server.log
 
@@ -120,6 +122,20 @@ curl -sS -o /tmp/t110-404-body.html -w 'STATUS:%{http_code}\n' \
 - Title: `Page introuvable — HAY2010`
 - `Page introuvable` copy present; the `tests/http/not-found.test.ts` suite is
   unchanged.
+
+## Automated gate on the merged tree
+
+The full HTTP acceptance suite ran from one production build on the merged
+tree:
+
+```bash
+IS_WEBPACK_TEST=1 TEST_HTTP_PORT=3110 npm test
+```
+
+Result: 24 test files, **398 passed, 1 skipped**, across all six fixture
+scenarios, the two runtime-origin boots and the CMS fail-closed boot.
+`tests/error-logging.test.ts` passed in every scenario; the seven
+`tests/http/not-found.test.ts` assertions also passed in every scenario.
 
 ## Limits
 

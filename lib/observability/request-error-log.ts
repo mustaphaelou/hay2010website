@@ -29,7 +29,7 @@ export interface ErrorLogSink {
   write(chunk: string): unknown
 }
 
-/** A route path is a file path; cap it so a pathological value cannot flood. */
+/** A route path is a diagnostic label; cap it so a pathological value cannot flood. */
 const MAX_ROUTE_LENGTH = 200
 
 /**
@@ -84,8 +84,9 @@ export function writeRequestErrorLogLine(
 }
 
 /**
- * Log one handled server failure. `route` is the route file path reported by
- * Next's `onRequestError` — never `request.path`, which may carry a query.
+ * Log one handled server failure. `route` is the matched route path reported by
+ * Next's `onRequestError` (for example `/a-propos`) — never `request.path`,
+ * which may carry a query string, an email address or a token.
  */
 export function logRequestError(
   error: unknown,
