@@ -20,6 +20,9 @@
 #                deploy, then poll the deployment until it finishes. Requires the
 #                image, so it inherits the whole gate. The official deploy
 #                webhook cannot pin a sha, hence PATCH-then-deploy.
+#                "Finished" then means "serving this commit": the job reads
+#                /api/health back and fails unless `version` equals the sha,
+#                retrying 12 times 10 s apart for a warm-up (#119).
 #   5. required — the single required check `CI required` (#115): it aggregates
 #                the gate jobs' results, runs even when one of them failed, and
 #                accepts a deliberate skip as a pass. It never deploys anything.
@@ -440,6 +443,16 @@ jobs:
       name: staging
       url: ${{ vars.STAGING_URL }}
     steps:
+      - uses: actions/checkout@v7
+
+      # The version assertion below runs the repository's own script, so the job
+      # needs the checkout and the pinned Node (the script imports a TypeScript
+      # module through Node's type stripping). No dependencies are installed:
+      # the assertion uses the built-in fetch.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
       # Missing Coolify configuration is a notice, not a failure: the repo-side
       # workflow lands before the VPS exists (docs/ops/external-steps.md §2).
       - name: Check deployment configuration
@@ -509,6 +522,31 @@ jobs:
           done
           echo "::error::Coolify deployment ${deployment_uuid} did not finish in 15 minutes"
           exit 1
+
+      # "Finished" must mean "serving this commit" (#119): Coolify reporting
+      # `finished` says the deployment ran, not that the new container owns the
+      # origin. The health endpoint reports APP_VERSION, which the image build
+      # receives from the sha tag, so reading it back is the end-to-end proof.
+      # The budget (12 attempts, 10 s apart) covers a just-restarted container
+      # and stays inside the job's 20-minute timeout. The same script runs
+      # against a local server in `npm run check:ops`.
+      - name: Assert the deployed version
+        if: steps.config.outputs.configured == 'true'
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          EXPECT_VERSION: ${{ github.sha }}
+          # Access blocks anonymous requests by design. Send the service-token
+          # pair only when the staging smoke test is enabled; the script treats
+          # a half-configured pair as an error and never prints the secret.
+          CF_ACCESS_CLIENT_ID: ${{ vars.STAGING_SMOKE_ENABLED == 'true' && secrets.CF_ACCESS_CLIENT_ID || '' }}
+          CF_ACCESS_CLIENT_SECRET: ${{ vars.STAGING_SMOKE_ENABLED == 'true' && secrets.CF_ACCESS_CLIENT_SECRET || '' }}
+        run: |
+          set -euo pipefail
+          node scripts/assert-deployed-version.mjs \
+            --url "${STAGING_URL}" \
+            --expect-version "${EXPECT_VERSION}" \
+            --attempts 12 \
+            --delay-ms 10000
 
       # Optional: the deployed staging host must answer 200 over Access and stay
       # noindex. Needs STAGING_SMOKE_ENABLED=true plus a Cloudflare Access service
