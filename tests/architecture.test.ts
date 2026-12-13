@@ -2355,105 +2355,6 @@ describe("release path (#105)", () => {
 })
 
 /**
- * CI gate topology (#114).
- *
- * CMS acceptance runs beside verification, and only an image that passed both
- * can be published. Two GitHub facts behind that shape cannot be executed by a
- * local test: a job with no `needs` is queued as soon as the run starts, and a
- * job whose dependency failed is skipped unless its `if` calls a status
- * function — `always()`, `failure()` or `cancelled()` cause the job to
- * continue; `success()` is the implicit default and does not override the
- * skip. The remote run graph is the acceptance evidence; this guard parses
- * `ci.yml` so the graph and those conditions cannot drift back to the serial
- * topology.
- */
-describe("CI gate topology (#114)", () => {
-  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
-
-  interface WorkflowJob {
-    needs?: string | string[]
-    if?: string
-  }
-
-  interface Workflow {
-    on?: Record<string, unknown>
-    jobs: Record<string, WorkflowJob>
-  }
-
-  function workflow(): Workflow {
-    return yaml.load(
-      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
-    ) as Workflow
-  }
-
-  /** `needs` is a scalar or a list in GitHub's schema; normalise to a set. */
-  function needs(jobId: string): string[] {
-    const value = workflow().jobs[jobId]?.needs
-    if (value === undefined) return []
-    return (Array.isArray(value) ? value : [value]).slice().sort()
-  }
-
-  /** Every job the job waits for, directly or through another job. */
-  function ancestors(jobId: string): string[] {
-    const seen = new Set<string>()
-    const visit = (id: string) => {
-      for (const need of needs(id)) {
-        if (seen.has(need)) continue
-        seen.add(need)
-        visit(need)
-      }
-    }
-    visit(jobId)
-    return [...seen].sort()
-  }
-
-  /**
-   * A failed need skips the dependent job. Only a status check function in the
-   * job's `if` makes GitHub run it anyway, so any of those here would let a red
-   * CMS publish an image.
-   */
-  function canRunAfterFailure(condition: string | undefined): boolean {
-    return /\b(?:always|failure|cancelled)\s*\(/.test(condition ?? "")
-  }
-
-  it("runs CMS acceptance beside verification, not after it", () => {
-    expect(ancestors("verify"), "verification waits for nothing").toEqual([])
-    expect(
-      ancestors("cms"),
-      "cms must not wait for verify: it reads no output of that job"
-    ).not.toContain("verify")
-  })
-
-  it("starts the image only after verification and CMS acceptance", () => {
-    expect(needs("image")).toEqual(["cms", "verify"])
-  })
-
-  it("keeps the image push-only and skipped when CMS fails", () => {
-    const job = workflow().jobs.image
-    expect(
-      job?.if,
-      "a push publishes one image; a pull request only verifies"
-    ).toBe("github.event_name == 'push'")
-    expect(
-      canRunAfterFailure(job?.if),
-      "a failed dependency must skip the image, never build it anyway"
-    ).toBe(false)
-    expect(
-      Object.keys(workflow().on ?? {}),
-      "pull requests still run the gate, where only the image is skipped"
-    ).toContain("pull_request")
-  })
-
-  it("keeps deploy behind the image without overriding a failed need", () => {
-    expect(needs("deploy")).toEqual(["image"])
-    expect(
-      canRunAfterFailure(workflow().jobs.deploy?.if),
-      "deploy must not run through a failed image"
-    ).toBe(false)
-  })
-})
-
-/**
  * Required aggregate check (#115).
  *
  * Branch protection names one status, not one job per suite: `CI required` is
@@ -3118,6 +3019,442 @@ describe("pinned runtime and base images (#111)", () => {
 })
 
 /**
+ * CI gate topology (#114).
+ *
+ * CMS acceptance runs beside verification, and only an image that passed both
+ * can be published. Two GitHub facts behind that shape cannot be executed by a
+ * local test: a job with no `needs` is queued as soon as the run starts, and a
+ * job whose dependency failed is skipped unless its `if` calls a status
+ * function — `always()`, `failure()` or `cancelled()` cause the job to
+ * continue; `success()` is the implicit default and does not override the
+ * skip. The remote run graph is the acceptance evidence; this guard parses
+ * `ci.yml` so the graph and those conditions cannot drift back to the serial
+ * topology.
+ */
+describe("CI gate topology (#114)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+
+  interface WorkflowJob {
+    needs?: string | string[]
+    if?: string
+  }
+
+  interface Workflow {
+    on?: Record<string, unknown>
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    ) as Workflow
+  }
+
+  /** `needs` is a scalar or a list in GitHub's schema; normalise to a set. */
+  function needs(jobId: string): string[] {
+    const value = workflow().jobs[jobId]?.needs
+    if (value === undefined) return []
+    return (Array.isArray(value) ? value : [value]).slice().sort()
+  }
+
+  /** Every job the job waits for, directly or through another job. */
+  function ancestors(jobId: string): string[] {
+    const seen = new Set<string>()
+    const visit = (id: string) => {
+      for (const need of needs(id)) {
+        if (seen.has(need)) continue
+        seen.add(need)
+        visit(need)
+      }
+    }
+    visit(jobId)
+    return [...seen].sort()
+  }
+
+  /**
+   * A failed need skips the dependent job. Only a status check function in the
+   * job's `if` makes GitHub run it anyway, so any of those here would let a red
+   * CMS publish an image.
+   */
+  function canRunAfterFailure(condition: string | undefined): boolean {
+    return /\b(?:always|failure|cancelled)\s*\(/.test(condition ?? "")
+  }
+
+  it("runs CMS acceptance beside verification, not after it", () => {
+    expect(ancestors("verify"), "verification waits for nothing").toEqual([])
+    expect(
+      ancestors("cms"),
+      "cms must not wait for verify: it reads no output of that job"
+    ).not.toContain("verify")
+  })
+
+  it("starts the image only after verification and CMS acceptance", () => {
+    expect(needs("image")).toEqual(["cms", "verify"])
+  })
+
+  it("keeps the image push-only and skipped when CMS fails", () => {
+    const job = workflow().jobs.image
+    expect(
+      job?.if,
+      "a push publishes one image; a pull request only verifies"
+    ).toBe("github.event_name == 'push'")
+    expect(
+      canRunAfterFailure(job?.if),
+      "a failed dependency must skip the image, never build it anyway"
+    ).toBe(false)
+    expect(
+      Object.keys(workflow().on ?? {}),
+      "pull requests still run the gate, where only the image is skipped"
+    ).toContain("pull_request")
+  })
+
+  it("keeps deploy behind the image without overriding a failed need", () => {
+    expect(needs("deploy")).toEqual(["image"])
+    expect(
+      canRunAfterFailure(workflow().jobs.deploy?.if),
+      "deploy must not run through a failed image"
+    ).toBe(false)
+  })
+})
+
+/**
+ * Image supply chain evidence (#125).
+ *
+ * No served document can prove that the pushed image carries an SBOM and a
+ * signed attestation, so the proof is the workflow plus the registry commands
+ * that read the evidence back. This guard fails when:
+ *
+ *  - the build stops emitting the SBOM or the provenance (`sbom`/`provenance`);
+ *  - the build step stops exposing its digest, or a later step stops using it;
+ *  - the digest stops being signed into a GitHub artifact attestation;
+ *  - the verification step (`imagetools inspect` + `gh attestation verify`) or
+ *    its job-summary record disappears;
+ *  - a second, mutable tag is added to the pushed image.
+ *
+ * The checks run through a pure `auditImageSupplyChain` so they are exercised
+ * against mutated copies of the real `ci.yml`. A guard that only reads the
+ * current file cannot prove it would catch a regression ("#104: a control that
+ * cannot fail is documentation").
+ */
+describe("image supply chain (#125)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const SHA_TAG = "${{ env.IMAGE }}:${{ github.sha }}"
+
+  interface CiStep {
+    id?: string
+    name?: string
+    uses?: string
+    run?: string
+    env?: Record<string, string>
+    with?: Record<string, unknown>
+  }
+
+  interface CiJob {
+    permissions?: Record<string, string>
+    steps?: CiStep[]
+  }
+
+  interface CiWorkflow {
+    jobs?: Record<string, CiJob>
+  }
+
+  function imageWorkflowText(): string {
+    return readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+  }
+
+  function buildStep(job: CiJob): CiStep {
+    const step = job.steps?.find((candidate) =>
+      candidate.uses?.startsWith("docker/build-push-action@")
+    )
+    if (!step) throw new Error("the image build step is missing")
+    return step
+  }
+
+  function verificationStep(job: CiJob): CiStep {
+    const step = job.steps?.find((candidate) =>
+      candidate.run?.includes("gh attestation verify")
+    )
+    if (!step) throw new Error("the attestation verification step is missing")
+    return step
+  }
+
+  /**
+   * Everything the image job must keep, as human-readable failures. Pure over
+   * the YAML text so the mutation test below can run it on fixtures.
+   */
+  function auditImageSupplyChain(text: string): string[] {
+    const workflow = yaml.load(text) as CiWorkflow
+    const job = workflow?.jobs?.image
+    if (!job) return ["ci.yml must keep the image job"]
+
+    const findings: string[] = []
+    const steps = job.steps ?? []
+
+    // The attestation is signed with the job's OIDC identity and stored in the
+    // repository's attestation store; push-to-registry also writes it beside
+    // the image. Anything beyond these four permissions is scope creep.
+    const requiredPermissions: Record<string, string> = {
+      contents: "read",
+      packages: "write",
+      "id-token": "write",
+      attestations: "write",
+    }
+    for (const [name, value] of Object.entries(requiredPermissions)) {
+      if (job.permissions?.[name] !== value) {
+        findings.push(`the image job must grant ${name}: ${value}`)
+      }
+    }
+    for (const name of Object.keys(job.permissions ?? {})) {
+      if (!(name in requiredPermissions)) {
+        findings.push(`the image job must not grant ${name}`)
+      }
+    }
+
+    const build = steps.find((step) =>
+      step.uses?.startsWith("docker/build-push-action@")
+    )
+    if (!build) {
+      findings.push("the image build step is missing")
+    } else {
+      if (typeof build.id !== "string" || build.id.length === 0) {
+        findings.push(
+          "the image build step must have an id so the digest output is addressable"
+        )
+      }
+      if (build.with?.push !== true) {
+        findings.push("the image build must push to the registry (push: true)")
+      }
+      if (build.with?.sbom !== true) {
+        findings.push("the image build must emit an SBOM (sbom: true)")
+      }
+      if (build.with?.provenance !== true) {
+        findings.push(
+          "the image build must attach provenance (provenance: true)"
+        )
+      }
+
+      const tags = build.with?.tags
+      if (typeof tags !== "string") {
+        findings.push("the image build must declare its one immutable tag")
+      } else {
+        const pushed = tags
+          .split(/[,\n]/)
+          .map((tag) => tag.trim())
+          .filter((tag) => tag.length > 0)
+        if (pushed.length !== 1 || pushed[0] !== SHA_TAG) {
+          findings.push(
+            `the image build must push exactly one tag, ${SHA_TAG}; found ${
+              pushed.join(", ") || "none"
+            }`
+          )
+        }
+      }
+    }
+
+    // The build step owns the digest; every later consumer must read it from
+    // there rather than recompute a tag.
+    const digestExpression =
+      typeof build?.id === "string"
+        ? "${{ steps." + build.id + ".outputs.digest }}"
+        : undefined
+
+    const attest = steps.find((step) => step.uses?.startsWith("actions/attest"))
+    if (!attest) {
+      findings.push(
+        "the digest must be signed into a GitHub artifact attestation (actions/attest)"
+      )
+    } else {
+      if (attest.with?.["subject-name"] !== "${{ env.IMAGE }}") {
+        findings.push("the attestation must name the pushed image")
+      }
+      if (
+        digestExpression === undefined ||
+        attest.with?.["subject-digest"] !== digestExpression
+      ) {
+        findings.push("the attestation must use the build step's digest output")
+      }
+      if (attest.with?.["push-to-registry"] !== true) {
+        findings.push(
+          "the attestation must be pushed to the registry (push-to-registry: true)"
+        )
+      }
+    }
+
+    const verify = steps.find((step) =>
+      step.run?.includes("gh attestation verify")
+    )
+    if (!verify || typeof verify.run !== "string") {
+      findings.push("the attestation verification step is missing")
+    } else {
+      const script = verify.run
+      if (!script.includes("docker buildx imagetools inspect")) {
+        findings.push("the verification must show the SBOM exists")
+      }
+      if (!script.includes("json .SBOM")) {
+        findings.push("the verification must read the SBOM attestation")
+      }
+      if (!script.includes("oci://")) {
+        findings.push("gh attestation verify must read the image over oci://")
+      }
+      if (!script.includes('--repo "${GITHUB_REPOSITORY}"')) {
+        findings.push("gh attestation verify must be scoped to this repository")
+      }
+      if (
+        digestExpression === undefined ||
+        !script.includes(digestExpression)
+      ) {
+        findings.push(
+          "the verification must use the build step's digest output"
+        )
+      }
+      if (!script.includes("@${digest}")) {
+        findings.push(
+          "the verification must address the image by digest, never by tag"
+        )
+      }
+      if (!script.includes("GITHUB_STEP_SUMMARY")) {
+        findings.push(
+          "the verification results must be recorded in the job summary"
+        )
+      }
+      // A command that runs but cannot fail is documentation, not a control.
+      if (!script.includes("if ! grep -q '\"SPDXID\"'")) {
+        findings.push("a missing SBOM must fail the verification step")
+      }
+      if (!script.includes('if ! attestation="$(gh attestation verify')) {
+        findings.push("a failed attestation verification must fail the step")
+      }
+      if (!script.includes('echo "### Attestation"')) {
+        findings.push(
+          'the job summary must record the results under "Attestation"'
+        )
+      }
+      if (verify.env?.GH_TOKEN !== "${{ secrets.GITHUB_TOKEN }}") {
+        findings.push("gh attestation verify needs GH_TOKEN")
+      }
+    }
+
+    return findings
+  }
+
+  /** Parse the real workflow, apply one regression, and serialise it back. */
+  function mutated(mutator: (job: CiJob) => void): string {
+    const workflow = yaml.load(imageWorkflowText()) as CiWorkflow
+    const job = workflow.jobs?.image
+    if (!job) throw new Error("ci.yml must keep the image job")
+    mutator(job)
+    return yaml.dump(workflow)
+  }
+
+  it("attaches an SBOM, provenance and a digest-pinned attestation to the image", () => {
+    expect(
+      auditImageSupplyChain(imageWorkflowText()),
+      "the image job must keep the #125 supply-chain evidence"
+    ).toEqual([])
+  })
+
+  it("fails on a mutation of every property it exists to protect", () => {
+    const cases: Array<{
+      label: string
+      expected: string
+      mutate: (job: CiJob) => void
+    }> = [
+      {
+        label: "SBOM removed",
+        expected: "emit an SBOM",
+        mutate: (job) => {
+          delete buildStep(job).with?.sbom
+        },
+      },
+      {
+        label: "provenance removed",
+        expected: "attach provenance",
+        mutate: (job) => {
+          delete buildStep(job).with?.provenance
+        },
+      },
+      {
+        label: "build id removed",
+        expected: "must have an id",
+        mutate: (job) => {
+          delete buildStep(job).id
+        },
+      },
+      {
+        label: "digest output not used",
+        expected: "the verification must use the build step's digest",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(
+            "${{ steps.build.outputs.digest }}",
+            "${{ steps.build.outputs.imageid }}"
+          )
+        },
+      },
+      {
+        label: "verification removed",
+        expected: "the attestation verification step is missing",
+        mutate: (job) => {
+          job.steps = job.steps?.filter(
+            (step) => !step.run?.includes("gh attestation verify")
+          )
+        },
+      },
+      {
+        label: "failed attestation swallowed",
+        expected: "a failed attestation verification must fail the step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(
+            'if ! attestation="$(gh attestation verify',
+            'attestation="$(gh attestation verify'
+          )
+        },
+      },
+      {
+        label: "missing SBOM swallowed",
+        expected: "a missing SBOM must fail the verification step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(`if ! grep -q '"SPDXID"'`, `if true`)
+        },
+      },
+      {
+        label: "second tag added",
+        expected: "exactly one tag",
+        mutate: (job) => {
+          buildStep(job).with!.tags =
+            `${SHA_TAG},ghcr.io/example/website:latest`
+        },
+      },
+      {
+        label: "attestation step removed",
+        expected: "GitHub artifact attestation",
+        mutate: (job) => {
+          job.steps = job.steps?.filter(
+            (step) => !step.uses?.startsWith("actions/attest")
+          )
+        },
+      },
+      {
+        label: "id-token permission removed",
+        expected: "grant id-token: write",
+        mutate: (job) => {
+          delete job.permissions?.["id-token"]
+        },
+      },
+    ]
+
+    for (const { label, expected, mutate } of cases) {
+      const findings = auditImageSupplyChain(mutated(mutate))
+      expect(findings, `${label}: the guard must fail`).toContainEqual(
+        expect.stringContaining(expected)
+      )
+    }
+  })
+})
+
+/**
  * Repository security automation evidence (#113).
  *
  * CodeQL default setup, Dependabot alerts and secret scanning are GitHub
@@ -3188,5 +3525,463 @@ describe("repository security automation evidence (#113)", () => {
     // gh api responses carry no token; a copied Authorization header would.
     expect(evidence).not.toMatch(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/)
     expect(evidence).not.toMatch(/\bAuthorization:\s*(?:Bearer|token)\s+\S+/i)
+  })
+})
+
+/**
+ * Scheduled image and posture scan (#124).
+ *
+ * Trivy and OpenSSF Scorecard are report-only for thirty days, so the merge
+ * gate must never depend on this workflow: it has no push/pull_request trigger
+ * and CI does not reference it. The scan target must be an immutable digest,
+ * never the mutable sha tag the image job pushes. These are workflow YAML
+ * semantics, not application behaviour, so the guard parses the file and checks
+ * structure. `structuralViolations` returns readable violations instead of
+ * asserting inline, which lets the mutation test prove the guard can fail on a
+ * deliberately broken fixture ("a control that cannot fail is documentation").
+ */
+describe("scheduled image and posture scan (#124)", () => {
+  const SCAN_WORKFLOW = path.join(".github", "workflows", "security-scan.yml")
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const EVIDENCE = path.join(
+    "docs",
+    "security",
+    "evidence",
+    "2026-12-13-scheduled-image-scan.md"
+  )
+  const REPORT_ONLY_END = "2027-01-12"
+  const TRIVY = "aquasecurity/trivy-action@"
+  const SCORECARD = "ossf/scorecard-action@"
+  const SARIF_UPLOAD = "github/codeql-action/upload-sarif@"
+  const ARTIFACT_UPLOAD = "actions/upload-artifact@"
+
+  interface WorkflowStep {
+    name?: string
+    id?: string
+    uses?: string
+    run?: string
+    if?: string
+    with?: Record<string, unknown>
+  }
+
+  interface WorkflowJob {
+    permissions?: Record<string, string>
+    needs?: string | string[]
+    env?: Record<string, unknown>
+    services?: unknown
+    container?: unknown
+    steps?: WorkflowStep[]
+  }
+
+  interface WorkflowTrigger {
+    schedule?: Array<{ cron?: string }>
+    workflow_dispatch?: { inputs?: Record<string, unknown> } | null
+    push?: unknown
+    pull_request?: unknown
+  }
+
+  interface Workflow {
+    name?: string
+    on?: WorkflowTrigger
+    permissions?: Record<string, string>
+    env?: Record<string, unknown>
+    defaults?: unknown
+    jobs?: Record<string, WorkflowJob>
+  }
+
+  function scanText(): string {
+    return readFileSync(path.join(ROOT, SCAN_WORKFLOW), "utf8")
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(scanText()) as Workflow
+  }
+
+  /** Five-field cron with a fixed weekday and no day-of-month/month pinning. */
+  function isWeeklyCron(cron: string): boolean {
+    const fields = cron.trim().split(/\s+/)
+    if (fields.length !== 5) return false
+    const [, , dayOfMonth, month, dayOfWeek] = fields
+    return (
+      /^\d+$/.test(fields[0]) &&
+      /^\d+$/.test(fields[1]) &&
+      dayOfMonth === "*" &&
+      month === "*" &&
+      /^[0-7](?:,[0-7])*$/.test(dayOfWeek)
+    )
+  }
+
+  function hasPermission(
+    job: WorkflowJob,
+    name: string,
+    level: string
+  ): boolean {
+    return job.permissions?.[name] === level
+  }
+
+  /**
+   * Every structural promise of ticket #124, as violations. Empty means the
+   * workflow still does what the ticket says; a mutation must make this
+   * non-empty, which is what the next test proves.
+   */
+  function structuralViolations(candidate: Workflow): string[] {
+    const violations: string[] = []
+    const triggers = candidate.on ?? {}
+
+    const schedule = triggers.schedule
+    if (!Array.isArray(schedule) || schedule.length === 0) {
+      violations.push("trigger: a weekly schedule must remain")
+    } else {
+      const crons = schedule
+        .map((entry) => entry?.cron)
+        .filter((cron): cron is string => typeof cron === "string")
+      if (crons.length !== schedule.length) {
+        violations.push("trigger: every schedule entry needs a cron expression")
+      } else if (!crons.some(isWeeklyCron)) {
+        violations.push(
+          "trigger: the schedule must stay weekly (fixed weekday, no month or day-of-month pinning)"
+        )
+      }
+    }
+
+    if (!triggers.workflow_dispatch) {
+      violations.push("trigger: workflow_dispatch must remain available")
+    } else if (
+      !triggers.workflow_dispatch.inputs ||
+      !("image_tag" in triggers.workflow_dispatch.inputs)
+    ) {
+      violations.push("trigger: workflow_dispatch must expose the image_tag input")
+    }
+
+    for (const forbidden of ["push", "pull_request"]) {
+      if (forbidden in triggers) {
+        violations.push(
+          `trigger: ${forbidden} would turn a scheduled report into a merge check`
+        )
+      }
+    }
+
+    // Scorecard v2 forbids top-level writes, env and defaults; writes belong to
+    // the one job that needs them.
+    const workflowWrites = Object.entries(candidate.permissions ?? {}).filter(
+      ([, level]) => level === "write"
+    )
+    if (workflowWrites.length > 0) {
+      violations.push(
+        `permissions: ${workflowWrites
+          .map(([name]) => name)
+          .join(", ")} must not be granted at workflow level (Scorecard restriction)`
+      )
+    }
+    if (candidate.env) {
+      violations.push("scorecard: the workflow must not declare top-level env")
+    }
+    if (candidate.defaults) {
+      violations.push("scorecard: the workflow must not declare top-level defaults")
+    }
+
+    const jobs = candidate.jobs ?? {}
+    const imageJob = jobs["image-scan"]
+    const scorecardJob = jobs.scorecard
+    if (!imageJob) violations.push("jobs: the image-scan job must remain")
+    if (!scorecardJob) violations.push("jobs: the scorecard job must remain")
+    const unexpected = Object.keys(jobs).filter(
+      (name) => !["image-scan", "scorecard"].includes(name)
+    )
+    if (unexpected.length > 0) {
+      violations.push(
+        `jobs: no extra job (${unexpected.join(", ")}) may join the scheduled scan`
+      )
+    }
+
+    if (imageJob) {
+      if (
+        !hasPermission(imageJob, "contents", "read") ||
+        !hasPermission(imageJob, "packages", "read") ||
+        !hasPermission(imageJob, "security-events", "write")
+      ) {
+        violations.push(
+          "permissions: image-scan needs exactly contents: read, packages: read, security-events: write"
+        )
+      }
+      if (hasPermission(imageJob, "id-token", "write")) {
+        violations.push(
+          "permissions: id-token: write belongs to the Scorecard job only"
+        )
+      }
+      if (imageJob.needs) {
+        violations.push(
+          "merge gate: image-scan must not need a CI job; the scan is independent"
+        )
+      }
+
+      const steps = imageJob.steps ?? []
+      const trivySteps = steps.filter(
+        (step) => step.uses?.startsWith(TRIVY) === true
+      )
+      if (trivySteps.length === 0) {
+        violations.push("trivy: at least one pinned aquasecurity/trivy-action step must remain")
+      }
+
+      for (const [index, step] of trivySteps.entries()) {
+        const label = step.name ?? `trivy step ${index + 1}`
+        const inputs = step.with ?? {}
+        if (String(inputs["exit-code"]) !== "0") {
+          violations.push(
+            `trivy: ${label} must stay report-only while the window is open (exit-code: "0")`
+          )
+        }
+        const severity = String(inputs.severity ?? "")
+        if (!/(?:^|,)HIGH(?:,|$)/.test(severity) || !/(?:^|,)CRITICAL(?:,|$)/.test(severity)) {
+          violations.push(`trivy: ${label} must scan HIGH,CRITICAL`)
+        }
+
+        // The target must come from the resolution step's digest output, not
+        // from a tag expression a mutable image could satisfy.
+        const reference = String(inputs["image-ref"] ?? "")
+        const output = reference.match(
+          /^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}$/
+        )
+        if (!output) {
+          violations.push(
+            `trivy: ${label} must scan a digest-pinned ref from the resolution step, not a mutable tag`
+          )
+          continue
+        }
+        const source = steps.find((candidateStep) => candidateStep.id === output[1])
+        const script = source?.run ?? ""
+        if (!script.includes("docker buildx imagetools inspect")) {
+          violations.push(
+            "digest: the image reference must be resolved with `docker buildx imagetools inspect`"
+          )
+        }
+        if (!script.includes("commits/main")) {
+          violations.push(
+            "digest: the default commit sha must come from the main HEAD API"
+          )
+        }
+        if (!script.includes("@${digest}") || !script.includes("sha256:")) {
+          violations.push(
+            "digest: the scan target must be ghcr.io/<repo>@sha256:<digest>, never a tag"
+          )
+        }
+      }
+
+      const trivyOutputs = trivySteps
+        .map((step) => String(step.with?.output ?? ""))
+        .filter((output) => output.length > 0)
+      if (trivyOutputs.length === 0) {
+        violations.push("trivy: a report file must be written for the artifact")
+      }
+      const artifactPaths = steps
+        .filter((step) => step.uses?.startsWith(ARTIFACT_UPLOAD) === true)
+        .map((step) => String(step.with?.path ?? ""))
+        .join("\n")
+      for (const output of trivyOutputs) {
+        if (!artifactPaths.includes(output)) {
+          violations.push(
+            `artifact: ${output} must be uploaded, not only logged`
+          )
+        }
+      }
+      if (
+        trivySteps.some((step) => step.with?.format === "sarif") &&
+        !steps.some((step) => step.uses?.startsWith(SARIF_UPLOAD) === true)
+      ) {
+        violations.push(
+          "trivy: a SARIF report must be uploaded to code scanning or not produced"
+        )
+      }
+    }
+
+    if (scorecardJob) {
+      if (
+        !hasPermission(scorecardJob, "contents", "read") ||
+        !hasPermission(scorecardJob, "security-events", "write") ||
+        !hasPermission(scorecardJob, "id-token", "write")
+      ) {
+        violations.push(
+          "permissions: scorecard needs contents: read, security-events: write and id-token: write"
+        )
+      }
+      if (
+        hasPermission(scorecardJob, "packages", "write") ||
+        hasPermission(scorecardJob, "contents", "write")
+      ) {
+        violations.push("permissions: the scorecard job must stay read-only")
+      }
+      if (scorecardJob.needs) {
+        violations.push(
+          "merge gate: scorecard must not need a CI job; the posture report is independent"
+        )
+      }
+      // Scorecard v2 refuses job-level env, containers and services.
+      if (scorecardJob.env) {
+        violations.push("scorecard: the job must not declare env (action restriction)")
+      }
+      if (scorecardJob.services || scorecardJob.container) {
+        violations.push(
+          "scorecard: the job must not declare services or a container (action restriction)"
+        )
+      }
+
+      const steps = scorecardJob.steps ?? []
+      const scorecardStep = steps.find(
+        (step) => step.uses?.startsWith(SCORECARD) === true
+      )
+      if (!scorecardStep) {
+        violations.push("scorecard: a pinned ossf/scorecard-action step must remain")
+      } else {
+        if (scorecardStep.with?.publish_results !== true) {
+          violations.push("scorecard: publish_results must stay true")
+        }
+        if (scorecardStep.with?.results_format !== "sarif") {
+          violations.push("scorecard: results_format must stay sarif")
+        }
+        if (String(scorecardStep.with?.results_file ?? "").length === 0) {
+          violations.push("scorecard: results_file must be written for the artifact")
+        }
+      }
+      if (!steps.some((step) => step.uses?.startsWith(SARIF_UPLOAD) === true)) {
+        violations.push("scorecard: the SARIF result must be uploaded")
+      }
+      if (!steps.some((step) => step.uses?.startsWith(ARTIFACT_UPLOAD) === true)) {
+        violations.push("scorecard: the SARIF result must be kept as an artifact")
+      }
+    }
+
+    return violations
+  }
+
+  it("keeps the scan scheduled, digest-pinned and report-only", () => {
+    const violations = structuralViolations(workflow())
+    expect(
+      violations,
+      "the scheduled scan must keep every structural promise of #124"
+    ).toEqual([])
+  })
+
+  it("records the thirty-day report-only window", () => {
+    expect(
+      scanText(),
+      "the workflow comment must record the report-only end date"
+    ).toContain(REPORT_ONLY_END)
+    expect(scanText(), "the workflow must name its ticket").toContain("#124")
+    expect(
+      existsSync(path.join(ROOT, EVIDENCE)),
+      "the report-only window needs a dated evidence note"
+    ).toBe(true)
+    const evidence = readFileSync(path.join(ROOT, EVIDENCE), "utf8")
+    expect(evidence).toContain(REPORT_ONLY_END)
+    expect(evidence).toContain("security-scan.yml")
+    expect(
+      evidence,
+      "the note must state that no image means no first real scan"
+    ).toMatch(/cannot run until|no image exists|first real scan/i)
+  })
+
+  it("stays out of the merge gate", () => {
+    const ci = readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    expect(
+      ci,
+      "ci.yml must not reference the scheduled scan: it cannot block a merge"
+    ).not.toMatch(/security-scan|scorecard|trivy/i)
+  })
+
+  it("fails on a deliberately mutated fixture", () => {
+    const mutations: Array<{
+      label: string
+      expected: string
+      mutate: (candidate: Workflow) => void
+    }> = [
+      {
+        label: "schedule removed",
+        expected: "weekly schedule",
+        mutate: (candidate) => {
+          delete candidate.on?.schedule
+        },
+      },
+      {
+        label: "workflow_dispatch removed",
+        expected: "workflow_dispatch",
+        mutate: (candidate) => {
+          delete candidate.on?.workflow_dispatch
+        },
+      },
+      {
+        label: "pull_request trigger added",
+        expected: "pull_request",
+        mutate: (candidate) => {
+          candidate.on!.pull_request = {}
+        },
+      },
+      {
+        label: "trivy made blocking",
+        expected: "exit-code",
+        mutate: (candidate) => {
+          const trivy = candidate.jobs?.["image-scan"]?.steps?.find((step) =>
+            step.uses?.startsWith(TRIVY)
+          )
+          if (!trivy) throw new Error("the fixture needs a Trivy step")
+          trivy.with = { ...trivy.with, "exit-code": "1" }
+        },
+      },
+      {
+        label: "digest target replaced by a mutable tag",
+        expected: "mutable tag",
+        mutate: (candidate) => {
+          const trivy = candidate.jobs?.["image-scan"]?.steps?.find((step) =>
+            step.uses?.startsWith(TRIVY)
+          )
+          if (!trivy) throw new Error("the fixture needs a Trivy step")
+          trivy.with = {
+            ...trivy.with,
+            "image-ref": "ghcr.io/${{ github.repository }}:${{ github.sha }}",
+          }
+        },
+      },
+      {
+        label: "scorecard publication removed",
+        expected: "publish_results",
+        mutate: (candidate) => {
+          const scorecard = candidate.jobs?.scorecard?.steps?.find((step) =>
+            step.uses?.startsWith(SCORECARD)
+          )
+          if (!scorecard) throw new Error("the fixture needs a Scorecard step")
+          scorecard.with = { ...scorecard.with, publish_results: false }
+        },
+      },
+      {
+        label: "workflow-level write permission added",
+        expected: "workflow level",
+        mutate: (candidate) => {
+          candidate.permissions = {
+            ...candidate.permissions,
+            "security-events": "write",
+          }
+        },
+      },
+      {
+        label: "trivy report no longer uploaded",
+        expected: "artifact",
+        mutate: (candidate) => {
+          const steps = candidate.jobs?.["image-scan"]?.steps
+          if (!steps) throw new Error("the fixture needs the image-scan steps")
+          candidate.jobs!["image-scan"]!.steps = steps.filter(
+            (step) => step.uses?.startsWith(ARTIFACT_UPLOAD) !== true
+          )
+        },
+      },
+    ]
+
+    for (const { label, expected, mutate } of mutations) {
+      const candidate = structuredClone(workflow())
+      mutate(candidate)
+      const violations = structuralViolations(candidate)
+      expect(
+        violations.join("\n"),
+        `${label}: the guard must reject this fixture`
+      ).toContain(expected)
+    }
   })
 })
