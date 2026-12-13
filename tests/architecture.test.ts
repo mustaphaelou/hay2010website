@@ -4041,6 +4041,174 @@ describe("repository security automation evidence (#113)", () => {
 })
 
 /**
+ * Main branch ruleset evidence (#117).
+ *
+ * A ruleset is a repository setting: no served document can prove it exists,
+ * and `main` must never be force-pushed or deleted to test it. The
+ * repository-controlled proof is the dated evidence file under
+ * `docs/security/evidence/`, the API state it records, and the operational
+ * documents that must stop calling the gate an intent. The guard returns
+ * readable violations instead of asserting inline so the mutation test can
+ * prove it rejects a doctored file — "#104: a control that cannot fail is
+ * documentation".
+ */
+describe("main branch ruleset evidence (#117)", () => {
+  const EVIDENCE = path.join(
+    "docs",
+    "security",
+    "evidence",
+    "2026-12-13-main-ruleset.md"
+  )
+  const DEPLOY = path.join("docs", "ops", "deploy.md")
+  const PROGRAM = path.join("docs", "security", "security-program.md")
+  const CHECKLIST = path.join("docs", "security", "quarterly-checklist.md")
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  /**
+   * Every fact a reader needs to replay the change: the ruleset identity, its
+   * enforcement, each rule this ticket names, the bypass actor, and the calls
+   * that produced the state. A claim without the API state behind it is a plan.
+   */
+  const REQUIRED_FACTS: ReadonlyArray<readonly [string, string]> = [
+    ["the ticket date", "2026-12-13"],
+    ["the ruleset name", "Protect main"],
+    ["the ruleset id", "29416178"],
+    ["the enforcement state", '"enforcement": "active"'],
+    ["the required check context", '"context": "CI required"'],
+    [
+      "the up-to-date branch policy",
+      '"strict_required_status_checks_policy": true',
+    ],
+    ["deletion protection", '"type": "deletion"'],
+    ["force-push protection", '"type": "non_fast_forward"'],
+    ["linear history", '"type": "required_linear_history"'],
+    ["the pull-request rule", '"type": "pull_request"'],
+    ["zero required approvals", '"required_approving_review_count": 0'],
+    ["the bypass actor id", '"actor_id": 5'],
+    ["the bypass actor type", '"actor_type": "RepositoryRole"'],
+    ["the bypass mode", '"bypass_mode": "always"'],
+    ["the create call", "POST repos/mustaphaelou/hay2010website/rulesets"],
+    ["the ruleset list call", "GET repos/mustaphaelou/hay2010website/rulesets"],
+    [
+      "the branch-rules call",
+      "GET repos/mustaphaelou/hay2010website/rules/branches/main",
+    ],
+    ["the force-push refusal", "Cannot force-push to this branch"],
+    ["the deletion refusal", "Cannot delete this branch"],
+  ]
+
+  function rulesetEvidenceViolations(evidence: string): string[] {
+    const violations = REQUIRED_FACTS.filter(
+      ([, needle]) => !evidence.includes(needle)
+    ).map(([label]) => `missing ${label}`)
+
+    if (!/HTTP\/2\.0 (?:200|201|204|422)/.test(evidence)) {
+      violations.push("missing the HTTP status of a recorded call")
+    }
+    if (!/2026-12-13T\d{2}:\d{2}:\d{2}Z/.test(evidence)) {
+      violations.push("missing a UTC timestamp")
+    }
+    if (
+      /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/.test(
+        evidence
+      )
+    ) {
+      violations.push("records a credential-shaped value")
+    }
+    if (/\bAuthorization:\s*(?:Bearer|token)\s+\S+/i.test(evidence)) {
+      violations.push("records an Authorization header")
+    }
+    return violations
+  }
+
+  it("keeps a self-contained, replayable evidence file", () => {
+    expect(
+      existsSync(path.join(ROOT, EVIDENCE)),
+      "the ruleset evidence file must exist"
+    ).toBe(true)
+    expect(
+      rulesetEvidenceViolations(read(EVIDENCE)),
+      "the ruleset evidence must keep every recorded fact"
+    ).toEqual([])
+  })
+
+  it("rejects a doctored evidence file", () => {
+    const evidence = read(EVIDENCE)
+    const mutations: ReadonlyArray<
+      readonly [string, (text: string) => string, string]
+    > = [
+      [
+        "the required check renamed to the job id",
+        (text) => text.replace('"context": "CI required"', '"context": "required"'),
+        "the required check context",
+      ],
+      [
+        "enforcement switched off",
+        (text) => text.replace('"enforcement": "active"', '"enforcement": "disabled"'),
+        "the enforcement state",
+      ],
+      [
+        "the bypass actor narrowed away",
+        (text) => text.replace('"actor_id": 5', '"actor_id": 2'),
+        "the bypass actor id",
+      ],
+      [
+        "the force-push refusal dropped",
+        (text) => text.replaceAll("Cannot force-push to this branch", "force push refused"),
+        "the force-push refusal",
+      ],
+      [
+        "a token pasted into the record",
+        (text) => `${text}\nghp_${"a".repeat(36)}\n`,
+        "credential-shaped",
+      ],
+    ]
+
+    for (const [label, mutate, expected] of mutations) {
+      expect(
+        rulesetEvidenceViolations(mutate(evidence)).join("\n"),
+        `${label}: the guard must reject this file`
+      ).toContain(expected)
+    }
+  })
+
+  it("stops the deploy note calling the gate an intent", () => {
+    const deploy = read(DEPLOY)
+    expect(
+      deploy,
+      "docs/ops/deploy.md §1 must name the enforced ruleset"
+    ).toContain("Protect main")
+    expect(
+      deploy,
+      "docs/ops/deploy.md §1 must link the ruleset evidence"
+    ).toContain("2026-12-13-main-ruleset.md")
+    expect(
+      deploy,
+      "docs/ops/deploy.md §1 must not claim main has no ruleset"
+    ).not.toContain("has no ruleset")
+  })
+
+  it("marks #117 landed and links the evidence from the program docs", () => {
+    const program = read(PROGRAM)
+    expect(
+      program,
+      "the program note must link the ruleset evidence"
+    ).toContain("2026-12-13-main-ruleset.md")
+    expect(
+      program,
+      "the program note must record #117 as landed with a date"
+    ).toMatch(/\| #117 \|[^\n]*Landed 2026-12-13/)
+    expect(
+      read(CHECKLIST),
+      "the quarterly checklist must point at the ruleset evidence"
+    ).toContain("2026-12-13-main-ruleset.md")
+  })
+})
+
+/**
  * Scheduled image and posture scan (#124).
  *
  * Trivy and OpenSSF Scorecard are report-only for thirty days, so the merge

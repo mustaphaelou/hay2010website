@@ -48,6 +48,14 @@ The evidence, commands and sources are in
 This program is the answer to that evidence: one place that says what is
 enforced, what is verified, what reports, and what is still a plan.
 
+The merge-gate gap in the first bullet was closed on 2026-12-13: the
+`Protect main` ruleset (id `29416178`) requires `CI required` on an up-to-date
+branch, a pull request with zero required approvals, linear history, and no
+force push or deletion, with an audited administrator bypass. The API state, the
+probe refusals and the failing-pull-request observation are in
+[`docs/security/evidence/2026-12-13-main-ruleset.md`](evidence/2026-12-13-main-ruleset.md)
+(#117). The bullet is left as written because it is why this program exists.
+
 ---
 
 ## 2. Threat order
@@ -117,7 +125,7 @@ column says whether that is true today.
 | Application auth, sessions and roles | Payload access functions, session revocation, publication and rights gates | `collections/`, `access/`, `lib/content/`, `tests/cms/**` | Partly operating; session hardening #109 |
 | Browser surface | Header contract on document and static responses; CSP report-only then enforced | `proxy.ts`, `next.config.ts` | Planned #107/#108 |
 | Errors and logs | Stable error page; one JSON log line per event; no PII | `app/`, error boundary | Planned #110 |
-| Merge gate | One required check `CI required` aggregating verification and CMS acceptance; docs-only skips count as a pass; image requires both | `.github/workflows/ci.yml`, `main` ruleset | Planned #105, #114–#117 |
+| Merge gate | One required check `CI required` aggregating verification and CMS acceptance; docs-only skips count as a pass; image requires both; the `Protect main` ruleset enforces the check on an up-to-date branch | `.github/workflows/ci.yml`, `main` ruleset `Protect main` | **Enforced 2026-12-13** — job #115, ruleset #117 ([evidence](evidence/2026-12-13-main-ruleset.md)) |
 | Deploy and rollback | One queue, no push cancellation, served-version assertion, honest unconfigured state | `.github/workflows/ci.yml`, `rollback.yml` | Planned #118–#120 |
 | Dependencies and secrets | Runtime-reachable high/critical advisories block; gitleaks; dated waivers; grouped updates; CodeQL; secret scanning and push protection | CI, `.github/dependabot.yml`, register | Partly operating: #113 records CodeQL, Dependabot alerts/security updates and secret scanning/push protection; #121–#123 planned |
 | Image and build | Digest-pinned bases and pinned runtime; image scan; SBOM and attestation; bounded GHCR retention | `Dockerfile`, `docker-compose.yml`, workflows | Planned #111, #124–#126 |
@@ -185,7 +193,7 @@ signal that blocks is a gate. A signal that only turns green is neither.
 
 | Signal | Kind | Blocks what? | Where it lives | Status on 2026-12-13 |
 |---|---|---|---|---|
-| `CI required` aggregate: typecheck, lint, HTTP acceptance, CMS acceptance | **Gate** | A merge to `main` | `ci.yml` job + `main` ruleset | Planned #105, #114, #115, #117 |
+| `CI required` aggregate: typecheck, lint, HTTP acceptance, CMS acceptance | **Gate** | A merge to `main` | `ci.yml` job + `main` ruleset | **Enforced 2026-12-13** — job #115, `Protect main` ruleset #117 (id 29416178); [evidence](evidence/2026-12-13-main-ruleset.md) |
 | `image` job requires verification and CMS acceptance | **Gate** | Publishing an image | `ci.yml` | Planned #114 |
 | Deploy asserts `/api/health.version` equals the commit | **Gate** | A deploy reporting success | `ci.yml` deploy | Planned #119 |
 | Unconfigured deploy reports `skipped`; watchdog fails after its deadline | **Honest signal** | A false green deploy/backup | `ci.yml`, `backup.yml` | Planned #120 |
@@ -345,7 +353,7 @@ tickets. The checklist is deliberately not greener than the repository.
 | #114 | CMS acceptance in the gate and parallel to verification | Planned |
 | #115 | One required aggregate check named `CI required` | Planned |
 | #116 | Documentation-only pull requests skip heavy jobs without blocking | Planned |
-| #117 | `main` ruleset requiring `CI required` | Planned |
+| #117 | `main` ruleset requiring `CI required` | **Landed 2026-12-13**; `Protect main` (id 29416178), evidence recorded |
 | #118 | Deploy and rollback share one queue and never cancel | Planned |
 | #119 | Served-version assertion after deploy | Planned |
 | #120 | Unconfigured deploy and watchdog report honestly | Planned |
