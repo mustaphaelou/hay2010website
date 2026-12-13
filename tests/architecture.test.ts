@@ -1419,7 +1419,13 @@ describe("object storage architecture (ADR-0004)", () => {
     const template = readText(".env.example")
     expect(template, "the bucket name is decided").toMatch(/^S3_BUCKET=hay2010\s*$/m)
     expect(template).toMatch(
-      new RegExp(`^S3_PUBLIC_URL=${MEDIA_PUBLIC_ORIGIN}\\s*$`, "m")
+      new RegExp(
+        `^S3_PUBLIC_URL=${MEDIA_PUBLIC_ORIGIN.replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&"
+        )}\\s*$`,
+        "m"
+      )
     )
   })
 
