@@ -214,6 +214,9 @@ jobs:
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
+          # Storage records need `artifact-metadata: write` and an
+          # organisation-owned repository; this job grants neither.
+          create-storage-record: false
           push-to-registry: true
 
       # The acceptance criterion is that the evidence can be read back from the
