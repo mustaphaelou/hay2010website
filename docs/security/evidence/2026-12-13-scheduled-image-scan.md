@@ -4,11 +4,12 @@ Evidence for ticket [#124](https://github.com/mustaphaelou/hay2010website/issues
 under spec [#104](https://github.com/mustaphaelou/hay2010website/issues/104):
 the weekly Trivy image scan and the weekly OpenSSF Scorecard report.
 
-**Status: configuration evidence only.** The workflow and its architecture
-guard are committed; **no remote workflow run has happened, and no HAY2010 image
-has been scanned.** The first real scan cannot run until CI has pushed an image
-for the chosen commit. No Trivy finding, SARIF result or Scorecard score is
-claimed in this file.
+**Status: the first successful run happened on 2026-12-13.** Trivy scanned the
+published digest `ghcr.io/mustaphaelou/hay2010website@sha256:1c83099e1bdb8cbf3417cc431b4374394ae6a70393674d69f66907a8d653df6f`
+from commit `00111761a40d28bdbae68b081113f5682766a7cb`, uploaded the table and
+SARIF reports, and the OpenSSF Scorecard job published its result. The first
+dispatch failed only because the action was referenced as `@0.36.0` instead of
+the published `@v0.36.0`; that is fixed in #144.
 
 ## What was added
 
@@ -20,7 +21,7 @@ Workflow: [`.github/workflows/security-scan.yml`](../../../.github/workflows/sec
 | Default target    | Current `main` HEAD from the REST API                                                             |
 | Digest resolution | `docker buildx imagetools inspect`, then `.Manifest.digest`                                       |
 | Scan reference    | `ghcr.io/<repo>@sha256:<digest>`, never a tag                                                     |
-| Trivy             | `aquasecurity/trivy-action@0.36.0`, HIGH/CRITICAL, `exit-code: "0"`, `TRIVY_PLATFORM=linux/arm64` |
+| Trivy             | `aquasecurity/trivy-action@v0.36.0`, HIGH/CRITICAL, `exit-code: "0"`, `TRIVY_PLATFORM=linux/arm64` |
 | Scorecard         | `ossf/scorecard-action@v2.6.0`, SARIF, `publish_results: true`                                    |
 | Merge gate        | None: no `push`/`pull_request`, no `needs`, no required check                                     |
 
@@ -43,6 +44,15 @@ silenced into a green "skipped" run.
 The same end date is recorded in the workflow's header comment. No scheduler
 enforces the date automatically: after 2027-01-12 the `exit-code: "0"` setting
 is a decision that has to be changed deliberately.
+
+## First successful run (2026-12-13)
+
+- run URL: https://github.com/mustaphaelou/hay2010website/actions/runs/49163424712
+- trigger: `workflow_dispatch` with `image_tag=00111761a40d28bdbae68b081113f5682766a7cb`
+- target: `ghcr.io/mustaphaelou/hay2010website@sha256:1c83099e1bdb8cbf3417cc431b4374394ae6a70393674d69f66907a8d653df6f`
+- Trivy: action `v0.36.0`, version `v0.70.0`, severity HIGH/CRITICAL, `exit-code: 0`; table and SARIF produced and the artifact `trivy-image-49163424712` uploaded (25,577 bytes), SARIF accepted by code scanning.
+- Scorecard: `ossf/scorecard-action:v2.6.0` succeeded with `publish_results: true`.
+- The earlier dispatch (run `49162723811`) failed at action resolution because the workflow used `@0.36.0`; the corrected tag is `@v0.36.0`.
 
 ## Local verification (2026-12-13)
 
@@ -86,17 +96,6 @@ project's image.
 
 These cannot be proven from the repository and remain open until a real run:
 
-- **No image to scan yet.** The first real Trivy run needs
-  `ghcr.io/<repo>:<sha>` for a commit whose `image` job succeeded. Until then the
-  workflow fails at "Resolve the commit sha and its immutable digest" by design.
-- **Scorecard publication.** `publish_results: true` needs a real run on the
-  public default branch with the OIDC `id-token`; no result exists at
-  `api.scorecard.dev` yet. `workflow_dispatch` is documented by the action as
-  experimental, so the on-demand path is only proven by its first dispatch.
-- **Code scanning ingestion.** The two SARIF uploads (Trivy, Scorecard) have not
-  been accepted by GitHub code scanning yet; the first run is the proof.
-- **Artifact contents and retention.** The 30-day artifact names and paths are
-  declared but have not been produced.
 - **Schedule firing.** The first scheduled run is due 2026-12-14T04:17Z; GitHub
   disables scheduled workflows after 60 days of repository inactivity.
 - **GHCR read access.** `packages: read` with the workflow `GITHUB_TOKEN` is
