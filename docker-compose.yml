@@ -69,6 +69,22 @@ services:
       hay2010-postgres:
         condition: service_healthy
     restart: unless-stopped
+    # Hardening (#112): the runner stage already runs as the non-root `nextjs`
+    # user, and Compose removes every remaining Linux capability as well as the
+    # setuid path back to root. One CPU and 1 GiB are the bound for the minimum
+    # 2 vCPU / 4 GB host in docs/hosting/deployment-decision.md §3.2: a Next
+    # server fits, while a runaway release cannot starve Postgres or Coolify.
+    # These are non-swarm Compose keys (not `deploy.resources`), so they resolve
+    # on the Compose deployment path. No read-only root filesystem: #104 defers
+    # it until it has been tested on staging. Postgres is left with its image
+    # defaults because its entrypoint uses setuid to become the postgres user,
+    # which `cap_drop: ALL` would remove.
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    cpus: 1.0
+    mem_limit: 1g
     # No healthcheck override: the runner stage's own HEALTHCHECK probes
     # /api/health, including the live `SELECT 1` against Postgres.
 
@@ -108,6 +124,14 @@ services:
       hay2010-postgres:
         condition: service_healthy
     restart: "no"
+    # Same bounds as `web` (#112): the migrator runs the same Payload config and
+    # must not be able to exhaust the host while a deploy waits on it.
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    cpus: 1.0
+    mem_limit: 1g
 
   # Optional public entry point for a bare-VPS deployment (`--profile public`).
   #

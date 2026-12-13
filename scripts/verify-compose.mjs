@@ -187,6 +187,29 @@ function probeWeb(expression) {
 }
 
 /**
+ * Read the effective HostConfig of a running service container (#112).
+ *
+ * `docker compose config` proves the YAML resolves; `docker inspect` proves the
+ * daemon actually applied the drop and the limits to the booted container.
+ * @param {string} service
+ */
+function inspectHostConfig(service) {
+  const id = mustPass(
+    path.join(tmp, "live.env"),
+    ["ps", "-q", service],
+    `locate the ${service} container`
+  )
+  if (!id) fail(`${service} has no running container`)
+  return JSON.parse(
+    execFileSync(
+      "docker",
+      ["inspect", "--format", "{{json .HostConfig}}", id],
+      { encoding: "utf8" }
+    )
+  )
+}
+
+/**
  * Poll a node probe inside the web container until it answers.
  *
  * The live stack starts `web` *before* migrations on purpose, so the first
@@ -344,6 +367,30 @@ function verifyConfig() {
     "web exposes only the internal port 3000"
   )
 
+  // #112: hardening must survive Compose resolution, not just exist in the
+  // YAML. `config --format json` reports the effective values (memory in bytes,
+  // CPU as a number), which is what the daemon receives on the Compose path.
+  for (const name of ["web", "migrator"]) {
+    const service = services[name]
+    check(
+      JSON.stringify(service.cap_drop ?? []) === '["ALL"]',
+      `${name} resolves with every Linux capability dropped`
+    )
+    check(
+      (service.security_opt ?? []).includes("no-new-privileges:true"),
+      `${name} resolves with no-new-privileges:true`
+    )
+    check(
+      Number(service.cpus) >= 0.25 && Number(service.cpus) <= 2,
+      `${name} resolves a CPU limit between 0.25 and 2 cores`
+    )
+    check(
+      Number(service.mem_limit) >= 256 * 1024 ** 2 &&
+        Number(service.mem_limit) <= 2 * 1024 ** 3,
+      `${name} resolves a memory limit between 256 MiB and 2 GiB`
+    )
+  }
+
   const proxyPorts = publicProfiled.services?.proxy?.ports ?? []
   const publishes = (published, target, protocol = "tcp") =>
     proxyPorts.some(
@@ -449,6 +496,26 @@ function verifyLive(env) {
     // It was started before the migrator on purpose, so it may already have
     // been marked unhealthy; keep waiting instead of aborting.
     waitHealthy("web", { tolerateUnhealthy: true })
+
+    // #112: prove the daemon applied the hardening to the booted container, not
+    // merely that Compose resolved it.
+    const webHost = inspectHostConfig("web")
+    check(
+      (webHost.CapDrop ?? []).join(",") === "ALL",
+      "the running web container drops every Linux capability"
+    )
+    check(
+      (webHost.SecurityOpt ?? []).includes("no-new-privileges:true"),
+      "the running web container forbids privilege escalation"
+    )
+    check(
+      webHost.Memory >= 256 * 1024 ** 2 && webHost.Memory <= 2 * 1024 ** 3,
+      "the running web container carries a memory limit"
+    )
+    check(
+      webHost.NanoCpus >= 0.25e9 && webHost.NanoCpus <= 2e9,
+      "the running web container carries a CPU limit"
+    )
 
     const health = JSON.parse(
       probeWebEventually(env, HEALTH_PROBE, "migrated stack")
