@@ -2645,6 +2645,343 @@ describe("CI gate topology (#114)", () => {
 })
 
 /**
+ * Image supply chain evidence (#125).
+ *
+ * No served document can prove that the pushed image carries an SBOM and a
+ * signed attestation, so the proof is the workflow plus the registry commands
+ * that read the evidence back. This guard fails when:
+ *
+ *  - the build stops emitting the SBOM or the provenance (`sbom`/`provenance`);
+ *  - the build step stops exposing its digest, or a later step stops using it;
+ *  - the digest stops being signed into a GitHub artifact attestation;
+ *  - the verification step (`imagetools inspect` + `gh attestation verify`) or
+ *    its job-summary record disappears;
+ *  - a second, mutable tag is added to the pushed image.
+ *
+ * The checks run through a pure `auditImageSupplyChain` so they are exercised
+ * against mutated copies of the real `ci.yml`. A guard that only reads the
+ * current file cannot prove it would catch a regression ("#104: a control that
+ * cannot fail is documentation").
+ */
+describe("image supply chain (#125)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const SHA_TAG = "${{ env.IMAGE }}:${{ github.sha }}"
+
+  interface CiStep {
+    id?: string
+    name?: string
+    uses?: string
+    run?: string
+    env?: Record<string, string>
+    with?: Record<string, unknown>
+  }
+
+  interface CiJob {
+    permissions?: Record<string, string>
+    steps?: CiStep[]
+  }
+
+  interface CiWorkflow {
+    jobs?: Record<string, CiJob>
+  }
+
+  function imageWorkflowText(): string {
+    return readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+  }
+
+  function buildStep(job: CiJob): CiStep {
+    const step = job.steps?.find((candidate) =>
+      candidate.uses?.startsWith("docker/build-push-action@")
+    )
+    if (!step) throw new Error("the image build step is missing")
+    return step
+  }
+
+  function verificationStep(job: CiJob): CiStep {
+    const step = job.steps?.find((candidate) =>
+      candidate.run?.includes("gh attestation verify")
+    )
+    if (!step) throw new Error("the attestation verification step is missing")
+    return step
+  }
+
+  /**
+   * Everything the image job must keep, as human-readable failures. Pure over
+   * the YAML text so the mutation test below can run it on fixtures.
+   */
+  function auditImageSupplyChain(text: string): string[] {
+    const workflow = yaml.load(text) as CiWorkflow
+    const job = workflow?.jobs?.image
+    if (!job) return ["ci.yml must keep the image job"]
+
+    const findings: string[] = []
+    const steps = job.steps ?? []
+
+    // The attestation is signed with the job's OIDC identity and stored in the
+    // repository's attestation store; push-to-registry also writes it beside
+    // the image. Anything beyond these four permissions is scope creep.
+    const requiredPermissions: Record<string, string> = {
+      contents: "read",
+      packages: "write",
+      "id-token": "write",
+      attestations: "write",
+    }
+    for (const [name, value] of Object.entries(requiredPermissions)) {
+      if (job.permissions?.[name] !== value) {
+        findings.push(`the image job must grant ${name}: ${value}`)
+      }
+    }
+    for (const name of Object.keys(job.permissions ?? {})) {
+      if (!(name in requiredPermissions)) {
+        findings.push(`the image job must not grant ${name}`)
+      }
+    }
+
+    const build = steps.find((step) =>
+      step.uses?.startsWith("docker/build-push-action@")
+    )
+    if (!build) {
+      findings.push("the image build step is missing")
+    } else {
+      if (typeof build.id !== "string" || build.id.length === 0) {
+        findings.push(
+          "the image build step must have an id so the digest output is addressable"
+        )
+      }
+      if (build.with?.push !== true) {
+        findings.push("the image build must push to the registry (push: true)")
+      }
+      if (build.with?.sbom !== true) {
+        findings.push("the image build must emit an SBOM (sbom: true)")
+      }
+      if (build.with?.provenance !== true) {
+        findings.push(
+          "the image build must attach provenance (provenance: true)"
+        )
+      }
+
+      const tags = build.with?.tags
+      if (typeof tags !== "string") {
+        findings.push("the image build must declare its one immutable tag")
+      } else {
+        const pushed = tags
+          .split(/[,\n]/)
+          .map((tag) => tag.trim())
+          .filter((tag) => tag.length > 0)
+        if (pushed.length !== 1 || pushed[0] !== SHA_TAG) {
+          findings.push(
+            `the image build must push exactly one tag, ${SHA_TAG}; found ${
+              pushed.join(", ") || "none"
+            }`
+          )
+        }
+      }
+    }
+
+    // The build step owns the digest; every later consumer must read it from
+    // there rather than recompute a tag.
+    const digestExpression =
+      typeof build?.id === "string"
+        ? "${{ steps." + build.id + ".outputs.digest }}"
+        : undefined
+
+    const attest = steps.find((step) => step.uses?.startsWith("actions/attest"))
+    if (!attest) {
+      findings.push(
+        "the digest must be signed into a GitHub artifact attestation (actions/attest)"
+      )
+    } else {
+      if (attest.with?.["subject-name"] !== "${{ env.IMAGE }}") {
+        findings.push("the attestation must name the pushed image")
+      }
+      if (
+        digestExpression === undefined ||
+        attest.with?.["subject-digest"] !== digestExpression
+      ) {
+        findings.push("the attestation must use the build step's digest output")
+      }
+      if (attest.with?.["push-to-registry"] !== true) {
+        findings.push(
+          "the attestation must be pushed to the registry (push-to-registry: true)"
+        )
+      }
+    }
+
+    const verify = steps.find((step) =>
+      step.run?.includes("gh attestation verify")
+    )
+    if (!verify || typeof verify.run !== "string") {
+      findings.push("the attestation verification step is missing")
+    } else {
+      const script = verify.run
+      if (!script.includes("docker buildx imagetools inspect")) {
+        findings.push("the verification must show the SBOM exists")
+      }
+      if (!script.includes("json .SBOM")) {
+        findings.push("the verification must read the SBOM attestation")
+      }
+      if (!script.includes("oci://")) {
+        findings.push("gh attestation verify must read the image over oci://")
+      }
+      if (!script.includes('--repo "${GITHUB_REPOSITORY}"')) {
+        findings.push("gh attestation verify must be scoped to this repository")
+      }
+      if (
+        digestExpression === undefined ||
+        !script.includes(digestExpression)
+      ) {
+        findings.push(
+          "the verification must use the build step's digest output"
+        )
+      }
+      if (!script.includes("@${digest}")) {
+        findings.push(
+          "the verification must address the image by digest, never by tag"
+        )
+      }
+      if (!script.includes("GITHUB_STEP_SUMMARY")) {
+        findings.push(
+          "the verification results must be recorded in the job summary"
+        )
+      }
+      // A command that runs but cannot fail is documentation, not a control.
+      if (!script.includes("if ! grep -q '\"SPDXID\"'")) {
+        findings.push("a missing SBOM must fail the verification step")
+      }
+      if (!script.includes('if ! attestation="$(gh attestation verify')) {
+        findings.push("a failed attestation verification must fail the step")
+      }
+      if (!script.includes('echo "### Attestation"')) {
+        findings.push(
+          'the job summary must record the results under "Attestation"'
+        )
+      }
+      if (verify.env?.GH_TOKEN !== "${{ secrets.GITHUB_TOKEN }}") {
+        findings.push("gh attestation verify needs GH_TOKEN")
+      }
+    }
+
+    return findings
+  }
+
+  /** Parse the real workflow, apply one regression, and serialise it back. */
+  function mutated(mutator: (job: CiJob) => void): string {
+    const workflow = yaml.load(imageWorkflowText()) as CiWorkflow
+    const job = workflow.jobs?.image
+    if (!job) throw new Error("ci.yml must keep the image job")
+    mutator(job)
+    return yaml.dump(workflow)
+  }
+
+  it("attaches an SBOM, provenance and a digest-pinned attestation to the image", () => {
+    expect(
+      auditImageSupplyChain(imageWorkflowText()),
+      "the image job must keep the #125 supply-chain evidence"
+    ).toEqual([])
+  })
+
+  it("fails on a mutation of every property it exists to protect", () => {
+    const cases: Array<{
+      label: string
+      expected: string
+      mutate: (job: CiJob) => void
+    }> = [
+      {
+        label: "SBOM removed",
+        expected: "emit an SBOM",
+        mutate: (job) => {
+          delete buildStep(job).with?.sbom
+        },
+      },
+      {
+        label: "provenance removed",
+        expected: "attach provenance",
+        mutate: (job) => {
+          delete buildStep(job).with?.provenance
+        },
+      },
+      {
+        label: "build id removed",
+        expected: "must have an id",
+        mutate: (job) => {
+          delete buildStep(job).id
+        },
+      },
+      {
+        label: "digest output not used",
+        expected: "the verification must use the build step's digest",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(
+            "${{ steps.build.outputs.digest }}",
+            "${{ steps.build.outputs.imageid }}"
+          )
+        },
+      },
+      {
+        label: "verification removed",
+        expected: "the attestation verification step is missing",
+        mutate: (job) => {
+          job.steps = job.steps?.filter(
+            (step) => !step.run?.includes("gh attestation verify")
+          )
+        },
+      },
+      {
+        label: "failed attestation swallowed",
+        expected: "a failed attestation verification must fail the step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(
+            'if ! attestation="$(gh attestation verify',
+            'attestation="$(gh attestation verify'
+          )
+        },
+      },
+      {
+        label: "missing SBOM swallowed",
+        expected: "a missing SBOM must fail the verification step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(`if ! grep -q '"SPDXID"'`, `if true`)
+        },
+      },
+      {
+        label: "second tag added",
+        expected: "exactly one tag",
+        mutate: (job) => {
+          buildStep(job).with!.tags =
+            `${SHA_TAG},ghcr.io/example/website:latest`
+        },
+      },
+      {
+        label: "attestation step removed",
+        expected: "GitHub artifact attestation",
+        mutate: (job) => {
+          job.steps = job.steps?.filter(
+            (step) => !step.uses?.startsWith("actions/attest")
+          )
+        },
+      },
+      {
+        label: "id-token permission removed",
+        expected: "grant id-token: write",
+        mutate: (job) => {
+          delete job.permissions?.["id-token"]
+        },
+      },
+    ]
+
+    for (const { label, expected, mutate } of cases) {
+      const findings = auditImageSupplyChain(mutated(mutate))
+      expect(findings, `${label}: the guard must fail`).toContainEqual(
+        expect.stringContaining(expected)
+      )
+    }
+  })
+})
+
+/**
  * Repository security automation evidence (#113).
  *
  * CodeQL default setup, Dependabot alerts and secret scanning are GitHub
