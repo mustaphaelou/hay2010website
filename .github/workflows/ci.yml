@@ -214,14 +214,41 @@ jobs:
         run: |
           set -euo pipefail
           docker pull "${IMAGE}:${GITHUB_SHA}"
-          trap 'docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true' EXIT
+          scratch="$(mktemp -d)"
+          trap 'docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true; rm -rf "$scratch"' EXIT
+
+          # Assertions read a file, never `echo "$value" | grep -q ...`: grep -q
+          # exits at the first match, the writer takes EPIPE, and `pipefail` then
+          # fails a PASSING assertion with "Broken pipe" (#105). A false
+          # assertion names the check and dumps the response it rejected.
+          assert_file_has() {
+            local label="$1" pattern="$2" file="$3"
+            if grep -Eiq -- "$pattern" "$file"; then
+              return 0
+            fi
+            echo "::error::${label}: no line of ${file} matches /${pattern}/"
+            echo "----- ${file} (first 4 KiB) -----"
+            head -c 4000 "$file"
+            echo
+            echo "--------------------"
+            return 1
+          }
+
+          assert_file_lacks() {
+            local label="$1" pattern="$2" file="$3"
+            if grep -Eiq -- "$pattern" "$file"; then
+              echo "::error::${label}: ${file} unexpectedly matches /${pattern}/"
+              grep -Ein -- "$pattern" "$file" || true
+              return 1
+            fi
+          }
 
           # Boot the same image with a fresh runtime environment each time.
           start() {
             docker rm -f hay2010-web-smoke >/dev/null 2>&1 || true
             docker run -d --name hay2010-web-smoke -p 3000:3000 "$@" "${IMAGE}:${GITHUB_SHA}"
             for _ in $(seq 1 60); do
-              if curl -fsS http://127.0.0.1:3000/api/health > /tmp/health.json 2>/dev/null; then
+              if curl -fsS http://127.0.0.1:3000/api/health -o "${scratch}/health.json" 2>/dev/null; then
                 return 0
               fi
               sleep 1
@@ -234,33 +261,43 @@ jobs:
           # 1. Staging posture and release identity injected at runtime.
           start -e SITE_ENV=staging -e FORMS_ENABLED=true \
                 -e NEXT_PUBLIC_SERVER_URL=https://staging.hay2010.ma
-          echo "health: $(cat /tmp/health.json)"
-          grep -q '"status":"ok"' /tmp/health.json
-          grep -q '"forms":false' /tmp/health.json
-          grep -q "\"version\":\"${GITHUB_SHA}\"" /tmp/health.json
-          headers="$(curl -fsSI http://127.0.0.1:3000/)"
-          echo "$headers"
-          echo "$headers" | grep -qi '^x-robots-tag: noindex, nofollow'
-          robots="$(curl -fsS http://127.0.0.1:3000/robots.txt)"
-          echo "$robots"
-          echo "$robots" | grep -qx 'Disallow: /'
+          echo "health: $(cat "${scratch}/health.json")"
+          assert_file_has "health status" '"status":"ok"' "${scratch}/health.json"
+          assert_file_has "health forms flag" '"forms":false' "${scratch}/health.json"
+          assert_file_has "health version" \
+            "\"version\":\"${GITHUB_SHA}\"" "${scratch}/health.json"
+
+          curl -fsSI http://127.0.0.1:3000/ -o "${scratch}/staging-headers.txt"
+          cat "${scratch}/staging-headers.txt"
+          assert_file_has "staging X-Robots-Tag" \
+            '^x-robots-tag: noindex, nofollow' "${scratch}/staging-headers.txt"
+
+          curl -fsS http://127.0.0.1:3000/robots.txt -o "${scratch}/staging-robots.txt"
+          cat "${scratch}/staging-robots.txt"
+          assert_file_has "staging robots.txt disallow-all" \
+            '^Disallow: /$' "${scratch}/staging-robots.txt"
 
           # 2. Production posture, a different origin, same image: canonicals,
           #    sitemap and robots must follow the runtime origin, and the
           #    staging noindex header must disappear.
           ORIGIN="https://runtime-origin.example.test"
           start -e SITE_ENV=production -e NEXT_PUBLIC_SERVER_URL="${ORIGIN}"
-          home="$(curl -fsS http://127.0.0.1:3000/)"
-          echo "$home" | grep -q "rel=\"canonical\" href=\"${ORIGIN}\""
-          sitemap="$(curl -fsS http://127.0.0.1:3000/sitemap.xml)"
-          echo "$sitemap" | grep -q "<loc>${ORIGIN}</loc>"
-          robots="$(curl -fsS http://127.0.0.1:3000/robots.txt)"
-          echo "$robots" | grep -q "^Sitemap: ${ORIGIN}/sitemap.xml$"
-          headers="$(curl -fsSI http://127.0.0.1:3000/)"
-          if echo "$headers" | grep -qi '^x-robots-tag:'; then
-            echo "::error::production must not carry X-Robots-Tag"
-            exit 1
-          fi
+          curl -fsS http://127.0.0.1:3000/ -o "${scratch}/production-home.html"
+          assert_file_has "production canonical" \
+            "rel=\"canonical\" href=\"${ORIGIN}\"" "${scratch}/production-home.html"
+
+          curl -fsS http://127.0.0.1:3000/sitemap.xml -o "${scratch}/production-sitemap.xml"
+          assert_file_has "sitemap lists the runtime origin" \
+            "<loc>${ORIGIN}</loc>" "${scratch}/production-sitemap.xml"
+
+          curl -fsS http://127.0.0.1:3000/robots.txt -o "${scratch}/production-robots.txt"
+          assert_file_has "robots.txt advertises the sitemap" \
+            "^Sitemap: ${ORIGIN}/sitemap.xml$" "${scratch}/production-robots.txt"
+
+          curl -fsSI http://127.0.0.1:3000/ -o "${scratch}/production-headers.txt"
+          cat "${scratch}/production-headers.txt"
+          assert_file_lacks "production must not carry X-Robots-Tag" \
+            '^x-robots-tag:' "${scratch}/production-headers.txt"
 
   deploy:
     name: Deploy to staging (Coolify)
