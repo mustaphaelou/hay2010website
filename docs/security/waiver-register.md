@@ -1,7 +1,7 @@
 # Dependency waiver register
 
-**Status:** format adopted 2026-12-13 (ticket #106). The validator is ticket
-#122; this register is the contract it reads.
+**Status:** format adopted 2026-12-13 (ticket #106); validator and CLI added
+2026-12-13 (ticket #122). This register is the contract the validator reads.
 **Scope:** high and critical advisories reported by `npm audit --omit=dev` for a
 package that is **not reachable at runtime**. A runtime-reachable advisory
 blocks the merge and is not eligible for a waiver.
@@ -16,10 +16,13 @@ build rather than becoming a permanent exception.
 ## 1. Format (machine-readable contract)
 
 The validator reads **exactly one** fenced code block whose info string is
-`yaml waiver-register`. The block in §2 is the active register. Prose outside
-the block is documentation and is ignored.
+`yaml waiver-register`. §2 is that block. If the document contains no such
+block, or more than one, validation fails: there is no "first match wins".
+Prose outside the block is documentation and is ignored, as are the
+`yaml waiver-format` skeleton below and the `yaml waiver-example` block in
+§3.
 
-```yaml waiver-register
+```yaml waiver-format
 waivers: []
 ```
 
@@ -55,6 +58,35 @@ A `review` date that has passed while the waiver is still unexpired is a
 the owner must re-set `review` before the next validation. The validator's
 failure set is the one #122 specifies: missing field, duplicate, expired.
 
+### Validator and CLI
+
+The pure validator is `validateWaiverRegister(markdown, { today? })` in
+[`lib/security/waiver-register.ts`](../../lib/security/waiver-register.ts).
+`today` accepts a `YYYY-MM-DD` string or a `Date`; it defaults to the current
+UTC date, and tests pass an explicit date so they never depend on the wall
+clock. The result carries `ok`, `today`, the accepted `waivers`, `errors` and
+`warnings`. A passed `review` on an unexpired waiver is a warning, not an
+error. `waivers` contains only entries that passed every check: callers such as
+the #123 audit gate must require `ok` before using an entry to excuse an
+advisory.
+
+Run it from the repository root:
+
+```bash
+npm run verify:waivers
+node scripts/validate-waivers.mjs [--file <path>] [--today YYYY-MM-DD]
+```
+
+`--file` defaults to `docs/security/waiver-register.md`. `--today` overrides
+the current UTC date for tests and retroactive checks. Exit codes: `0` the
+register is valid, `1` at least one validation error, `2` usage error or the
+file cannot be read. Each problem is printed on its own line, for example:
+
+```text
+[validate-waivers] FAIL: 1 error, 0 warnings (today 2026-04-02)
+  error    waivers[0]: expired on 2026-04-01; the validation date is 2026-04-02. Remove, renew or re-waive the entry
+```
+
 ### Lifecycle rules
 
 - **Open** a waiver only after the audit run that reports the advisory; record
@@ -87,7 +119,7 @@ the validator expects strings in `YYYY-MM-DD` form.
 
 ---
 
-## 2. Active register
+## 2. Active register (the only `yaml waiver-register` block)
 
 The active register is **empty** on 2026-12-13. No waiver has been accepted
 yet: the audit triage that decides which advisories are build-only is #123, and
