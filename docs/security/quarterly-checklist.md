@@ -1,14 +1,16 @@
 # Quarterly infrastructure security checklist
 
-**Status:** template adopted 2026-12-13 (ticket #106). **No quarter has been
-completed yet.**
+**Status:** template adopted 2026-12-13 (ticket #106). **No infrastructure
+quarter has been completed yet.** The repository automation section has its
+first dated record from #113 (2026-12-13); that is configuration evidence, not
+a quarterly infrastructure run.
 **Cadence:** within the first ten business days of January, April, July and
 October. A quarter with no record is **unverified**, not clean.
 **Who:** the developer performs the checks and records the evidence; the HAY2010
 owner signs the quarter.
 **Companion:** [security program](security-program.md) §4.2 and §8; the
 [repository automation evidence](#4-repository-automation-evidence-appendix-for-113)
-section is append-only and reserved for #113.
+section is append-only and was opened by #113.
 
 > **Raw exports and screenshots stay private.** They contain account
 > identifiers, hostnames, tenant IDs, IP addresses and policy details. The
@@ -227,33 +229,36 @@ status, `docker inspect` excerpt (secrets redacted), migration config.
 
 ## 4. Repository automation evidence (appendix for #113)
 
-This section is **append-only** and is owned by ticket #113. It records the
-API-observable repository settings that are not dashboard checks: CodeQL,
-Dependabot, secret scanning, push protection, Actions permissions and the
-scheduled scanners. Rows that belong to #123 (gitleaks) or #124 (Trivy and
-Scorecard) are attributed to those tickets. The raw API response may be pasted
-or linked here; it contains settings, counts and booleans, not credentials.
+This section records the API-observable repository settings that are not
+dashboard checks. It was opened by ticket #113 on 2026-12-13; rows for #123
+(gitleaks) and #124 (Trivy and Scorecard) are attributed to those tickets.
 
-Rules:
+### 2026-12-13 — repository automation (#113)
 
-- One row per check, with the date and the exact `gh api` command or endpoint.
-- Do not overwrite a previous row; add a new dated row when a setting changes.
-- Do not paste a token, a secret value or a full webhook URL.
-- This is evidence of configuration, not proof that a scanner found nothing.
-  Findings belong in the scanner's own alert list.
+| Date (UTC) | Check | Result | Evidence | Recorded by |
+|---|---|---|---|---|
+| 2026-12-13 | **CodeQL default setup** — JavaScript/TypeScript, pull requests and weekly | Configured; setup run succeeded and the first analysis uploaded. The first analysis reported 6 results; triaging them is separate work, not a clean bill. | [2026-12-13-repository-automation.md](evidence/2026-12-13-repository-automation.md) | #113 |
+| 2026-12-13 | **Dependabot alerts and security updates** | Alerts enabled; automated security fixes enabled and not paused; Dependabot opened its first update pull requests. Grouped weekly version updates remain #121. | [2026-12-13-repository-automation.md](evidence/2026-12-13-repository-automation.md) | #113 |
+| 2026-12-13 | **Secret scanning and push protection** | Secret scanning and push protection confirmed on. Generic (non-provider) patterns and validity checks are blocked by the repository plan because it is user-owned, not organization-owned; the dashboard steps are recorded. | [2026-12-13-repository-automation.md](evidence/2026-12-13-repository-automation.md) | #113 |
 
-| Date (UTC) | Control | API / command | Result | Evidence pointer | Recorded by |
-|---|---|---|---|---|---|
-| _pending #113_ | CodeQL default setup on pull requests and weekly | `gh api repos/mustaphaelou/hay2010website/code-scanning/default-setup` | _pending_ | _pending_ | _#113_ |
-| _pending #113_ | Dependabot alerts and security updates enabled | `gh api repos/mustaphaelou/hay2010website/vulnerability-alerts` and the Dependabot settings endpoint | _pending_ | _pending_ | _#113_ |
-| _pending #113_ | Secret scanning and push protection enabled | `gh api repos/mustaphaelou/hay2010website` (security and analysis block) | _pending_ | _pending_ | _#113_ |
-| _pending #123_ | gitleaks runs in the required check | `.github/workflows/ci.yml`, job output | _pending_ | _pending_ | _#123_ |
-| _pending #113_ | Actions token permissions are least-privilege | workflow `permissions:` blocks | _pending_ | _pending_ | _#113_ |
-| _pending #124_ | Trivy and Scorecard scheduled, report-only | scheduled workflow run | _pending_ | _pending_ | _#124_ |
+The raw API responses, exact commands and status codes are in the evidence file.
+The settings were read back after each write; the file records the initial and
+final state. Do not infer a clean scan from a configured scanner: the CodeQL
+analysis has findings of its own, and the blocked plan features stay visibly
+blocked rather than being claimed as enabled.
 
-When #113 lands, replace each `_pending #113_` cell with the date, the observed
-value and a link to the run or API output. The table must never claim a setting
-that the API does not show.
+### Pending rows
+
+| Check | Owner ticket | Status |
+|---|---|---|
+| gitleaks covers non-provider patterns in the required check | #123 | Pending |
+| Trivy image scan and OpenSSF Scorecard | #124 | Pending |
+| Grouped weekly Dependabot version updates and the auto-merge rule | #121 | Pending |
+
+Do not overwrite a recorded row; add a new dated row when a setting changes. Do
+not paste a token, a secret value or a full webhook URL. This is evidence of
+configuration, not proof that a scanner found nothing; findings belong in the
+scanner's own alert list.
 
 ---
 
@@ -261,4 +266,5 @@ that the API does not show.
 
 None yet. The first completed quarter is appended here, newest first, using the
 template in §2. The absence of a quarter is itself a finding: it means the
-infrastructure was not verified, not that it was fine.
+infrastructure was not verified, not that it was fine. The dated repository
+automation record in §4 is not a substitute for an infrastructure quarter.

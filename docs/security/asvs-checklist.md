@@ -39,7 +39,7 @@ dedicated row, for the stated reason:
 | **V11 — Cryptography** | Platform-delegated | No custom cryptography. TLS is terminated by Cloudflare/Caddy; Payload hashes passwords; Node provides the CSPRNG. The relevant transport control is HDR-4. |
 | **V13 — Configuration** | Partly covered | Deployment and secret handling are covered by the ops documents and by the planned #109/#111/#112. Full Level 1 configuration hardening is not claimed. |
 | **V14 — Data Protection** | Partly covered | Phase 1 has no public account and no visitor store. Media rights are ADR-0004's; the contact form is deferred. Public data protection is covered by INP-1 and OUT-1. |
-| **V15 — Secure Coding and Architecture** | Review practice + CodeQL | Code review is the existing practice; CodeQL is planned #113. There is no separate architecture control to assert here. |
+| **V15 — Secure Coding and Architecture** | Review practice + CodeQL | Code review is the existing practice; CodeQL default setup is configured (#113). There is no separate architecture control to assert here. |
 | **V17 — WebRTC** | N/A | Not used. |
 
 If a future release adds a public API, file upload, OAuth flow or WebRTC
@@ -117,7 +117,7 @@ surface, this section is the first thing to reopen.
 |---|---|---|---|---|---|
 | **ERR-1** | An unexpected server error returns a stable, internals-free page — no stack trace, no framework detail. | V16.5.1 | **L2** | **Planned #110** | Uncaught render errors currently fall through to the framework's default 500 page; no custom boundary. |
 | **ERR-2** | Each handled failure emits one JSON log object with route, status and error class only — never message bodies, e-mails, tokens or personal data. | V16.2.5, V16.3.4 | **L2** | **Planned #110** | No structured error log today; the payload request logs are not a substitute. |
-| **ERR-3** | The 404 document is stable, has no internals, and keeps its status. | V16.5.1 (support) | L2-support | **Met** | [`tests/http/not-found.test.ts`](../../tests/http/not-found.test.ts); [`app/global-not-found.tsx`](../../app/global-not-found.tsx) and [`app/(frontend)/not-found.tsx`](<../../app/(frontend)/not-found.tsx>). |
+| **ERR-3** | The 404 document is stable, has no internals, and keeps its status. | V16.5.1 (support) | L2-support | **Met** | [`tests/http/not-found.test.ts`](../../tests/http/not-found.test.ts) and [`app/global-not-found.tsx`](../../app/global-not-found.tsx); the routed `app/(frontend)/not-found.tsx` serves the same document. |
 
 ### 3.7 Release and supply chain
 
@@ -132,9 +132,9 @@ they exist because a control that cannot fail is documentation.
 | **GATE-4** | A deploy succeeds only when `/api/health.version` equals the commit being deployed. | Program | **Planned #119** | The deploy job does not read the served version today. |
 | **GATE-5** | An unconfigured deploy reports `skipped`, not success; the watchdog fails after its deadline. | Program | **Planned #120** | Both currently report success while doing nothing. |
 | **DEP-1** | `npm audit --omit=dev` blocks high/critical advisories only when the package is runtime-reachable; build-only exceptions need a valid, unexpired waiver. | Program (spec #104) | **Planned #122/#123** | `npm ci --no-audit` today; 24 production advisories on 2026-12-13. The register format is [waiver-register.md](waiver-register.md). |
-| **DEP-2** | Secret scanning and push protection are on; gitleaks covers non-provider patterns in the required check. | Program | **Planned #113/#123** | No gitleaks step today; push protection is recorded by #113. |
-| **DEP-3** | CodeQL runs on pull requests and weekly. | Program | **Planned #113** | No CodeQL configuration today. |
-| **DEP-4** | Dependabot opens grouped weekly updates; auto-merge only for development dependencies and GitHub Actions. | Program | **Planned #121** | No Dependabot configuration today. |
+| **DEP-2** | Secret scanning and push protection are on; gitleaks covers non-provider patterns in the required check. | Program | **Partial #123** | [2026-12-13-repository-automation.md](evidence/2026-12-13-repository-automation.md) records secret scanning and push protection enabled, with generic patterns and validity checks plan-blocked. The gitleaks step is still #123. |
+| **DEP-3** | CodeQL runs on pull requests and weekly. | Program | **Met** | [2026-12-13-repository-automation.md](evidence/2026-12-13-repository-automation.md) records default setup configured, the setup run successful and the first analysis uploaded; the first analysis reported 6 results, whose triage is separate work. |
+| **DEP-4** | Dependabot opens grouped weekly updates; auto-merge only for development dependencies and GitHub Actions. | Program | **Planned #121** | No `.github/dependabot.yml` grouped-update configuration today. #113 enabled alerts and security updates, not the grouped weekly version pull requests. |
 | **BLD-1** | Node and npm are pinned; base images are referenced by digest. | Program | **Planned #111** | `packageManager`/`engines` and digest pins are not present today. |
 | **CNT-1** | The container runs as non-root, drops capabilities, sets `no-new-privileges`, and has CPU/memory limits. | Program | **Partial #112** | The Dockerfile already runs a non-root user; capability drop, `no-new-privileges` and limits are #112. A read-only root filesystem is deliberately deferred until tested on staging. |
 | **IMG-1** | Trivy scans the pushed image by digest and Scorecard runs weekly, report-only for 30 days, then blocking on high/critical with an available fix. | Program | **Planned #124** | No image scan or Scorecard workflow today. |
@@ -191,3 +191,8 @@ and have no implementation ticket, or are manual with no dated record yet:
    checklist is the place to close them.
 5. **LEG-1** — the legal launch list is HAY2010's, not the repository's. A green
    CI run must never be read as a filing.
+
+The first CodeQL analysis reported 6 results. That is a finding to triage, not
+a failure of DEP-3: the control is that the scanner runs, not that it is
+silent. Do not describe the repository as "clean" until the results are triaged
+and either fixed or waived by the owning ticket.
