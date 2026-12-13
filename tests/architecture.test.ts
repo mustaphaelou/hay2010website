@@ -1,4 +1,15 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
+import os from "node:os"
 import path from "node:path"
 
 import yaml from "js-yaml"
@@ -1904,5 +1915,384 @@ describe("channel gates (#98)", () => {
       contact,
       "no conditional may read the raw receipt constant"
     ).not.toMatch(/(?:\?|&&|\|\||\bif\s*\()[^\n]*CONTACT_CNDP_REFERENCE/)
+  })
+})
+
+/**
+ * Release path (#105).
+ *
+ * The image job's smoke step is the only thing between a merge and a published
+ * artefact, so its failure mode is part of the contract. Under
+ * `set -euo pipefail`, `echo "$value" | grep -q …` fails a PASSING assertion:
+ * grep exits at the first match, the writer takes EPIPE, and pipefail propagates
+ * the writer's broken pipe. The same pipeline inside `if` silently passes when
+ * it should fail. Both layers below observe the workflow, not a private helper:
+ *
+ *  - the parsed YAML must keep pipefail, avoid quiet grep pipelines, and push a
+ *    sha-only GHCR tag;
+ *  - the step's own shell is executed against stubbed `docker`/`curl` and
+ *    fixture responses, once per behaviour with that behaviour made false. A
+ *    false assertion must fail and name itself, never print "Broken pipe".
+ */
+describe("release path (#105)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const SMOKE_STEP =
+    "Smoke-test the pushed image (runtime configuration, no rebuild)"
+  const SHA = "0123456789abcdef0123456789abcdef01234567"
+  const OTHER_SHA = "ffffffffffffffffffffffffffffffffffffffff"
+  const ORIGIN = "https://runtime-origin.example.test"
+  const WRONG_ORIGIN = "https://wrong-origin.example.test"
+
+  interface WorkflowStep {
+    name?: string
+    run?: string
+    uses?: string
+    with?: Record<string, unknown>
+  }
+
+  interface WorkflowJob {
+    permissions?: Record<string, string>
+    steps?: WorkflowStep[]
+  }
+
+  interface Workflow {
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    ) as Workflow
+  }
+
+  function imageJob(): WorkflowJob {
+    const job = workflow().jobs.image
+    if (!job) throw new Error(`${CI_WORKFLOW} must keep the image job`)
+    return job
+  }
+
+  /** The inline shell GitHub runs for the pushed-image smoke step. */
+  function smokeScript(): string {
+    const step = imageJob().steps?.find(
+      (candidate) => candidate.name === SMOKE_STEP
+    )
+    if (!step) {
+      throw new Error(
+        `the image job must keep the "${SMOKE_STEP}" step (${CI_WORKFLOW})`
+      )
+    }
+    if (typeof step.run !== "string") {
+      throw new Error("the smoke step must stay an inline shell script")
+    }
+    return step.run
+  }
+
+  it("never pipes a passing assertion into a quiet grep", () => {
+    const script = smokeScript()
+
+    expect(
+      script,
+      "the step must abort as soon as one assertion is false"
+    ).toMatch(/^set -euo pipefail$/m)
+    expect(
+      script,
+      "the fix must not disable pipefail around the assertions"
+    ).not.toMatch(/set\s+\+o\s+pipefail/)
+
+    // grep -q exits at the first match; the writer then takes EPIPE and
+    // pipefail turns that into a failed, PASSING assertion. Reject every
+    // pipeline into a quiet grep, whatever the flag order or spelling. Shell
+    // comments are not code: the step's own comment names the pattern.
+    const pipedQuietGreps = script
+      .split("\n")
+      .map((line, index) => ({ line: line.trim(), number: index + 1 }))
+      .filter(({ line }) => !line.startsWith("#"))
+      .filter(({ line }) =>
+        /\|\s*grep\s+(?:-[A-Za-z]*q[A-Za-z]*|--quiet)\b/.test(line)
+      )
+      .map(({ line, number }) => `${number}: ${line}`)
+    expect(
+      pipedQuietGreps,
+      "grep a file (curl -o) instead of piping into grep -q (#105)"
+    ).toEqual([])
+  })
+
+  it("pushes the image to GHCR tagged only with the commit sha", () => {
+    const job = imageJob()
+    const build = job.steps?.find((step) =>
+      step.uses?.startsWith("docker/build-push-action@")
+    )
+    if (!build) {
+      throw new Error("the image job must keep its build-and-push step")
+    }
+
+    expect(
+      build.with?.push,
+      "the smoke test proves the pushed registry artefact"
+    ).toBe(true)
+    expect(
+      build.with?.tags,
+      "the commit sha is the rollback unit and must be the only tag"
+    ).toBe("${{ env.IMAGE }}:${{ github.sha }}")
+    expect(
+      job.permissions?.packages,
+      "pushing to GHCR requires packages: write"
+    ).toBe("write")
+  })
+
+  type SmokeFixture =
+    | "health.json"
+    | "headers-staging.txt"
+    | "headers-production.txt"
+    | "robots-staging.txt"
+    | "robots-production.txt"
+    | "home.html"
+    | "sitemap.xml"
+
+  /**
+   * The smallest responses that satisfy every assertion in the smoke step.
+   * They are fixtures for the step's own shell, not a second implementation of
+   * the site: each one carries only the bytes the assertion reads.
+   */
+  function smokeFixtures(): Record<SmokeFixture, string> {
+    return {
+      "health.json": JSON.stringify({
+        status: "ok",
+        service: "hay2010-website",
+        version: SHA,
+        checks: {
+          app: "ok",
+          config: "ok",
+          database: "skipped",
+          schema: "skipped",
+        },
+        features: { forms: false },
+        timestamp: "2026-12-13T00:00:00.000Z",
+      }),
+      "headers-staging.txt":
+        "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\n" +
+        "x-robots-tag: noindex, nofollow\r\n\r\n",
+      "headers-production.txt":
+        "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\n\r\n",
+      "robots-staging.txt": "User-Agent: *\nDisallow: /\n",
+      "robots-production.txt": `User-Agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`,
+      "home.html":
+        "<!DOCTYPE html><html><head>" +
+        `<link rel="canonical" href="${ORIGIN}"/>` +
+        "</head><body>hay2010</body></html>",
+      "sitemap.xml":
+        '<?xml version="1.0" encoding="UTF-8"?>' +
+        `<urlset><url><loc>${ORIGIN}</loc></url></urlset>`,
+    }
+  }
+
+  /**
+   * A `docker` that records which runtime environment the step booted and does
+   * nothing else. The smoke step only needs pull/run/rm/logs to succeed.
+   */
+  const DOCKER_STUB = [
+    "#!/bin/sh",
+    "set -eu",
+    'for arg in "$@"; do',
+    '  case "$arg" in',
+    '    SITE_ENV=*) printf \'%s\\n\' "${arg#SITE_ENV=}" > "$SMOKE_STATE/site-env" ;;',
+    "  esac",
+    "done",
+    "exit 0",
+  ].join("\n")
+
+  /**
+   * A `curl` that serves a fixture per URL. It reads the SITE_ENV recorded by
+   * the docker stub, so the two boots of the same image answer differently —
+   * exactly the runtime switch the smoke step exists to prove.
+   */
+  const CURL_STUB = [
+    "#!/bin/sh",
+    "set -eu",
+    'out=""',
+    'url=""',
+    "head=0",
+    'while [ "$#" -gt 0 ]; do',
+    '  case "$1" in',
+    '    -o) out="$2"; shift 2 ;;',
+    "    -I) head=1; shift ;;",
+    "    -*I*) head=1; shift ;;",
+    "    -*) shift ;;",
+    '    http://*|https://*) url="$1"; shift ;;',
+    "    *) shift ;;",
+    "  esac",
+    "done",
+    'site_env="production"',
+    'if [ -f "$SMOKE_STATE/site-env" ]; then',
+    '  site_env="$(cat "$SMOKE_STATE/site-env")"',
+    "fi",
+    'fixture=""',
+    'case "$url" in',
+    '  */api/health) fixture="$SMOKE_FIXTURES/health.json" ;;',
+    '  */robots.txt) fixture="$SMOKE_FIXTURES/robots-$site_env.txt" ;;',
+    '  */sitemap.xml) fixture="$SMOKE_FIXTURES/sitemap.xml" ;;',
+    "  */)",
+    '    if [ "$head" -eq 1 ]; then',
+    '      fixture="$SMOKE_FIXTURES/headers-$site_env.txt"',
+    "    else",
+    '      fixture="$SMOKE_FIXTURES/home.html"',
+    "    fi",
+    "    ;;",
+    "esac",
+    'if [ -z "$fixture" ]; then',
+    '  echo "curl stub: unexpected URL $url" >&2',
+    "  exit 22",
+    "fi",
+    'if [ -n "$out" ]; then',
+    '  cp "$fixture" "$out"',
+    "else",
+    '  cat "$fixture"',
+    "fi",
+  ].join("\n")
+
+  /**
+   * Run the workflow's smoke shell verbatim with fake docker/curl on PATH.
+   * Returns the exit status and the combined output, which is what a GitHub log
+   * would show.
+   */
+  function runSmoke(overrides: Partial<Record<SmokeFixture, string>> = {}): {
+    status: number
+    output: string
+  } {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "hay2010-smoke-"))
+    try {
+      const bin = path.join(dir, "bin")
+      const fixturesDir = path.join(dir, "fixtures")
+      const stateDir = path.join(dir, "state")
+      mkdirSync(bin)
+      mkdirSync(fixturesDir)
+      mkdirSync(stateDir)
+
+      for (const [name, content] of Object.entries({
+        ...smokeFixtures(),
+        ...overrides,
+      })) {
+        writeFileSync(path.join(fixturesDir, name), content)
+      }
+      writeFileSync(path.join(bin, "docker"), DOCKER_STUB, { mode: 0o755 })
+      writeFileSync(path.join(bin, "curl"), CURL_STUB, { mode: 0o755 })
+
+      const result = spawnSync("bash", ["-c", smokeScript()], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 15_000,
+        env: {
+          ...process.env,
+          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+          IMAGE: "ghcr.io/example/hay2010website",
+          GITHUB_SHA: SHA,
+          SMOKE_FIXTURES: fixturesDir,
+          SMOKE_STATE: stateDir,
+        },
+      })
+      expect(
+        result.error,
+        `the smoke step could not run: ${String(result.error)}`
+      ).toBeUndefined()
+      return {
+        status: result.status ?? -1,
+        output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it("passes when staging and production postures are true", () => {
+    const result = runSmoke()
+    expect(result.output).not.toContain("::error::")
+    expect(result.status, result.output).toBe(0)
+  })
+
+  it("fails a false assertion with a readable message, not a broken pipe", () => {
+    const base = smokeFixtures()
+    const cases: Array<{
+      label: string
+      overrides: Partial<Record<SmokeFixture, string>>
+    }> = [
+      {
+        label: "health status",
+        overrides: {
+          "health.json": base["health.json"].replace(
+            '"status":"ok"',
+            '"status":"error"'
+          ),
+        },
+      },
+      {
+        label: "health forms flag",
+        overrides: {
+          "health.json": base["health.json"].replace(
+            '"forms":false',
+            '"forms":true'
+          ),
+        },
+      },
+      {
+        label: "health version",
+        overrides: {
+          "health.json": base["health.json"].replace(SHA, OTHER_SHA),
+        },
+      },
+      {
+        label: "staging X-Robots-Tag",
+        overrides: {
+          "headers-staging.txt":
+            "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\n\r\n",
+        },
+      },
+      {
+        label: "staging robots.txt disallow-all",
+        overrides: {
+          "robots-staging.txt": "User-Agent: *\nAllow: /\n",
+        },
+      },
+      {
+        label: "production canonical",
+        overrides: {
+          "home.html": base["home.html"].replace(ORIGIN, WRONG_ORIGIN),
+        },
+      },
+      {
+        label: "sitemap lists the runtime origin",
+        overrides: {
+          "sitemap.xml": base["sitemap.xml"].replace(ORIGIN, WRONG_ORIGIN),
+        },
+      },
+      {
+        label: "robots.txt advertises the sitemap",
+        overrides: {
+          "robots-production.txt": "User-Agent: *\nAllow: /\n",
+        },
+      },
+      {
+        label: "production must not carry X-Robots-Tag",
+        overrides: {
+          "headers-production.txt":
+            "HTTP/1.1 200 OK\r\nx-robots-tag: noindex\r\n\r\n",
+        },
+      },
+    ]
+
+    for (const { label, overrides } of cases) {
+      const result = runSmoke(overrides)
+      expect(
+        result.status,
+        `${label}: a false assertion must fail the step\n${result.output}`
+      ).not.toBe(0)
+      expect(
+        result.output,
+        `${label}: the failure must name the assertion`
+      ).toContain(`::error::${label}`)
+      expect(
+        result.output,
+        `${label}: a false assertion must not fail as a broken pipe`
+      ).not.toContain("Broken pipe")
+    }
   })
 })
