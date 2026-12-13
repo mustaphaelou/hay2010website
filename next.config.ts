@@ -1,7 +1,5 @@
 import { withPayload } from "@payloadcms/next/withPayload"
 import type { NextConfig } from "next"
-import fs from "node:fs"
-import path from "node:path"
 
 import { STATIC_ASSET_SECURITY_HEADERS } from "./lib/security/headers"
 
@@ -107,28 +105,6 @@ const LEGACY_REDIRECTS: readonly LegacyRedirect[] = [
  * `Location`, which the proxy gives.
  */
 
-/**
- * Turbopack workspace root.
- *
- * A local git worktree links `node_modules` to the main checkout, so the
- * dependency tree sits outside the worktree directory. Turbopack refuses to
- * resolve through a link that leaves its root and aborts the build. The parent
- * of both the worktree and that dependency tree is the repository root; only a
- * checkout whose `node_modules` is a symlink needs it. The main checkout, Docker
- * and CI keep Next's detected root.
- */
-const worktreeTurbopackRoot = ((): string | undefined => {
-  const nodeModules = path.resolve(__dirname, "node_modules")
-  try {
-    if (!fs.lstatSync(nodeModules).isSymbolicLink()) return undefined
-    // The directory that contains the real dependency tree (the repository
-    // root for the shared `.worktrees/<ticket>` layout).
-    return path.dirname(fs.realpathSync(nodeModules))
-  } catch {
-    return undefined
-  }
-})()
-
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_STANDALONE === "1"
     ? { output: "standalone" as const }
@@ -178,9 +154,6 @@ const nextConfig: NextConfig = {
      */
     globalNotFound: true,
   },
-  ...(worktreeTurbopackRoot
-    ? { turbopack: { root: worktreeTurbopackRoot } }
-    : {}),
   async redirects() {
     return [
       ...LEGACY_REDIRECTS.map((redirect) => ({
