@@ -2497,6 +2497,13 @@ describe("image supply chain (#125)", () => {
           "the verification results must be recorded in the job summary"
         )
       }
+      // A command that runs but cannot fail is documentation, not a control.
+      if (!script.includes("if ! grep -q '\"SPDXID\"'")) {
+        findings.push("a missing SBOM must fail the verification step")
+      }
+      if (!script.includes('if ! attestation="$(gh attestation verify')) {
+        findings.push("a failed attestation verification must fail the step")
+      }
       if (!script.includes('echo "### Attestation"')) {
         findings.push(
           'the job summary must record the results under "Attestation"'
@@ -2571,6 +2578,25 @@ describe("image supply chain (#125)", () => {
           job.steps = job.steps?.filter(
             (step) => !step.run?.includes("gh attestation verify")
           )
+        },
+      },
+      {
+        label: "failed attestation swallowed",
+        expected: "a failed attestation verification must fail the step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(
+            'if ! attestation="$(gh attestation verify',
+            'attestation="$(gh attestation verify'
+          )
+        },
+      },
+      {
+        label: "missing SBOM swallowed",
+        expected: "a missing SBOM must fail the verification step",
+        mutate: (job) => {
+          const step = verificationStep(job)
+          step.run = step.run?.replace(`if ! grep -q '"SPDXID"'`, `if true`)
         },
       },
       {
