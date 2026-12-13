@@ -254,10 +254,21 @@ TEST_HTTP_BASE_URL=http://127.0.0.1:3118 TEST_HTTP_PORT=3118 \
   TEST_HTTP_SCENARIO=p1 npx vitest run tests/http/security-headers.test.ts
 # 7 passed
 
-TEST_HTTP_PORT=3108 npm test
-# full HTTP acceptance suite: all six fixture scenarios + origin switching,
-# runtime content-source failure, and the staging header boot
+TEST_HTTP_PORT=3118 npm test
+# one build, then all six fixture scenarios (24 test files, 416 passed / 1
+# skipped each), then origin switching, the runtime CMS fail-closed boot and
+# the staging header boot:
+# [http-test] all 6 scenario group(s) passed from one build:
+#   p1, p2, p3, p1-gates-closed, p1-recrutement, p1-hero-image
+
+npx vitest run tests/architecture.test.ts
+# 72 passed
 ```
+
+Port note: ticket #108 is assigned `3108`, but that port was held for the
+whole session by an unrelated `next start` from `.worktrees/integration`
+(PID 89875). The harness only needs a free port, so the same command ran on
+`3118`; no test value depends on the port.
 
 The suite asserts: the exact directive set on `/`, a Rubrique, the Contact
 Rubrique, a Page utilitaire, `/api/health` and `/admin/login`; a valid nonce
