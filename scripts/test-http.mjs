@@ -474,7 +474,7 @@ async function verifyStagingHeaders() {
         (response.headers.get("x-robots-tag") ?? "")
           .replace(/\s+/g, " ")
           .trim() === "noindex, nofollow",
-          `staging ${pathname}: expected "noindex, nofollow", got ${JSON.stringify(response.headers.get("x-robots-tag"))}`
+        `staging ${pathname}: expected "noindex, nofollow", got ${JSON.stringify(response.headers.get("x-robots-tag"))}`
       )
     }
     assert(
