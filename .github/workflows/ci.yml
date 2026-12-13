@@ -20,10 +20,16 @@
 #                deploy, then poll the deployment until it finishes. Requires the
 #                image, so it inherits the whole gate. The official deploy
 #                webhook cannot pin a sha, hence PATCH-then-deploy.
+#   5. required — the single required check `CI required` (#115): it aggregates
+#                the gate jobs' results, runs even when one of them failed, and
+#                accepts a deliberate skip as a pass. It never deploys anything.
 #
 # A failed `verify` or `cms` skips `image` (and therefore `deploy`): neither
 # job's `if` calls a status function. `verify` and `cms` have no `needs` of
 # their own, so GitHub queues them together when the run starts.
+#
+# `required` is the one status a `main` ruleset will name (#117). It is not a
+# fifth suite and not a deployment: it reads `needs` and reports the gate.
 #
 # Rollback is .github/workflows/rollback.yml (or the commands in docs/ops/deploy.md).
 # Migrations are never run by this workflow or by the app container — Payload
@@ -511,3 +517,70 @@ jobs:
             echo "Rollback: run the **Rollback staging image** workflow with the previous commit sha,"
             echo "or follow docs/ops/deploy.md (Rollback by tag)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The one required status the `main` ruleset will name (#115/#117). `always()`
+  # is deliberate: without a status function GitHub skips a job whose dependency
+  # failed, and a skipped required check leaves the pull request pending instead
+  # of red. A deliberately skipped gate job — `image` on a pull request, the
+  # heavy jobs on a docs-only run after #116 — is a PASS; only `failure` and
+  # `cancelled` fail. To add a gate job later (`changes`, `audit`, `secrets`),
+  # add its id to `needs`: the shell below reads every entry, so there is no
+  # second list to keep in sync. It never deploys: no action, no container or
+  # Coolify command, `contents: read` only.
+  required:
+    name: CI required
+    needs: [verify, cms, image]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Evaluate the gate
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+
+          # The raw payload is the audit trail: which job reported what.
+          echo "Raw needs results:"
+          echo "${NEEDS}" | jq .
+
+          # An aggregate that checks nothing must never pass.
+          rows="$(echo "${NEEDS}" | jq -r 'to_entries[] | [.key, .value.result] | @tsv')"
+          if [ -z "${rows}" ]; then
+            echo "::error::CI required aggregated no jobs; add the gate jobs to needs"
+            exit 1
+          fi
+
+          summary=""
+          failed=""
+          while IFS=$'\t' read -r job result; do
+            case "${result}" in
+              success|skipped)
+                verdict="PASS"
+                ;;
+              *)
+                verdict="FAIL"
+                failed="${failed:+${failed}, }${job} (${result})"
+                ;;
+            esac
+            printf '%-4s %s: %s\n' "${verdict}" "${job}" "${result}"
+            summary="${summary}| \`${job}\` | \`${result}\` | ${verdict} |"$'\n'
+          done <<< "${rows}"
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### CI required"
+              echo ""
+              echo "| Gate job | Result | Verdict |"
+              echo "| --- | --- | --- |"
+              printf '%s' "${summary}"
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+          if [ -n "${failed}" ]; then
+            echo "::error::CI required failed: ${failed}"
+            exit 1
+          fi
+          echo "CI required: every gate job passed or was deliberately skipped"
