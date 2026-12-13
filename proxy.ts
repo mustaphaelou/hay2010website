@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server"
 
 import { getContentSource } from "@/lib/content"
 import { inspectRuntimeConfig, RuntimeConfigError } from "@/lib/runtime-config"
+import { applyDocumentSecurityHeaders } from "@/lib/security/headers"
 import { normalisePathname } from "@/lib/site/paths"
 import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
 
@@ -14,6 +15,12 @@ import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
  *
  * Responsibilities, in order:
  *
+ * 0. Baseline security headers (#107, spec #104): every response this pipeline
+ *    answers — page, back office, health, 410 body, redirect, gate rewrite or
+ *    the 404 document — carries `lib/security/headers.ts`'s document set.
+ *    Staging's noindex directive is added to the same set, never in place of a
+ *    security header. Static assets are outside this matcher and are covered by
+ *    `next.config.ts` `headers()`.
  * 1. Staging non-indexability (#31): every staging response carries
  *    `X-Robots-Tag: noindex, nofollow`. The `/robots.txt` rules themselves are
  *    owned by `app/robots.ts`, which renders per request from runtime
@@ -121,8 +128,20 @@ const GONE_PATH_PATTERNS: readonly RegExp[] = [
   /^\/search(?:\/.*)?$/,
 ]
 
-/** Attach the staging noindex directive to a response when needed. */
-function markStaging(response: NextResponse, staging: boolean): NextResponse {
+/**
+ * Attach the baseline security header set to every response this pipeline
+ * produces, then the staging noindex directive.
+ *
+ * The staging directive is additive (#107 acceptance criterion): it is set
+ * after the security headers and never replaces one. Production public
+ * responses stay free of `X-Robots-Tag`; the 410 builder keeps its own
+ * `noindex`.
+ */
+function withBaselineHeaders(
+  response: NextResponse,
+  staging: boolean
+): NextResponse {
+  applyDocumentSecurityHeaders(response.headers)
   if (staging) response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
   return response
 }
@@ -233,30 +252,37 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // Never intercept the developer surfaces: /admin (Payload), /api (health)
   // and /preview keep their own behaviour and status codes.
   if (DEVELOPER_SURFACE.test(pathname)) {
-    return markStaging(NextResponse.next(), staging)
+    return withBaselineHeaders(NextResponse.next(), staging)
   }
 
   // Case variants of old pages (§7.6), before any generic normalisation.
   const caseTarget = CASE_VARIANTS[pathname]
-  if (caseTarget) return permanentRedirect(request, caseTarget)
+  if (caseTarget)
+    return withBaselineHeaders(permanentRedirect(request, caseTarget), staging)
 
   // Legacy WordPress query cleanup (§7.5). A redirect cannot drop the incoming
   // query string in `next.config.ts`, so these 301s live here.
   const query = legacyQueryOutcome(request)
-  if (query === "home") return permanentRedirect(request, "/")
-  if (query === "gone") return goneResponse(staging)
+  if (query === "home")
+    return withBaselineHeaders(permanentRedirect(request, "/"), staging)
+  if (query === "gone")
+    return withBaselineHeaders(goneResponse(staging), staging)
 
   // `/blog/` and children: 410 until Actualités is live, then 301 (§7.3).
   const path = normalisePathname(pathname)
   if (path === "/blog" || path.startsWith("/blog/")) {
-    if (await actualitesLive()) return permanentRedirect(request, "/actualites")
-    return goneResponse(staging)
+    if (await actualitesLive())
+      return withBaselineHeaders(
+        permanentRedirect(request, "/actualites"),
+        staging
+      )
+    return withBaselineHeaders(goneResponse(staging), staging)
   }
 
   // Legacy 410 map (§7.3). Checked before normalisation so `/blog/` is a single
   // direct 410 rather than a 308 hop.
   if (GONE_PATH_PATTERNS.some((pattern) => pattern.test(path))) {
-    return goneResponse(staging)
+    return withBaselineHeaders(goneResponse(staging), staging)
   }
 
   // Generic trailing-slash normalisation (§2.3, §7.7): Next's automatic 308 is
@@ -266,7 +292,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     // Build the absolute string, not a cloned NextURL: its cached slash flag
     // would re-add the trailing slash when the Location header is formatted.
     const target = `${normalisePathname(pathname)}${request.nextUrl.search}`
-    return markStaging(
+    return withBaselineHeaders(
       NextResponse.redirect(new URL(target, request.url), 308),
       staging
     )
@@ -278,16 +304,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const url = request.nextUrl.clone()
     url.pathname = "/_not-found"
     url.search = ""
-    return markStaging(NextResponse.rewrite(url), staging)
+    return withBaselineHeaders(NextResponse.rewrite(url), staging)
   }
 
-  return markStaging(NextResponse.next(), staging)
+  return withBaselineHeaders(NextResponse.next(), staging)
 }
 
 /**
  * Run on documents and API responses; skip the immutable build output. A robots
  * header on a hashed CSS/JS chunk would buy nothing and would put the proxy on
- * the critical path of every asset.
+ * the critical path of every asset. Those two families receive the applicable
+ * security subset from `next.config.ts` `headers()` instead (#107).
  */
 export const config = {
   matcher: ["/((?!_next/static|_next/image).*)"],

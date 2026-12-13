@@ -44,6 +44,19 @@ const READINESS_TIMEOUT_MS = 60_000
 const SERVER_STOP_TIMEOUT_MS = 5_000
 const STDERR_KEEP = 8_000
 
+/**
+ * Baseline document headers (#107, spec #104), literal from the specification.
+ * The staging scenario proves they are additive with the noindex directive.
+ */
+const DOCUMENT_SECURITY_HEADERS = [
+  ["x-content-type-options", "nosniff"],
+  ["referrer-policy", "strict-origin-when-cross-origin"],
+  ["permissions-policy", "camera=(), microphone=(), geolocation=()"],
+  ["cross-origin-opener-policy", "same-origin"],
+  ["content-security-policy", "frame-ancestors 'none'"],
+  ["strict-transport-security", "max-age=300"],
+]
+
 const results = []
 
 /** @param {string} message */
@@ -347,6 +360,49 @@ async function scenarioStaging() {
         (health.headers.get("x-robots-tag") ?? "").replace(/\s+/g, " ").trim() === "noindex, nofollow"
       )
     })
+
+    await check("staging keeps the baseline security header set", async () => {
+      for (const pathname of ["/", "/a-propos", "/api/health"]) {
+        const response = await get(pathname)
+        for (const [key, value] of DOCUMENT_SECURITY_HEADERS) {
+          assert(
+            `${pathname}: expected ${key}: ${value}, got ${JSON.stringify(response.headers.get(key))}`,
+            response.headers.get(key) === value
+          )
+        }
+      }
+    })
+
+    await check(
+      "staging static assets carry the transport/type/opener subset",
+      async () => {
+        const home = await get("/")
+        const stylesheet = [...home.text.matchAll(/<link\b[^>]*>/gi)]
+          .find((tag) => /rel="stylesheet"/i.test(tag[0]))?.[0]
+          .match(/href="([^"]+)"/i)?.[1]
+        assert(
+          `expected a /_next/static stylesheet on /, got ${JSON.stringify(stylesheet)}`,
+          Boolean(stylesheet) && stylesheet.startsWith("/_next/static/")
+        )
+        const response = await fetch(`${baseUrl}${stylesheet}`, {
+          signal: AbortSignal.timeout(10_000),
+        })
+        await response.body?.cancel()
+        assert(
+          `expected 200 from ${stylesheet}, got ${response.status}`,
+          response.status === 200
+        )
+        for (const [key, value] of DOCUMENT_SECURITY_HEADERS.filter(
+          ([name]) =>
+            name !== "permissions-policy" && name !== "content-security-policy"
+        )) {
+          assert(
+            `${stylesheet}: expected ${key}: ${value}, got ${JSON.stringify(response.headers.get(key))}`,
+            response.headers.get(key) === value
+          )
+        }
+      }
+    )
 
     await check("staging serves a disallow-all /robots.txt", async () => {
       const robots = await get("/robots.txt")
