@@ -8,14 +8,22 @@
 #                rehearsal. Every merge is blocked on this job.
 #   2. cms     — the CMS acceptance check (`npm run test:cms`): disposable
 #                Postgres, migrations from empty, idempotent seed, fixture-vs-CMS
-#                parity and tests/cms over HTTP. Blocked on `verify`.
+#                parity and tests/cms over HTTP. Runs beside `verify` (no
+#                `needs`), so a pull request pays for the longer job, not both
+#                in series.
 #   3. image   — one ARM64 image per merge, built natively on ubuntu-24.04-arm
 #                (no QEMU, explicit platform linux/arm64), push-only, tagged with
-#                the full commit sha and nothing mutable. The sha tag is the
-#                rollback unit.
+#                the full commit sha and nothing mutable. Requires BOTH `verify`
+#                and `cms`, so a CMS regression publishes no image. The sha tag
+#                is the rollback unit.
 #   4. deploy  — Coolify: PATCH the application's image tag to this sha, POST the
-#                deploy, then poll the deployment until it finishes. The official
-#                deploy webhook cannot pin a sha, hence PATCH-then-deploy.
+#                deploy, then poll the deployment until it finishes. Requires the
+#                image, so it inherits the whole gate. The official deploy
+#                webhook cannot pin a sha, hence PATCH-then-deploy.
+#
+# A failed `verify` or `cms` skips `image` (and therefore `deploy`): neither
+# job's `if` calls a status function. `verify` and `cms` have no `needs` of
+# their own, so GitHub queues them together when the run starts.
 #
 # Rollback is .github/workflows/rollback.yml (or the commands in docs/ops/deploy.md).
 # Migrations are never run by this workflow or by the app container — Payload
@@ -123,11 +131,11 @@ jobs:
   cms:
     name: CMS acceptance (migrations, seed, fixture parity, tests/cms)
     # The spec's deployment/ownership section and #31's "runs the full suite and
-    # blocks on failure" make the CMS surface part of the merge gate. It runs
-    # after the database-free `verify` job so a red HTTP suite fails fast, and it
-    # needs a Docker daemon for its disposable `postgres:16-alpine` container —
-    # available on GitHub's ARM64 runner, the same architecture as the VPS.
-    needs: verify
+    # blocks on failure" make the CMS surface part of the merge gate. It shares
+    # no output with `verify`, so it runs beside it rather than after it (and
+    # `image` requires both). It needs a Docker daemon for its disposable
+    # `postgres:16-alpine` container — available on GitHub's ARM64 runner, the
+    # same architecture as the VPS.
     runs-on: ubuntu-24.04-arm
     # ~7 min of builds and servers on this host; 30 min leaves headroom for the
     # Postgres image pull without letting a hung job run for hours.
@@ -153,8 +161,13 @@ jobs:
 
   image:
     name: Build ARM64 image and push to GHCR
-    needs: verify
+    # Both halves of the gate must pass: a green verify with a red CMS is still
+    # a CMS regression, and it must publish no image.
+    needs: [verify, cms]
     # One image per merge: PRs verify the code, pushes publish the artefact.
+    # The bare condition is deliberate — a status function (`always()`,
+    # `failure()`) would run this job after a failed dependency and defeat
+    # `needs`. On a pull request it evaluates false, so the image is skipped.
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
@@ -301,6 +314,8 @@ jobs:
 
   deploy:
     name: Deploy to staging (Coolify)
+    # The image already waited for `verify` and `cms`; deploy inherits the gate.
+    # No status function here either: a failed image must never deploy.
     needs: image
     # Staging follows main, per the hosting decision. During the P1 build the
     # integration branch only builds images; the lead promotes to main.

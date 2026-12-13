@@ -2298,6 +2298,105 @@ describe("release path (#105)", () => {
 })
 
 /**
+ * CI gate topology (#114).
+ *
+ * CMS acceptance runs beside verification, and only an image that passed both
+ * can be published. Two GitHub facts behind that shape cannot be executed by a
+ * local test: a job with no `needs` is queued as soon as the run starts, and a
+ * job whose dependency failed is skipped unless its `if` calls a status
+ * function — `always()`, `failure()` or `cancelled()` cause the job to
+ * continue; `success()` is the implicit default and does not override the
+ * skip. The remote run graph is the acceptance evidence; this guard parses
+ * `ci.yml` so the graph and those conditions cannot drift back to the serial
+ * topology.
+ */
+describe("CI gate topology (#114)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+
+  interface WorkflowJob {
+    needs?: string | string[]
+    if?: string
+  }
+
+  interface Workflow {
+    on?: Record<string, unknown>
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    ) as Workflow
+  }
+
+  /** `needs` is a scalar or a list in GitHub's schema; normalise to a set. */
+  function needs(jobId: string): string[] {
+    const value = workflow().jobs[jobId]?.needs
+    if (value === undefined) return []
+    return (Array.isArray(value) ? value : [value]).slice().sort()
+  }
+
+  /** Every job the job waits for, directly or through another job. */
+  function ancestors(jobId: string): string[] {
+    const seen = new Set<string>()
+    const visit = (id: string) => {
+      for (const need of needs(id)) {
+        if (seen.has(need)) continue
+        seen.add(need)
+        visit(need)
+      }
+    }
+    visit(jobId)
+    return [...seen].sort()
+  }
+
+  /**
+   * A failed need skips the dependent job. Only a status check function in the
+   * job's `if` makes GitHub run it anyway, so any of those here would let a red
+   * CMS publish an image.
+   */
+  function canRunAfterFailure(condition: string | undefined): boolean {
+    return /\b(?:always|failure|cancelled)\s*\(/.test(condition ?? "")
+  }
+
+  it("runs CMS acceptance beside verification, not after it", () => {
+    expect(ancestors("verify"), "verification waits for nothing").toEqual([])
+    expect(
+      ancestors("cms"),
+      "cms must not wait for verify: it reads no output of that job"
+    ).not.toContain("verify")
+  })
+
+  it("starts the image only after verification and CMS acceptance", () => {
+    expect(needs("image")).toEqual(["cms", "verify"])
+  })
+
+  it("keeps the image push-only and skipped when CMS fails", () => {
+    const job = workflow().jobs.image
+    expect(
+      job?.if,
+      "a push publishes one image; a pull request only verifies"
+    ).toBe("github.event_name == 'push'")
+    expect(
+      canRunAfterFailure(job?.if),
+      "a failed dependency must skip the image, never build it anyway"
+    ).toBe(false)
+    expect(
+      Object.keys(workflow().on ?? {}),
+      "pull requests still run the gate, where only the image is skipped"
+    ).toContain("pull_request")
+  })
+
+  it("keeps deploy behind the image without overriding a failed need", () => {
+    expect(needs("deploy")).toEqual(["image"])
+    expect(
+      canRunAfterFailure(workflow().jobs.deploy?.if),
+      "deploy must not run through a failed image"
+    ).toBe(false)
+  })
+})
+
+/**
  * Repository security automation evidence (#113).
  *
  * CodeQL default setup, Dependabot alerts and secret scanning are GitHub
