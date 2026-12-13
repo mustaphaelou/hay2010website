@@ -815,11 +815,13 @@ describe("production Compose stack (#76)", () => {
       "proxy",
       "web",
     ])
-    expect(config.services["hay2010-postgres"].image).toBe("postgres:17-alpine")
+    expect(config.services["hay2010-postgres"].image).toMatch(
+      /^postgres:17-alpine@sha256:/
+    )
     expect(
       config.services.proxy.image,
       "the public proxy must be pinned to a minor Caddy release, never a mutable tag"
-    ).toBe("caddy:2.11-alpine")
+    ).toMatch(/^caddy:2\.11-alpine@sha256:/)
   })
 
   it("binds no host port outside the opt-in public profile", () => {
@@ -2350,6 +2352,197 @@ describe("release path (#105)", () => {
       ).not.toContain("Broken pipe")
     }
   }, 60_000)
+})
+
+/**
+ * Pinned runtime and base images (#111).
+ *
+ * Reproducibility is a structural contract no served document can reveal: the
+ * package manifest, the committed Node version file and CI must agree on one
+ * exact Node/npm pair, and every external base image must be referenced by
+ * digest so a moved tag cannot change what a clean runner builds. The versions
+ * are asserted literally because the digest-pinned image is the independent
+ * source of truth: `node:22-bookworm-slim@sha256:bb1b…` resolves Node 22.24.0
+ * and npm 10.9.9 (verified 2026-12-13). Bump these values with the digest.
+ */
+describe("pinned runtime and base images (#111)", () => {
+  /** Payload 3's floor: the runtime may move up, never below this. */
+  const PAYLOAD_NODE_FLOOR = "22.23.5"
+  /** Resolved from the digest-pinned `node:22-bookworm-slim` base. */
+  const NODE_VERSION = "22.24.0"
+  const NPM_VERSION = "10.9.9"
+  /** `name:tag@sha256:<64 hex>`: the human tag stays, the digest is mandatory. */
+  const DIGEST_PINNED = /^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/
+  const DIGEST = /@sha256:[0-9a-f]{64}$/
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  function numeric(version: string): number[] {
+    return version.split(".").map(Number)
+  }
+
+  /** `true` when `left` is the same version as or newer than `right`. */
+  function atLeast(left: string, right: string): boolean {
+    const a = numeric(left)
+    const b = numeric(right)
+    for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+      const difference = (a[index] ?? 0) - (b[index] ?? 0)
+      if (difference !== 0) return difference > 0
+    }
+    return true
+  }
+
+  it("declares one exact package manager and a bounded runtime", () => {
+    const manifest = JSON.parse(read("package.json")) as {
+      packageManager?: string
+      engines?: { node?: string; npm?: string }
+    }
+
+    expect(
+      manifest.packageManager,
+      "packageManager must name the exact npm release bundled in the pinned Node image"
+    ).toBe(`npm@${NPM_VERSION}`)
+
+    const nvmrc = read(".nvmrc").trim()
+    expect(
+      nvmrc,
+      "commit the Node version resolved from the digest-pinned base image"
+    ).toBe(NODE_VERSION)
+
+    const nodeRange = manifest.engines?.node ?? ""
+    const nodeFloor = nodeRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1]
+    expect(nodeFloor, "engines.node must declare an explicit floor").toBeDefined()
+    expect(
+      atLeast(nodeFloor ?? "0.0.0", PAYLOAD_NODE_FLOOR),
+      `engines.node must keep Payload 3's ${PAYLOAD_NODE_FLOOR} floor`
+    ).toBe(true)
+    expect(
+      atLeast(nvmrc, nodeFloor ?? "0.0.0"),
+      ".nvmrc must satisfy the engines.node floor"
+    ).toBe(true)
+
+    const nodeCap = nodeRange.match(/<\s*(\d+)/)?.[1]
+    expect(nodeCap, "engines.node must cap the major version").toBeDefined()
+    expect(
+      Number(nvmrc.split(".")[0]),
+      ".nvmrc must stay under the engines.node major cap"
+    ).toBeLessThan(Number(nodeCap))
+
+    const npmRange = manifest.engines?.npm ?? ""
+    expect(
+      npmRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1],
+      "engines.npm must declare the pinned npm floor"
+    ).toBe(NPM_VERSION)
+    expect(npmRange, "engines.npm must cap the major version").toMatch(
+      /<\s*\d+/
+    )
+  })
+
+  it("pins every Dockerfile base image by digest", () => {
+    const text = read("Dockerfile")
+    const fromLines = [...text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+(\w+))?\s*$/gim)]
+    const stages = new Set<string>()
+    const external: string[] = []
+    const unpinned: string[] = []
+    const withoutTag: string[] = []
+
+    for (const match of fromLines) {
+      const reference = match[1]
+      // `FROM deps AS migrator` inherits a stage built by this file.
+      if (stages.has(reference.toLowerCase())) {
+        if (match[2]) stages.add(match[2].toLowerCase())
+        continue
+      }
+      external.push(reference)
+      if (!DIGEST.test(reference)) unpinned.push(reference)
+      else if (!reference.split("@")[0].includes(":")) withoutTag.push(reference)
+      if (match[2]) stages.add(match[2].toLowerCase())
+    }
+
+    expect(
+      unpinned,
+      "every external base image must be `name:tag@sha256:<digest>`"
+    ).toEqual([])
+    expect(
+      withoutTag,
+      "keep the human-readable tag before the digest"
+    ).toEqual([])
+    expect(
+      external.filter((reference) =>
+        reference.startsWith("node:22-bookworm-slim@sha256:")
+      ),
+      "every application stage builds on the pinned Node 22 Debian base"
+    ).toEqual(external)
+    expect(
+      fromLines.length,
+      "the Dockerfile stages must exist"
+    ).toBeGreaterThanOrEqual(4)
+  })
+
+  it("pins every Compose service image by digest", () => {
+    const config = yaml.load(read("docker-compose.yml")) as {
+      services: Record<string, { image?: string }>
+    }
+    const images = Object.entries(config.services)
+      .filter(([, service]) => service.image)
+      .map(([name, service]) => [name, service.image as string] as const)
+
+    expect(images.map(([name]) => name).sort()).toEqual([
+      "hay2010-postgres",
+      "proxy",
+    ])
+    for (const [name, image] of images) {
+      expect(
+        image,
+        `${name} must be pinned as name:tag@sha256:<digest>`
+      ).toMatch(DIGEST_PINNED)
+    }
+    expect(
+      config.services["hay2010-postgres"].image,
+      "the database tag must stay PostgreSQL 17 Alpine"
+    ).toMatch(/^postgres:17-alpine@sha256:/)
+    expect(
+      config.services.proxy.image,
+      "the proxy tag must stay the Caddy 2.11 Alpine line"
+    ).toMatch(/^caddy:2\.11-alpine@sha256:/)
+  })
+
+  it("reads the pinned Node version in both CI jobs", () => {
+    const workflow = yaml.load(read(".github/workflows/ci.yml")) as {
+      env?: Record<string, unknown>
+      jobs: Record<string, { steps?: Array<Record<string, unknown>> }>
+    }
+
+    expect(
+      workflow.env ?? {},
+      "no loose NODE_VERSION variable may remain"
+    ).not.toHaveProperty("NODE_VERSION")
+
+    for (const job of ["verify", "cms"]) {
+      const setup = (workflow.jobs[job]?.steps ?? []).filter(
+        (step) =>
+          typeof step.uses === "string" &&
+          step.uses.startsWith("actions/setup-node@")
+      )
+      expect(setup, `${job} must configure Node exactly once`).toHaveLength(1)
+      const withBlock = (setup[0].with ?? {}) as Record<string, unknown>
+      expect(
+        withBlock["node-version-file"],
+        `${job} must read the pinned Node version from .nvmrc`
+      ).toBe(".nvmrc")
+      expect(
+        withBlock,
+        `${job} must not configure a loose node-version major`
+      ).not.toHaveProperty("node-version")
+    }
+
+    expect(
+      read(".github/workflows/ci.yml"),
+      "a loose NODE_VERSION variable must not return"
+    ).not.toMatch(/NODE_VERSION/)
+  })
 })
 
 /**
