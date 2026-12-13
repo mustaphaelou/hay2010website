@@ -189,7 +189,7 @@ signal that blocks is a gate. A signal that only turns green is neither.
 | `image` job requires verification and CMS acceptance | **Gate** | Publishing an image | `ci.yml` | Planned #114 |
 | Deploy asserts `/api/health.version` equals the commit | **Gate** | A deploy reporting success | `ci.yml` deploy | Planned #119 |
 | Unconfigured deploy reports `skipped`; watchdog fails after its deadline | **Honest signal** | A false green deploy/backup | `ci.yml`, `backup.yml` | Planned #120 |
-| Runtime-reachable high/critical advisory (`npm audit --omit=dev`) | **Gate** | A merge, unless a valid waiver exists | CI + [waiver register](waiver-register.md) | Planned #122/#123 |
+| Runtime-reachable high/critical advisory (`npm audit --omit=dev`) | **Gate** | A merge, unless a valid waiver exists | CI + [waiver register](waiver-register.md) | Partial #122/#123: the register validator and `npm run verify:waivers` landed; the audit gate is #123 |
 | gitleaks and secret scanning with push protection | **Gate** | A merge / a pushed secret | CI + repository settings | Partial — scanning and push protection on (#113); gitleaks #123 |
 | Dependabot grouped updates; seven-day merge-or-waive rule | **Report** | Nothing directly; an unmerged PR is visible | `.github/dependabot.yml` | Planned #121 |
 | Full development-tree audit | **Report** | Nothing | CI log | Planned #123 |
@@ -350,7 +350,7 @@ tickets. The checklist is deliberately not greener than the repository.
 | #119 | Served-version assertion after deploy | Planned |
 | #120 | Unconfigured deploy and watchdog report honestly | Planned |
 | #121 | Grouped weekly dependency updates | Planned |
-| #122 | Waiver register validator | Planned |
+| #122 | Waiver register validator | **Landed 2026-12-13**; the format and API are consumed by #123 |
 | #123 | Runtime-reachability audit gate and gitleaks in the required check | Planned |
 | #124 | Trivy and Scorecard on a schedule, report-only for 30 days | Planned |
 | #125 | SBOM and artifact attestation per image | Planned |

@@ -14,7 +14,7 @@
  *
  * The module is deliberately pure (Web `Headers` in, Web `Headers` out) so the
  * request pipeline owns the contract while callers (Next's `headers()` config,
- * the suite, #108) share the exact values. Nothing here reads the environment:
+ * the suite) share the exact values. Nothing here reads the environment:
  * staging and production serve the same set.
  *
  * Frame protection lives in the CSP (`frame-ancestors`), not a legacy
@@ -22,20 +22,17 @@
  * `includeSubDomains`; the ramp to a year and subdomains is a later, deliberate
  * change (spec #104).
  *
- * ## Extension seam for #108
+ * ## Report-only CSP (#108)
  *
- * #108 adds report-only CSP enforcement and a per-request nonce on top of this
- * set, in the same request pipeline:
+ * The enforced value above stays `frame-ancestors 'none'` during the
+ * observation window. A second, report-only policy carries the per-request
+ * nonce and the full directive set the spec lists; it never replaces the
+ * enforced header. The nonce reaches the rendered document through the
+ * `x-nonce` request header, so the enforced phase can read it with
+ * `headers().get("x-nonce")` without another request-pipeline change.
  *
- * ```ts
- * const headers = applyDocumentSecurityHeaders(response.headers)
- * headers.set("Content-Security-Policy", policyWithNonce) // replaces the
- * headers.set("Content-Security-Policy-Report-Only", reportOnly) // frame policy
- * ```
- *
- * One CSP per response is intentional: the enforced policy must include
- * `frame-ancestors 'none'` itself when it replaces the baseline value. Values
- * can be composed from `SECURITY_HEADERS` instead of copied.
+ * One CSP per response is intentional: when #108's policy is later enforced it
+ * must include `frame-ancestors 'none'` itself rather than inheriting it.
  */
 
 /** One response header name/value pair. */
@@ -43,6 +40,14 @@ export interface SecurityHeader {
   readonly key: string
   readonly value: string
 }
+
+/**
+ * Request header carrying the per-request CSP nonce to the rendered document
+ * (Next 16 CSP guide). It is never written on the response: the policy below
+ * already makes the value public, but the request header is what a future
+ * enforced phase reads in a Server Component.
+ */
+export const CSP_NONCE_REQUEST_HEADER = "x-nonce"
 
 /**
  * The individual contract values: the source both header sets are built from.
@@ -124,4 +129,46 @@ export function applyDocumentSecurityHeaders(target: Headers): Headers {
  */
 export function applyStaticAssetSecurityHeaders(target: Headers): Headers {
   return applyHeaderSet(target, STATIC_ASSET_SECURITY_HEADERS)
+}
+
+/**
+ * The report-only policy for one request (spec #104 "Browser and session
+ * contract", ticket #108). The directive list is exact: no `upgrade-insecure-
+ * requests`, no `font-src`, nothing beyond what the spec names.
+ *
+ * It applies to the public documents and the back office alike. The admin
+ * bundle is Payload's own UI; during the report-only window its inline styles
+ * and scripts are reported rather than blocked, so no looser directive is
+ * needed to keep the back office usable. That exception is documented in
+ * `docs/security/evidence/csp-report-only.md`; it must be re-checked before
+ * enforcement.
+ */
+export function reportOnlyContentSecurityPolicy(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "img-src 'self' data: https://media.hay2010.eguidar.com",
+    "connect-src 'self'",
+  ].join("; ")
+}
+
+/**
+ * Apply the report-only policy to a response's headers.
+ *
+ * @returns the same `Headers` object, for chaining.
+ */
+export function applyReportOnlyContentSecurityPolicy(
+  target: Headers,
+  nonce: string
+): Headers {
+  target.set(
+    "Content-Security-Policy-Report-Only",
+    reportOnlyContentSecurityPolicy(nonce)
+  )
+  return target
 }
