@@ -344,6 +344,72 @@ describe("content seam architecture", () => {
 })
 
 /**
+ * Dependency upkeep (#121).
+ *
+ * Dependabot opens one grouped pull request per ecosystem each week, and the
+ * auto-merge workflow only enables merge for development dependencies and
+ * GitHub Actions. The label is the seven-day review marker; it is applied to
+ * every Dependabot pull request, eligible or not. Production, Payload and
+ * Next/React stay manual.
+ */
+describe("dependency upkeep (#121)", () => {
+  const DEPENDABOT = path.join(ROOT, ".github", "dependabot.yml")
+  const AUTO_MERGE = path.join(
+    ROOT,
+    ".github",
+    "workflows",
+    "dependabot-auto-merge.yml"
+  )
+
+  interface DependabotUpdate {
+    "package-ecosystem"?: string
+    schedule?: { interval?: string }
+    groups?: Record<string, { patterns?: string[]; "dependency-type"?: string }>
+    labels?: string[]
+  }
+
+  interface DependabotConfig {
+    version?: number
+    updates?: DependabotUpdate[]
+  }
+
+  it("opens one grouped weekly update per ecosystem", () => {
+    const config = yaml.load(readFileSync(DEPENDABOT, "utf8")) as DependabotConfig
+    expect(config.version).toBe(2)
+    const ecosystems = (config.updates ?? []).map(
+      (update) => update["package-ecosystem"]
+    )
+    expect(ecosystems.sort()).toEqual(["github-actions", "npm"])
+    for (const update of config.updates ?? []) {
+      expect(update.schedule?.interval, "weekly cadence").toBe("weekly")
+      expect(update.groups, "a grouped update").toBeDefined()
+      expect(update.labels, "the seven-day label").toContain(
+        "merge-or-waive-7d"
+      )
+    }
+    const npm = (config.updates ?? []).find(
+      (update) => update["package-ecosystem"] === "npm"
+    )
+    expect(Object.keys(npm?.groups ?? {}).sort()).toEqual([
+      "development",
+      "next-react",
+      "payload",
+      "production",
+    ])
+  })
+
+  it("auto-merges only dependabot dev/actions updates and labels every PR", () => {
+    const workflow = readFileSync(AUTO_MERGE, "utf8")
+    expect(workflow).toContain("github.actor == 'dependabot[bot]'")
+    expect(workflow).toContain("scripts/dependabot-automerge.mjs")
+    expect(workflow).toContain("gh pr merge")
+    expect(workflow).toContain("--auto --squash")
+    expect(workflow).toContain("merge-or-waive-7d")
+    expect(workflow).toContain("gh pr edit")
+  })
+})
+
+/**
  * Honest deploy and watchdog state (#120).
  *
  * A job-level `if` cannot read `secrets`, so configuration presence is decided
