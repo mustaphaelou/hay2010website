@@ -1,0 +1,93 @@
+# GHCR retention — keep the ten-version rollback window bounded (ticket #126).
+#
+# docs/ops/deploy.md §4 rolls back by image tag, and the tag is the full commit
+# sha. That only works while the old versions still exist in GHCR. This workflow
+# keeps the newest ten image versions (versions tagged with a full 40-hex commit
+# sha, the rollback unit) and deletes every version older than the oldest kept
+# image. Untagged versions created after that cutoff are kept, so a future SBOM
+# or attestation attached to a kept image is not pruned out from under it.
+#
+# It is an operational control, not a merge gate: separate workflow, weekly
+# schedule plus manual dispatch, no `needs` from ci.yml, no pull-request
+# trigger, and it must not become a required check. A scheduled failure reaches
+# a human without blocking a merge.
+#
+# Safety:
+#   - scheduled runs delete; manual runs default to dry_run=true;
+#   - the script refuses --keep below 10 and refuses any delete URL that is not
+#     /versions/<numeric id>, so the package itself is never a target;
+#   - permissions are the minimum: read the repository, write package versions.
+#
+# First run: pending a published image. The evidence file
+# docs/security/evidence/2026-12-13-registry-retention.md records the rule and
+# the current observation; it does not claim a run has happened.
+#
+# GITHUB_TOKEN needs Admin on the package. A package published by this
+# repository's workflow (ci.yml) is granted that automatically; if the first
+# scheduled run returns 403, grant the repository Admin under the package's
+# "Manage Actions access" settings. The run fails loudly rather than silently
+# skipping retention.
+
+name: Registry retention
+
+on:
+  # Weekly, Monday 04:43 UTC: off the backup window and off the deploy path.
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "List what would be deleted without deleting anything"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+# Two retention runs must never delete against the same package at once. Queue
+# a manual run behind the scheduled one instead of cancelling either.
+concurrency:
+  group: registry-retention
+  cancel-in-progress: false
+
+env:
+  # GHCR lowercases the repository name; ci.yml pushes ghcr.io/<owner>/<repo>.
+  PACKAGE: hay2010website
+  # The ten-version rollback window in docs/ops/deploy.md §4. The script
+  # refuses anything below 10 as well.
+  KEEP: "10"
+
+jobs:
+  retention:
+    name: Keep the ten newest image versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Prune old GHCR versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+          # Scheduled runs prune; only a manual run can be a dry run, and it
+          # defaults to one. Keep both terms: `inputs.dry_run` alone is empty on
+          # a schedule, and a bare `true`/`false` would break one of the two
+          # triggers silently.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          args=(
+            --owner "$OWNER"
+            --owner-type "$OWNER_TYPE"
+            --package "$PACKAGE"
+            --keep "$KEEP"
+          )
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+            echo "::notice title=Registry retention dry run::Manual run: no versions will be deleted."
+          fi
+          bash scripts/prune-ghcr-versions.sh "${args[@]}"
