@@ -52,7 +52,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "22"
   IMAGE: ghcr.io/${{ github.repository }}
   # No site origin here: `NEXT_PUBLIC_SERVER_URL` is a runtime variable (#80).
   # The image is environment-neutral, so the same digest serves staging and
@@ -84,7 +83,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install
@@ -151,7 +150,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install

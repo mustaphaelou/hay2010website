@@ -9,15 +9,17 @@
 # build when the runner is not arm64, so a mislabelled runner cannot publish an
 # amd64 image for an ARM64 host.
 #
-# Base image: node:22-bookworm-slim. Payload 3 requires Node >= 22.23.5; this base
-# resolved to v22.23.5 when verified on 2026-11-26 — keep it at or above that
-# floor and record the resolved version when bumping. Debian/glibc, not Alpine,
-# so the prebuilt `sharp`/`@tailwindcss/oxide`/`@next/swc` binaries are used.
+# Base image: node:22-bookworm-slim, pinned by manifest-list digest. On
+# 2026-12-13 that digest resolved to Node 22.24.0 and npm 10.9.9. Payload 3
+# requires Node >= 22.23.5: `package.json` engines keeps that floor, and
+# `.nvmrc` / CI use the exact resolved version — move all three with the digest.
+# Debian/glibc, not Alpine, so the prebuilt `sharp`/`@tailwindcss/oxide`/
+# `@next/swc` binaries are used.
 
 # ---------------------------------------------------------------------------
 # Dependencies — full install (build needs devDependencies: TypeScript/Tailwind).
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS deps
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
@@ -35,7 +37,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # runtime values into compilation and bust the build cache whenever the origin
 # or the commit SHA changes.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS builder
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_STANDALONE=1
@@ -82,7 +84,7 @@ CMD ["npx", "payload", "migrate"]
 # ---------------------------------------------------------------------------
 # Runtime — non-root, standalone server only, no build toolchain.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS runner
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

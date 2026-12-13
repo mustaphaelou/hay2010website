@@ -349,8 +349,10 @@ function verifyConfig() {
   )
 
   check(
-    services["hay2010-postgres"].image === "postgres:17-alpine",
-    "the production database is pinned to PostgreSQL 17 Alpine"
+    /^postgres:17-alpine@sha256:[0-9a-f]{64}$/.test(
+      services["hay2010-postgres"].image ?? ""
+    ),
+    "the production database is pinned to a PostgreSQL 17 Alpine digest"
   )
   check(
     !("container_name" in services.web) &&
