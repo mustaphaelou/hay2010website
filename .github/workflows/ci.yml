@@ -54,9 +54,11 @@ on:
 permissions:
   contents: read
 
-# A push never cancels a push (#118). Cancelling mid-deploy sends SIGINT to the
-# step and can leave Coolify pointing at a tag that is not running. The group is
-# stable per ref and names the workflow, so a pull request and a push never
+# A push never cancels a running push (#118). Cancelling mid-deploy sends SIGINT
+# to the step and can leave Coolify pointing at a tag that is not running. GitHub
+# keeps one pending run per group, so two rapid pushes both run in order and a
+# third replaces only the still-pending second, never a running run. The group
+# is stable per ref and names the workflow, so a pull request and a push never
 # share a queue, and a new commit on a pull request still cancels the older run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

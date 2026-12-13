@@ -35,8 +35,8 @@ permissions:
 
 # The same queue as `ci.yml`'s deploy job (#118). GitHub serialises a workflow
 # and a job that name the same group, so a rollback cannot PATCH the staging tag
-# while a deploy is mid-PATCH/POST. Cancellation stays off: a rollback is the
-# recovery path and must never be cancelled by a following deploy or rollback.
+# while a deploy is mid-PATCH/POST. Cancellation stays off, so a running rollback
+# is never interrupted by a following deploy or rollback.
 concurrency:
   group: deploy-staging
   cancel-in-progress: false
