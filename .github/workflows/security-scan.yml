@@ -110,7 +110,7 @@ jobs:
       # Human-readable report for the artifact. Report-only: findings never
       # change the exit code while the window is open.
       - name: Trivy report (table artifact)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         env:
           # ci.yml publishes the linux/arm64 manifest only (possibly wrapped in
           # an attestation index). Trivy otherwise resolves the runner's
@@ -128,7 +128,7 @@ jobs:
       # SARIF for the code-scanning dashboard. Same digest, same severity
       # filter; still report-only.
       - name: Trivy report (SARIF)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         env:
           TRIVY_PLATFORM: linux/arm64
         with:

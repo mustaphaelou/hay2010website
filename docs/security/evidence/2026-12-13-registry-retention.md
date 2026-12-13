@@ -5,9 +5,9 @@ under spec [#104](https://github.com/mustaphaelou/hay2010website/issues/104): th
 GHCR retention control that keeps the ten-version rollback window in
 [`docs/ops/deploy.md`](../../ops/deploy.md) §4.
 
-**Status: the first run is pending a published image. No retention run has
-happened, so this file does not claim one.** The observations below are reads
-only; no package version was deleted.
+**Status: the first live run completed on 2026-12-13.** It kept the ten newest
+sha-tagged image versions and deleted 33 older versions, all under the
+version-only DELETE path. The observation below records the run.
 
 ## What will run
 
@@ -73,22 +73,33 @@ This is the expected local limitation, not a workflow failure: the workflow does
 not use the workstation token. It is recorded so a green first run can be
 distinguished from an untested one.
 
-## First run — pending
+## First run — completed 2026-12-13
 
-While no package is linked to the repository (`/repos/.../packages` → 404), a
-run takes the script's explicit 404 path: it prints a notice that no package is
-visible and exits 0 without deleting anything. That notice is the first run's
-output. Once `ci.yml` publishes an image, the first live run must be recorded
-here, replacing this placeholder:
-
-- run URL:
-- date (UTC):
-- before: _versions (image versions)_
-- deleted: _versions_
-- after: _versions (image versions)_
+- run URL: https://github.com/mustaphaelou/hay2010website/actions/runs/49161415272
+- date (UTC): 2026-12-13T20:43Z
+- before: 128 versions (42 image versions)
+- deleted: 33 versions
+- after: 30 versions (10 image versions)
 - kept commit-sha tags (the ten rollback candidates):
 
-Do not fill this in from the local dry-run above; it had no package to read.
+```text
+1759007544  2026-12-13T20:39:06Z  cb9146b3ba6878fa9052106773da9ccd34dc9a43
+1756872098  2026-12-13T11:19:32Z  b084c8272ccc1002e4f805629000f892a33ee930
+1754817024  2026-12-12T22:34:52Z  f33410df38555cf9d8d5cf36eafea9896aaf7b26
+1754761521  2026-12-12T22:17:16Z  2ab18d0e94c714adb50994a6f3dd2954a7e3fba9
+1754352156  2026-12-12T20:20:25Z  91ec69b68a666120e1aecea2d3c8fe214f0d7de1
+1754334237  2026-12-12T20:14:59Z  d474b05f70d9cf3a10f99f57b266c4407073e869
+1754146161  2026-12-12T19:24:30Z  cc27179849bf9f113a251bbbcb83699aeb977386
+1749966263  2026-12-11T22:01:51Z  8690af27e91a6de3d4bfa09d92acd9b54efce95d
+1749854620  2026-12-11T21:39:08Z  b46b5cefb6110a0165667553ab46d22537265257
+1715116306  2026-12-07T12:52:48Z  b2d32bee14be4edeea77a9bce680250a3e9bd722
+```
+
+The run printed `AFTER total=30 images=10`; every remaining image carries a full
+commit-sha tag, so the rollback window in `docs/ops/deploy.md` §4 still has ten
+candidates. The first 43 versions were present because the image job had already
+published on `main` before this manual run; the run was started with
+`dry_run=false` after the image existed.
 
 ## Remote-only gaps
 
