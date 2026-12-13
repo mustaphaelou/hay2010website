@@ -3,7 +3,11 @@ import type { NextRequest } from "next/server"
 
 import { getContentSource } from "@/lib/content"
 import { inspectRuntimeConfig, RuntimeConfigError } from "@/lib/runtime-config"
-import { applyDocumentSecurityHeaders } from "@/lib/security/headers"
+import {
+  applyDocumentSecurityHeaders,
+  applyReportOnlyContentSecurityPolicy,
+  CSP_NONCE_REQUEST_HEADER,
+} from "@/lib/security/headers"
 import { normalisePathname } from "@/lib/site/paths"
 import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
 
@@ -21,6 +25,11 @@ import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
  *    Staging's noindex directive is added to the same set, never in place of a
  *    security header. Static assets are outside this matcher and are covered by
  *    `next.config.ts` `headers()`.
+ *    A report-only CSP with a per-request nonce (#108) is added on top of the
+ *    same responses. It is observation only: the enforced CSP stays
+ *    `frame-ancestors 'none'`. The nonce is also exposed to the rendered
+ *    document through the `x-nonce` request header (Next 16 CSP guide), which
+ *    the enforced phase can read without another pipeline change.
  * 1. Staging non-indexability (#31): every staging response carries
  *    `X-Robots-Tag: noindex, nofollow`. The `/robots.txt` rules themselves are
  *    owned by `app/robots.ts`, which renders per request from runtime
@@ -139,11 +148,35 @@ const GONE_PATH_PATTERNS: readonly RegExp[] = [
  */
 function withBaselineHeaders(
   response: NextResponse,
-  staging: boolean
+  staging: boolean,
+  nonce: string
 ): NextResponse {
   applyDocumentSecurityHeaders(response.headers)
+  applyReportOnlyContentSecurityPolicy(response.headers, nonce)
   if (staging) response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
   return response
+}
+
+/**
+ * One nonce per request, unpredictable and unguessable (122 bits from the
+ * CSPRNG). Base64 of a random UUID is the encoding the Next 16 CSP guide
+ * documents, and `'nonce-…'` sources accept it.
+ */
+function createNonce(): string {
+  return Buffer.from(crypto.randomUUID()).toString("base64")
+}
+
+/**
+ * The incoming request headers plus `x-nonce`. Only responses that render a
+ * document can use it; redirects and the static 410 body have no render.
+ */
+function requestHeadersWithNonce(
+  request: NextRequest,
+  nonce: string
+): Headers {
+  const headers = new Headers(request.headers)
+  headers.set(CSP_NONCE_REQUEST_HEADER, nonce)
+  return headers
 }
 
 /** Permanent redirect to a site path, keeping no query. */
@@ -248,25 +281,36 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // protection and never turns this surface into an HTTP 500.
   const staging = inspectRuntimeConfig().isStaging
   const pathname = request.nextUrl.pathname
+  const nonce = createNonce()
 
   // Never intercept the developer surfaces: /admin (Payload), /api (health)
   // and /preview keep their own behaviour and status codes.
   if (DEVELOPER_SURFACE.test(pathname)) {
-    return withBaselineHeaders(NextResponse.next(), staging)
+    return withBaselineHeaders(
+      NextResponse.next({
+        request: { headers: requestHeadersWithNonce(request, nonce) },
+      }),
+      staging,
+      nonce
+    )
   }
 
   // Case variants of old pages (§7.6), before any generic normalisation.
   const caseTarget = CASE_VARIANTS[pathname]
   if (caseTarget)
-    return withBaselineHeaders(permanentRedirect(request, caseTarget), staging)
+    return withBaselineHeaders(
+      permanentRedirect(request, caseTarget),
+      staging,
+      nonce
+    )
 
   // Legacy WordPress query cleanup (§7.5). A redirect cannot drop the incoming
   // query string in `next.config.ts`, so these 301s live here.
   const query = legacyQueryOutcome(request)
   if (query === "home")
-    return withBaselineHeaders(permanentRedirect(request, "/"), staging)
+    return withBaselineHeaders(permanentRedirect(request, "/"), staging, nonce)
   if (query === "gone")
-    return withBaselineHeaders(goneResponse(staging), staging)
+    return withBaselineHeaders(goneResponse(staging), staging, nonce)
 
   // `/blog/` and children: 410 until Actualités is live, then 301 (§7.3).
   const path = normalisePathname(pathname)
@@ -274,15 +318,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     if (await actualitesLive())
       return withBaselineHeaders(
         permanentRedirect(request, "/actualites"),
-        staging
+        staging,
+        nonce
       )
-    return withBaselineHeaders(goneResponse(staging), staging)
+    return withBaselineHeaders(goneResponse(staging), staging, nonce)
   }
 
   // Legacy 410 map (§7.3). Checked before normalisation so `/blog/` is a single
   // direct 410 rather than a 308 hop.
   if (GONE_PATH_PATTERNS.some((pattern) => pattern.test(path))) {
-    return withBaselineHeaders(goneResponse(staging), staging)
+    return withBaselineHeaders(goneResponse(staging), staging, nonce)
   }
 
   // Generic trailing-slash normalisation (§2.3, §7.7): Next's automatic 308 is
@@ -294,7 +339,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const target = `${normalisePathname(pathname)}${request.nextUrl.search}`
     return withBaselineHeaders(
       NextResponse.redirect(new URL(target, request.url), 308),
-      staging
+      staging,
+      nonce
     )
   }
 
@@ -304,10 +350,22 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const url = request.nextUrl.clone()
     url.pathname = "/_not-found"
     url.search = ""
-    return withBaselineHeaders(NextResponse.rewrite(url), staging)
+    return withBaselineHeaders(
+      NextResponse.rewrite(url, {
+        request: { headers: requestHeadersWithNonce(request, nonce) },
+      }),
+      staging,
+      nonce
+    )
   }
 
-  return withBaselineHeaders(NextResponse.next(), staging)
+  return withBaselineHeaders(
+    NextResponse.next({
+      request: { headers: requestHeadersWithNonce(request, nonce) },
+    }),
+    staging,
+    nonce
+  )
 }
 
 /**
