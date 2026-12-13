@@ -6,7 +6,7 @@
  * Run with `npm run seed` and a reachable `DATABASE_URL`:
  *
  *   export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5530/hay2010
- *   export PAYLOAD_SECRET=dev-only
+ *   export PAYLOAD_SECRET=dev-only-placeholder-not-a-real-secret
  *   npm run migrate && npm run seed
  *
  * What it creates:

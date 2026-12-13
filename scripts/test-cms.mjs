@@ -42,6 +42,7 @@
  */
 import { spawn, spawnSync } from "node:child_process"
 import fs from "node:fs"
+import { createServer } from "node:net"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -223,6 +224,20 @@ async function isPortServing(baseUrl) {
   }
 }
 
+/** An ephemeral loopback port nothing is listening on (the CMS refusal probe). */
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.unref()
+    server.once("error", reject)
+    server.listen(0, hostname, () => {
+      const address = server.address()
+      const port = typeof address === "object" && address ? address.port : 0
+      server.close(() => (port ? resolve(port) : reject(new Error("no ephemeral port"))))
+    })
+  })
+}
+
 /** Start the disposable Postgres container. */
 function startPostgres() {
   log(`starting ${PG_IMAGE} as ${PG_CONTAINER} on port ${PG_PORT}`)
@@ -377,6 +392,101 @@ function buildOnce() {
   runScript("build", { env: buildEnv })
 }
 
+/**
+ * #109 — a weak `PAYLOAD_SECRET` must stop the CMS from initializing.
+ *
+ * The zero-argument `/api/health` route only *inspects* configuration, so it
+ * answers while the CMS itself refuses to load; the admin/API surface is the
+ * observable refusal: it never serves a session, and the server log carries the
+ * secret-free rule text. The hermetic build just performed with no secret at
+ * all is the build-phase half of the same contract.
+ */
+async function assertWeakSecretRefused({ label, value }) {
+  const port = await freePort()
+  const baseUrl = `http://${hostname}:${port}`
+  log(
+    `booting the CMS with a ${label} PAYLOAD_SECRET on ${baseUrl} (the CMS must refuse)`
+  )
+  let stderr = ""
+  const server = spawn(
+    process.execPath,
+    [nextBin, "start", "-p", String(port), "-H", hostname],
+    {
+      cwd: projectRoot,
+      stdio: ["ignore", "ignore", "pipe"],
+      env: {
+        ...baseEnv,
+        ...cmsEnv,
+        PAYLOAD_SECRET: value,
+        NEXT_PUBLIC_SERVER_URL: baseUrl,
+      },
+    }
+  )
+  server.stderr?.setEncoding("utf8")
+  server.stderr?.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-40_000)
+  })
+
+  try {
+    const deadline = Date.now() + READINESS_TIMEOUT_MS
+    let health = null
+    while (Date.now() < deadline) {
+      if (server.exitCode !== null || server.signalCode !== null) {
+        throw new Error(
+          `the weak-secret server exited before answering (code ${server.exitCode})\n${stderr}`
+        )
+      }
+      try {
+        const response = await fetch(`${baseUrl}/api/health`, {
+          signal: AbortSignal.timeout(2_000),
+        })
+        health = { status: response.status, body: await response.json() }
+        break
+      } catch {
+        await delay(250)
+      }
+    }
+    if (!health) {
+      throw new Error(`the weak-secret server never answered /api/health\n${stderr}`)
+    }
+    if (health.status !== 503 || health.body?.checks?.config !== "error") {
+      throw new Error(
+        `a weak PAYLOAD_SECRET must fail the health config check, got ${health.status} ${JSON.stringify(health.body)}`
+      )
+    }
+
+    const login = await fetch(`${baseUrl}/api/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
+      body: JSON.stringify({
+        email: "developpeur@hay2010.test",
+        password: "not-the-password",
+      }),
+    })
+    if (login.status < 500) {
+      throw new Error(
+        `the CMS served a login route with a weak PAYLOAD_SECRET (status ${login.status})`
+      )
+    }
+
+    const rule =
+      "PAYLOAD_SECRET must be at least 32 characters long and use at least 12 different characters."
+    const logDeadline = Date.now() + 10_000
+    while (Date.now() < logDeadline && !stderr.includes(rule)) await delay(100)
+    if (!stderr.includes(rule)) {
+      throw new Error(`the refusal log did not carry the rule text\n${stderr}`)
+    }
+    if (stderr.includes(value)) {
+      throw new Error("the refusal log echoed the rejected secret")
+    }
+    log(
+      `ok — ${label} PAYLOAD_SECRET refused: login ${login.status}, health config error, rule logged`
+    )
+  } finally {
+    await stopServer(server)
+  }
+}
+
 /** Remove the disposable database, uploads and (on success) the builds. */
 function cleanup({ keepBuild }) {
   run("docker", ["rm", "-f", PG_CONTAINER], { capture: true })
@@ -464,6 +574,17 @@ async function main() {
     //    from this exact artifact, so a fixture page baked into it would fail the
     //    CMS half of the parity comparison.
     buildOnce()
+
+    // 0b. The build above proves `next build` runs with no secret at all; these
+    //     prove a running CMS refuses both sides of the #109 floor.
+    for (const weak of [
+      // 32 characters, one distinct character.
+      { label: "low-variety", value: "a".repeat(32) },
+      // Enough variety, one character too short.
+      { label: "too-short", value: "runtime-cms-unit-secret-4f8a1c0" },
+    ]) {
+      await assertWeakSecretRefused(weak)
+    }
 
     startPostgres()
 

@@ -14,6 +14,12 @@
  * local login reads no custom field of its own (3.94.2 `auth/operations/login`),
  * and `useSessions` is on by default, so the session id is the one server-side
  * handle the strategy honours on every request.
+ *
+ * The session contract (#109) is declared here, not left to Payload's defaults:
+ * the cookie is `Secure` and `SameSite=Lax` (Payload always writes `HttpOnly`),
+ * its `Expires` follows the eight-hour `tokenExpiration`, and five failed
+ * logins lock the account for ten minutes. `tests/cms/cms.test.ts` asserts all
+ * four cookie attributes on the login response and the lock at the row level.
  */
 import { APIError } from "payload"
 import type { CollectionConfig } from "payload"
@@ -41,7 +47,22 @@ export const Users: CollectionConfig = {
       "Comptes du back-office. Le développeur gère les comptes ; le propriétaire peut modifier son nom et son mot de passe.",
   },
   auth: {
+    /** Eight hours: bounds the JWT and the cookie's `Expires` together (#109). */
     tokenExpiration: 60 * 60 * 8,
+    cookies: {
+      // The back office is HTTPS-only, in staging and production alike (#109).
+      secure: true,
+      // Lax keeps the session on top-level navigations and drops it from
+      // cross-site subrequests; Payload writes `HttpOnly` unconditionally.
+      sameSite: "Lax",
+    },
+    /**
+     * Brute-force floor (#109), explicit instead of Payload's implicit default:
+     * the fifth failure locks the account for ten minutes and the sixth login
+     * is refused with `LockedAuth`. The developer's unlock endpoint restores it.
+     */
+    maxLoginAttempts: 5,
+    lockTime: 10 * 60 * 1000,
   },
   access: {
     admin: canAccessAdmin,

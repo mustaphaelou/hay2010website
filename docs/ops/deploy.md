@@ -187,6 +187,11 @@ site origin is runtime-only and `migrator` takes no build arguments (#80). See
 [`.env.example`](../../.env.example) for the safe placeholders and the URL-safe
 password guidance.
 
+`PAYLOAD_SECRET` carries a strength floor (#109): a running CMS refuses to start
+when it is shorter than 32 characters or uses fewer than 12 different
+characters, so generate it (`openssl rand -base64 32`) rather than inventing a
+passphrase. The image build still runs without the secret.
+
 An ordinary deploy never runs migrations. After a backup, run them explicitly:
 
 ```bash

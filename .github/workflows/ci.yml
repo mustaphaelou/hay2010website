@@ -92,7 +92,7 @@ jobs:
         env:
           CONTENT_SOURCE: cms
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
-          PAYLOAD_SECRET: ci-ops-check-only-not-a-secret
+          PAYLOAD_SECRET: ci-ops-check-only-not-a-secret-value
           NEXT_PUBLIC_SERVER_URL: https://hay2010.ma
         run: npm run migrate
 

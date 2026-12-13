@@ -83,7 +83,7 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 | `NEXT_PUBLIC_SERVER_URL` | runtime (server-side only) | canonical site URL for metadata, sitemap, robots and Payload `serverURL` (#32), validated by `lib/runtime-config.ts`; change it in Coolify and restart — no image rebuild (#80) |
 | `APP_VERSION` | image metadata (build arg on the `runner` stage only) | commit sha reported by `/api/health` as `version`; falls back to Coolify's `SOURCE_COMMIT`, then `dev` |
 | `DATABASE_URL` | runtime secret | internal Postgres URL; absent in fixture mode |
-| `PAYLOAD_SECRET` | runtime secret | Payload session/cookie signing (#29) |
+| `PAYLOAD_SECRET` | runtime secret | Payload session/cookie signing (#29); must be at least 32 characters with at least 12 different characters or the CMS refuses to start (#109) |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | runtime secret | stable Server Action encryption |
 | `REVALIDATE_SECRET` | runtime secret | bearer secret for the scheduled revalidation route (#32) |
 | `S3_ENDPOINT`, `S3_REGION=auto`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | runtime | R2 media bucket |

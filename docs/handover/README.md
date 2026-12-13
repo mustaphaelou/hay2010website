@@ -63,7 +63,7 @@ aucun formulaire, aucune bannière, aucun script d’analyse. C’est le corpus 
 docker run -d --rm --name hay2010-pg-34 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hay2010 -p 5534:5432 postgres:16-alpine
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5534/hay2010
-export PAYLOAD_SECRET=dev-only-not-a-secret
+export PAYLOAD_SECRET=dev-only-placeholder-not-a-real-secret
 npm run migrate
 npm run seed
 CONTENT_SOURCE=cms npm run build
