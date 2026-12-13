@@ -1,10 +1,66 @@
 import { defineConfig, globalIgnores } from "eslint/config";
+import { plugin as shadcn } from "@shadcn/lint";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Design-system policy for Tailwind v4 (see @shadcn/lint).
+  //
+  // A component instance owns how it looks, not the page that places it:
+  // layout classes (margin, width, grid placement) stay with the caller, and
+  // anything that changes appearance — colour, type, padding, radius — must go
+  // through a variant declared in components/ui. This is what keeps the ink and
+  // paper palette from being repainted page by page.
+  {
+    files: ["**/*.{js,jsx,ts,tsx}"],
+    plugins: { shadcn },
+    settings: {
+      shadcn: {
+        note: "Visual authority: docs/brand/brand-direction.md.",
+      },
+    },
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            {
+              // The vendored Magic UI marquee is configured through CSS custom
+              // properties in `className` — that is its documented API, not a
+              // restyle — and the client band is deliberately edge to edge.
+              pattern: "^Marquee$",
+              allow: [
+                "layout",
+                "p-0",
+                "[--duration:60s]",
+                "[--gap:3rem]",
+              ],
+            },
+          ],
+        },
+      ],
+      "shadcn/no-raw-colors": "error",
+      "shadcn/no-unknown-classes": "error",
+    },
+  },
+  // Components style themselves; these rules judge call sites only.
+  {
+    files: ["components/ui/**"],
+    rules: { "shadcn/no-restyle": "off" },
+  },
+  // The Payload back office is not the marketing site: it is styled by Payload's
+  // own classes and inline styles, so the design-system policy does not apply.
+  {
+    files: ["components/admin/**", "app/(payload)/**"],
+    rules: {
+      "shadcn/no-restyle": "off",
+      "shadcn/no-raw-colors": "off",
+      "shadcn/no-unknown-classes": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

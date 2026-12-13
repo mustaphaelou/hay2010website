@@ -430,7 +430,10 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     const button = buttons[0]
     expect(button.getAttribute("type"), "never a submit button").toBe("button")
     expect(button.getAttribute("data-slot")).toBe("button")
-    expect(button.getAttribute("data-variant")).toBe("outline")
+    expect(
+      button.getAttribute("data-variant"),
+      "the ink band needs the outline pill's inverse tone"
+    ).toBe("outline-inverse")
     expect(button.getAttribute("data-copy-state")).toBe("idle")
 
     // The accessible name is stable and says both the action and the mailbox;

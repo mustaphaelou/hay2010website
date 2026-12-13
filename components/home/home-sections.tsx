@@ -64,7 +64,7 @@ export function HomeIntro({
           {/* The rule is a fixed 40 px tick, not a column-wide divider: the
               separator fills whatever box it is given. */}
           <div className="mbs-4 w-10">
-            <Separator aria-hidden="true" className="bg-ink" />
+            <Separator aria-hidden="true" variant="ink" />
           </div>
         </div>
 
