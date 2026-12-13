@@ -278,6 +278,16 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
+      # The waiver register and the runtime-reachability audit gate (#123). A
+      # high/critical advisory in the production tree fails unless a valid,
+      # dated waiver names the package and the advisory. The full development
+      # tree is printed by the script but never gates.
+      - name: Waiver register
+        run: npm run verify:waivers
+
+      - name: Dependency audit gate
+        run: npm run audit:deps
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -321,6 +331,44 @@ jobs:
       # Real postgres:16-alpine container, real dump, real restore, verified rows.
       - name: Backup and restore rehearsal
         run: bash scripts/rehearse-backup-restore.sh
+
+  # Secret scanning (#123). This runs on every pull request and push, including
+  # a documentation-only change: a token in a note is still a leaked token. The
+  # self-test copies the committed synthetic token outside the allowlisted path
+  # and proves the custom rule catches it, so the scan is a control that can
+  # fail rather than a check that only turns green.
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks (pinned)
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION=8.30.0
+          curl -fsSL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+
+      - name: Scan the repository
+        run: gitleaks detect --source . --config .gitleaks.toml --redact --no-banner --verbose
+
+      - name: Prove the synthetic token is caught
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          cp tests/fixtures/secrets/hay2010-test-token.txt "${scratch}/"
+          if gitleaks dir "${scratch}" --config .gitleaks.toml --redact --no-banner; then
+            echo "::error::the gitleaks rule did not catch the committed synthetic token"
+            exit 1
+          fi
 
   cms:
     name: CMS acceptance (migrations, seed, fixture parity, tests/cms)
@@ -771,7 +819,7 @@ jobs:
   # container or Coolify command, `contents: read` only.
   required:
     name: CI required
-    needs: [verify, cms, image, changes]
+    needs: [verify, cms, image, changes, secrets]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

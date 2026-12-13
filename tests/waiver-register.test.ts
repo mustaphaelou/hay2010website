@@ -83,7 +83,26 @@ describe("waiver register — the committed document", () => {
     expect(result.errors, JSON.stringify(result.errors, null, 2)).toEqual([])
     expect(result.ok).toBe(true)
     expect(result.warnings).toEqual([])
-    expect(result.waivers).toEqual([])
+    // #123 opened the register with seven build-only entries. The shape is the
+    // contract here: the audit gate consumes these fields, so a silent change
+    // to the active block must fail this guard.
+    expect(result.waivers).toHaveLength(7)
+    expect(
+      result.waivers.map((waiver) => waiver.package).sort()
+    ).toEqual([
+      "cross-spawn",
+      "cross-spawn",
+      "cross-spawn",
+      "dompurify",
+      "dompurify",
+      "happy-dom",
+      "happy-dom",
+    ])
+    for (const waiver of result.waivers) {
+      expect(waiver.owner).toBe("HAY2010 website maintainer")
+      expect(waiver.opened).toBe("2026-12-13")
+      expect(waiver.expiry).toBe("2027-03-01")
+    }
   })
 
   it("has exactly one active block and a documented example outside it", () => {

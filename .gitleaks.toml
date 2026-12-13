@@ -1,0 +1,32 @@
+# Secret scanning for the HAY2010 merge gate (#123).
+#
+# Default gitleaks rules cover provider-shaped credentials. The custom rule is
+# a synthetic non-provider token used to prove the scan can fail; the committed
+# self-test fixture is allowlisted so the repository scan stays green while the
+# workflow copies that fixture outside the allowlisted path and expects a
+# finding. The explicit allowlist entries are the committed non-secret
+# placeholders from CI, Compose and the test harness.
+title = "HAY2010 secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "hay2010-synthetic-test-token"
+description = "Synthetic token used to prove the gitleaks rule catches a committed test token"
+regex = '''HAY2010_TEST_TOKEN_[A-Za-z0-9]{16,}'''
+tags = ["test", "synthetic"]
+
+[allowlist]
+description = "Committed test fixtures and deliberate non-secret placeholders"
+paths = [
+  '''tests/fixtures/secrets/.*''',
+]
+regexes = [
+  '''ci-ops-check-only-not-a-secret-value''',
+  '''verify-compose-placeholder-not-a-secret''',
+  '''hay2010-test-cms-only-not-a-secret''',
+  '''dev-only-placeholder-not-a-real-secret''',
+  '''verify-only-not-a-secret''',
+  '''0123456789abcdef0123456789abcdef01234567''',
+]
