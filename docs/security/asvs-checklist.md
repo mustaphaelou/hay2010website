@@ -138,7 +138,7 @@ they exist because a control that cannot fail is documentation.
 | **BLD-1** | Node and npm are pinned; base images are referenced by digest. | Program | **Met #111** | `packageManager`/`engines`, `.nvmrc`, digest-pinned Dockerfile/compose; `tests/architecture.test.ts`. |
 | **CNT-1** | The container runs as non-root, drops capabilities, sets `no-new-privileges`, and has CPU/memory limits. | Program | **Met #112** | The Dockerfile runs a non-root user; compose sets `cap_drop: [ALL]`, `no-new-privileges`, CPU/memory limits for web and migrator. A read-only root filesystem remains deferred until tested on staging. |
 | **IMG-1** | Trivy scans the pushed image by digest and Scorecard runs weekly, report-only for 30 days, then blocking on high/critical with an available fix. | Program | **Met #124 (configured)** | `security-scan.yml`; first run pending a published image; report-only until 2027-01-12. |
-| **IMG-2** | Each image carries an SBOM and an artifact attestation that verifies against its digest. | Program | **Met #125 (configured)** | `ci.yml` image job: buildx SBOM/provenance + `actions/attest` + `gh attestation verify`; first push pending. |
+| **IMG-2** | Each image carries an SBOM and an artifact attestation that verifies against its digest. | Program | **Met #125** | [2026-12-13-image-attestation.md](evidence/2026-12-13-image-attestation.md): 3,845-entry SPDX SBOM and `gh attestation verify` passed against `sha256:1c83099e…`. |
 | **IMG-3** | GHCR keeps at least ten image versions so rollback targets survive. | Program | **Met #126 (configured)** | `registry-retention.yml` + `scripts/prune-ghcr-versions.sh`; first run pending a published image. |
 
 ### 3.8 Infrastructure, backup and legal (manual)
