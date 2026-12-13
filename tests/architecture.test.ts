@@ -2296,3 +2296,77 @@ describe("release path (#105)", () => {
     }
   })
 })
+
+/**
+ * Repository security automation evidence (#113).
+ *
+ * CodeQL default setup, Dependabot alerts and secret scanning are GitHub
+ * settings, not served behaviour: no HTTP response can prove they are on. The
+ * repository-controlled proof is the dated evidence file under
+ * `docs/security/evidence/`, linked from the quarterly checklist. This guard
+ * fails when the file, the recorded commands or the three control names
+ * disappear — "#104: a control that cannot fail is documentation".
+ */
+describe("repository security automation evidence (#113)", () => {
+  const EVIDENCE = path.join(
+    "docs",
+    "security",
+    "evidence",
+    "2026-12-13-repository-automation.md"
+  )
+  const CHECKLIST = path.join("docs", "security", "quarterly-checklist.md")
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  it("keeps the dated evidence for the repository automation settings", () => {
+    expect(
+      existsSync(path.join(ROOT, EVIDENCE)),
+      "the repository automation evidence file must exist"
+    ).toBe(true)
+
+    const evidence = read(EVIDENCE)
+    expect(evidence, "the evidence must be dated").toContain("2026-12-13")
+
+    // One documented command per control, not just a prose claim.
+    for (const [control, command] of [
+      ["CodeQL", "code-scanning/default-setup"],
+      ["Dependabot alerts", "vulnerability-alerts"],
+      ["Dependabot security updates", "automated-security-fixes"],
+      ["secret scanning", "security_and_analysis"],
+    ] as const) {
+      expect(evidence, `the evidence must name ${control}`).toContain(control)
+      expect(
+        evidence,
+        `the evidence must record the ${control} command`
+      ).toContain(command)
+    }
+
+    // The evidence contract is command + timestamp + status code.
+    expect(evidence, "the evidence must record HTTP statuses").toMatch(
+      /HTTP\/2\.0 (?:200|202|204|404|422)/
+    )
+    expect(evidence, "the evidence must record UTC timestamps").toMatch(
+      /2026-12-13T\d{2}:\d{2}:\d{2}Z/
+    )
+  })
+
+  it("links the automation evidence from the quarterly checklist", () => {
+    expect(
+      existsSync(path.join(ROOT, CHECKLIST)),
+      "the quarterly checklist must exist"
+    ).toBe(true)
+    expect(
+      read(CHECKLIST),
+      "the quarterly checklist must point at the automation evidence"
+    ).toContain("2026-12-13-repository-automation.md")
+  })
+
+  it("records no credential-shaped value in the evidence", () => {
+    const evidence = read(EVIDENCE)
+    // gh api responses carry no token; a copied Authorization header would.
+    expect(evidence).not.toMatch(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/)
+    expect(evidence).not.toMatch(/\bAuthorization:\s*(?:Bearer|token)\s+\S+/i)
+  })
+})
