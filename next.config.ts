@@ -1,7 +1,10 @@
 import { withPayload } from "@payloadcms/next/withPayload"
 import type { NextConfig } from "next"
 
-import { STATIC_ASSET_SECURITY_HEADERS } from "./lib/security/headers"
+import {
+  hstsHeaderValue,
+  STATIC_ASSET_SECURITY_HEADERS,
+} from "./lib/security/headers"
 
 /**
  * `output: "standalone"` is only enabled for the Docker image build.
@@ -177,7 +180,10 @@ const nextConfig: NextConfig = {
       source,
       headers: STATIC_ASSET_SECURITY_HEADERS.map(({ key, value }) => ({
         key,
-        value,
+        value:
+          key === "Strict-Transport-Security"
+            ? hstsHeaderValue(process.env)
+            : value,
       })),
     }))
 

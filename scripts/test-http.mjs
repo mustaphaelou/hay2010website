@@ -97,6 +97,8 @@ const RUNTIME_ENV_KEYS = [
   "S3_ACCESS_KEY_ID",
   "S3_SECRET_ACCESS_KEY",
   "S3_PUBLIC_URL",
+  "HSTS_MAX_AGE",
+  "HSTS_INCLUDE_SUBDOMAINS",
   "NEXT_PHASE",
   "NEXT_STANDALONE",
 ]
@@ -149,6 +151,8 @@ const RUNTIME_DEFAULTS = {
   S3_ACCESS_KEY_ID: "",
   S3_SECRET_ACCESS_KEY: "",
   S3_PUBLIC_URL: "",
+  HSTS_MAX_AGE: "300",
+  HSTS_INCLUDE_SUBDOMAINS: "false",
 }
 
 /** @param {string} message */

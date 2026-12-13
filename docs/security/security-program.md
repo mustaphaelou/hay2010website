@@ -68,7 +68,7 @@ the decision record.
 | Rank | Threat | Why it ranks here | Primary controls | Status on 2026-12-13 |
 |---|---|---|---|---|
 | **1** | **Back-office compromise** | The back office is the only authenticated surface. A stolen password or a session bug lets an attacker deface published pages, read unpublished content and change media rights. There are staff roles only — developer, owner/Administrateur, editor — and no public account surface, so the blast radius is the whole site. | Cloudflare Access in front of `/admin` as the second factor; Payload login; session cookie attributes and eight-hour lifetime; login lockout; role/field access; secret-strength floor; generic error page and structured logs; quarterly Access/Coolify/SSH evidence. | Partly operating (role/field access, session revocation), mostly planned (#107–#110, #117). Access evidence is a Phase 1 launch gate. |
-| **2** | **Dependency and supply-chain compromise** | A compromised or vulnerable package reaches the server through the build or the runtime tree. The 2026-12-13 audit found 24 production advisories, and the release path itself was untrustworthy. | Grouped weekly Dependabot updates; runtime-reachability-aware audit gate; dated waivers; secret scanning with push protection plus gitleaks; CodeQL; digest-pinned bases and pinned runtime; image scan; SBOM and attestation; bounded GHCR retention. | Partly operating: #113 landed CodeQL, Dependabot alerts/security updates and secret scanning/push protection on 2026-12-13. #111, #112 and #121–#126 are planned; the audit gate and waiver validator are #122/#123. |
+| **2** | **Dependency and supply-chain compromise** | A compromised or vulnerable package reaches the server through the build or the runtime tree. The 2026-12-13 audit found 24 production advisories, and the release path itself was untrustworthy. | Grouped weekly Dependabot updates; runtime-reachability-aware audit gate; dated waivers; secret scanning with push protection plus gitleaks; CodeQL; digest-pinned bases and pinned runtime; image scan; SBOM and attestation; bounded GHCR retention. | Operating 2026-12-13: #111–#113 and #121–#126 landed; the waiver register and the runtime-reachability audit gate are #122/#123. |
 | **3** | **Contact-form abuse** | When the Contact & Devis form ships it becomes the largest public input surface the site has ever had: spam, injection, resource exhaustion and personal-data handling. It is **not** part of Phase 1, so it is ranked third now and first-in-line when the form is scheduled. | Cloudflare WAF rate limit, Turnstile, honeypot and time trap, server-side validation, in-memory send limits, no storage, no PII in logs. | **Deferred.** No public input surface ships in Phase 1. The forms document is a target design, not a description of the current site. |
 | **Verified only** | **Data leak and outage** | ADR-0004 already makes media withdrawal delete the bytes, and the backup design already rehearses restore. This program verifies those controls; it does not reopen their design. | Rights-state publication gate; withdrawal deletes objects; nightly dump to R2; watchdog; restore rehearsal. | Operating, with named external verification gaps (real R2 bucket and Postgres 17 restore). |
 
@@ -91,11 +91,11 @@ form.
 | # | Level 2 control | ASVS 5.0.0 | Why this application needs it | Implementation | Status |
 |---|---|---|---|---|---|
 | **L2-1** | **Authentication** — a second factor in front of the back office | V6.3.3 | A password alone protects the only authenticated surface. Cloudflare Access is the second factor; no in-app MFA is added. | Cloudflare Access application on the staging/production back-office host, one-time PIN or SSO, service token for CI. | **Manual / Phase 1 gate.** Not yet demonstrated; the quarterly checklist is the evidence path. |
-| **L2-2** | **Session management** — bounded, secure session | V7.3.2, V3.3.2, V3.3.4 | The admin session is the credential an attacker wants. It must be `Secure`, `HttpOnly`, `SameSite=Lax`, and expire after eight hours. | Payload session cookie and `tokenExpiration`. | **Planned — #109.** Cookie is currently issued with `Secure` off. |
+| **L2-2** | **Session management** — bounded, secure session | V7.3.2, V3.3.2, V3.3.4 | The admin session is the credential an attacker wants. It must be `Secure`, `HttpOnly`, `SameSite=Lax`, and expire after eight hours. | Payload session cookie and `tokenExpiration`. | **Met — #109.** The login cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, with an eight-hour expiry; `tests/cms/cms.test.ts` asserts it. |
 | **L2-3** | **Access control** — field-level authorization | V8.2.3 | Roles must not be able to edit fields they do not own (role, active switch, rights evidence), and anonymous readers must never see drafts or non-cleared media. | `access/roles.ts`, Payload `access` and field access, publication hooks. | **Operating.** Evidence in `tests/cms/cms.test.ts`; see checklist ACC-3. |
 | **L2-4** | **Input validation** — related-data consistency | V2.2.3 | Publication decisions combine a page state with media rights and conditioned-element requirements. A field can be valid alone and invalid in combination. | Publication hooks and the code-owned conditioned-element registry. | **Operating on the publication path.** Contact-form validation is not applicable while the form is deferred. |
-| **L2-5** | **Security headers** — CSP, frame protection, nosniff, referrer policy | V3.4.3, V3.4.4, V3.4.5, V3.4.6 | Every document response must tell the browser what it may load and frame. There is no header today. | `proxy.ts` for document responses; `next.config.ts` for static-asset responses. CSP report-only first, then enforced. | **Planned — #107 (baseline), #108 (CSP).** |
-| **L2-6** | **Logging and error handling** — generic errors, useful logs | V16.5.1, V16.2.5, V16.3.4 | A stack trace leaks internals; a silent 500 leaves the operator blind. Logs must never contain message bodies, e-mails or tokens. | Error boundary; one JSON object per event with route, status and error class only. | **Planned — #110.** |
+| **L2-5** | **Security headers** — CSP, frame protection, nosniff, referrer policy | V3.4.3, V3.4.4, V3.4.5, V3.4.6 | Every document response tells the browser what it may load and frame. | `proxy.ts` for document responses; `next.config.ts` for static-asset responses. CSP report-only first, then enforced. | **Met — #107 (baseline), #108 (report-only CSP); enforcement pending the observation window.** |
+| **L2-6** | **Logging and error handling** — generic errors, useful logs | V16.5.1, V16.2.5, V16.3.4 | A stack trace leaks internals; a silent 500 leaves the operator blind. Logs must never contain message bodies, e-mails or tokens. | Error boundary; one JSON object per event with route, status and error class only. | **Met — #110.** |
 
 **Level 1** is represented by the controls in the
 [ASVS checklist](asvs-checklist.md). The checklist is the applicable control
@@ -123,12 +123,12 @@ column says whether that is true today.
 | Area | What is enforced | Where | Status |
 |---|---|---|---|
 | Application auth, sessions and roles | Payload access functions, session revocation, publication and rights gates | `collections/`, `access/`, `lib/content/`, `tests/cms/**` | Partly operating; session hardening #109 |
-| Browser surface | Header contract on document and static responses; CSP report-only then enforced | `proxy.ts`, `next.config.ts` | Planned #107/#108 |
-| Errors and logs | Stable error page; one JSON log line per event; no PII | `app/`, error boundary | Planned #110 |
+| Browser surface | Header contract on document and static responses; CSP report-only then enforced | `proxy.ts`, `next.config.ts` | Implemented #107/#108 (CSP report-only; enforcement pending) |
+| Errors and logs | Stable error page; one JSON log line per event; no PII | `app/`, error boundary | Implemented #110 |
 | Merge gate | One required check `CI required` aggregating verification and CMS acceptance; docs-only skips count as a pass; image requires both; the `Protect main` ruleset enforces the check on an up-to-date branch | `.github/workflows/ci.yml`, `main` ruleset `Protect main` | **Enforced 2026-12-13** — job #115, ruleset #117 ([evidence](evidence/2026-12-13-main-ruleset.md)) |
-| Deploy and rollback | One queue, no push cancellation, served-version assertion, honest unconfigured state | `.github/workflows/ci.yml`, `rollback.yml` | Planned #118–#120 |
-| Dependencies and secrets | Runtime-reachable high/critical advisories block; gitleaks; dated waivers; grouped updates; CodeQL; secret scanning and push protection | CI, `.github/dependabot.yml`, register | Partly operating: #113 records CodeQL, Dependabot alerts/security updates and secret scanning/push protection; #121–#123 planned |
-| Image and build | Digest-pinned bases and pinned runtime; image scan; SBOM and attestation; bounded GHCR retention | `Dockerfile`, `docker-compose.yml`, workflows | Planned #111, #124–#126 |
+| Deploy and rollback | One queue, no push cancellation, served-version assertion, honest unconfigured state | `.github/workflows/ci.yml`, `rollback.yml` | Implemented #118–#120 |
+| Dependencies and secrets | Runtime-reachable high/critical advisories block; gitleaks; dated waivers; grouped updates; CodeQL; secret scanning and push protection | CI, `.github/dependabot.yml`, register | Partly operating: #113 records CodeQL, Dependabot alerts/security updates and secret scanning/push protection; #121–#123 implemented |
+| Image and build | Digest-pinned bases and pinned runtime; image scan; SBOM and attestation; bounded GHCR retention | `Dockerfile`, `docker-compose.yml`, workflows | Implemented #111, #124–#126 (scan/retention first runs pending an image) |
 
 ### 4.2 Verified quarterly from the dashboards
 
@@ -194,17 +194,17 @@ signal that blocks is a gate. A signal that only turns green is neither.
 | Signal | Kind | Blocks what? | Where it lives | Status on 2026-12-13 |
 |---|---|---|---|---|
 | `CI required` aggregate: typecheck, lint, HTTP acceptance, CMS acceptance | **Gate** | A merge to `main` | `ci.yml` job + `main` ruleset | **Enforced 2026-12-13** — job #115, `Protect main` ruleset #117 (id 29416178); [evidence](evidence/2026-12-13-main-ruleset.md) |
-| `image` job requires verification and CMS acceptance | **Gate** | Publishing an image | `ci.yml` | Planned #114 |
-| Deploy asserts `/api/health.version` equals the commit | **Gate** | A deploy reporting success | `ci.yml` deploy | Planned #119 |
-| Unconfigured deploy reports `skipped`; watchdog fails after its deadline | **Honest signal** | A false green deploy/backup | `ci.yml`, `backup.yml` | Planned #120 |
-| Runtime-reachable high/critical advisory (`npm audit --omit=dev`) | **Gate** | A merge, unless a valid waiver exists | CI + [waiver register](waiver-register.md) | Partial #122/#123: the register validator and `npm run verify:waivers` landed; the audit gate is #123 |
-| gitleaks and secret scanning with push protection | **Gate** | A merge / a pushed secret | CI + repository settings | Partial — scanning and push protection on (#113); gitleaks #123 |
-| Dependabot grouped updates; seven-day merge-or-waive rule | **Report** | Nothing directly; an unmerged PR is visible | `.github/dependabot.yml` | Planned #121 |
-| Full development-tree audit | **Report** | Nothing | CI log | Planned #123 |
+| `image` job requires verification and CMS acceptance | **Gate** | Publishing an image | `ci.yml` | Implemented #114 |
+| Deploy asserts `/api/health.version` equals the commit | **Gate** | A deploy reporting success | `ci.yml` deploy | Implemented #119 |
+| Unconfigured deploy reports `skipped`; watchdog fails after its deadline | **Honest signal** | A false green deploy/backup | `ci.yml`, `backup.yml` | Implemented #120 |
+| Runtime-reachable high/critical advisory (`npm audit --omit=dev`) | **Gate** | A merge, unless a valid waiver exists | CI + [waiver register](waiver-register.md) | Implemented #122/#123: the validator and the runtime-reachability audit gate run in `CI required` |
+| gitleaks and secret scanning with push protection | **Gate** | A merge / a pushed secret | CI + repository settings | Implemented — secret scanning/push protection (#113) and gitleaks in `CI required` (#123) |
+| Dependabot grouped updates; seven-day merge-or-waive rule | **Report** | Nothing directly; an unmerged PR is visible | `.github/dependabot.yml` | Implemented #121 |
+| Full development-tree audit | **Report** | Nothing | CI log | Implemented #123 (full development tree reported, never gated) |
 | CodeQL on pull requests and weekly | **Report** | Nothing by default; alerts are triaged | GitHub code scanning | Operating since 2026-12-13 (#113); 6 initial results to triage |
-| Trivy image scan and OpenSSF Scorecard | **Report for 30 days, then gate** | After the observation window, high/critical findings with an available fix | Scheduled workflow | Planned #124 |
-| SBOM and artifact attestation per image | **Evidence** | Nothing | Image metadata | Planned #125 |
-| GHCR retention keeping at least ten versions | **Operational** | Nothing; protects rollback targets | Scheduled workflow | Planned #126 |
+| Trivy image scan and OpenSSF Scorecard | **Report for 30 days, then gate** | After the observation window, high/critical findings with an available fix | Scheduled workflow | Implemented #124 (report-only until 2027-01-12) |
+| SBOM and artifact attestation per image | **Evidence** | Nothing | Image metadata | Implemented #125 |
+| GHCR retention keeping at least ten versions | **Operational** | Nothing; protects rollback targets | Scheduled workflow | Implemented #126 |
 | Quarterly infrastructure checklist | **Evidence** | Nothing in CI; Access failure blocks Phase 1 launch | [Quarterly checklist](quarterly-checklist.md) | Template created by this ticket |
 | CNDP filings and legal items | **Launch list** | Public launch, by HAY2010 decision | Legal plan | HAY2010-owned |
 
@@ -342,27 +342,27 @@ tickets. The checklist is deliberately not greener than the repository.
 
 | Ticket | What it makes real | Status |
 |---|---|---|
-| #105 | Release path: the image smoke test stops failing on a passing assertion | Planned |
-| #107 | Baseline security headers and HSTS at five minutes | Planned |
-| #108 | Report-only CSP with a per-request nonce | Planned |
-| #109 | `Secure` session cookie, eight-hour lifetime, CMS secret floor, lockout proof | Planned |
-| #110 | Stable error page and structured logs without personal data | Planned |
-| #111 | Pinned runtime and digest-pinned base images | Planned |
-| #112 | Container capability drop, `no-new-privileges`, CPU/memory limits | Planned |
+| #105 | Release path: the image smoke test stops failing on a passing assertion | Landed 2026-12-13 |
+| #107 | Baseline security headers and HSTS at five minutes | Landed 2026-12-13 |
+| #108 | Report-only CSP with a per-request nonce | Landed 2026-12-13 |
+| #109 | `Secure` session cookie, eight-hour lifetime, CMS secret floor, lockout proof | Landed 2026-12-13 |
+| #110 | Stable error page and structured logs without personal data | Landed 2026-12-13 |
+| #111 | Pinned runtime and digest-pinned base images | Landed 2026-12-13 |
+| #112 | Container capability drop, `no-new-privileges`, CPU/memory limits | Landed 2026-12-13 |
 | #113 | CodeQL, Dependabot alerts, secret scanning and push protection | **Landed 2026-12-13**; evidence recorded, 6 CodeQL results to triage |
-| #114 | CMS acceptance in the gate and parallel to verification | Planned |
-| #115 | One required aggregate check named `CI required` | Planned |
-| #116 | Documentation-only pull requests skip heavy jobs without blocking | Planned |
+| #114 | CMS acceptance in the gate and parallel to verification | Landed 2026-12-13 |
+| #115 | One required aggregate check named `CI required` | Landed 2026-12-13 |
+| #116 | Documentation-only pull requests skip heavy jobs without blocking | Landed 2026-12-13 |
 | #117 | `main` ruleset requiring `CI required` | **Landed 2026-12-13**; `Protect main` (id 29416178), evidence recorded |
-| #118 | Deploy and rollback share one queue and never cancel | Planned |
-| #119 | Served-version assertion after deploy | Planned |
-| #120 | Unconfigured deploy and watchdog report honestly | Planned |
-| #121 | Grouped weekly dependency updates | Planned |
+| #118 | Deploy and rollback share one queue and never cancel | Landed 2026-12-13 |
+| #119 | Served-version assertion after deploy | Landed 2026-12-13 |
+| #120 | Unconfigured deploy and watchdog report honestly | Landed 2026-12-13 |
+| #121 | Grouped weekly dependency updates | Landed 2026-12-13 |
 | #122 | Waiver register validator | **Landed 2026-12-13**; the format and API are consumed by #123 |
-| #123 | Runtime-reachability audit gate and gitleaks in the required check | Planned |
-| #124 | Trivy and Scorecard on a schedule, report-only for 30 days | Planned |
-| #125 | SBOM and artifact attestation per image | Planned |
-| #126 | GHCR retention keeping at least ten versions | Planned |
+| #123 | Runtime-reachability audit gate and gitleaks in the required check | Landed 2026-12-13 |
+| #124 | Trivy and Scorecard on a schedule, report-only for 30 days | Landed 2026-12-13 |
+| #125 | SBOM and artifact attestation per image | Landed 2026-12-13 |
+| #126 | GHCR retention keeping at least ten versions | Landed 2026-12-13 |
 | #106 | **This program, the checklist, the register, the quarterly template and the two claim corrections** | **This ticket** |
 
 **Definition of done for the program.** When a ticket lands, its author updates

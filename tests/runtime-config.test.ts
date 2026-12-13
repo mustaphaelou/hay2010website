@@ -42,7 +42,30 @@ describe("fixture-mode defaults", () => {
       },
       portfolioHomepage: false,
       storage: { enabled: false },
+      hsts: { maxAge: 300, includeSubDomains: false },
     })
+  })
+
+  it("reads the HSTS ramp from the environment, failing safe on invalid input", () => {
+    expect(readRuntimeConfig({}).hsts).toEqual({
+      maxAge: 300,
+      includeSubDomains: false,
+    })
+    expect(
+      readRuntimeConfig({
+        HSTS_MAX_AGE: "31536000",
+        HSTS_INCLUDE_SUBDOMAINS: "true",
+      }).hsts
+    ).toEqual({ maxAge: 31536000, includeSubDomains: true })
+    expect(
+      inspectRuntimeConfig({ HSTS_MAX_AGE: "soon" }).issues
+    ).toEqual([
+      {
+        variable: "HSTS_MAX_AGE",
+        code: "invalid_number",
+        message: "HSTS_MAX_AGE must be a positive integer.",
+      },
+    ])
   })
 
   it("trims values and treats whitespace-only values as unset", () => {

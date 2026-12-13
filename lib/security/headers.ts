@@ -14,8 +14,9 @@
  *
  * The module is deliberately pure (Web `Headers` in, Web `Headers` out) so the
  * request pipeline owns the contract while callers (Next's `headers()` config,
- * the suite) share the exact values. Nothing here reads the environment:
- * staging and production serve the same set.
+ * the suite) share the exact values. The HSTS value is the one deployment
+ * posture switch: the spec ramps it from five minutes to one year with
+ * subdomains through `HSTS_MAX_AGE` / `HSTS_INCLUDE_SUBDOMAINS`.
  *
  * Frame protection lives in the CSP (`frame-ancestors`), not a legacy
  * `X-Frame-Options`. HSTS starts at five minutes with neither `preload` nor
@@ -104,6 +105,22 @@ export const STATIC_ASSET_SECURITY_HEADERS: readonly SecurityHeader[] = [
   SECURITY_HEADERS.strictTransportSecurity,
 ]
 
+/**
+ * The HSTS value for the current deployment posture (spec #104). The first
+ * stage is five minutes; the deliberate ramp is `HSTS_MAX_AGE=31536000` plus
+ * `HSTS_INCLUDE_SUBDOMAINS=true`, with no `preload` in either stage. Invalid or
+ * absent values fail safe to the five-minute stage.
+ */
+export function hstsHeaderValue(
+  env: Readonly<Record<string, string | undefined>> = {}
+): string {
+  const parsed = Number.parseInt(env.HSTS_MAX_AGE ?? "", 10)
+  const maxAge = Number.isFinite(parsed) && parsed > 0 ? parsed : 300
+  const includeSubDomains =
+    env.HSTS_INCLUDE_SUBDOMAINS?.trim().toLowerCase() === "true"
+  return `max-age=${maxAge}${includeSubDomains ? "; includeSubDomains" : ""}`
+}
+
 /** Write one header set onto a response, replacing any previous value. */
 function applyHeaderSet(
   target: Headers,
@@ -118,8 +135,13 @@ function applyHeaderSet(
  *
  * @returns the same `Headers` object, for chaining.
  */
-export function applyDocumentSecurityHeaders(target: Headers): Headers {
-  return applyHeaderSet(target, DOCUMENT_SECURITY_HEADERS)
+export function applyDocumentSecurityHeaders(
+  target: Headers,
+  hsts: string = SECURITY_HEADERS.strictTransportSecurity.value
+): Headers {
+  applyHeaderSet(target, DOCUMENT_SECURITY_HEADERS)
+  target.set(SECURITY_HEADERS.strictTransportSecurity.key, hsts)
+  return target
 }
 
 /**
@@ -127,8 +149,13 @@ export function applyDocumentSecurityHeaders(target: Headers): Headers {
  *
  * @returns the same `Headers` object, for chaining.
  */
-export function applyStaticAssetSecurityHeaders(target: Headers): Headers {
-  return applyHeaderSet(target, STATIC_ASSET_SECURITY_HEADERS)
+export function applyStaticAssetSecurityHeaders(
+  target: Headers,
+  hsts: string = SECURITY_HEADERS.strictTransportSecurity.value
+): Headers {
+  applyHeaderSet(target, STATIC_ASSET_SECURITY_HEADERS)
+  target.set(SECURITY_HEADERS.strictTransportSecurity.key, hsts)
+  return target
 }
 
 /**

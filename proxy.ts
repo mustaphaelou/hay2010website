@@ -151,7 +151,14 @@ function withBaselineHeaders(
   staging: boolean,
   nonce: string
 ): NextResponse {
-  applyDocumentSecurityHeaders(response.headers)
+  const inspection = inspectRuntimeConfig()
+  const hsts = inspection.ok
+    ? inspection.config.hsts
+    : { maxAge: 300, includeSubDomains: false }
+  applyDocumentSecurityHeaders(
+    response.headers,
+    `max-age=${hsts.maxAge}${hsts.includeSubDomains ? "; includeSubDomains" : ""}`
+  )
   applyReportOnlyContentSecurityPolicy(response.headers, nonce)
   if (staging) response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
   return response

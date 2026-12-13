@@ -627,8 +627,12 @@ Cloudflare adds `CF-Connecting-IP`; Traefik forwards it. It is trustworthy **onl
 
 ### 7.7 Headers and CSP
 
-**Target contract, not implemented on 2026-12-13.** No security header or CSP is
-sent today.
+**Implemented 2026-12-13.** The baseline header contract is live in
+`lib/security/headers.ts` (applied by `proxy.ts` to document responses and by
+`next.config.ts` to static assets). The CSP below ships **report-only** with a
+per-request nonce ([#108](https://github.com/mustaphaelou/hay2010website/issues/108));
+the enforced phase waits for the observation window. HSTS starts at
+`max-age=300` and ramps to one year.
 
 ```text
 Content-Security-Policy:
