@@ -107,6 +107,25 @@ const SERVER_STOP_TIMEOUT_MS = 5_000
 const STDERR_KEEP = 20_000
 
 /**
+ * Baseline security header contract (#107, spec #104). Literals from the
+ * specification: the served values are the contract, not this harness's
+ * imports from the implementation.
+ */
+const DOCUMENT_SECURITY_HEADERS = [
+  ["x-content-type-options", "nosniff"],
+  ["referrer-policy", "strict-origin-when-cross-origin"],
+  ["permissions-policy", "camera=(), microphone=(), geolocation=()"],
+  ["cross-origin-opener-policy", "same-origin"],
+  ["content-security-policy", "frame-ancestors 'none'"],
+  ["strict-transport-security", "max-age=300"],
+]
+
+/** The subset `next.config.ts` applies to assets the proxy matcher skips. */
+const STATIC_ASSET_SECURITY_HEADERS = DOCUMENT_SECURITY_HEADERS.filter(
+  ([key]) => key !== "permissions-policy" && key !== "content-security-policy"
+)
+
+/**
  * Explicit values for every runtime variable. This matters beyond tidiness:
  * `next start` loads the developer's `.env`, and a variable that is *defined*
  * (even as an empty string) is not overwritten by that file. The harness — not
@@ -402,6 +421,73 @@ async function verifyRuntimeContentSource() {
 }
 
 /**
+ * One build, the other runtime posture: `SITE_ENV=staging` serves the same
+ * baseline header set as production, HSTS stays at five minutes, and the
+ * staging `X-Robots-Tag: noindex, nofollow` is added rather than replacing a
+ * security header (#107 acceptance criterion).
+ *
+ * The static asset leg proves the framework configuration covers what the
+ * proxy matcher excludes, in staging too.
+ */
+async function verifyStagingHeaders() {
+  log("runtime SITE_ENV=staging — baseline headers and the noindex directive")
+  const running = await startServer("p1", { SITE_ENV: "staging" })
+  try {
+    for (const pathname of [
+      "/",
+      "/a-propos",
+      "/contact",
+      "/carrieres",
+      "/api/health",
+    ]) {
+      const response = await fetch(`${baseUrl}${pathname}`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      await response.body?.cancel()
+      assert(
+        response.status > 0,
+        `staging ${pathname} must answer, got ${response.status}`
+      )
+      for (const [key, value] of DOCUMENT_SECURITY_HEADERS) {
+        assert(
+          response.headers.get(key) === value,
+          `staging ${pathname}: expected ${key}: ${value}, got ${JSON.stringify(response.headers.get(key))}`
+        )
+      }
+      assert(
+        (response.headers.get("x-robots-tag") ?? "")
+          .replace(/\s+/g, " ")
+          .trim() === "noindex, nofollow",
+        `staging ${pathname}: expected "noindex, nofollow", got ${JSON.stringify(response.headers.get("x-robots-tag"))}`
+      )
+    }
+
+    const home = await fetchText("/")
+    const stylesheet = [...home.matchAll(/<link\b[^>]*>/gi)]
+      .find((tag) => /rel="stylesheet"/i.test(tag[0]))?.[0]
+      .match(/href="([^"]+)"/i)?.[1]
+    assert(
+      Boolean(stylesheet) && stylesheet.startsWith("/_next/static/"),
+      `staging home must reference a /_next/static stylesheet, got ${JSON.stringify(stylesheet)}`
+    )
+    const asset = await fetch(`${baseUrl}${stylesheet}`, {
+      signal: AbortSignal.timeout(10_000),
+    })
+    await asset.body?.cancel()
+    assert(asset.status === 200, `staging asset ${stylesheet} must answer 200`)
+    for (const [key, value] of STATIC_ASSET_SECURITY_HEADERS) {
+      assert(
+        asset.headers.get(key) === value,
+        `staging asset ${stylesheet}: expected ${key}: ${value}, got ${JSON.stringify(asset.headers.get(key))}`
+      )
+    }
+  } finally {
+    await running.stop()
+  }
+}
+
+/**
  * Build the production app once, in a hostile build environment.
  *
  * This is the regression gate for the Coolify source-build failure: the image
@@ -478,6 +564,7 @@ async function main() {
 
   await verifyRuntimeOriginSwitching()
   await verifyRuntimeContentSource()
+  await verifyStagingHeaders()
 
   log(
     `all ${scenarios.length} scenario group(s) passed from one build: ${scenarios.join(", ")}`
