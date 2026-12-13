@@ -27,13 +27,33 @@ push to main ──► verify (ubuntu-24.04-arm)
 ```
 
 Workflow: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
-The intended required check is `CI required`, which aggregates verification and
-CMS acceptance; the image job runs only for pushes (PRs verify the code, not
-the registry). It is only truly blocking once the `main` ruleset exists
-([#117](https://github.com/mustaphaelou/hay2010website/issues/117)); today
-`main` has no ruleset, so the gate is an intent, not an enforced check. The
-merged commit is the image tag — the sha is the rollback unit, and `latest` is
-never used (decision §5).
+The required check is `CI required`, which aggregates verification and CMS
+acceptance; the image job runs only for pushes (PRs verify the code, not the
+registry). The gate is **enforced** on `main` by the `Protect main` ruleset
+(id `29416178`, enforcement `active`): it requires `CI required` on a branch
+that is up to date with `main`, requires a pull request, requires linear
+history, and refuses force pushes and branch deletion. The API state, the probe
+refusals and the failing-pull-request observation are recorded in
+[`docs/security/evidence/2026-12-13-main-ruleset.md`](../security/evidence/2026-12-13-main-ruleset.md)
+([#117](https://github.com/mustaphaelou/hay2010website/issues/117)). The merged
+commit is the image tag — the sha is the rollback unit, and `latest` is never
+used (decision §5).
+
+**Bypass.** The ruleset grants `bypass_mode: always` to the **repository admin**
+role (`actor_type: RepositoryRole`, `actor_id: 5`), so an administrator can push
+to `main` directly or merge without waiting for the check. That is deliberate:
+it keeps a broken CI recoverable and lets the owner act during an incident
+without editing the ruleset. Every use is auditable — a bypass appears in the
+repository audit log against the actor and the ref, and the administrator
+records the reason in the ticket that needed it. Bypass is for recovery, not for
+routine merges.
+
+The pull-request rule requires **zero approvals**: a change needs a pull
+request, but no reviewer, so a solo owner is never blocked on a second person.
+It cannot be used to skip CI — `CI required` is still required, and the zero
+approval count changes nothing about that. Linear history also means an
+integration pull request is merged with **squash** or **rebase**, never with a
+merge commit.
 
 The first run on `integ/p1-website` builds an image but does not deploy; staging
 follows `main`, as the decision states.
@@ -91,6 +111,15 @@ deploy endpoint.
 ## 4. Rollback by tag (target: minutes)
 
 The image tag is the rollback unit.
+
+The GHCR package is bounded by the weekly **Registry retention** workflow
+([`registry-retention.yml`](../../.github/workflows/registry-retention.yml)):
+it keeps the ten newest image versions tagged with a full commit sha and deletes
+older versions, including old attestation versions. Those ten tags are the
+candidates this section rolls back through. Manual runs default to a dry run;
+the scheduled run prunes. The first scheduled run is pending a published image —
+no retention run has been recorded yet
+([evidence](../security/evidence/2026-12-13-registry-retention.md)).
 
 **Option A — GitHub Actions:** run **Rollback staging image**
 ([`.github/workflows/rollback.yml`](../../.github/workflows/rollback.yml)) with the

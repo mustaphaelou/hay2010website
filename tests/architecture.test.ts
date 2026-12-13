@@ -2417,15 +2417,21 @@ describe("CI gate topology (#114)", () => {
   }
 
   it("runs CMS acceptance beside verification, not after it", () => {
-    expect(ancestors("verify"), "verification waits for nothing").toEqual([])
+    expect(
+      ancestors("verify"),
+      "verification waits only for the change detector"
+    ).toEqual(["changes"])
     expect(
       ancestors("cms"),
-      "cms must not wait for verify: it reads no output of that job"
-    ).not.toContain("verify")
+      "cms waits only for the change detector, never for verify"
+    ).toEqual(["changes"])
   })
 
   it("starts the image only after verification and CMS acceptance", () => {
-    expect(needs("image")).toEqual(["cms", "verify"])
+    expect(
+      needs("image"),
+      "the image waits for both gate jobs and the detector they read"
+    ).toEqual(["changes", "cms", "verify"])
   })
 
   it("keeps the image push-only and skipped when CMS fails", () => {
@@ -2433,7 +2439,11 @@ describe("CI gate topology (#114)", () => {
     expect(
       job?.if,
       "a push publishes one image; a pull request only verifies"
-    ).toBe("github.event_name == 'push'")
+    ).toContain("github.event_name == 'push'")
+    expect(
+      job?.if,
+      "a docs-only push must not publish an image"
+    ).toContain("needs.changes.outputs.docs_only != 'true'")
     expect(
       canRunAfterFailure(job?.if),
       "a failed dependency must skip the image, never build it anyway"
@@ -2497,7 +2507,10 @@ describe("required aggregate check (#115)", () => {
     jobs: Record<string, WorkflowJob>
   }
 
-  type GateResults = Record<string, { result: string }>
+  type GateResults = Record<
+    string,
+    { result: string; outputs?: Record<string, string> }
+  >
 
   function workflow(): Workflow {
     return yaml.load(
@@ -2621,9 +2634,9 @@ describe("required aggregate check (#115)", () => {
     const { job } = requiredJob()
     expect(
       sortedNeeds(job),
-      "the aggregate names the gate jobs, and only those"
-    ).toEqual(["cms", "image", "verify"])
-    for (const id of ["verify", "cms", "image"]) {
+      "the aggregate names the detector and the gate jobs, and only those"
+    ).toEqual(["changes", "cms", "image", "verify"])
+    for (const id of ["verify", "cms", "image", "changes"]) {
       expect(jobs[id], `${id} is in needs and must still exist`).toBeDefined()
     }
     expect(
@@ -2673,6 +2686,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "every gate job succeeded",
         results: {
+          changes: { result: "success" },
           verify: { result: "success" },
           cms: { result: "success" },
           image: { result: "success" },
@@ -2684,6 +2698,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "the image was deliberately skipped on a pull request",
         results: {
+          changes: { result: "success" },
           verify: { result: "success" },
           cms: { result: "success" },
           image: { result: "skipped" },
@@ -2695,6 +2710,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "CMS acceptance failed",
         results: {
+          changes: { result: "success" },
           verify: { result: "success" },
           cms: { result: "failure" },
           image: { result: "skipped" },
@@ -2706,6 +2722,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "verification was cancelled",
         results: {
+          changes: { result: "success" },
           verify: { result: "cancelled" },
           cms: { result: "success" },
           image: { result: "skipped" },
@@ -2713,6 +2730,33 @@ describe("required aggregate check (#115)", () => {
         pass: false,
         job: "verify",
         result: "cancelled",
+      },
+      {
+        label: "a docs-only change skipped every heavy job",
+        results: {
+          changes: {
+            result: "success",
+            outputs: { docs_only: "true", changed_count: "2" },
+          },
+          verify: { result: "skipped" },
+          cms: { result: "skipped" },
+          image: { result: "skipped" },
+        },
+        pass: true,
+        job: "verify",
+        result: "skipped",
+      },
+      {
+        label: "the change detector failed",
+        results: {
+          changes: { result: "failure" },
+          verify: { result: "skipped" },
+          cms: { result: "skipped" },
+          image: { result: "skipped" },
+        },
+        pass: false,
+        job: "changes",
+        result: "failure",
       },
     ]
 
@@ -2722,7 +2766,7 @@ describe("required aggregate check (#115)", () => {
       expect(
         output,
         `${testCase.label}: the raw needs results must be printed`
-      ).toContain('"result": "success"')
+      ).toContain(`"result": "${testCase.result}"`)
       expect(
         output,
         `${testCase.label}: the readable summary must report ${summary}`
@@ -2756,6 +2800,173 @@ describe("required aggregate check (#115)", () => {
       `an aggregate that checks nothing must never pass\n${output}`
     ).not.toBe(0)
     expect(output).toContain("::error::CI required aggregated no jobs")
+  })
+})
+
+/**
+ * One deploy queue, never cancelled (#118).
+ *
+ * GitHub applies a workflow-level concurrency group to the whole run: with
+ * `cancel-in-progress: true`, a newer push cancels the older run wherever it is,
+ * including mid-deploy, and a cancelled step can leave Coolify pointing at a tag
+ * that is not running. A job-level group is separate: it queues only that job,
+ * and the group name is shared with any other workflow that names it. The two
+ * writers of the Coolify image tag are therefore `ci.yml`'s `deploy` job and
+ * `rollback.yml`; they must share one literal group with cancellation off.
+ *
+ * GitHub's scheduler is remote behaviour no local run can exercise, so the
+ * guard parses both workflows. It also feeds the pre-#118 YAML through the same
+ * check: "#104: a control that cannot fail is documentation".
+ */
+describe("deploy and rollback share one queue (#118)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const ROLLBACK_WORKFLOW = path.join(".github", "workflows", "rollback.yml")
+  const SHARED_GROUP = "deploy-staging"
+  const PR_ONLY_CANCEL = "${{ github.event_name == 'pull_request' }}"
+
+  interface ConcurrencyConfig {
+    group?: string
+    "cancel-in-progress"?: boolean | string
+  }
+
+  interface WorkflowJob {
+    concurrency?: ConcurrencyConfig
+  }
+
+  interface Workflow {
+    concurrency?: ConcurrencyConfig
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function load(relative: string): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, relative), "utf8")
+    ) as Workflow
+  }
+
+  /** The rollback outlet is one job today; accept either level, never both. */
+  function rollbackQueue(workflow: Workflow): ConcurrencyConfig | undefined {
+    return workflow.concurrency ?? workflow.jobs.rollback?.concurrency
+  }
+
+  /**
+   * Every violated #118 invariant, so one regression names the block that
+   * drifted. The run group must also stay different from the deploy group: a
+   * run holding `deploy-staging` at workflow level would wait, inside itself,
+   * for its own deploy job — the one way this shape can deadlock.
+   */
+  function queueViolations(ci: Workflow, rollback: Workflow): string[] {
+    const violations: string[] = []
+
+    const run = ci.concurrency
+    if (!run) {
+      violations.push("ci.yml: the run needs a workflow-level concurrency group")
+    } else {
+      const group = run.group ?? ""
+      if (!/\$\{\{\s*github\.ref\s*\}\}/.test(group)) {
+        violations.push(
+          "ci.yml: the run group must be stable per ref (github.ref)"
+        )
+      }
+      if (/github\.event_name/.test(group)) {
+        violations.push(
+          "ci.yml: the run group must not vary by event, or a push escapes the queue"
+        )
+      }
+      if (group.includes(SHARED_GROUP)) {
+        violations.push(
+          "ci.yml: the run group must differ from the deploy group, or the deploy job waits on its own run"
+        )
+      }
+      if (run["cancel-in-progress"] !== PR_ONLY_CANCEL) {
+        violations.push(
+          `ci.yml: cancel-in-progress must be ${PR_ONLY_CANCEL}, so only a pull request cancels`
+        )
+      }
+    }
+
+    const deploy = ci.jobs.deploy?.concurrency
+    if (!deploy) {
+      violations.push("ci.yml: the deploy job needs its own concurrency group")
+    } else {
+      if (deploy.group !== SHARED_GROUP) {
+        violations.push(`ci.yml: the deploy group must be ${SHARED_GROUP}`)
+      }
+      if (deploy["cancel-in-progress"] !== false) {
+        violations.push(
+          "ci.yml: the deploy job must set cancel-in-progress: false"
+        )
+      }
+    }
+
+    const rollbackConfig = rollbackQueue(rollback)
+    if (!rollbackConfig) {
+      violations.push("rollback.yml: rollback needs the shared concurrency group")
+    } else {
+      if (rollbackConfig.group !== SHARED_GROUP) {
+        violations.push(
+          `rollback.yml: the rollback group must be ${SHARED_GROUP}`
+        )
+      }
+      if (rollbackConfig["cancel-in-progress"] !== false) {
+        violations.push(
+          "rollback.yml: rollback must set cancel-in-progress: false"
+        )
+      }
+    }
+
+    if (
+      deploy?.group !== undefined &&
+      rollbackConfig?.group !== undefined &&
+      deploy.group !== rollbackConfig.group
+    ) {
+      violations.push("ci.yml and rollback.yml must name the same deploy queue")
+    }
+
+    return violations
+  }
+
+  it("keeps the deploy queue and the cancellation rules on both workflows", () => {
+    expect(
+      queueViolations(load(CI_WORKFLOW), load(ROLLBACK_WORKFLOW)),
+      "the parsed workflow shape is the only local evidence for GitHub's scheduler (#118)"
+    ).toEqual([])
+  })
+
+  it("rejects the pre-change YAML, so the guard can fail", () => {
+    const beforeCi = [
+      "concurrency:",
+      "  group: ci-${{ github.ref }}",
+      "  cancel-in-progress: true",
+      "jobs:",
+      "  deploy:",
+      "    needs: image",
+      "",
+    ].join("\n")
+    const beforeRollback = [
+      "concurrency:",
+      "  group: rollback-staging",
+      "  cancel-in-progress: false",
+      "jobs:",
+      "  rollback:",
+      "    runs-on: ubuntu-24.04",
+      "",
+    ].join("\n")
+
+    const violations = queueViolations(
+      yaml.load(beforeCi) as Workflow,
+      yaml.load(beforeRollback) as Workflow
+    )
+    expect(
+      violations,
+      "the pre-#118 shape must violate each acceptance rule, not pass silently"
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("cancel-in-progress must be"),
+        expect.stringContaining("deploy job needs its own concurrency group"),
+        expect.stringContaining("rollback group must be deploy-staging"),
+      ])
+    )
   })
 })
 
@@ -2947,6 +3158,474 @@ describe("pinned runtime and base images (#111)", () => {
       read(".github/workflows/ci.yml"),
       "a loose NODE_VERSION variable must not return"
     ).not.toMatch(/NODE_VERSION/)
+  })
+})
+
+/**
+ * Documentation-only change scope (#116).
+ *
+ * A documentation-only change must skip the heavy jobs without leaving the
+ * required check pending. Two GitHub facts decide the shape, and neither is
+ * observable in a local run:
+ *
+ *  - a workflow-level `paths` filter leaves `CI required` pending forever, so
+ *    the scope is a job-level condition;
+ *  - `needs.<job>` only exists for jobs named in `needs`, so the detector must
+ *    be a dependency of every job that reads `docs_only`.
+ *
+ * The guard parses `ci.yml` for that shape, then runs the detector's own shell
+ * against fixture path lists with a stubbed `git`. An empty change list, a
+ * manual dispatch and a push without a previous commit are deliberately *not*
+ * docs-only: skipping verification there would be a false green.
+ */
+describe("documentation-only change scope (#116)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const JOB_ID = "changes"
+  const JOB_NAME = "Detect change scope"
+  const SCOPE_STEP_ID = "scope"
+  const REQUIRED_NAME = "CI required"
+  const GATE_STEP = "Evaluate the gate"
+  const ZERO_SHA = "0".repeat(40)
+  const SHA = "0123456789abcdef0123456789abcdef01234567"
+
+  interface WorkflowStep {
+    id?: string
+    name?: string
+    uses?: string
+    run?: string
+    with?: Record<string, unknown>
+  }
+
+  interface WorkflowJob {
+    name?: string
+    needs?: string | string[]
+    if?: string
+    outputs?: Record<string, string>
+    steps?: WorkflowStep[]
+  }
+
+  interface Workflow {
+    on?: Record<string, Record<string, unknown> | null>
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    ) as Workflow
+  }
+
+  /** `needs` is a scalar or a list in GitHub's schema; normalise to a set. */
+  function sortedNeeds(jobId: string): string[] {
+    const value = workflow().jobs[jobId]?.needs
+    if (value === undefined) return []
+    return (Array.isArray(value) ? value : [value]).slice().sort()
+  }
+
+  function condition(jobId: string): string {
+    const value = workflow().jobs[jobId]?.if
+    expect(
+      value,
+      `${jobId} must carry a job-level condition, never a workflow path filter`
+    ).toBeTypeOf("string")
+    return value as string
+  }
+
+  /** The detector step that produces the scope outputs and the summary. */
+  function detectStep(): WorkflowStep {
+    const job = workflow().jobs[JOB_ID]
+    if (!job) {
+      throw new Error(`${CI_WORKFLOW} must define the "${JOB_ID}" job`)
+    }
+    const step = (job.steps ?? []).find(
+      (candidate) => candidate.id === SCOPE_STEP_ID
+    )
+    if (!step || typeof step.run !== "string") {
+      throw new Error(
+        `the "${JOB_ID}" job must keep the "${SCOPE_STEP_ID}" shell step`
+      )
+    }
+    return step
+  }
+
+  function detectScript(): string {
+    return detectStep().run as string
+  }
+
+  /** The aggregate shell that turns `needs` results into the gate verdict. */
+  function gateStep(): WorkflowStep {
+    const matches = Object.entries(workflow().jobs).filter(
+      ([, job]) => job.name === REQUIRED_NAME
+    )
+    expect(
+      matches,
+      `${CI_WORKFLOW} must define exactly one "${REQUIRED_NAME}" job`
+    ).toHaveLength(1)
+    const step = (matches[0][1].steps ?? []).find(
+      (candidate) => candidate.name === GATE_STEP
+    )
+    if (!step || typeof step.run !== "string") {
+      throw new Error(
+        `the "${REQUIRED_NAME}" job must keep the "${GATE_STEP}" step`
+      )
+    }
+    return step
+  }
+
+  function evaluate(results: Record<string, unknown>): {
+    status: number
+    output: string
+  } {
+    const result = spawnSync("bash", ["-c", gateStep().run as string], {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 15_000,
+      env: {
+        ...process.env,
+        NEEDS: JSON.stringify(results),
+        GITHUB_STEP_SUMMARY: "",
+      },
+    })
+    expect(
+      result.error,
+      `the aggregate step could not run: ${String(result.error)}`
+    ).toBeUndefined()
+    return {
+      status: result.status ?? -1,
+      output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+    }
+  }
+
+  /**
+   * A `git` that answers every revision query and prints one fixture list for
+   * `git diff --name-only`. The detector's shell is the real one from
+   * `ci.yml`; only the repository is replaced.
+   */
+  const GIT_STUB = [
+    "#!/bin/sh",
+    "set -eu",
+    'case "$1" in',
+    "  fetch|rev-parse|merge-base|cat-file) exit 0 ;;",
+    "  diff)",
+    '    cat "$FIXTURE_PATHS"',
+    "    exit 0",
+    "    ;;",
+    '  *) echo "git stub: unexpected arguments: $*" >&2; exit 1 ;;',
+    "esac",
+  ].join("\n")
+
+  interface DetectionCase {
+    label: string
+    event: string
+    baseRef?: string
+    before?: string
+    paths: string[]
+    docsOnly: string
+    changedCount: string
+  }
+
+  function runDetection(testCase: DetectionCase): {
+    status: number
+    outputs: Record<string, string>
+    summary: string
+    output: string
+  } {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "hay2010-scope-"))
+    try {
+      const bin = path.join(dir, "bin")
+      const fixture = path.join(dir, "paths.txt")
+      const outputFile = path.join(dir, "github-output")
+      const summaryFile = path.join(dir, "github-summary")
+      mkdirSync(bin)
+      writeFileSync(
+        fixture,
+        testCase.paths.length ? `${testCase.paths.join("\n")}\n` : ""
+      )
+      writeFileSync(path.join(bin, "git"), GIT_STUB, { mode: 0o755 })
+      writeFileSync(outputFile, "")
+      writeFileSync(summaryFile, "")
+
+      const result = spawnSync("bash", ["-c", detectScript()], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 15_000,
+        env: {
+          ...process.env,
+          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+          FIXTURE_PATHS: fixture,
+          EVENT_NAME: testCase.event,
+          BASE_REF: testCase.baseRef ?? "",
+          PUSH_BEFORE: testCase.before ?? "",
+          HEAD_SHA: SHA,
+          GITHUB_SHA: SHA,
+          GITHUB_OUTPUT: outputFile,
+          GITHUB_STEP_SUMMARY: summaryFile,
+        },
+      })
+      expect(
+        result.error,
+        `the detector step could not run: ${String(result.error)}`
+      ).toBeUndefined()
+
+      const outputs: Record<string, string> = {}
+      for (const line of readFileSync(outputFile, "utf8").split("\n")) {
+        const separator = line.indexOf("=")
+        if (separator > 0) {
+          outputs[line.slice(0, separator)] = line.slice(separator + 1)
+        }
+      }
+      return {
+        status: result.status ?? -1,
+        outputs,
+        summary: readFileSync(summaryFile, "utf8"),
+        output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it("keeps the workflow trigger free of path filters", () => {
+    const triggers = workflow().on ?? {}
+    for (const event of ["push", "pull_request"]) {
+      expect(
+        triggers,
+        `the workflow must still run on ${event}`
+      ).toHaveProperty(event)
+      const trigger = triggers[event] ?? {}
+      expect(
+        trigger,
+        `a workflow-level ${event}.paths filter leaves CI required pending`
+      ).not.toHaveProperty("paths")
+      expect(
+        trigger,
+        `a workflow-level ${event}.paths-ignore filter leaves CI required pending`
+      ).not.toHaveProperty("paths-ignore")
+    }
+  })
+
+  it("detects the scope in a job that publishes it and its summary", () => {
+    const job = workflow().jobs[JOB_ID]
+    if (!job) {
+      throw new Error(`${CI_WORKFLOW} must define the "${JOB_ID}" job`)
+    }
+    expect(
+      job.name,
+      "the detector's check name must say what it does"
+    ).toBe(JOB_NAME)
+    expect(
+      job.if,
+      "the detector runs on every event; the event is handled inside the script"
+    ).toBeUndefined()
+    expect(
+      job.needs,
+      "the detector must not wait for a gate job"
+    ).toBeUndefined()
+    expect(job.outputs?.docs_only).toBe(
+      "${{ steps.scope.outputs.docs_only }}"
+    )
+    expect(job.outputs?.changed_count).toBe(
+      "${{ steps.scope.outputs.changed_count }}"
+    )
+
+    const checkout = (job.steps ?? []).find((step) =>
+      step.uses?.startsWith("actions/checkout@")
+    )
+    expect(
+      checkout?.with?.["fetch-depth"],
+      "full history is what makes origin/<base> and the merge base available"
+    ).toBe(0)
+
+    const script = detectScript()
+    expect(script, "the detector compares against the PR base").toContain(
+      "origin/${BASE_REF}...HEAD"
+    )
+    expect(
+      script,
+      "the detector compares a push with its previous commit"
+    ).toContain("${PUSH_BEFORE}..${HEAD_SHA}")
+    expect(
+      script,
+      "rename detection must not hide a removed code path"
+    ).toContain("git diff --no-renames --name-only")
+    expect(
+      script,
+      "a zero previous commit means a new branch: run the full gate"
+    ).toContain(ZERO_SHA)
+    expect(script, "a manual dispatch always runs the full gate").toContain(
+      "workflow_dispatch"
+    )
+    expect(script, "the detection must be visible in the job summary").toContain(
+      "GITHUB_STEP_SUMMARY"
+    )
+  })
+
+  it("skips verification, CMS acceptance and the image on docs-only changes", () => {
+    for (const jobId of ["verify", "cms"]) {
+      expect(
+        sortedNeeds(jobId),
+        `${jobId} must depend on the detector to read its output`
+      ).toEqual(["changes"])
+      expect(
+        condition(jobId),
+        `${jobId} must skip only when docs_only is exactly true`
+      ).toContain("needs.changes.outputs.docs_only != 'true'")
+      expect(
+        condition(jobId),
+        `${jobId} must not run after the detector failed or was skipped`
+      ).not.toMatch(/\b(?:always|failure|cancelled)\s*\(/)
+    }
+
+    expect(
+      sortedNeeds("image"),
+      "the image still waits for both gate jobs, plus the detector"
+    ).toEqual(["changes", "cms", "verify"])
+    const imageCondition = condition("image")
+    expect(imageCondition, "the image stays push-only").toContain(
+      "github.event_name == 'push'"
+    )
+    expect(
+      imageCondition,
+      "a docs-only push must not publish an image"
+    ).toContain("needs.changes.outputs.docs_only != 'true'")
+    expect(
+      imageCondition,
+      "a status function would run the image after a failed dependency"
+    ).not.toMatch(/\b(?:always|failure|cancelled)\s*\(/)
+  })
+
+  it("keeps CI required green when every heavy job is deliberately skipped", () => {
+    const matches = Object.entries(workflow().jobs).filter(
+      ([, job]) => job.name === REQUIRED_NAME
+    )
+    expect(
+      matches,
+      `${CI_WORKFLOW} must keep the ${REQUIRED_NAME} aggregate`
+    ).toHaveLength(1)
+    expect(
+      sortedNeeds(matches[0][0]),
+      "the aggregate reads the detector's result too, so a failed detection fails closed"
+    ).toEqual(["changes", "cms", "image", "verify"])
+    expect(
+      matches[0][1].if,
+      "always() is what reports the gate after a failed need"
+    ).toBe("always()")
+
+    const skipped = evaluate({
+      changes: {
+        result: "success",
+        outputs: {
+          docs_only: "true",
+          changed_count: "3",
+          reason: "every changed path is documentation",
+        },
+      },
+      verify: { result: "skipped" },
+      cms: { result: "skipped" },
+      image: { result: "skipped" },
+    })
+    expect(
+      skipped.status,
+      `a docs-only run must report success\n${skipped.output}`
+    ).toBe(0)
+    expect(skipped.output).toContain("PASS verify: skipped")
+    expect(skipped.output).toContain("PASS cms: skipped")
+    expect(skipped.output).toContain("PASS image: skipped")
+    expect(skipped.output, "the required check must show why it passed").toContain(
+      "docs_only=true"
+    )
+  })
+
+  it("fails CI required when the detector itself failed", () => {
+    const failed = evaluate({
+      changes: { result: "failure" },
+      verify: { result: "skipped" },
+      cms: { result: "skipped" },
+      image: { result: "skipped" },
+    })
+    expect(
+      failed.status,
+      `a failed detector must not turn the gate green\n${failed.output}`
+    ).not.toBe(0)
+    expect(failed.output).toContain("changes (failure)")
+  })
+
+  it("classifies docs-only, mixed, empty, new-branch and manual runs", () => {
+    const cases: DetectionCase[] = [
+      {
+        label: "documentation-only pull request",
+        event: "pull_request",
+        baseRef: "main",
+        paths: ["docs/research/ci-cd-workflow-improvements.md", "README.md"],
+        docsOnly: "true",
+        changedCount: "2",
+      },
+      {
+        label: "mixed pull request",
+        event: "pull_request",
+        baseRef: "main",
+        paths: [
+          "docs/research/ci-cd-workflow-improvements.md",
+          "app/(frontend)/page.tsx",
+        ],
+        docsOnly: "false",
+        changedCount: "2",
+      },
+      {
+        label: "empty change list",
+        event: "pull_request",
+        baseRef: "main",
+        paths: [],
+        docsOnly: "false",
+        changedCount: "0",
+      },
+      {
+        label: "push with a zero before",
+        event: "push",
+        before: ZERO_SHA,
+        paths: ["docs/research/ci-cd-workflow-improvements.md"],
+        docsOnly: "false",
+        changedCount: "0",
+      },
+      {
+        label: "docs-only push from a previous commit",
+        event: "push",
+        before: "1".repeat(40),
+        paths: ["docs/adr/0006-note.md"],
+        docsOnly: "true",
+        changedCount: "1",
+      },
+      {
+        label: "manual dispatch",
+        event: "workflow_dispatch",
+        paths: ["docs/research/ci-cd-workflow-improvements.md"],
+        docsOnly: "false",
+        changedCount: "0",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const result = runDetection(testCase)
+      expect(
+        result.status,
+        `${testCase.label}: the detector must not fail the gate\n${result.output}`
+      ).toBe(0)
+      expect(result.outputs.docs_only, `${testCase.label}: docs_only`).toBe(
+        testCase.docsOnly
+      )
+      expect(
+        result.outputs.changed_count,
+        `${testCase.label}: changed_count`
+      ).toBe(testCase.changedCount)
+      expect(
+        result.summary,
+        `${testCase.label}: the summary must show the verdict`
+      ).toContain(`| Docs-only | \`${testCase.docsOnly}\` |`)
+      expect(
+        result.summary,
+        `${testCase.label}: the summary must show the count`
+      ).toContain(`| Changed files | ${testCase.changedCount} |`)
+    }
   })
 })
 
@@ -3358,6 +4037,174 @@ describe("repository security automation evidence (#113)", () => {
     // gh api responses carry no token; a copied Authorization header would.
     expect(evidence).not.toMatch(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/)
     expect(evidence).not.toMatch(/\bAuthorization:\s*(?:Bearer|token)\s+\S+/i)
+  })
+})
+
+/**
+ * Main branch ruleset evidence (#117).
+ *
+ * A ruleset is a repository setting: no served document can prove it exists,
+ * and `main` must never be force-pushed or deleted to test it. The
+ * repository-controlled proof is the dated evidence file under
+ * `docs/security/evidence/`, the API state it records, and the operational
+ * documents that must stop calling the gate an intent. The guard returns
+ * readable violations instead of asserting inline so the mutation test can
+ * prove it rejects a doctored file — "#104: a control that cannot fail is
+ * documentation".
+ */
+describe("main branch ruleset evidence (#117)", () => {
+  const EVIDENCE = path.join(
+    "docs",
+    "security",
+    "evidence",
+    "2026-12-13-main-ruleset.md"
+  )
+  const DEPLOY = path.join("docs", "ops", "deploy.md")
+  const PROGRAM = path.join("docs", "security", "security-program.md")
+  const CHECKLIST = path.join("docs", "security", "quarterly-checklist.md")
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  /**
+   * Every fact a reader needs to replay the change: the ruleset identity, its
+   * enforcement, each rule this ticket names, the bypass actor, and the calls
+   * that produced the state. A claim without the API state behind it is a plan.
+   */
+  const REQUIRED_FACTS: ReadonlyArray<readonly [string, string]> = [
+    ["the ticket date", "2026-12-13"],
+    ["the ruleset name", "Protect main"],
+    ["the ruleset id", "29416178"],
+    ["the enforcement state", '"enforcement": "active"'],
+    ["the required check context", '"context": "CI required"'],
+    [
+      "the up-to-date branch policy",
+      '"strict_required_status_checks_policy": true',
+    ],
+    ["deletion protection", '"type": "deletion"'],
+    ["force-push protection", '"type": "non_fast_forward"'],
+    ["linear history", '"type": "required_linear_history"'],
+    ["the pull-request rule", '"type": "pull_request"'],
+    ["zero required approvals", '"required_approving_review_count": 0'],
+    ["the bypass actor id", '"actor_id": 5'],
+    ["the bypass actor type", '"actor_type": "RepositoryRole"'],
+    ["the bypass mode", '"bypass_mode": "always"'],
+    ["the create call", "POST repos/mustaphaelou/hay2010website/rulesets"],
+    ["the ruleset list call", "GET repos/mustaphaelou/hay2010website/rulesets"],
+    [
+      "the branch-rules call",
+      "GET repos/mustaphaelou/hay2010website/rules/branches/main",
+    ],
+    ["the force-push refusal", "Cannot force-push to this branch"],
+    ["the deletion refusal", "Cannot delete this branch"],
+  ]
+
+  function rulesetEvidenceViolations(evidence: string): string[] {
+    const violations = REQUIRED_FACTS.filter(
+      ([, needle]) => !evidence.includes(needle)
+    ).map(([label]) => `missing ${label}`)
+
+    if (!/HTTP\/2\.0 (?:200|201|204|422)/.test(evidence)) {
+      violations.push("missing the HTTP status of a recorded call")
+    }
+    if (!/2026-12-13T\d{2}:\d{2}:\d{2}Z/.test(evidence)) {
+      violations.push("missing a UTC timestamp")
+    }
+    if (
+      /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/.test(
+        evidence
+      )
+    ) {
+      violations.push("records a credential-shaped value")
+    }
+    if (/\bAuthorization:\s*(?:Bearer|token)\s+\S+/i.test(evidence)) {
+      violations.push("records an Authorization header")
+    }
+    return violations
+  }
+
+  it("keeps a self-contained, replayable evidence file", () => {
+    expect(
+      existsSync(path.join(ROOT, EVIDENCE)),
+      "the ruleset evidence file must exist"
+    ).toBe(true)
+    expect(
+      rulesetEvidenceViolations(read(EVIDENCE)),
+      "the ruleset evidence must keep every recorded fact"
+    ).toEqual([])
+  })
+
+  it("rejects a doctored evidence file", () => {
+    const evidence = read(EVIDENCE)
+    const mutations: ReadonlyArray<
+      readonly [string, (text: string) => string, string]
+    > = [
+      [
+        "the required check renamed to the job id",
+        (text) => text.replace('"context": "CI required"', '"context": "required"'),
+        "the required check context",
+      ],
+      [
+        "enforcement switched off",
+        (text) => text.replace('"enforcement": "active"', '"enforcement": "disabled"'),
+        "the enforcement state",
+      ],
+      [
+        "the bypass actor narrowed away",
+        (text) => text.replace('"actor_id": 5', '"actor_id": 2'),
+        "the bypass actor id",
+      ],
+      [
+        "the force-push refusal dropped",
+        (text) => text.replaceAll("Cannot force-push to this branch", "force push refused"),
+        "the force-push refusal",
+      ],
+      [
+        "a token pasted into the record",
+        (text) => `${text}\nghp_${"a".repeat(36)}\n`,
+        "credential-shaped",
+      ],
+    ]
+
+    for (const [label, mutate, expected] of mutations) {
+      expect(
+        rulesetEvidenceViolations(mutate(evidence)).join("\n"),
+        `${label}: the guard must reject this file`
+      ).toContain(expected)
+    }
+  })
+
+  it("stops the deploy note calling the gate an intent", () => {
+    const deploy = read(DEPLOY)
+    expect(
+      deploy,
+      "docs/ops/deploy.md §1 must name the enforced ruleset"
+    ).toContain("Protect main")
+    expect(
+      deploy,
+      "docs/ops/deploy.md §1 must link the ruleset evidence"
+    ).toContain("2026-12-13-main-ruleset.md")
+    expect(
+      deploy,
+      "docs/ops/deploy.md §1 must not claim main has no ruleset"
+    ).not.toContain("has no ruleset")
+  })
+
+  it("marks #117 landed and links the evidence from the program docs", () => {
+    const program = read(PROGRAM)
+    expect(
+      program,
+      "the program note must link the ruleset evidence"
+    ).toContain("2026-12-13-main-ruleset.md")
+    expect(
+      program,
+      "the program note must record #117 as landed with a date"
+    ).toMatch(/\| #117 \|[^\n]*Landed 2026-12-13/)
+    expect(
+      read(CHECKLIST),
+      "the quarterly checklist must point at the ruleset evidence"
+    ).toContain("2026-12-13-main-ruleset.md")
   })
 })
 
@@ -3816,5 +4663,771 @@ describe("scheduled image and posture scan (#124)", () => {
         `${label}: the guard must reject this fixture`
       ).toContain(expected)
     }
+  })
+})
+
+/**
+ * Registry retention (#126).
+ *
+ * The rollback procedure in `docs/ops/deploy.md` rolls back by commit-sha tag,
+ * so the GHCR package must keep at least ten image versions. The retention
+ * workflow is the control that guarantees it. No served document can prove a
+ * scheduled workflow still exists, still keeps ten, and still cannot delete the
+ * package itself, so the guard has two halves:
+ *
+ *  - the parsed workflow must schedule a weekly run, expose a safe manual
+ *    dry-run, request only `contents: read` + `packages: write`, pass a keep
+ *    count of at least ten, and stay off the merge gate;
+ *  - the shell script must refuse a keep count below ten and must only ever
+ *    delete `/versions/<numeric id>` URLs.
+ *
+ * A guard that has never failed is documentation. The mutation test below
+ * feeds the guard deliberately broken copies of the workflow and asserts each
+ * one is rejected, so a future change that removes the schedule, lowers the
+ * keep count or adds a package-level delete fails this suite.
+ */
+describe("registry retention (#126)", () => {
+  const RETENTION_WORKFLOW = path.join(
+    ".github",
+    "workflows",
+    "registry-retention.yml"
+  )
+  const RETENTION_SCRIPT = path.join("scripts", "prune-ghcr-versions.sh")
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const MINIMUM_KEEP = 10
+
+  interface RetentionStep {
+    name?: string
+    run?: string
+    uses?: string
+    env?: Record<string, string>
+  }
+
+  interface RetentionJob {
+    steps?: RetentionStep[]
+    permissions?: Record<string, string>
+  }
+
+  interface RetentionWorkflow {
+    on?: {
+      schedule?: Array<{ cron?: string }>
+      workflow_dispatch?: {
+        inputs?: Record<string, { type?: string; default?: unknown }>
+      }
+      pull_request?: unknown
+      workflow_call?: unknown
+    }
+    permissions?: Record<string, string>
+    env?: Record<string, string>
+    jobs?: Record<string, RetentionJob>
+  }
+
+  function retentionWorkflow(): RetentionWorkflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, RETENTION_WORKFLOW), "utf8")
+    ) as RetentionWorkflow
+  }
+
+  function retentionScript(): string {
+    return readFileSync(path.join(ROOT, RETENTION_SCRIPT), "utf8")
+  }
+
+  function retentionSteps(workflow: RetentionWorkflow): RetentionStep[] {
+    return Object.values(workflow.jobs ?? {}).flatMap(
+      (job) => job.steps ?? []
+    )
+  }
+
+  /** Shell code lines only: a comment must not satisfy or trip a guard. */
+  function retentionCodeLines(text: string): string[] {
+    return text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("#"))
+  }
+
+  function retentionViolations(
+    workflow: RetentionWorkflow,
+    script: string
+  ): string[] {
+    const violations: string[] = []
+    const on = workflow.on ?? {}
+    const schedules = on.schedule ?? []
+
+    if (
+      !schedules.some(
+        (entry) =>
+          typeof entry.cron === "string" &&
+          entry.cron.trim().split(/\s+/).length === 5
+      )
+    ) {
+      violations.push("registry retention must keep its schedule trigger")
+    }
+    for (const entry of schedules) {
+      const fields = (entry.cron ?? "").trim().split(/\s+/)
+      if (fields.length === 5 && fields[4] === "*") {
+        violations.push("registry retention must run weekly, not every day")
+      }
+    }
+
+    if (!on.workflow_dispatch) {
+      violations.push("registry retention must keep its workflow_dispatch trigger")
+    } else {
+      const dryRun = on.workflow_dispatch.inputs?.dry_run
+      if (!dryRun) {
+        violations.push("workflow_dispatch must expose a dry_run input")
+      } else {
+        if (dryRun.type !== "boolean") {
+          violations.push("dry_run must be a boolean input")
+        }
+        if (dryRun.default !== true) {
+          violations.push("a manual retention run must default to dry-run")
+        }
+      }
+    }
+
+    if (on.pull_request) {
+      violations.push("registry retention must not run on pull requests")
+    }
+    if (on.workflow_call) {
+      violations.push("registry retention must not be called by CI")
+    }
+
+    const permissions = workflow.permissions ?? {}
+    if (permissions.contents !== "read") {
+      violations.push("registry retention must request contents: read")
+    }
+    if (permissions.packages !== "write") {
+      violations.push("registry retention must request packages: write")
+    }
+
+    const packageName = workflow.env?.PACKAGE
+    if (packageName !== "hay2010website") {
+      violations.push(
+        `the GHCR package must be hay2010website (got ${String(packageName)})`
+      )
+    } else if (packageName !== packageName.toLowerCase()) {
+      violations.push("the GHCR package name must stay lowercase")
+    }
+
+    const keep = Number(workflow.env?.KEEP)
+    if (!Number.isInteger(keep) || keep < MINIMUM_KEEP) {
+      violations.push(
+        `the keep count must stay at least ${MINIMUM_KEEP} (got ${String(
+          workflow.env?.KEEP
+        )})`
+      )
+    }
+
+    const steps = retentionSteps(workflow)
+    const runText = steps.map((step) => step.run ?? "").join("\n")
+    const dryRunExpression = steps
+      .map((step) => step.env?.DRY_RUN)
+      .find((value): value is string => typeof value === "string")
+
+    if (
+      !dryRunExpression ||
+      !/workflow_dispatch/.test(dryRunExpression) ||
+      !/inputs\.dry_run/.test(dryRunExpression)
+    ) {
+      violations.push(
+        "DRY_RUN must be true only for a workflow_dispatch dry_run input; a scheduled run must delete"
+      )
+    }
+    if (!/--keep\s+"?\$\{?KEEP\}?"?/.test(runText)) {
+      violations.push("the run step must pass KEEP to the retention script")
+    }
+    if (!/--dry-run/.test(runText) || !/DRY_RUN/.test(runText)) {
+      violations.push("the run step must gate --dry-run on DRY_RUN")
+    }
+    for (const match of runText.matchAll(/--keep\s+(\d+)/g)) {
+      if (Number(match[1]) < MINIMUM_KEEP) {
+        violations.push(
+          `a literal --keep below ${MINIMUM_KEEP} is forbidden (got ${match[1]})`
+        )
+      }
+    }
+
+    // A delete is allowed only against a package version URL. The package
+    // itself is the package URL without `/versions/<id>` and must never be a
+    // delete target.
+    const hasVersionUrlGuard = retentionCodeLines(script).some((line) =>
+      line.includes("*/versions/*")
+    )
+    for (const line of [
+      ...retentionCodeLines(runText),
+      ...retentionCodeLines(script),
+    ]) {
+      if (!/(?:--method|-X)\s+DELETE\b/.test(line)) continue
+      if (line.includes("/versions/")) continue
+      // A variable is acceptable only when the script builds it from
+      // /versions/<id> and refuses any URL outside /versions/ at runtime.
+      const usesValidatedVariable =
+        /(?:--method|-X)\s+DELETE\s+["']?\$/.test(line) &&
+        hasVersionUrlGuard
+      if (usesValidatedVariable) continue
+      violations.push(
+        `a delete must target /versions/<id>, never the package: ${line}`
+      )
+    }
+    if (!/versions\/\$\{?id\}?/.test(script)) {
+      violations.push("the retention script must build /versions/<id> URLs")
+    }
+
+    const minimumKeep = Number(
+      (/\bMIN_KEEP=(\d+)/.exec(script) ?? [])[1]
+    )
+    if (!Number.isInteger(minimumKeep) || minimumKeep < MINIMUM_KEEP) {
+      violations.push(
+        `the retention script must refuse a keep count below ${MINIMUM_KEEP}`
+      )
+    }
+    if (!hasVersionUrlGuard) {
+      violations.push(
+        "the retention script must refuse a delete URL outside /versions/"
+      )
+    }
+
+    // The retention workflow is operational, never a merge gate: CI must not
+    // call it and it must not run per pull request.
+    const ci = readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    if (/registry-retention/.test(ci)) {
+      violations.push("ci.yml must not depend on the retention workflow")
+    }
+
+    return violations
+  }
+
+  it("schedules a weekly run and exposes a safe manual dry-run", () => {
+    const workflow = retentionWorkflow()
+    const schedule = workflow.on?.schedule ?? []
+    const dryRun = workflow.on?.workflow_dispatch?.inputs?.dry_run
+
+    expect(schedule.length, "the weekly schedule trigger must exist").toBe(1)
+    expect(schedule[0].cron, "the schedule must be a five-field cron").toMatch(
+      /^\S+\s+\S+\s+\S+\s+\S+\s+\S+$/
+    )
+    expect(
+      schedule[0].cron?.trim().split(/\s+/)[4],
+      "the schedule must be weekly, not daily"
+    ).not.toBe("*")
+    expect(
+      dryRun,
+      "manual runs must expose dry_run and default to it"
+    ).toMatchObject({ type: "boolean", default: true })
+
+    expect(
+      retentionViolations(workflow, retentionScript()),
+      "the shipped workflow and script must satisfy the guard"
+    ).toEqual([])
+  })
+
+  it("keeps at least ten versions and stays off the merge gate", () => {
+    const workflow = retentionWorkflow()
+    const permissions = workflow.permissions ?? {}
+
+    expect(workflow.env?.PACKAGE).toBe("hay2010website")
+    expect(Number(workflow.env?.KEEP)).toBeGreaterThanOrEqual(MINIMUM_KEEP)
+    expect(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8"),
+      "the package name must be the lowercased last segment of the pushed image"
+    ).toContain("IMAGE: ghcr.io/${{ github.repository }}")
+    expect(permissions).toMatchObject({
+      contents: "read",
+      packages: "write",
+    })
+    expect(workflow.on?.pull_request).toBeUndefined()
+    expect(workflow.on?.workflow_call).toBeUndefined()
+    expect(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8"),
+      "ci.yml must not reference or wait on the retention workflow"
+    ).not.toMatch(/registry-retention/)
+  })
+
+  /**
+   * The workflow only wires the script; the retention rule is the script's.
+   * These tests execute the committed script with a fake `gh` on PATH that
+   * serves a version fixture and records DELETE calls. They observe the shell
+   * the workflow runs, not a reimplementation of its decision.
+   */
+  interface RetentionVersionFixture {
+    id: number | string
+    name?: string
+    created_at: string
+    metadata?: { container?: { tags?: string[] } }
+  }
+
+  interface RetentionRun {
+    status: number
+    output: string
+    deletes: number[]
+    gets: string[]
+    summary: string
+  }
+
+  const RETENTION_GH_STUB = [
+    "#!/usr/bin/env node",
+    'const fs = require("node:fs")',
+    "const args = process.argv.slice(2)",
+    'let method = "GET"',
+    'let url = ""',
+    "for (let index = 0; index < args.length; index += 1) {",
+    "  const arg = args[index]",
+    '  if (arg === "--method" || arg === "-X") {',
+    "    method = args[index + 1]",
+    "    index += 1",
+    '  } else if (arg !== "api" && !arg.startsWith("-")) {',
+    "    url = arg",
+    "  }",
+    "}",
+    "",
+    'if (process.env.GH_STUB_ABSENT === "1") {',
+    '  console.error("gh: Not Found (HTTP 404)")',
+    "  process.exit(1)",
+    "}",
+    'if (process.env.GH_STUB_FORBIDDEN === "1") {',
+    '  console.error("gh: You need at least read:packages scope to list package versions. (HTTP 403)")',
+    "  process.exit(1)",
+    "}",
+    "",
+    'const fixturePath = process.env.GH_STUB_FIXTURE',
+    'const deletesPath = process.env.GH_STUB_DELETES',
+    'const getsPath = process.env.GH_STUB_GETS',
+    'const readVersions = () => JSON.parse(fs.readFileSync(fixturePath, "utf8"))',
+    "",
+    'if (method === "DELETE") {',
+    "  const match = /\\/versions\\/([0-9]+)$/.exec(url)",
+    "  if (!match) {",
+    '    console.error("gh: Not Found (HTTP 404)")',
+    "    process.exit(1)",
+    "  }",
+    "  const id = Number(match[1])",
+    '  fs.appendFileSync(deletesPath, String(id) + "\\n")',
+    "  const remaining = readVersions().filter((version) => Number(version.id) !== id)",
+    '  fs.writeFileSync(fixturePath, JSON.stringify(remaining, null, 2))',
+    "  process.exit(0)",
+    "}",
+    "",
+    'if (!url.includes("/versions")) {',
+    '  console.error("gh: Not Found (HTTP 404)")',
+    "  process.exit(1)",
+    "}",
+    "if (getsPath) {",
+    '  fs.appendFileSync(getsPath, url + "\\n")',
+    "}",
+    'const parsed = new URL("https://api.github.com/" + url)',
+    'const perPage = Number(parsed.searchParams.get("per_page") || "100")',
+    'const page = Number(parsed.searchParams.get("page") || "1")',
+    "const versions = readVersions()",
+    "const start = (page - 1) * perPage",
+    "process.stdout.write(JSON.stringify(versions.slice(start, start + perPage)))",
+  ].join("\n")
+
+  function retentionSha(seed: number): string {
+    return seed.toString(16).padStart(40, "0")
+  }
+
+  function retentionVersion(
+    id: number | string,
+    createdAt: string,
+    tags: string[]
+  ): RetentionVersionFixture {
+    return {
+      id,
+      name: `sha256:${String(id).padStart(64, "0")}`,
+      created_at: createdAt,
+      metadata: { container: { tags } },
+    }
+  }
+
+  function retentionDate(day: number): string {
+    return new Date(
+      Date.UTC(2026, 10, 1) + day * 86_400_000
+    ).toISOString()
+  }
+
+  /**
+   * 12 image versions (101–112), one old untagged version (90), one old
+   * non-sha tag (100), and two versions newer than the cutoff (113 untagged,
+   * 114 tagged `latest`). Out of creation order on purpose.
+   */
+  function retentionFixture(): RetentionVersionFixture[] {
+    const images = Array.from({ length: 12 }, (_, index) =>
+      retentionVersion(
+        101 + index,
+        retentionDate(index),
+        [retentionSha(101 + index)]
+      )
+    )
+    return [
+      retentionVersion(114, retentionDate(13), ["latest"]),
+      ...images.slice(0, 1),
+      retentionVersion(90, retentionDate(-2), []),
+      ...images.slice(1),
+      retentionVersion(100, retentionDate(-1), ["latest"]),
+      retentionVersion(113, retentionDate(12), []),
+    ]
+  }
+
+  function runRetentionScript(
+    versions: RetentionVersionFixture[],
+    options: { args?: string[]; env?: Record<string, string> } = {}
+  ): RetentionRun {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "hay2010-retention-"))
+    try {
+      const bin = path.join(dir, "bin")
+      const fixture = path.join(dir, "versions.json")
+      const deletesFile = path.join(dir, "deletes.txt")
+      const getsFile = path.join(dir, "gets.txt")
+      const summaryFile = path.join(dir, "summary.md")
+      mkdirSync(bin)
+      writeFileSync(fixture, JSON.stringify(versions, null, 2))
+      writeFileSync(deletesFile, "")
+      writeFileSync(getsFile, "")
+      writeFileSync(summaryFile, "")
+      writeFileSync(path.join(bin, "gh"), RETENTION_GH_STUB, { mode: 0o755 })
+
+      const result = spawnSync(
+        "bash",
+        [
+          path.join(ROOT, RETENTION_SCRIPT),
+          "--owner",
+          "test-owner",
+          "--owner-type",
+          "user",
+          "--package",
+          "hay2010website",
+          "--keep",
+          "10",
+          ...(options.args ?? []),
+        ],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 15_000,
+          env: {
+            ...process.env,
+            PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+            GH_STUB_FIXTURE: fixture,
+            GH_STUB_DELETES: deletesFile,
+            GH_STUB_GETS: getsFile,
+            GITHUB_STEP_SUMMARY: summaryFile,
+            ...(options.env ?? {}),
+          },
+        }
+      )
+      expect(
+        result.error,
+        `the retention script could not run: ${String(result.error)}`
+      ).toBeUndefined()
+      return {
+        status: result.status ?? -1,
+        output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+        deletes: readFileSync(deletesFile, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map(Number),
+        gets: readFileSync(getsFile, "utf8")
+          .split("\n")
+          .filter(Boolean),
+        summary: readFileSync(summaryFile, "utf8"),
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  function plannedDeletes(output: string): number[] {
+    return output
+      .split("\n")
+      .filter((line) => line.startsWith("DELETE\t"))
+      .map((line) => Number(line.split("\t")[1]))
+      .sort((left, right) => left - right)
+  }
+
+  it("keeps the ten newest commit-sha versions and prunes older history", () => {
+    const result = runRetentionScript(retentionFixture(), {
+      args: ["--dry-run"],
+    })
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.deletes, "a dry run must never delete").toEqual([])
+    expect(
+      plannedDeletes(result.output),
+      "only versions older than the oldest kept image may be deleted"
+    ).toEqual([90, 100, 101, 102])
+    expect(result.output).toContain("BEFORE total=16 images=12")
+    expect(result.output).toContain(
+      "AFTER(dry-run) total=12 images=10 would_delete=4"
+    )
+    expect(result.output).toContain("KEEP\t103\t")
+    expect(result.output).toContain("DELETE\t101\t")
+    expect(result.summary, "the summary must say it was a dry run").toContain(
+      "**Dry run**"
+    )
+    expect(result.summary, "the summary must list the kept window").toContain(
+      "| `103` |"
+    )
+    expect(result.summary, "the summary must list what would go").toContain(
+      "| `101` |"
+    )
+    expect(result.summary).toContain("Rollback window")
+  })
+
+  it("deletes exactly the planned versions and records the after list", () => {
+    const result = runRetentionScript(retentionFixture())
+
+    expect(result.status, result.output).toBe(0)
+    expect(
+      result.deletes.slice().sort((left, right) => left - right)
+    ).toEqual([90, 100, 101, 102])
+    expect(result.output).toContain("AFTER total=12 images=10")
+    expect(result.output).toContain("AFTER-KEEP\t103\t")
+    expect(
+      result.output
+        .split("\n")
+        .filter((line) => line.startsWith("AFTER-KEEP\t"))
+    ).toHaveLength(10)
+    expect(result.summary).toContain("Deleted 4 of 4 planned versions")
+    expect(result.summary).toContain(
+      "| Before | 16 versions (12 image versions) |"
+    )
+    expect(result.summary).toContain(
+      "| After | 12 versions (10 image versions) |"
+    )
+  }, 30_000)
+
+  it("keeps attestations for kept images and prunes the old ones (#125)", () => {
+    // #125 attaches an SBOM and an attestation to each pushed digest. Those
+    // versions carry a `sha256-…att` tag, not a commit sha, so they must not
+    // consume the ten-image window. An attestation newer than the oldest kept
+    // image survives with its image; one older than the cutoff is pruned.
+    const attestationTag = (seed: string): string =>
+      `sha256-${seed.repeat(64)}.att`
+    const images = Array.from({ length: 11 }, (_, index) =>
+      retentionVersion(
+        201 + index,
+        retentionDate(index + 1),
+        [retentionSha(201 + index)]
+      )
+    )
+    const fixture = [
+      retentionVersion(100, retentionDate(12), [attestationTag("a")]),
+      ...images,
+      retentionVersion(101, retentionDate(0), [attestationTag("b")]),
+    ]
+
+    const result = runRetentionScript(fixture, { args: ["--dry-run"] })
+
+    expect(result.status, result.output).toBe(0)
+    expect(plannedDeletes(result.output)).toEqual([101, 201])
+    expect(result.output).toContain("BEFORE total=13 images=11")
+    expect(result.output).toContain(
+      "AFTER(dry-run) total=11 images=10 would_delete=2"
+    )
+    expect(result.output).toContain("KEEP\t211\t")
+    expect(result.output).not.toContain("DELETE\t100\t")
+  })
+
+  it("pages through more than one hundred versions", () => {
+    const versions = Array.from({ length: 105 }, (_, index) =>
+      retentionVersion(
+        1000 + index,
+        retentionDate(index),
+        [retentionSha(1000 + index)]
+      )
+    )
+    const result = runRetentionScript(versions, { args: ["--dry-run"] })
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.gets.some((url) => url.includes("page=1"))).toBe(true)
+    expect(result.gets.some((url) => url.includes("page=2"))).toBe(true)
+    expect(result.gets.every((url) => url.includes("per_page=100"))).toBe(true)
+    expect(plannedDeletes(result.output)).toHaveLength(95)
+  })
+
+  it("deletes nothing when there are fewer than ten image versions", () => {
+    const versions = Array.from({ length: 9 }, (_, index) =>
+      retentionVersion(
+        200 + index,
+        retentionDate(index),
+        [retentionSha(200 + index)]
+      )
+    )
+    const result = runRetentionScript(versions)
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.deletes).toEqual([])
+    expect(result.output).toContain("NO-OP")
+    expect(result.output).toContain("AFTER total=9 images=9")
+    expect(result.summary).toContain("fewer than 10 image versions")
+  })
+
+  it("refuses a keep count below the rollback window", () => {
+    const result = runRetentionScript(retentionFixture(), {
+      args: ["--keep", "9"],
+    })
+
+    expect(result.status, result.output).not.toBe(0)
+    expect(result.output).toContain("rollback window")
+    expect(result.deletes).toEqual([])
+  })
+
+  it("turns a missing package into an explicit notice, not a silent pass", () => {
+    const result = runRetentionScript([], { env: { GH_STUB_ABSENT: "1" } })
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.output).toContain("No package")
+    expect(result.deletes).toEqual([])
+    expect(result.summary).toContain("pending a published image")
+  })
+
+  it("fails loudly when the token cannot read the package", () => {
+    const result = runRetentionScript([], {
+      env: { GH_STUB_FORBIDDEN: "1" },
+    })
+
+    expect(result.status, result.output).not.toBe(0)
+    expect(result.output).toContain("403")
+    expect(result.output).toContain("Manage Actions access")
+    expect(result.deletes).toEqual([])
+  })
+
+  it("refuses a non-version delete id before any DELETE", () => {
+    const versions = Array.from({ length: 10 }, (_, index) =>
+      retentionVersion(
+        300 + index,
+        retentionDate(index + 1),
+        [retentionSha(300 + index)]
+      )
+    )
+    versions.push(
+      retentionVersion(
+        "12/../../packages/container/hay2010website",
+        retentionDate(0),
+        [retentionSha(999)]
+      )
+    )
+
+    const result = runRetentionScript(versions, { args: ["--dry-run"] })
+
+    expect(result.status, result.output).not.toBe(0)
+    expect(result.output).toContain("positive integer")
+    expect(result.deletes).toEqual([])
+  })
+
+  it("fails its own guard on mutated workflow and script fixtures", () => {
+    const workflow = retentionWorkflow()
+    const script = retentionScript()
+    expect(retentionViolations(workflow, script)).toEqual([])
+
+    const mutations: Array<{
+      label: string
+      mutate: (copy: RetentionWorkflow) => void
+      expected: RegExp
+    }> = [
+      {
+        label: "schedule removed",
+        mutate: (copy) => {
+          if (copy.on) delete copy.on.schedule
+        },
+        expected: /schedule trigger/i,
+      },
+      {
+        label: "dispatch removed",
+        mutate: (copy) => {
+          if (copy.on) delete copy.on.workflow_dispatch
+        },
+        expected: /workflow_dispatch trigger/i,
+      },
+      {
+        label: "keep count lowered",
+        mutate: (copy) => {
+          copy.env = { ...copy.env, KEEP: "9" }
+        },
+        expected: /at least 10|keep count/i,
+      },
+      {
+        label: "manual dry-run disabled",
+        mutate: (copy) => {
+          const input = copy.on?.workflow_dispatch?.inputs?.dry_run
+          if (input) input.default = false
+        },
+        expected: /default to dry-run/i,
+      },
+      {
+        label: "scheduled run made dry",
+        mutate: (copy) => {
+          const step = copy.jobs?.retention?.steps?.find(
+            (candidate) => candidate.env?.DRY_RUN
+          )
+          if (step?.env) step.env.DRY_RUN = "true"
+        },
+        expected: /scheduled run must delete/i,
+      },
+      {
+        label: "daily cron",
+        mutate: (copy) => {
+          const schedule = copy.on?.schedule?.[0]
+          if (schedule) schedule.cron = "43 4 * * *"
+        },
+        expected: /weekly/i,
+      },
+      {
+        label: "package name changed",
+        mutate: (copy) => {
+          copy.env = { ...copy.env, PACKAGE: "hay2010Website" }
+        },
+        expected: /hay2010website|lowercase/i,
+      },
+      {
+        label: "packages permission lowered",
+        mutate: (copy) => {
+          copy.permissions = { ...copy.permissions, packages: "read" }
+        },
+        expected: /packages: write/i,
+      },
+      {
+        label: "package-level delete added",
+        mutate: (copy) => {
+          copy.jobs?.retention?.steps?.push({
+            name: "bad delete",
+            run: 'gh api --method DELETE "users/o/packages/container/hay2010website"',
+          })
+        },
+        expected: /never the package/i,
+      },
+    ]
+
+    for (const { label, mutate, expected } of mutations) {
+      const copy = structuredClone(workflow)
+      mutate(copy)
+      const violations = retentionViolations(copy, script)
+      expect(
+        violations.length,
+        `${label}: the guard must fail on a mutated workflow`
+      ).toBeGreaterThan(0)
+      expect(
+        violations.join("\n"),
+        `${label}: the guard must name the failure`
+      ).toMatch(expected)
+    }
+
+    const loweredKeep = script.replace("MIN_KEEP=10", "MIN_KEEP=9")
+    expect(loweredKeep).not.toBe(script)
+    expect(
+      retentionViolations(workflow, loweredKeep).join("\n"),
+      "a mutated script must fail the guard"
+    ).toMatch(/refuse a keep count below 10/i)
+
+    const packageDelete = script.replace(
+      'if gh api --method DELETE "$url"',
+      'if gh api --method DELETE "users/o/packages/container/hay2010website"'
+    )
+    expect(packageDelete).not.toBe(script)
+    expect(
+      retentionViolations(workflow, packageDelete).join("\n"),
+      "a package-level delete must fail the guard"
+    ).toMatch(/never the package/i)
   })
 })
