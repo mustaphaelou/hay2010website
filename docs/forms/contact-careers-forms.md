@@ -328,7 +328,14 @@ It uses the same verified receipt; the full form notice replaces it when the for
 
 ### 3.13 Security and zero storage
 
-| Control | Implementation |
+**Status: target design, not implemented.** The contact form is deferred to a
+later release; the controls below are the requirements the form must meet when
+it ships, not a description of the current site. The baseline intended for
+every page is tracked in the [security program](../security/security-program.md)
+and its [ASVS checklist](../security/asvs-checklist.md). The form itself is
+not active in Phase 1.
+
+| Control | Target implementation (form deferred) |
 |---|---|
 | **CSRF** | Server Actions compare `Origin` with `Host`/`X-Forwarded-Host`; `allowedOrigins` includes only public hosts when the proxy does not forward the public host. |
 | **Body size** | Server Action default 1 MB; the action rejects a present `Content-Length` > 32 KB and enforces field maxima; Phase 1 form has no file input (§4 governs Phase 2). |
@@ -340,7 +347,7 @@ It uses the same verified receipt; the full form notice replaces it when the for
 | **Secrets** | SMTP and Turnstile secrets in Coolify, scoped to the app; never in the repo, image, build arg or `NEXT_PUBLIC_*`; rotate on handoff. |
 | **Origin trust** | Lock the VPS to Cloudflare before trusting `CF-Connecting-IP`. |
 | **Logging** | Structured `event`, `reference`, `outcome`, `durationMs`, `smtpCode`; **no** name, e-mail, phone, message, token, IP, file name or file content; 6-month retention; restricted access. |
-| **Dependencies** | Keep Nodemailer and Next.js current; `npm audit` in CI; no abandoned form package. |
+| **Dependencies** | Keep Nodemailer and Next.js current; no abandoned form package. CI currently runs `npm ci --no-audit`; the runtime-reachability audit gate and gitleaks are tracked in [#123](https://github.com/mustaphaelou/hay2010website/issues/123), and the dated waiver rule in [#122](https://github.com/mustaphaelou/hay2010website/issues/122). |
 | **Admin** | No admin screen for messages (the mailbox is the UI); `/admin` stays behind Cloudflare Access + Payload auth. |
 
 The Contact & Devis surface has **no database and no file-system write**. That removes SQL injection, stored XSS, object-store ACLs, malware scanning and applicant-data retention from the surface; there is no admin screen and no backup containing messages. Phase 2 attachments must not reintroduce any of these (§4).
@@ -620,6 +627,13 @@ Cloudflare adds `CF-Connecting-IP`; Traefik forwards it. It is trustworthy **onl
 
 ### 7.7 Headers and CSP
 
+**Implemented 2026-12-13.** The baseline header contract is live in
+`lib/security/headers.ts` (applied by `proxy.ts` to document responses and by
+`next.config.ts` to static assets). The CSP below ships **report-only** with a
+per-request nonce ([#108](https://github.com/mustaphaelou/hay2010website/issues/108));
+the enforced phase waits for the observation window. HSTS starts at
+`max-age=300` and ramps to one year.
+
 ```text
 Content-Security-Policy:
   default-src 'self';
@@ -641,7 +655,12 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 X-Frame-Options: DENY
 ```
 
-Implemented once in `proxy.ts` with a per-request nonce propagated to the Turnstile script; test with `Content-Security-Policy-Report-Only` before enforcing.
+The baseline header contract is tracked in [#107](https://github.com/mustaphaelou/hay2010website/issues/107)
+and the report-only, per-request-nonce CSP in [#108](https://github.com/mustaphaelou/hay2010website/issues/108).
+When they land, `proxy.ts` owns document responses and `next.config.ts` covers
+the static-asset subset; the CSP ships with `Content-Security-Policy-Report-Only`
+before it is enforced. The block above is the target, not a description of the
+deployed headers.
 
 ---
 

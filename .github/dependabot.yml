@@ -1,0 +1,55 @@
+# Dependabot: weekly, grouped by ecosystem (#121).
+#
+# Review load stays small: one grouped pull request per ecosystem, with Payload
+# and Next/React kept as their own groups and marked manual. The `development`
+# group is the only npm group eligible for auto-merge; `github-actions` is
+# eligible too. Production, Payload and Next/React always need a human.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "merge-or-waive-7d"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "merge-or-waive-7d"
+    groups:
+      # order matters: the first matching group wins
+      payload:
+        patterns:
+          - "payload"
+          - "@payloadcms/*"
+      next-react:
+        patterns:
+          - "next"
+          - "react"
+          - "react-dom"
+          - "eslint-config-next"
+      development:
+        dependency-type: "development"
+        patterns:
+          - "*"
+      production:
+        dependency-type: "production"
+        patterns:
+          - "*"

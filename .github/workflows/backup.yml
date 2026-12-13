@@ -20,7 +20,8 @@
 # Secrets/variables the watchdog needs (docs/ops/external-steps.md §4):
 #   secrets.R2_BACKUP_READ_KEY_ID / R2_BACKUP_READ_SECRET  (read-only R2 token)
 #   vars.R2_BACKUP_ENDPOINT / vars.R2_BACKUP_BUCKET
-# Missing configuration is a notice, not a failure, until the bucket exists.
+# Missing configuration is a notice only until the stated deadline (#120); on
+# or after it, the watchdog fails so a missing dump reaches a human.
 
 name: Backup rehearsal and watchdog
 
@@ -102,7 +103,7 @@ jobs:
 
       - name: Upload the S3 server log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: s3-rehearsal-server-${{ github.run_id }}
           path: /tmp/s3-serve.log
@@ -111,7 +112,7 @@ jobs:
 
       - name: Upload rehearsal evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backup-rehearsal-${{ github.run_id }}
           path: |
@@ -126,7 +127,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v7
+
+      # The deadline is the control that makes an absent configuration visible.
+      # Before it, the job reports a notice and skips the S3 call; on or after
+      # it, the script fails with an error annotation.
+      - name: Enforce the configuration deadline
+        id: config
+        env:
+          R2_CONFIG_DEADLINE: "2027-01-31"
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_READ_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_READ_SECRET }}
+          R2_ENDPOINT: ${{ vars.R2_BACKUP_ENDPOINT }}
+          BACKUP_BUCKET: ${{ vars.R2_BACKUP_BUCKET }}
+        run: node scripts/check-backup-config-deadline.mjs
+
       - name: Check the newest object in the backup bucket
+        if: steps.config.outputs.configured == 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_READ_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_READ_SECRET }}
@@ -138,8 +155,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${AWS_ACCESS_KEY_ID}" ] || [ -z "${R2_ENDPOINT}" ] || [ -z "${BACKUP_BUCKET}" ]; then
-            echo "::notice title=Backup watchdog not configured::Set secrets.R2_BACKUP_READ_KEY_ID, secrets.R2_BACKUP_READ_SECRET, vars.R2_BACKUP_ENDPOINT and vars.R2_BACKUP_BUCKET (docs/ops/external-steps.md §4)."
-            exit 0
+            echo "::error::The configuration deadline passed but the watchdog still has no R2 credentials or bucket."
+            exit 1
           fi
           listing="$(aws s3api list-objects-v2 \
             --endpoint-url "$R2_ENDPOINT" \
