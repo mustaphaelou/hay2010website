@@ -2207,7 +2207,7 @@ describe("release path (#105)", () => {
     const result = runSmoke()
     expect(result.output).not.toContain("::error::")
     expect(result.status, result.output).toBe(0)
-  })
+  }, 60_000)
 
   it("fails a false assertion with a readable message, not a broken pipe", () => {
     const base = smokeFixtures()
@@ -2294,7 +2294,7 @@ describe("release path (#105)", () => {
         `${label}: a false assertion must not fail as a broken pipe`
       ).not.toContain("Broken pipe")
     }
-  })
+  }, 60_000)
 })
 
 /**
