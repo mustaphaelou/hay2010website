@@ -29,24 +29,19 @@ distinguishable from a generic `Error`.
 
 ## Commands
 
-The local worktree's `node_modules` is a symlink to the main checkout. Next 16's
-default Turbopack refuses to resolve packages outside the inferred project root
-in that layout, so the local build selected webpack explicitly (`--webpack`);
-this is a worktree-only constraint, not an application change. CI and the
-integration checkout, which have a real `node_modules`, use the default
-bundler.
+The worktree has a real dependency tree, so the observation used Next 16's
+default Turbopack build — the same bundler CI uses. No bundler flag or local
+configuration workaround is part of the branch.
 
 ```bash
 # 1. Production build with the temporary throw in place.
-NEXT_TELEMETRY_DISABLED=1 IS_WEBPACK_TEST=1 CONTENT_SOURCE=fixture \
-CONTENT_SCENARIO=p1 DATABASE_URL= PAYLOAD_SECRET= \
-NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
-node node_modules/next/dist/bin/next build --webpack
+NEXT_TELEMETRY_DISABLED=1 CONTENT_SOURCE=fixture CONTENT_SCENARIO=p1 \
+DATABASE_URL= PAYLOAD_SECRET= NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
+npm run build
 
 # 2. Serve that build and capture stderr separately.
-NEXT_TELEMETRY_DISABLED=1 IS_WEBPACK_TEST=1 CONTENT_SOURCE=fixture \
-CONTENT_SCENARIO=p1 DATABASE_URL= PAYLOAD_SECRET= \
-NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
+NEXT_TELEMETRY_DISABLED=1 CONTENT_SOURCE=fixture CONTENT_SCENARIO=p1 \
+DATABASE_URL= PAYLOAD_SECRET= NEXT_PUBLIC_SERVER_URL=https://hay2010.ma \
 node node_modules/next/dist/bin/next start -p 3110 -H 127.0.0.1 \
   > /tmp/t110-server.out 2> /tmp/t110-server.log
 
@@ -129,11 +124,12 @@ The full HTTP acceptance suite ran from one production build on the merged
 tree:
 
 ```bash
-IS_WEBPACK_TEST=1 TEST_HTTP_PORT=3110 npm test
+TEST_HTTP_PORT=3110 npm test
 ```
 
-Result: 24 test files, **398 passed, 1 skipped**, across all six fixture
-scenarios, the two runtime-origin boots and the CMS fail-closed boot.
+Result: 25 test files, **403 passed, 1 skipped (404 total)**, across all six
+fixture scenarios, the two runtime-origin boots, the CMS fail-closed boot and
+the staging-header boot.
 `tests/error-logging.test.ts` passed in every scenario; the seven
 `tests/http/not-found.test.ts` assertions also passed in every scenario.
 
