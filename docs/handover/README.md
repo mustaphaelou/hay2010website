@@ -18,7 +18,8 @@ même si tous les tests passent. Le tableau §3 sépare les deux.
 | [`../ops/runbook.md`](../ops/runbook.md) | Opérateur / second opérateur | Exploitation : identité, environnements, variables, déploiement, sauvegardes, restauration, incidents |
 | [`../ops/deploy.md`](../ops/deploy.md) | Opérateur | Procédure de déploiement et de retour arrière (CI → GHCR → Coolify) |
 | [`../ops/external-steps.md`](../ops/external-steps.md) | Opérateur | Ce qui ne s’exécute pas depuis le dépôt (VPS, DNS, Access, R2) |
-| [`../build/cms.md`](../build/cms.md) | Développeur | Back-office : modèle de contenu, rôles, droits des médias, seed, migrations, limites |
+| [Programme de sécurité](../security/security-program.md) | Développeur, opérateur, propriétaire | Menaces, norme ASVS, périmètre et blocage ; [checklist ASVS](../security/asvs-checklist.md), [registre des dérogations](../security/waiver-register.md), [checklist trimestrielle](../security/quarterly-checklist.md) |
+| [`../build/cms.md`](../build/cms.md) | Développeur | Back-office : modèle de contenu, rôles, droits des médias, seed, migrations, limites |
 | [`../build/p1-audit.md`](../build/p1-audit.md) | Tous | **Rapport d’audit de la Phase 1** (ticket #33) : parité fixtures/CMS, clavier, motion, breakpoints, budgets, claims. *Attendu en parallèle du #34 : si le fichier n’existe pas encore, l’audit n’est pas livré — ne pas le considérer comme fait.* |
 
 Références de décision utiles : [Référentiel éditorial](../spec/referentiel-editorial.md) (structure, voix, palette, phases),
