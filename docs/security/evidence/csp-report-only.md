@@ -255,14 +255,15 @@ TEST_HTTP_BASE_URL=http://127.0.0.1:3118 TEST_HTTP_PORT=3118 \
 # 7 passed
 
 TEST_HTTP_PORT=3118 npm test
-# one build, then all six fixture scenarios (24 test files, 416 passed / 1
-# skipped each), then origin switching, the runtime CMS fail-closed boot and
-# the staging header boot:
+# one build, then all six fixture scenarios (24 test files: 417 passed / 1
+# skipped, or 399 passed / 19 skipped for the gates-closed scenario), then
+# origin switching, the runtime CMS fail-closed boot and the staging header
+# boot:
 # [http-test] all 6 scenario group(s) passed from one build:
 #   p1, p2, p3, p1-gates-closed, p1-recrutement, p1-hero-image
 
 npx vitest run tests/architecture.test.ts
-# 72 passed
+# 73 passed
 ```
 
 Port note: ticket #108 is assigned `3108`, but that port was held for the
