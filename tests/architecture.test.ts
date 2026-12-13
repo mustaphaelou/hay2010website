@@ -4776,7 +4776,11 @@ describe("scheduled image and posture scan (#124)", () => {
     expect(
       evidence,
       "the note must state that no image means no first real scan"
-    ).toMatch(/cannot run until|no image exists|first real scan/i)
+    ).toMatch(/cannot run until|no image|first real scan/i)
+    expect(
+      evidence,
+      "the note must not let the missing-image failure pass as a green run"
+    ).toMatch(/not be silenced|silenced into a green/i)
   })
 
   it("stays out of the merge gate", () => {
