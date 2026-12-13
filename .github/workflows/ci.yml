@@ -37,6 +37,13 @@
 # calls a status function. `CI required` includes `changes` so a failed
 # detection fails closed instead of leaving only skipped heavy jobs.
 #
+# Concurrency (#118): the run-level group applies to the whole run, so a push
+# queues behind the run for the same ref instead of cancelling it, while a pull
+# request still cancels its predecessor. The `deploy` job then owns a second,
+# job-level group shared with rollback.yml: a workflow-level group governs the
+# whole run, a job-level group governs only that job, and the two names differ,
+# so a push run never waits on a lock it holds itself.
+#
 # `required` is the one status a `main` ruleset will name (#117). It is not a
 # fifth suite and not a deployment: it reads `needs` and reports the gate.
 #
@@ -56,9 +63,15 @@ on:
 permissions:
   contents: read
 
+# A push never cancels a running push (#118). Cancelling mid-deploy sends SIGINT
+# to the step and can leave Coolify pointing at a tag that is not running. GitHub
+# keeps one pending run per group, so two rapid pushes both run in order and a
+# third replaces only the still-pending second, never a running run. The group
+# is stable per ref and names the workflow, so a pull request and a push never
+# share a queue, and a new commit on a pull request still cancels the older run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
@@ -588,6 +601,17 @@ jobs:
     # Staging follows main, per the hosting decision. During the P1 build the
     # integration branch only builds images; the lead promotes to main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Deploy and rollback are the only writers of the Coolify image tag, so they
+    # share one job-level queue (#118). This group is deliberately different
+    # from the run-level `ci-…` group above: the run holds that group for its
+    # whole life, so a deploy job that also named it would wait on its own run
+    # forever. With two different groups the run and the job gate independently,
+    # and a queued deploy — or a rollback — waits for the running job instead of
+    # cancelling it. With cancellation off, the PATCH/POST pair of one release
+    # cannot interleave with another release's pair.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:

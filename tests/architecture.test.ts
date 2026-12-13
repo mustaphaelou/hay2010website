@@ -2804,6 +2804,173 @@ describe("required aggregate check (#115)", () => {
 })
 
 /**
+ * One deploy queue, never cancelled (#118).
+ *
+ * GitHub applies a workflow-level concurrency group to the whole run: with
+ * `cancel-in-progress: true`, a newer push cancels the older run wherever it is,
+ * including mid-deploy, and a cancelled step can leave Coolify pointing at a tag
+ * that is not running. A job-level group is separate: it queues only that job,
+ * and the group name is shared with any other workflow that names it. The two
+ * writers of the Coolify image tag are therefore `ci.yml`'s `deploy` job and
+ * `rollback.yml`; they must share one literal group with cancellation off.
+ *
+ * GitHub's scheduler is remote behaviour no local run can exercise, so the
+ * guard parses both workflows. It also feeds the pre-#118 YAML through the same
+ * check: "#104: a control that cannot fail is documentation".
+ */
+describe("deploy and rollback share one queue (#118)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const ROLLBACK_WORKFLOW = path.join(".github", "workflows", "rollback.yml")
+  const SHARED_GROUP = "deploy-staging"
+  const PR_ONLY_CANCEL = "${{ github.event_name == 'pull_request' }}"
+
+  interface ConcurrencyConfig {
+    group?: string
+    "cancel-in-progress"?: boolean | string
+  }
+
+  interface WorkflowJob {
+    concurrency?: ConcurrencyConfig
+  }
+
+  interface Workflow {
+    concurrency?: ConcurrencyConfig
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function load(relative: string): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, relative), "utf8")
+    ) as Workflow
+  }
+
+  /** The rollback outlet is one job today; accept either level, never both. */
+  function rollbackQueue(workflow: Workflow): ConcurrencyConfig | undefined {
+    return workflow.concurrency ?? workflow.jobs.rollback?.concurrency
+  }
+
+  /**
+   * Every violated #118 invariant, so one regression names the block that
+   * drifted. The run group must also stay different from the deploy group: a
+   * run holding `deploy-staging` at workflow level would wait, inside itself,
+   * for its own deploy job — the one way this shape can deadlock.
+   */
+  function queueViolations(ci: Workflow, rollback: Workflow): string[] {
+    const violations: string[] = []
+
+    const run = ci.concurrency
+    if (!run) {
+      violations.push("ci.yml: the run needs a workflow-level concurrency group")
+    } else {
+      const group = run.group ?? ""
+      if (!/\$\{\{\s*github\.ref\s*\}\}/.test(group)) {
+        violations.push(
+          "ci.yml: the run group must be stable per ref (github.ref)"
+        )
+      }
+      if (/github\.event_name/.test(group)) {
+        violations.push(
+          "ci.yml: the run group must not vary by event, or a push escapes the queue"
+        )
+      }
+      if (group.includes(SHARED_GROUP)) {
+        violations.push(
+          "ci.yml: the run group must differ from the deploy group, or the deploy job waits on its own run"
+        )
+      }
+      if (run["cancel-in-progress"] !== PR_ONLY_CANCEL) {
+        violations.push(
+          `ci.yml: cancel-in-progress must be ${PR_ONLY_CANCEL}, so only a pull request cancels`
+        )
+      }
+    }
+
+    const deploy = ci.jobs.deploy?.concurrency
+    if (!deploy) {
+      violations.push("ci.yml: the deploy job needs its own concurrency group")
+    } else {
+      if (deploy.group !== SHARED_GROUP) {
+        violations.push(`ci.yml: the deploy group must be ${SHARED_GROUP}`)
+      }
+      if (deploy["cancel-in-progress"] !== false) {
+        violations.push(
+          "ci.yml: the deploy job must set cancel-in-progress: false"
+        )
+      }
+    }
+
+    const rollbackConfig = rollbackQueue(rollback)
+    if (!rollbackConfig) {
+      violations.push("rollback.yml: rollback needs the shared concurrency group")
+    } else {
+      if (rollbackConfig.group !== SHARED_GROUP) {
+        violations.push(
+          `rollback.yml: the rollback group must be ${SHARED_GROUP}`
+        )
+      }
+      if (rollbackConfig["cancel-in-progress"] !== false) {
+        violations.push(
+          "rollback.yml: rollback must set cancel-in-progress: false"
+        )
+      }
+    }
+
+    if (
+      deploy?.group !== undefined &&
+      rollbackConfig?.group !== undefined &&
+      deploy.group !== rollbackConfig.group
+    ) {
+      violations.push("ci.yml and rollback.yml must name the same deploy queue")
+    }
+
+    return violations
+  }
+
+  it("keeps the deploy queue and the cancellation rules on both workflows", () => {
+    expect(
+      queueViolations(load(CI_WORKFLOW), load(ROLLBACK_WORKFLOW)),
+      "the parsed workflow shape is the only local evidence for GitHub's scheduler (#118)"
+    ).toEqual([])
+  })
+
+  it("rejects the pre-change YAML, so the guard can fail", () => {
+    const beforeCi = [
+      "concurrency:",
+      "  group: ci-${{ github.ref }}",
+      "  cancel-in-progress: true",
+      "jobs:",
+      "  deploy:",
+      "    needs: image",
+      "",
+    ].join("\n")
+    const beforeRollback = [
+      "concurrency:",
+      "  group: rollback-staging",
+      "  cancel-in-progress: false",
+      "jobs:",
+      "  rollback:",
+      "    runs-on: ubuntu-24.04",
+      "",
+    ].join("\n")
+
+    const violations = queueViolations(
+      yaml.load(beforeCi) as Workflow,
+      yaml.load(beforeRollback) as Workflow
+    )
+    expect(
+      violations,
+      "the pre-#118 shape must violate each acceptance rule, not pass silently"
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("cancel-in-progress must be"),
+        expect.stringContaining("deploy job needs its own concurrency group"),
+        expect.stringContaining("rollback group must be deploy-staging"),
+      ])
+    )
+  })
+})
+
+/**
  * Pinned runtime and base images (#111).
  *
  * Reproducibility is a structural contract no served document can reveal: the
