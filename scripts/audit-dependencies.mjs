@@ -151,13 +151,25 @@ function runAudit(args, label) {
   }
 
   try {
-    return JSON.parse(stdout)
+    const parsed = JSON.parse(stdout)
+    if (parsed?.error) {
+      throw new Error(
+        `${label}: npm audit failed: ${parsed.error.summary ?? parsed.error.code ?? "unknown error"}`
+      )
+    }
+    return parsed
   } catch {
     // npm can prepend a notice; take the first JSON object in that case.
     const start = stdout.indexOf("{")
     if (start >= 0) {
       try {
-        return JSON.parse(stdout.slice(start))
+        const parsed = JSON.parse(stdout.slice(start))
+        if (parsed?.error) {
+          throw new Error(
+            `${label}: npm audit failed: ${parsed.error.summary ?? parsed.error.code ?? "unknown error"}`
+          )
+        }
+        return parsed
       } catch {
         // fall through
       }

@@ -556,3 +556,26 @@ describe("audit gate — the committed register", () => {
     expect(result.waiverValidation.waivers).toHaveLength(7)
   })
 })
+
+describe("audit gate — fails closed", () => {
+  it("does not turn an npm audit error payload into a green gate", () => {
+    const result = evaluateAuditGate({
+      production: {
+        auditReportVersion: 2,
+        error: {
+          code: "ENOLOCK",
+          summary: "This command requires an existing lockfile.",
+        },
+        vulnerabilities: {},
+      },
+      registerMarkdown: activeRegister("waivers: []"),
+      today: TODAY,
+      imports: NO_IMPORTS,
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.errors.map((error) => error.code)).toContain(
+      "audit_unavailable"
+    )
+  })
+})

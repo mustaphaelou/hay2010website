@@ -301,6 +301,15 @@ export function evaluateAuditGate(options: AuditGateOptions): AuditGateResult {
   )
 
   const errors: AuditGateError[] = waiverValidation.errors.map(issueToError)
+  // An npm audit error payload (registry outage, missing lockfile, ENOLOCK) is
+  // not an empty tree. Fail closed instead of reporting "0 advisories" and a
+  // green gate.
+  if (options.production.error !== undefined) {
+    errors.push({
+      code: "audit_unavailable",
+      message: `production audit failed: ${options.production.error.summary ?? options.production.error.code ?? "unknown error"}`,
+    })
+  }
   const accepted = new Map<string, Waiver>()
   for (const waiver of waiverValidation.waivers) {
     accepted.set(waiverKey(waiver.package, waiver.advisory), waiver)
