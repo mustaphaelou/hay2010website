@@ -125,6 +125,9 @@ const STATIC_ASSET_SECURITY_HEADERS = DOCUMENT_SECURITY_HEADERS.filter(
   ([key]) => key !== "permissions-policy" && key !== "content-security-policy"
 )
 
+/** The report-only nonce (#108): base64 with at least 128 bits of material. */
+const NONCE_PATTERN = /'nonce-([A-Za-z0-9+/]{32,}={0,2})'/
+
 /**
  * Explicit values for every runtime variable. This matters beyond tidiness:
  * `next start` loads the developer's `.env`, and a variable that is *defined*
@@ -433,6 +436,7 @@ async function verifyStagingHeaders() {
   log("runtime SITE_ENV=staging — baseline headers and the noindex directive")
   const running = await startServer("p1", { SITE_ENV: "staging" })
   try {
+    const nonces = []
     for (const pathname of [
       "/",
       "/a-propos",
@@ -455,6 +459,17 @@ async function verifyStagingHeaders() {
           `staging ${pathname}: expected ${key}: ${value}, got ${JSON.stringify(response.headers.get(key))}`
         )
       }
+      // #108: the report-only CSP travels with the same document responses,
+      // staging included; the nonce is generated per request.
+      const reportOnly = response.headers.get(
+        "content-security-policy-report-only"
+      )
+      const nonce = reportOnly?.match(NONCE_PATTERN)?.[1]
+      assert(
+        nonce,
+        `staging ${pathname}: expected a report-only CSP nonce, got ${JSON.stringify(reportOnly)}`
+      )
+      nonces.push(nonce)
       assert(
         (response.headers.get("x-robots-tag") ?? "")
           .replace(/\s+/g, " ")
@@ -462,6 +477,10 @@ async function verifyStagingHeaders() {
         `staging ${pathname}: expected "noindex, nofollow", got ${JSON.stringify(response.headers.get("x-robots-tag"))}`
       )
     }
+    assert(
+      new Set(nonces).size === nonces.length,
+      "staging: two requests must not reuse a report-only CSP nonce"
+    )
 
     const home = await fetchText("/")
     const stylesheet = [...home.matchAll(/<link\b[^>]*>/gi)]
