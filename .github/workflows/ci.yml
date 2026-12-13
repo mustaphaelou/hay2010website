@@ -2,6 +2,13 @@
 #
 # Verified design: /tmp/hay2010-build/notes/deploy-pipeline.md §2, §5, §7.
 #
+#   0. changes — the documentation-only detector (`Detect change scope`). It is
+#                a job-level condition, never an `on.*.paths` filter: a filtered
+#                workflow leaves the required `CI required` check pending
+#                forever. It compares the changed path list, sets `docs_only`
+#                and writes the verdict plus the file count to the job summary.
+#                A manual dispatch, a push with no previous commit (new or
+#                force-reset branch) and an empty list are NOT docs-only.
 #   1. verify  — typecheck, lint, the HTTP acceptance suite (next start), the ops
 #                checks (staging noindex + robots, forms floor, /api/health with
 #                and without a database) and a real Postgres backup/restore
@@ -24,9 +31,11 @@
 #                the gate jobs' results, runs even when one of them failed, and
 #                accepts a deliberate skip as a pass. It never deploys anything.
 #
-# A failed `verify` or `cms` skips `image` (and therefore `deploy`): neither
-# job's `if` calls a status function. `verify` and `cms` have no `needs` of
-# their own, so GitHub queues them together when the run starts.
+# `verify` and `cms` depend only on `changes`, so GitHub still queues them
+# together, right after the detection. A failed or skipped `changes`,
+# `verify` or `cms` skips `image` (and therefore `deploy`): no job's `if`
+# calls a status function. `CI required` includes `changes` so a failed
+# detection fails closed instead of leaving only skipped heavy jobs.
 #
 # `required` is the one status a `main` ruleset will name (#117). It is not a
 # fifth suite and not a deployment: it reads `needs` and reports the gate.
@@ -59,8 +68,169 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  # Documentation-only detection (#116). A job-level condition, never a
+  # workflow-level `on.push.paths`/`on.pull_request.paths` filter: a filtered
+  # workflow does not run at all, so a required `CI required` check would stay
+  # pending forever on a docs-only pull request.
+  #
+  # Rule (`docs_only=true`): at least one file changed and every changed path
+  # matches `docs/**`, `**/*.md`, `**/*.mdx`, `README*` or `LICENSE*`. Anything
+  # else runs the full gate, including a mixed change, an empty list, a manual
+  # dispatch and a push whose `before` is zero or absent. The detector never
+  # fails the run on a comparison it cannot make: it reports `docs_only=false`
+  # and lets the heavy jobs decide.
+  changes:
+    name: Detect change scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      changed_count: ${{ steps.scope.outputs.changed_count }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # `git diff origin/<base>...HEAD` needs the base branch and its
+          # merge base. A depth-1 checkout has neither, so fetch the full
+          # history: the job costs seconds, a wrong docs-only verdict costs
+          # the gate.
+          fetch-depth: 0
+
+      - name: Detect change scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # The rule, stated once:
+          #   docs-only = at least one changed path, and every changed path
+          #               matches docs/**, **/*.md, **/*.mdx, README* or
+          #               LICENSE*.
+          # An empty list, a manual dispatch and a push with no previous
+          # commit are not docs-only: there is no evidence to skip the gate.
+          docs_only=false
+          changed_count=0
+          reason=""
+          changed_paths=""
+          range=""
+
+          case "${EVENT_NAME}" in
+            pull_request)
+              if [ -z "${BASE_REF:-}" ]; then
+                reason="pull request without a base branch"
+              else
+                # The full checkout above already carries every branch; this
+                # is the explicit base fetch for a restricted checkout or a
+                # fork, where only the merge commit was fetched.
+                if ! git rev-parse --verify --quiet "origin/${BASE_REF}^{commit}" >/dev/null; then
+                  git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}" || true
+                fi
+                if ! git rev-parse --verify --quiet "origin/${BASE_REF}^{commit}" >/dev/null; then
+                  reason="base branch origin/${BASE_REF} is not in the checkout"
+                elif ! git merge-base "origin/${BASE_REF}" HEAD >/dev/null 2>&1; then
+                  reason="no merge base between origin/${BASE_REF} and HEAD"
+                else
+                  range="origin/${BASE_REF}...HEAD"
+                fi
+              fi
+              ;;
+            push)
+              case "${PUSH_BEFORE:-}" in
+                ""|0000000000000000000000000000000000000000)
+                  reason="no previous commit: new branch or forced reset"
+                  ;;
+                *)
+                  if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+                    range="${PUSH_BEFORE}..${HEAD_SHA}"
+                  else
+                    reason="previous commit ${PUSH_BEFORE} is not in the checkout"
+                  fi
+                  ;;
+              esac
+              ;;
+            workflow_dispatch)
+              reason="manual dispatch always runs the full gate"
+              ;;
+            *)
+              reason="unsupported event: ${EVENT_NAME:-unset}"
+              ;;
+          esac
+
+          if [ -n "${range}" ]; then
+            if ! changed_paths="$(git diff --name-only "${range}")"; then
+              changed_paths=""
+              reason="git diff ${range} failed"
+              range=""
+            fi
+          fi
+
+          if [ -n "${range}" ]; then
+            if [ -n "${changed_paths}" ]; then
+              changed_count="$(printf '%s\n' "${changed_paths}" | wc -l | tr -d ' ')"
+            fi
+            if [ "${changed_count}" -gt 0 ]; then
+              docs_only=true
+              while IFS= read -r path; do
+                [ -n "${path}" ] || continue
+                case "${path}" in
+                  docs/*|*.md|*.mdx|README*|LICENSE*)
+                    ;;
+                  *)
+                    docs_only=false
+                    reason="non-documentation path: ${path}"
+                    break
+                    ;;
+                esac
+              done <<< "${changed_paths}"
+              if [ "${docs_only}" = "true" ]; then
+                reason="every changed path is documentation"
+              fi
+            else
+              reason="empty change set"
+            fi
+          fi
+
+          {
+            echo "docs_only=${docs_only}"
+            echo "changed_count=${changed_count}"
+            echo "reason=${reason}"
+          } >> "${GITHUB_OUTPUT}"
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Detect change scope"
+              echo ""
+              echo "| Field | Value |"
+              echo "| --- | --- |"
+              echo "| Event | \`${EVENT_NAME:-unknown}\` |"
+              echo "| Docs-only | \`${docs_only}\` |"
+              echo "| Changed files | ${changed_count} |"
+              echo "| Rule | every path matches \`docs/**\`, \`**/*.md\`, \`**/*.mdx\`, \`README*\` or \`LICENSE*\` |"
+              echo "| Reason | ${reason} |"
+              echo ""
+              if [ "${docs_only}" = "true" ]; then
+                echo "\`verify\`, \`cms\` and \`image\` are skipped; \`CI required\` still reports success."
+              else
+                echo "The full gate runs."
+              fi
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+          echo "docs_only=${docs_only} changed_count=${changed_count} (${reason})"
+
   verify:
     name: Verify (typecheck, lint, HTTP suite, ops checks, restore rehearsal)
+    # Docs-only changes skip the heavy jobs and still report the required
+    # check. A skipped or failed `changes` skips this job too: no status
+    # function in the condition.
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     # Same architecture as the VPS: dependency installs resolve the arm64 native
     # binaries the deployed image will use (decision §5).
     runs-on: ubuntu-24.04-arm
@@ -135,6 +305,10 @@ jobs:
 
   cms:
     name: CMS acceptance (migrations, seed, fixture parity, tests/cms)
+    # Same job-level docs-only condition as `verify`, and the same fail-closed
+    # behaviour if the detector failed.
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     # The spec's deployment/ownership section and #31's "runs the full suite and
     # blocks on failure" make the CMS surface part of the merge gate. It shares
     # no output with `verify`, so it runs beside it rather than after it (and
@@ -168,12 +342,13 @@ jobs:
     name: Build ARM64 image and push to GHCR
     # Both halves of the gate must pass: a green verify with a red CMS is still
     # a CMS regression, and it must publish no image.
-    needs: [verify, cms]
+    needs: [verify, cms, changes]
     # One image per merge: PRs verify the code, pushes publish the artefact.
-    # The bare condition is deliberate — a status function (`always()`,
+    # The conditions are bare deliberately — a status function (`always()`,
     # `failure()`) would run this job after a failed dependency and defeat
-    # `needs`. On a pull request it evaluates false, so the image is skipped.
-    if: github.event_name == 'push'
+    # `needs`. On a pull request the first condition is false; on a docs-only
+    # push the second is false. Both cases skip the image.
+    if: github.event_name == 'push' && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
@@ -522,14 +697,16 @@ jobs:
   # is deliberate: without a status function GitHub skips a job whose dependency
   # failed, and a skipped required check leaves the pull request pending instead
   # of red. A deliberately skipped gate job — `image` on a pull request, the
-  # heavy jobs on a docs-only run after #116 — is a PASS; only `failure` and
-  # `cancelled` fail. To add a gate job later (`changes`, `audit`, `secrets`),
-  # add its id to `needs`: the shell below reads every entry, so there is no
-  # second list to keep in sync. It never deploys: no action, no container or
-  # Coolify command, `contents: read` only.
+  # heavy jobs on a docs-only run (#116) — is a PASS; only `failure` and
+  # `cancelled` fail. `changes` is in `needs` on purpose: if the detector
+  # failed, every heavy job is skipped, and without its result the aggregate
+  # would see all-skipped and go green. To add a gate job later (`audit`,
+  # `secrets`), add its id to `needs`: the shell below reads every entry, so
+  # there is no second list to keep in sync. It never deploys: no action, no
+  # container or Coolify command, `contents: read` only.
   required:
     name: CI required
-    needs: [verify, cms, image]
+    needs: [verify, cms, image, changes]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -545,6 +722,15 @@ jobs:
           # The raw payload is the audit trail: which job reported what.
           echo "Raw needs results:"
           echo "${NEEDS}" | jq .
+
+          # Why the heavy jobs may be skipped: the detector's verdict, not an
+          # inference from an all-skipped result set. Empty when the detector
+          # failed before writing its outputs.
+          change_scope="$(echo "${NEEDS}" | jq -r '(.changes.outputs.docs_only // "") | tostring')"
+          change_reason="$(echo "${NEEDS}" | jq -r '(.changes.outputs.reason // "") | tostring')"
+          if [ -n "${change_scope}" ]; then
+            echo "Change scope: docs_only=${change_scope}${change_reason:+ (${change_reason})}"
+          fi
 
           # An aggregate that checks nothing must never pass.
           rows="$(echo "${NEEDS}" | jq -r 'to_entries[] | [.key, .value.result] | @tsv')"
@@ -573,6 +759,10 @@ jobs:
             {
               echo "### CI required"
               echo ""
+              if [ -n "${change_scope}" ]; then
+                echo "Scope: \`docs_only=${change_scope}\`${change_reason:+ — ${change_reason}}"
+                echo ""
+              fi
               echo "| Gate job | Result | Verdict |"
               echo "| --- | --- | --- |"
               printf '%s' "${summary}"

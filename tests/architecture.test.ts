@@ -2550,13 +2550,13 @@ describe("pinned runtime and base images (#111)", () => {
  *
  * CMS acceptance runs beside verification, and only an image that passed both
  * can be published. Two GitHub facts behind that shape cannot be executed by a
- * local test: a job with no `needs` is queued as soon as the run starts, and a
- * job whose dependency failed is skipped unless its `if` calls a status
- * function — `always()`, `failure()` or `cancelled()` cause the job to
- * continue; `success()` is the implicit default and does not override the
- * skip. The remote run graph is the acceptance evidence; this guard parses
- * `ci.yml` so the graph and those conditions cannot drift back to the serial
- * topology.
+ * local test: a job that needs nothing but the detector is queued as soon as
+ * detection finishes, and a job whose dependency failed is skipped unless its
+ * `if` calls a status function — `always()`, `failure()` or `cancelled()`
+ * cause the job to continue; `success()` is the implicit default and does not
+ * override the skip. The remote run graph is the acceptance evidence; this
+ * guard parses `ci.yml` so the graph and those conditions cannot drift back to
+ * the serial topology.
  */
 describe("CI gate topology (#114)", () => {
   const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
@@ -2608,15 +2608,21 @@ describe("CI gate topology (#114)", () => {
   }
 
   it("runs CMS acceptance beside verification, not after it", () => {
-    expect(ancestors("verify"), "verification waits for nothing").toEqual([])
+    expect(
+      ancestors("verify"),
+      "verification waits only for the change detector"
+    ).toEqual(["changes"])
     expect(
       ancestors("cms"),
-      "cms must not wait for verify: it reads no output of that job"
-    ).not.toContain("verify")
+      "cms waits only for the change detector, never for verify"
+    ).toEqual(["changes"])
   })
 
   it("starts the image only after verification and CMS acceptance", () => {
-    expect(needs("image")).toEqual(["cms", "verify"])
+    expect(
+      needs("image"),
+      "the image waits for both gate jobs and the detector they read"
+    ).toEqual(["changes", "cms", "verify"])
   })
 
   it("keeps the image push-only and skipped when CMS fails", () => {
@@ -2624,7 +2630,11 @@ describe("CI gate topology (#114)", () => {
     expect(
       job?.if,
       "a push publishes one image; a pull request only verifies"
-    ).toBe("github.event_name == 'push'")
+    ).toContain("github.event_name == 'push'")
+    expect(
+      job?.if,
+      "a docs-only push must not publish an image"
+    ).toContain("needs.changes.outputs.docs_only != 'true'")
     expect(
       canRunAfterFailure(job?.if),
       "a failed dependency must skip the image, never build it anyway"
@@ -2688,7 +2698,10 @@ describe("required aggregate check (#115)", () => {
     jobs: Record<string, WorkflowJob>
   }
 
-  type GateResults = Record<string, { result: string }>
+  type GateResults = Record<
+    string,
+    { result: string; outputs?: Record<string, string> }
+  >
 
   function workflow(): Workflow {
     return yaml.load(
@@ -2812,9 +2825,9 @@ describe("required aggregate check (#115)", () => {
     const { job } = requiredJob()
     expect(
       sortedNeeds(job),
-      "the aggregate names the gate jobs, and only those"
-    ).toEqual(["cms", "image", "verify"])
-    for (const id of ["verify", "cms", "image"]) {
+      "the aggregate names the detector and the gate jobs, and only those"
+    ).toEqual(["changes", "cms", "image", "verify"])
+    for (const id of ["verify", "cms", "image", "changes"]) {
       expect(jobs[id], `${id} is in needs and must still exist`).toBeDefined()
     }
     expect(
@@ -2864,6 +2877,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "every gate job succeeded",
         results: {
+          changes: { result: "success" },
           verify: { result: "success" },
           cms: { result: "success" },
           image: { result: "success" },
@@ -2875,6 +2889,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "the image was deliberately skipped on a pull request",
         results: {
+          changes: { result: "success" },
           verify: { result: "success" },
           cms: { result: "success" },
           image: { result: "skipped" },
@@ -2886,6 +2901,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "CMS acceptance failed",
         results: {
+          changes: { result: "success" },
           verify: { result: "success" },
           cms: { result: "failure" },
           image: { result: "skipped" },
@@ -2897,6 +2913,7 @@ describe("required aggregate check (#115)", () => {
       {
         label: "verification was cancelled",
         results: {
+          changes: { result: "success" },
           verify: { result: "cancelled" },
           cms: { result: "success" },
           image: { result: "skipped" },
@@ -2904,6 +2921,33 @@ describe("required aggregate check (#115)", () => {
         pass: false,
         job: "verify",
         result: "cancelled",
+      },
+      {
+        label: "a docs-only change skipped every heavy job",
+        results: {
+          changes: {
+            result: "success",
+            outputs: { docs_only: "true", changed_count: "2" },
+          },
+          verify: { result: "skipped" },
+          cms: { result: "skipped" },
+          image: { result: "skipped" },
+        },
+        pass: true,
+        job: "verify",
+        result: "skipped",
+      },
+      {
+        label: "the change detector failed",
+        results: {
+          changes: { result: "failure" },
+          verify: { result: "skipped" },
+          cms: { result: "skipped" },
+          image: { result: "skipped" },
+        },
+        pass: false,
+        job: "changes",
+        result: "failure",
       },
     ]
 
@@ -2913,7 +2957,7 @@ describe("required aggregate check (#115)", () => {
       expect(
         output,
         `${testCase.label}: the raw needs results must be printed`
-      ).toContain('"result": "success"')
+      ).toContain(`"result": "${testCase.result}"`)
       expect(
         output,
         `${testCase.label}: the readable summary must report ${summary}`
@@ -2947,6 +2991,470 @@ describe("required aggregate check (#115)", () => {
       `an aggregate that checks nothing must never pass\n${output}`
     ).not.toBe(0)
     expect(output).toContain("::error::CI required aggregated no jobs")
+  })
+})
+
+/**
+ * Documentation-only change scope (#116).
+ *
+ * A documentation-only change must skip the heavy jobs without leaving the
+ * required check pending. Two GitHub facts decide the shape, and neither is
+ * observable in a local run:
+ *
+ *  - a workflow-level `paths` filter leaves `CI required` pending forever, so
+ *    the scope is a job-level condition;
+ *  - `needs.<job>` only exists for jobs named in `needs`, so the detector must
+ *    be a dependency of every job that reads `docs_only`.
+ *
+ * The guard parses `ci.yml` for that shape, then runs the detector's own shell
+ * against fixture path lists with a stubbed `git`. An empty change list, a
+ * manual dispatch and a push without a previous commit are deliberately *not*
+ * docs-only: skipping verification there would be a false green.
+ */
+describe("documentation-only change scope (#116)", () => {
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const JOB_ID = "changes"
+  const JOB_NAME = "Detect change scope"
+  const SCOPE_STEP_ID = "scope"
+  const REQUIRED_NAME = "CI required"
+  const GATE_STEP = "Evaluate the gate"
+  const ZERO_SHA = "0".repeat(40)
+  const SHA = "0123456789abcdef0123456789abcdef01234567"
+
+  interface WorkflowStep {
+    id?: string
+    name?: string
+    uses?: string
+    run?: string
+    with?: Record<string, unknown>
+  }
+
+  interface WorkflowJob {
+    name?: string
+    needs?: string | string[]
+    if?: string
+    outputs?: Record<string, string>
+    steps?: WorkflowStep[]
+  }
+
+  interface Workflow {
+    on?: Record<string, Record<string, unknown> | null>
+    jobs: Record<string, WorkflowJob>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    ) as Workflow
+  }
+
+  /** `needs` is a scalar or a list in GitHub's schema; normalise to a set. */
+  function sortedNeeds(jobId: string): string[] {
+    const value = workflow().jobs[jobId]?.needs
+    if (value === undefined) return []
+    return (Array.isArray(value) ? value : [value]).slice().sort()
+  }
+
+  function condition(jobId: string): string {
+    const value = workflow().jobs[jobId]?.if
+    expect(
+      value,
+      `${jobId} must carry a job-level condition, never a workflow path filter`
+    ).toBeTypeOf("string")
+    return value as string
+  }
+
+  /** The detector step that produces the scope outputs and the summary. */
+  function detectStep(): WorkflowStep {
+    const job = workflow().jobs[JOB_ID]
+    if (!job) {
+      throw new Error(`${CI_WORKFLOW} must define the "${JOB_ID}" job`)
+    }
+    const step = (job.steps ?? []).find(
+      (candidate) => candidate.id === SCOPE_STEP_ID
+    )
+    if (!step || typeof step.run !== "string") {
+      throw new Error(
+        `the "${JOB_ID}" job must keep the "${SCOPE_STEP_ID}" shell step`
+      )
+    }
+    return step
+  }
+
+  function detectScript(): string {
+    return detectStep().run as string
+  }
+
+  /** The aggregate shell that turns `needs` results into the gate verdict. */
+  function gateStep(): WorkflowStep {
+    const matches = Object.entries(workflow().jobs).filter(
+      ([, job]) => job.name === REQUIRED_NAME
+    )
+    expect(
+      matches,
+      `${CI_WORKFLOW} must define exactly one "${REQUIRED_NAME}" job`
+    ).toHaveLength(1)
+    const step = (matches[0][1].steps ?? []).find(
+      (candidate) => candidate.name === GATE_STEP
+    )
+    if (!step || typeof step.run !== "string") {
+      throw new Error(
+        `the "${REQUIRED_NAME}" job must keep the "${GATE_STEP}" step`
+      )
+    }
+    return step
+  }
+
+  function evaluate(results: Record<string, unknown>): {
+    status: number
+    output: string
+  } {
+    const result = spawnSync("bash", ["-c", gateStep().run as string], {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 15_000,
+      env: {
+        ...process.env,
+        NEEDS: JSON.stringify(results),
+        GITHUB_STEP_SUMMARY: "",
+      },
+    })
+    expect(
+      result.error,
+      `the aggregate step could not run: ${String(result.error)}`
+    ).toBeUndefined()
+    return {
+      status: result.status ?? -1,
+      output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+    }
+  }
+
+  /**
+   * A `git` that answers every revision query and prints one fixture list for
+   * `git diff --name-only`. The detector's shell is the real one from
+   * `ci.yml`; only the repository is replaced.
+   */
+  const GIT_STUB = [
+    "#!/bin/sh",
+    "set -eu",
+    'case "$1" in',
+    "  fetch|rev-parse|merge-base|cat-file) exit 0 ;;",
+    "  diff)",
+    '    cat "$FIXTURE_PATHS"',
+    "    exit 0",
+    "    ;;",
+    '  *) echo "git stub: unexpected arguments: $*" >&2; exit 1 ;;',
+    "esac",
+  ].join("\n")
+
+  interface DetectionCase {
+    label: string
+    event: string
+    baseRef?: string
+    before?: string
+    paths: string[]
+    docsOnly: string
+    changedCount: string
+  }
+
+  function runDetection(testCase: DetectionCase): {
+    status: number
+    outputs: Record<string, string>
+    summary: string
+    output: string
+  } {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "hay2010-scope-"))
+    try {
+      const bin = path.join(dir, "bin")
+      const fixture = path.join(dir, "paths.txt")
+      const outputFile = path.join(dir, "github-output")
+      const summaryFile = path.join(dir, "github-summary")
+      mkdirSync(bin)
+      writeFileSync(
+        fixture,
+        testCase.paths.length ? `${testCase.paths.join("\n")}\n` : ""
+      )
+      writeFileSync(path.join(bin, "git"), GIT_STUB, { mode: 0o755 })
+      writeFileSync(outputFile, "")
+      writeFileSync(summaryFile, "")
+
+      const result = spawnSync("bash", ["-c", detectScript()], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 15_000,
+        env: {
+          ...process.env,
+          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+          FIXTURE_PATHS: fixture,
+          EVENT_NAME: testCase.event,
+          BASE_REF: testCase.baseRef ?? "",
+          PUSH_BEFORE: testCase.before ?? "",
+          HEAD_SHA: SHA,
+          GITHUB_SHA: SHA,
+          GITHUB_OUTPUT: outputFile,
+          GITHUB_STEP_SUMMARY: summaryFile,
+        },
+      })
+      expect(
+        result.error,
+        `the detector step could not run: ${String(result.error)}`
+      ).toBeUndefined()
+
+      const outputs: Record<string, string> = {}
+      for (const line of readFileSync(outputFile, "utf8").split("\n")) {
+        const separator = line.indexOf("=")
+        if (separator > 0) {
+          outputs[line.slice(0, separator)] = line.slice(separator + 1)
+        }
+      }
+      return {
+        status: result.status ?? -1,
+        outputs,
+        summary: readFileSync(summaryFile, "utf8"),
+        output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it("keeps the workflow trigger free of path filters", () => {
+    const triggers = workflow().on ?? {}
+    for (const event of ["push", "pull_request"]) {
+      expect(
+        triggers,
+        `the workflow must still run on ${event}`
+      ).toHaveProperty(event)
+      const trigger = triggers[event] ?? {}
+      expect(
+        trigger,
+        `a workflow-level ${event}.paths filter leaves CI required pending`
+      ).not.toHaveProperty("paths")
+      expect(
+        trigger,
+        `a workflow-level ${event}.paths-ignore filter leaves CI required pending`
+      ).not.toHaveProperty("paths-ignore")
+    }
+  })
+
+  it("detects the scope in a job that publishes it and its summary", () => {
+    const job = workflow().jobs[JOB_ID]
+    if (!job) {
+      throw new Error(`${CI_WORKFLOW} must define the "${JOB_ID}" job`)
+    }
+    expect(
+      job.name,
+      "the detector's check name must say what it does"
+    ).toBe(JOB_NAME)
+    expect(
+      job.if,
+      "the detector runs on every event; the event is handled inside the script"
+    ).toBeUndefined()
+    expect(
+      job.needs,
+      "the detector must not wait for a gate job"
+    ).toBeUndefined()
+    expect(job.outputs?.docs_only).toBe(
+      "${{ steps.scope.outputs.docs_only }}"
+    )
+    expect(job.outputs?.changed_count).toBe(
+      "${{ steps.scope.outputs.changed_count }}"
+    )
+
+    const checkout = (job.steps ?? []).find((step) =>
+      step.uses?.startsWith("actions/checkout@")
+    )
+    expect(
+      checkout?.with?.["fetch-depth"],
+      "full history is what makes origin/<base> and the merge base available"
+    ).toBe(0)
+
+    const script = detectScript()
+    expect(script, "the detector compares against the PR base").toContain(
+      "origin/${BASE_REF}...HEAD"
+    )
+    expect(
+      script,
+      "the detector compares a push with its previous commit"
+    ).toContain("${PUSH_BEFORE}..${HEAD_SHA}")
+    expect(
+      script,
+      "a zero previous commit means a new branch: run the full gate"
+    ).toContain(ZERO_SHA)
+    expect(script, "a manual dispatch always runs the full gate").toContain(
+      "workflow_dispatch"
+    )
+    expect(script, "the detection must be visible in the job summary").toContain(
+      "GITHUB_STEP_SUMMARY"
+    )
+  })
+
+  it("skips verification, CMS acceptance and the image on docs-only changes", () => {
+    for (const jobId of ["verify", "cms"]) {
+      expect(
+        sortedNeeds(jobId),
+        `${jobId} must depend on the detector to read its output`
+      ).toEqual(["changes"])
+      expect(
+        condition(jobId),
+        `${jobId} must skip only when docs_only is exactly true`
+      ).toContain("needs.changes.outputs.docs_only != 'true'")
+      expect(
+        condition(jobId),
+        `${jobId} must not run after the detector failed or was skipped`
+      ).not.toMatch(/\b(?:always|failure|cancelled)\s*\(/)
+    }
+
+    expect(
+      sortedNeeds("image"),
+      "the image still waits for both gate jobs, plus the detector"
+    ).toEqual(["changes", "cms", "verify"])
+    const imageCondition = condition("image")
+    expect(imageCondition, "the image stays push-only").toContain(
+      "github.event_name == 'push'"
+    )
+    expect(
+      imageCondition,
+      "a docs-only push must not publish an image"
+    ).toContain("needs.changes.outputs.docs_only != 'true'")
+    expect(
+      imageCondition,
+      "a status function would run the image after a failed dependency"
+    ).not.toMatch(/\b(?:always|failure|cancelled)\s*\(/)
+  })
+
+  it("keeps CI required green when every heavy job is deliberately skipped", () => {
+    const matches = Object.entries(workflow().jobs).filter(
+      ([, job]) => job.name === REQUIRED_NAME
+    )
+    expect(
+      matches,
+      `${CI_WORKFLOW} must keep the ${REQUIRED_NAME} aggregate`
+    ).toHaveLength(1)
+    expect(
+      sortedNeeds(matches[0][0]),
+      "the aggregate reads the detector's result too, so a failed detection fails closed"
+    ).toEqual(["changes", "cms", "image", "verify"])
+    expect(
+      matches[0][1].if,
+      "always() is what reports the gate after a failed need"
+    ).toBe("always()")
+
+    const skipped = evaluate({
+      changes: {
+        result: "success",
+        outputs: {
+          docs_only: "true",
+          changed_count: "3",
+          reason: "every changed path is documentation",
+        },
+      },
+      verify: { result: "skipped" },
+      cms: { result: "skipped" },
+      image: { result: "skipped" },
+    })
+    expect(
+      skipped.status,
+      `a docs-only run must report success\n${skipped.output}`
+    ).toBe(0)
+    expect(skipped.output).toContain("PASS verify: skipped")
+    expect(skipped.output).toContain("PASS cms: skipped")
+    expect(skipped.output).toContain("PASS image: skipped")
+    expect(skipped.output, "the required check must show why it passed").toContain(
+      "docs_only=true"
+    )
+  })
+
+  it("fails CI required when the detector itself failed", () => {
+    const failed = evaluate({
+      changes: { result: "failure" },
+      verify: { result: "skipped" },
+      cms: { result: "skipped" },
+      image: { result: "skipped" },
+    })
+    expect(
+      failed.status,
+      `a failed detector must not turn the gate green\n${failed.output}`
+    ).not.toBe(0)
+    expect(failed.output).toContain("changes (failure)")
+  })
+
+  it("classifies docs-only, mixed, empty, new-branch and manual runs", () => {
+    const cases: DetectionCase[] = [
+      {
+        label: "documentation-only pull request",
+        event: "pull_request",
+        baseRef: "main",
+        paths: ["docs/research/ci-cd-workflow-improvements.md", "README.md"],
+        docsOnly: "true",
+        changedCount: "2",
+      },
+      {
+        label: "mixed pull request",
+        event: "pull_request",
+        baseRef: "main",
+        paths: [
+          "docs/research/ci-cd-workflow-improvements.md",
+          "app/(frontend)/page.tsx",
+        ],
+        docsOnly: "false",
+        changedCount: "2",
+      },
+      {
+        label: "empty change list",
+        event: "pull_request",
+        baseRef: "main",
+        paths: [],
+        docsOnly: "false",
+        changedCount: "0",
+      },
+      {
+        label: "push with a zero before",
+        event: "push",
+        before: ZERO_SHA,
+        paths: ["docs/research/ci-cd-workflow-improvements.md"],
+        docsOnly: "false",
+        changedCount: "0",
+      },
+      {
+        label: "docs-only push from a previous commit",
+        event: "push",
+        before: "1".repeat(40),
+        paths: ["docs/adr/0006-note.md"],
+        docsOnly: "true",
+        changedCount: "1",
+      },
+      {
+        label: "manual dispatch",
+        event: "workflow_dispatch",
+        paths: ["docs/research/ci-cd-workflow-improvements.md"],
+        docsOnly: "false",
+        changedCount: "0",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const result = runDetection(testCase)
+      expect(
+        result.status,
+        `${testCase.label}: the detector must not fail the gate\n${result.output}`
+      ).toBe(0)
+      expect(result.outputs.docs_only, `${testCase.label}: docs_only`).toBe(
+        testCase.docsOnly
+      )
+      expect(
+        result.outputs.changed_count,
+        `${testCase.label}: changed_count`
+      ).toBe(testCase.changedCount)
+      expect(
+        result.summary,
+        `${testCase.label}: the summary must show the verdict`
+      ).toContain(`| Docs-only | \`${testCase.docsOnly}\` |`)
+      expect(
+        result.summary,
+        `${testCase.label}: the summary must show the count`
+      ).toContain(`| Changed files | ${testCase.changedCount} |`)
+    }
   })
 })
 
