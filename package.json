@@ -28,6 +28,7 @@
     "verify:compose": "node scripts/verify-compose.mjs",
     "verify:compose:live": "node scripts/verify-compose.mjs --live",
     "verify:waivers": "node scripts/validate-waivers.mjs",
+    "audit:deps": "node scripts/audit-dependencies.mjs",
     "rehearse:backup": "bash scripts/rehearse-backup-restore.sh",
     "test:cms": "node scripts/test-cms.mjs"
   },

@@ -121,21 +121,73 @@ the validator expects strings in `YYYY-MM-DD` form.
 
 ## 2. Active register (the only `yaml waiver-register` block)
 
-The active register is **empty** on 2026-12-13. No waiver has been accepted
-yet: the audit triage that decides which advisories are build-only is #123, and
-no owner has signed an exception. The empty register is valid input for #122.
+The active register opened on 2026-12-13 with the #123 triage. Seven entries
+cover the three high/critical roots in the production tree. Each note names the
+path that keeps the package out of the public and server runtime; the static
+scan that supports the `build-only` classification is
+[`scripts/audit-dependencies.mjs`](../../scripts/audit-dependencies.mjs), and
+`npm run audit:deps` prints the same classification on every run.
 
 ```yaml waiver-register
-waivers: []
+waivers:
+  - package: "cross-spawn"
+    advisory: "GHSA-ghv9-86vm-4v8m"
+    reachability: "Build/CLI only: reached through cross-env in npm scripts and through execa/shadcn/@dotenvx command-line tooling; no app/, lib/, components/, collections/, globals/ or root config file imports it, and it is absent from the server and public bundles. The advisory is a Windows-only batch-file command injection with no request path."
+    owner: "HAY2010 website maintainer"
+    opened: "2026-12-13"
+    expiry: "2027-03-01"
+    review: "2027-02-01"
+  - package: "cross-spawn"
+    advisory: "GHSA-m6qr-m48x-3xhh"
+    reachability: "Build/CLI only: reached through cross-env in npm scripts and through execa/shadcn/@dotenvx command-line tooling; no application source or root config imports it, and it is absent from the server and public bundles. The advisory is Windows argument injection with no request path."
+    owner: "HAY2010 website maintainer"
+    opened: "2026-12-13"
+    expiry: "2027-03-01"
+    review: "2027-02-01"
+  - package: "cross-spawn"
+    advisory: "GHSA-w3gc-668g-rf8f"
+    reachability: "Build/CLI only: reached through cross-env in npm scripts and through execa/shadcn/@dotenvx command-line tooling; no application source or root config imports it, and it is absent from the server and public bundles. The advisory is Windows command injection with no request path."
+    owner: "HAY2010 website maintainer"
+    opened: "2026-12-13"
+    expiry: "2027-03-01"
+    review: "2027-02-01"
+  - package: "happy-dom"
+    advisory: "GHSA-834v-8h66-3h79"
+    reachability: "Not loaded at runtime: @lexical/headless imports happy-dom only from its ./dom subpath (withDOM); Payload's richtext package imports createHeadlessEditor from the package root, which does not load it, and this app's rich-text path is a pure JSON walk in lib/payload/rich-text.ts. happy-dom remains in the production tree only as a declared dependency of @lexical/headless."
+    owner: "HAY2010 website maintainer"
+    opened: "2026-12-13"
+    expiry: "2027-03-01"
+    review: "2027-02-01"
+  - package: "happy-dom"
+    advisory: "GHSA-c8p4-j97h-3vg8"
+    reachability: "Not loaded at runtime: @lexical/headless's ./dom subpath is the only module that imports happy-dom, and neither Payload's richtext package nor this app imports that subpath. No request path parses untrusted HTML with happy-dom; the public rich-text path is a pure JSON walk."
+    owner: "HAY2010 website maintainer"
+    opened: "2026-12-13"
+    expiry: "2027-03-01"
+    review: "2027-02-01"
+  - package: "dompurify"
+    advisory: "GHSA-qm7q-q8h9-jg8q"
+    reachability: "Admin bundle only: monaco-editor's DOMPurify ships inside @payloadcms/ui's code editor, reachable only after an authenticated Administrateur session; no public route imports it, all content is admin-authored, and the contact form is deferred. The advisory affects the opt-in SAFE_FOR_TEMPLATES mode, which Monaco does not enable."
+    owner: "HAY2010 website maintainer"
+    opened: "2026-12-13"
+    expiry: "2027-03-01"
+    review: "2027-02-01"
+  - package: "dompurify"
+    advisory: "GHSA-hrxw-jjj6-2g2j"
+    reachability: "Admin bundle only: monaco-editor's DOMPurify ships inside @payloadcms/ui's code editor, reachable only after an authenticated Administrateur session; no public route imports it, all content is admin-authored, and the contact form is deferred. The advisory affects the opt-in SAFE_FOR_TEMPLATES mode, which Monaco does not enable."
+    owner: "HAY2010 website maintainer"
+    opened: "2026-12-13"
+    expiry: "2027-03-01"
+    review: "2027-02-01"
 ```
 
 **Current advisory snapshot (2026-12-13, not an active register).**
 `npm audit --omit=dev` reported 24 advisories in the production dependency tree:
-6 critical, 4 high, 14 moderate. That is the number the gate must triage, not a
-claim that every one is runtime-reachable. The evidence and the command are in
+6 critical, 4 high, 14 moderate. The full development tree reports 44. The
+command and the raw counts are in
 [`docs/research/ci-cd-workflow-improvements.md`](../research/ci-cd-workflow-improvements.md);
-the triage is #123. A build-only advisory that survives triage gets an owner and
-an entry here; a runtime-reachable one blocks.
+the gate classifies, prints the development tree and never gates it. A
+runtime-reachable advisory blocks and cannot be added here.
 
 ---
 
