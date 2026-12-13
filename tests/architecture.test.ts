@@ -3054,3 +3054,461 @@ describe("repository security automation evidence (#113)", () => {
     expect(evidence).not.toMatch(/\bAuthorization:\s*(?:Bearer|token)\s+\S+/i)
   })
 })
+
+/**
+ * Scheduled image and posture scan (#124).
+ *
+ * Trivy and OpenSSF Scorecard are report-only for thirty days, so the merge
+ * gate must never depend on this workflow: it has no push/pull_request trigger
+ * and CI does not reference it. The scan target must be an immutable digest,
+ * never the mutable sha tag the image job pushes. These are workflow YAML
+ * semantics, not application behaviour, so the guard parses the file and checks
+ * structure. `structuralViolations` returns readable violations instead of
+ * asserting inline, which lets the mutation test prove the guard can fail on a
+ * deliberately broken fixture ("a control that cannot fail is documentation").
+ */
+describe("scheduled image and posture scan (#124)", () => {
+  const SCAN_WORKFLOW = path.join(".github", "workflows", "security-scan.yml")
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const EVIDENCE = path.join(
+    "docs",
+    "security",
+    "evidence",
+    "2026-12-13-scheduled-image-scan.md"
+  )
+  const REPORT_ONLY_END = "2027-01-12"
+  const TRIVY = "aquasecurity/trivy-action@"
+  const SCORECARD = "ossf/scorecard-action@"
+  const SARIF_UPLOAD = "github/codeql-action/upload-sarif@"
+  const ARTIFACT_UPLOAD = "actions/upload-artifact@"
+
+  interface WorkflowStep {
+    name?: string
+    id?: string
+    uses?: string
+    run?: string
+    if?: string
+    with?: Record<string, unknown>
+  }
+
+  interface WorkflowJob {
+    permissions?: Record<string, string>
+    needs?: string | string[]
+    env?: Record<string, unknown>
+    services?: unknown
+    container?: unknown
+    steps?: WorkflowStep[]
+  }
+
+  interface WorkflowTrigger {
+    schedule?: Array<{ cron?: string }>
+    workflow_dispatch?: { inputs?: Record<string, unknown> } | null
+    push?: unknown
+    pull_request?: unknown
+  }
+
+  interface Workflow {
+    name?: string
+    on?: WorkflowTrigger
+    permissions?: Record<string, string>
+    env?: Record<string, unknown>
+    defaults?: unknown
+    jobs?: Record<string, WorkflowJob>
+  }
+
+  function scanText(): string {
+    return readFileSync(path.join(ROOT, SCAN_WORKFLOW), "utf8")
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(scanText()) as Workflow
+  }
+
+  /** Five-field cron with a fixed weekday and no day-of-month/month pinning. */
+  function isWeeklyCron(cron: string): boolean {
+    const fields = cron.trim().split(/\s+/)
+    if (fields.length !== 5) return false
+    const [, , dayOfMonth, month, dayOfWeek] = fields
+    return (
+      /^\d+$/.test(fields[0]) &&
+      /^\d+$/.test(fields[1]) &&
+      dayOfMonth === "*" &&
+      month === "*" &&
+      /^[0-7](?:,[0-7])*$/.test(dayOfWeek)
+    )
+  }
+
+  function hasPermission(
+    job: WorkflowJob,
+    name: string,
+    level: string
+  ): boolean {
+    return job.permissions?.[name] === level
+  }
+
+  /**
+   * Every structural promise of ticket #124, as violations. Empty means the
+   * workflow still does what the ticket says; a mutation must make this
+   * non-empty, which is what the next test proves.
+   */
+  function structuralViolations(candidate: Workflow): string[] {
+    const violations: string[] = []
+    const triggers = candidate.on ?? {}
+
+    const schedule = triggers.schedule
+    if (!Array.isArray(schedule) || schedule.length === 0) {
+      violations.push("trigger: a weekly schedule must remain")
+    } else {
+      const crons = schedule
+        .map((entry) => entry?.cron)
+        .filter((cron): cron is string => typeof cron === "string")
+      if (crons.length !== schedule.length) {
+        violations.push("trigger: every schedule entry needs a cron expression")
+      } else if (!crons.some(isWeeklyCron)) {
+        violations.push(
+          "trigger: the schedule must stay weekly (fixed weekday, no month or day-of-month pinning)"
+        )
+      }
+    }
+
+    if (!triggers.workflow_dispatch) {
+      violations.push("trigger: workflow_dispatch must remain available")
+    } else if (
+      !triggers.workflow_dispatch.inputs ||
+      !("image_tag" in triggers.workflow_dispatch.inputs)
+    ) {
+      violations.push("trigger: workflow_dispatch must expose the image_tag input")
+    }
+
+    for (const forbidden of ["push", "pull_request"]) {
+      if (forbidden in triggers) {
+        violations.push(
+          `trigger: ${forbidden} would turn a scheduled report into a merge check`
+        )
+      }
+    }
+
+    // Scorecard v2 forbids top-level writes, env and defaults; writes belong to
+    // the one job that needs them.
+    const workflowWrites = Object.entries(candidate.permissions ?? {}).filter(
+      ([, level]) => level === "write"
+    )
+    if (workflowWrites.length > 0) {
+      violations.push(
+        `permissions: ${workflowWrites
+          .map(([name]) => name)
+          .join(", ")} must not be granted at workflow level (Scorecard restriction)`
+      )
+    }
+    if (candidate.env) {
+      violations.push("scorecard: the workflow must not declare top-level env")
+    }
+    if (candidate.defaults) {
+      violations.push("scorecard: the workflow must not declare top-level defaults")
+    }
+
+    const jobs = candidate.jobs ?? {}
+    const imageJob = jobs["image-scan"]
+    const scorecardJob = jobs.scorecard
+    if (!imageJob) violations.push("jobs: the image-scan job must remain")
+    if (!scorecardJob) violations.push("jobs: the scorecard job must remain")
+    const unexpected = Object.keys(jobs).filter(
+      (name) => !["image-scan", "scorecard"].includes(name)
+    )
+    if (unexpected.length > 0) {
+      violations.push(
+        `jobs: no extra job (${unexpected.join(", ")}) may join the scheduled scan`
+      )
+    }
+
+    if (imageJob) {
+      if (
+        !hasPermission(imageJob, "contents", "read") ||
+        !hasPermission(imageJob, "packages", "read") ||
+        !hasPermission(imageJob, "security-events", "write")
+      ) {
+        violations.push(
+          "permissions: image-scan needs exactly contents: read, packages: read, security-events: write"
+        )
+      }
+      if (hasPermission(imageJob, "id-token", "write")) {
+        violations.push(
+          "permissions: id-token: write belongs to the Scorecard job only"
+        )
+      }
+      if (imageJob.needs) {
+        violations.push(
+          "merge gate: image-scan must not need a CI job; the scan is independent"
+        )
+      }
+
+      const steps = imageJob.steps ?? []
+      const trivySteps = steps.filter(
+        (step) => step.uses?.startsWith(TRIVY) === true
+      )
+      if (trivySteps.length === 0) {
+        violations.push("trivy: at least one pinned aquasecurity/trivy-action step must remain")
+      }
+
+      for (const [index, step] of trivySteps.entries()) {
+        const label = step.name ?? `trivy step ${index + 1}`
+        const inputs = step.with ?? {}
+        if (String(inputs["exit-code"]) !== "0") {
+          violations.push(
+            `trivy: ${label} must stay report-only while the window is open (exit-code: "0")`
+          )
+        }
+        const severity = String(inputs.severity ?? "")
+        if (!/(?:^|,)HIGH(?:,|$)/.test(severity) || !/(?:^|,)CRITICAL(?:,|$)/.test(severity)) {
+          violations.push(`trivy: ${label} must scan HIGH,CRITICAL`)
+        }
+
+        // The target must come from the resolution step's digest output, not
+        // from a tag expression a mutable image could satisfy.
+        const reference = String(inputs["image-ref"] ?? "")
+        const output = reference.match(
+          /^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}$/
+        )
+        if (!output) {
+          violations.push(
+            `trivy: ${label} must scan a digest-pinned ref from the resolution step, not a mutable tag`
+          )
+          continue
+        }
+        const source = steps.find((candidateStep) => candidateStep.id === output[1])
+        const script = source?.run ?? ""
+        if (!script.includes("docker buildx imagetools inspect")) {
+          violations.push(
+            "digest: the image reference must be resolved with `docker buildx imagetools inspect`"
+          )
+        }
+        if (!script.includes("commits/main")) {
+          violations.push(
+            "digest: the default commit sha must come from the main HEAD API"
+          )
+        }
+        if (!script.includes("@${digest}") || !script.includes("sha256:")) {
+          violations.push(
+            "digest: the scan target must be ghcr.io/<repo>@sha256:<digest>, never a tag"
+          )
+        }
+      }
+
+      const trivyOutputs = trivySteps
+        .map((step) => String(step.with?.output ?? ""))
+        .filter((output) => output.length > 0)
+      if (trivyOutputs.length === 0) {
+        violations.push("trivy: a report file must be written for the artifact")
+      }
+      const artifactPaths = steps
+        .filter((step) => step.uses?.startsWith(ARTIFACT_UPLOAD) === true)
+        .map((step) => String(step.with?.path ?? ""))
+        .join("\n")
+      for (const output of trivyOutputs) {
+        if (!artifactPaths.includes(output)) {
+          violations.push(
+            `artifact: ${output} must be uploaded, not only logged`
+          )
+        }
+      }
+      if (
+        trivySteps.some((step) => step.with?.format === "sarif") &&
+        !steps.some((step) => step.uses?.startsWith(SARIF_UPLOAD) === true)
+      ) {
+        violations.push(
+          "trivy: a SARIF report must be uploaded to code scanning or not produced"
+        )
+      }
+    }
+
+    if (scorecardJob) {
+      if (
+        !hasPermission(scorecardJob, "contents", "read") ||
+        !hasPermission(scorecardJob, "security-events", "write") ||
+        !hasPermission(scorecardJob, "id-token", "write")
+      ) {
+        violations.push(
+          "permissions: scorecard needs contents: read, security-events: write and id-token: write"
+        )
+      }
+      if (
+        hasPermission(scorecardJob, "packages", "write") ||
+        hasPermission(scorecardJob, "contents", "write")
+      ) {
+        violations.push("permissions: the scorecard job must stay read-only")
+      }
+      if (scorecardJob.needs) {
+        violations.push(
+          "merge gate: scorecard must not need a CI job; the posture report is independent"
+        )
+      }
+      // Scorecard v2 refuses job-level env, containers and services.
+      if (scorecardJob.env) {
+        violations.push("scorecard: the job must not declare env (action restriction)")
+      }
+      if (scorecardJob.services || scorecardJob.container) {
+        violations.push(
+          "scorecard: the job must not declare services or a container (action restriction)"
+        )
+      }
+
+      const steps = scorecardJob.steps ?? []
+      const scorecardStep = steps.find(
+        (step) => step.uses?.startsWith(SCORECARD) === true
+      )
+      if (!scorecardStep) {
+        violations.push("scorecard: a pinned ossf/scorecard-action step must remain")
+      } else {
+        if (scorecardStep.with?.publish_results !== true) {
+          violations.push("scorecard: publish_results must stay true")
+        }
+        if (scorecardStep.with?.results_format !== "sarif") {
+          violations.push("scorecard: results_format must stay sarif")
+        }
+        if (String(scorecardStep.with?.results_file ?? "").length === 0) {
+          violations.push("scorecard: results_file must be written for the artifact")
+        }
+      }
+      if (!steps.some((step) => step.uses?.startsWith(SARIF_UPLOAD) === true)) {
+        violations.push("scorecard: the SARIF result must be uploaded")
+      }
+      if (!steps.some((step) => step.uses?.startsWith(ARTIFACT_UPLOAD) === true)) {
+        violations.push("scorecard: the SARIF result must be kept as an artifact")
+      }
+    }
+
+    return violations
+  }
+
+  it("keeps the scan scheduled, digest-pinned and report-only", () => {
+    const violations = structuralViolations(workflow())
+    expect(
+      violations,
+      "the scheduled scan must keep every structural promise of #124"
+    ).toEqual([])
+  })
+
+  it("records the thirty-day report-only window", () => {
+    expect(
+      scanText(),
+      "the workflow comment must record the report-only end date"
+    ).toContain(REPORT_ONLY_END)
+    expect(scanText(), "the workflow must name its ticket").toContain("#124")
+    expect(
+      existsSync(path.join(ROOT, EVIDENCE)),
+      "the report-only window needs a dated evidence note"
+    ).toBe(true)
+    const evidence = readFileSync(path.join(ROOT, EVIDENCE), "utf8")
+    expect(evidence).toContain(REPORT_ONLY_END)
+    expect(evidence).toContain("security-scan.yml")
+    expect(
+      evidence,
+      "the note must state that no image means no first real scan"
+    ).toMatch(/cannot run until|no image exists|first real scan/i)
+  })
+
+  it("stays out of the merge gate", () => {
+    const ci = readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    expect(
+      ci,
+      "ci.yml must not reference the scheduled scan: it cannot block a merge"
+    ).not.toMatch(/security-scan|scorecard|trivy/i)
+  })
+
+  it("fails on a deliberately mutated fixture", () => {
+    const mutations: Array<{
+      label: string
+      expected: string
+      mutate: (candidate: Workflow) => void
+    }> = [
+      {
+        label: "schedule removed",
+        expected: "weekly schedule",
+        mutate: (candidate) => {
+          delete candidate.on?.schedule
+        },
+      },
+      {
+        label: "workflow_dispatch removed",
+        expected: "workflow_dispatch",
+        mutate: (candidate) => {
+          delete candidate.on?.workflow_dispatch
+        },
+      },
+      {
+        label: "pull_request trigger added",
+        expected: "pull_request",
+        mutate: (candidate) => {
+          candidate.on!.pull_request = {}
+        },
+      },
+      {
+        label: "trivy made blocking",
+        expected: "exit-code",
+        mutate: (candidate) => {
+          const trivy = candidate.jobs?.["image-scan"]?.steps?.find((step) =>
+            step.uses?.startsWith(TRIVY)
+          )
+          if (!trivy) throw new Error("the fixture needs a Trivy step")
+          trivy.with = { ...trivy.with, "exit-code": "1" }
+        },
+      },
+      {
+        label: "digest target replaced by a mutable tag",
+        expected: "mutable tag",
+        mutate: (candidate) => {
+          const trivy = candidate.jobs?.["image-scan"]?.steps?.find((step) =>
+            step.uses?.startsWith(TRIVY)
+          )
+          if (!trivy) throw new Error("the fixture needs a Trivy step")
+          trivy.with = {
+            ...trivy.with,
+            "image-ref": "ghcr.io/${{ github.repository }}:${{ github.sha }}",
+          }
+        },
+      },
+      {
+        label: "scorecard publication removed",
+        expected: "publish_results",
+        mutate: (candidate) => {
+          const scorecard = candidate.jobs?.scorecard?.steps?.find((step) =>
+            step.uses?.startsWith(SCORECARD)
+          )
+          if (!scorecard) throw new Error("the fixture needs a Scorecard step")
+          scorecard.with = { ...scorecard.with, publish_results: false }
+        },
+      },
+      {
+        label: "workflow-level write permission added",
+        expected: "workflow level",
+        mutate: (candidate) => {
+          candidate.permissions = {
+            ...candidate.permissions,
+            "security-events": "write",
+          }
+        },
+      },
+      {
+        label: "trivy report no longer uploaded",
+        expected: "artifact",
+        mutate: (candidate) => {
+          const steps = candidate.jobs?.["image-scan"]?.steps
+          if (!steps) throw new Error("the fixture needs the image-scan steps")
+          candidate.jobs!["image-scan"]!.steps = steps.filter(
+            (step) => step.uses?.startsWith(ARTIFACT_UPLOAD) !== true
+          )
+        },
+      },
+    ]
+
+    for (const { label, expected, mutate } of mutations) {
+      const candidate = structuredClone(workflow())
+      mutate(candidate)
+      const violations = structuralViolations(candidate)
+      expect(
+        violations.join("\n"),
+        `${label}: the guard must reject this fixture`
+      ).toContain(expected)
+    }
+  })
+})
