@@ -2355,208 +2355,17 @@ describe("release path (#105)", () => {
 })
 
 /**
- * Pinned runtime and base images (#111).
- *
- * Reproducibility is a structural contract no served document can reveal: the
- * package manifest, the committed Node version file and CI must agree on one
- * exact Node/npm pair, and every external base image must be referenced by
- * digest so a moved tag cannot change what a clean runner builds. The versions
- * are asserted literally because the digest-pinned image is the independent
- * source of truth: `node:22-bookworm-slim@sha256:bb1b…` resolves Node 22.24.0
- * and npm 10.9.9 (verified 2026-12-13). Bump these values with the digest.
- */
-describe("pinned runtime and base images (#111)", () => {
-  /** Payload 3's floor: the runtime may move up, never below this. */
-  const PAYLOAD_NODE_FLOOR = "22.23.5"
-  /** Resolved from the digest-pinned `node:22-bookworm-slim` base. */
-  const NODE_VERSION = "22.24.0"
-  const NPM_VERSION = "10.9.9"
-  /** `name:tag@sha256:<64 hex>`: the human tag stays, the digest is mandatory. */
-  const DIGEST_PINNED = /^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/
-  const DIGEST = /@sha256:[0-9a-f]{64}$/
-
-  function read(relative: string): string {
-    return readFileSync(path.join(ROOT, relative), "utf8")
-  }
-
-  function numeric(version: string): number[] {
-    return version.split(".").map(Number)
-  }
-
-  /** `true` when `left` is the same version as or newer than `right`. */
-  function atLeast(left: string, right: string): boolean {
-    const a = numeric(left)
-    const b = numeric(right)
-    for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
-      const difference = (a[index] ?? 0) - (b[index] ?? 0)
-      if (difference !== 0) return difference > 0
-    }
-    return true
-  }
-
-  it("declares one exact package manager and a bounded runtime", () => {
-    const manifest = JSON.parse(read("package.json")) as {
-      packageManager?: string
-      engines?: { node?: string; npm?: string }
-    }
-
-    expect(
-      manifest.packageManager,
-      "packageManager must name the exact npm release bundled in the pinned Node image"
-    ).toBe(`npm@${NPM_VERSION}`)
-
-    const nvmrc = read(".nvmrc").trim()
-    expect(
-      nvmrc,
-      "commit the Node version resolved from the digest-pinned base image"
-    ).toBe(NODE_VERSION)
-
-    const nodeRange = manifest.engines?.node ?? ""
-    const nodeFloor = nodeRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1]
-    expect(nodeFloor, "engines.node must declare an explicit floor").toBeDefined()
-    expect(
-      atLeast(nodeFloor ?? "0.0.0", PAYLOAD_NODE_FLOOR),
-      `engines.node must keep Payload 3's ${PAYLOAD_NODE_FLOOR} floor`
-    ).toBe(true)
-    expect(
-      atLeast(nvmrc, nodeFloor ?? "0.0.0"),
-      ".nvmrc must satisfy the engines.node floor"
-    ).toBe(true)
-
-    const nodeCap = nodeRange.match(/<\s*(\d+)/)?.[1]
-    expect(nodeCap, "engines.node must cap the major version").toBeDefined()
-    expect(
-      Number(nvmrc.split(".")[0]),
-      ".nvmrc must stay under the engines.node major cap"
-    ).toBeLessThan(Number(nodeCap))
-
-    const npmRange = manifest.engines?.npm ?? ""
-    expect(
-      npmRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1],
-      "engines.npm must declare the pinned npm floor"
-    ).toBe(NPM_VERSION)
-    expect(npmRange, "engines.npm must cap the major version").toMatch(
-      /<\s*\d+/
-    )
-  })
-
-  it("pins every Dockerfile base image by digest", () => {
-    const text = read("Dockerfile")
-    const fromLines = [...text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+(\w+))?\s*$/gim)]
-    const stages = new Set<string>()
-    const external: string[] = []
-    const unpinned: string[] = []
-    const withoutTag: string[] = []
-
-    for (const match of fromLines) {
-      const reference = match[1]
-      // `FROM deps AS migrator` inherits a stage built by this file.
-      if (stages.has(reference.toLowerCase())) {
-        if (match[2]) stages.add(match[2].toLowerCase())
-        continue
-      }
-      external.push(reference)
-      if (!DIGEST.test(reference)) unpinned.push(reference)
-      else if (!reference.split("@")[0].includes(":")) withoutTag.push(reference)
-      if (match[2]) stages.add(match[2].toLowerCase())
-    }
-
-    expect(
-      unpinned,
-      "every external base image must be `name:tag@sha256:<digest>`"
-    ).toEqual([])
-    expect(
-      withoutTag,
-      "keep the human-readable tag before the digest"
-    ).toEqual([])
-    expect(
-      external.filter((reference) =>
-        reference.startsWith("node:22-bookworm-slim@sha256:")
-      ),
-      "every application stage builds on the pinned Node 22 Debian base"
-    ).toEqual(external)
-    expect(
-      fromLines.length,
-      "the Dockerfile stages must exist"
-    ).toBeGreaterThanOrEqual(4)
-  })
-
-  it("pins every Compose service image by digest", () => {
-    const config = yaml.load(read("docker-compose.yml")) as {
-      services: Record<string, { image?: string }>
-    }
-    const images = Object.entries(config.services)
-      .filter(([, service]) => service.image)
-      .map(([name, service]) => [name, service.image as string] as const)
-
-    expect(images.map(([name]) => name).sort()).toEqual([
-      "hay2010-postgres",
-      "proxy",
-    ])
-    for (const [name, image] of images) {
-      expect(
-        image,
-        `${name} must be pinned as name:tag@sha256:<digest>`
-      ).toMatch(DIGEST_PINNED)
-    }
-    expect(
-      config.services["hay2010-postgres"].image,
-      "the database tag must stay PostgreSQL 17 Alpine"
-    ).toMatch(/^postgres:17-alpine@sha256:/)
-    expect(
-      config.services.proxy.image,
-      "the proxy tag must stay the Caddy 2.11 Alpine line"
-    ).toMatch(/^caddy:2\.11-alpine@sha256:/)
-  })
-
-  it("reads the pinned Node version in both CI jobs", () => {
-    const workflow = yaml.load(read(".github/workflows/ci.yml")) as {
-      env?: Record<string, unknown>
-      jobs: Record<string, { steps?: Array<Record<string, unknown>> }>
-    }
-
-    expect(
-      workflow.env ?? {},
-      "no loose NODE_VERSION variable may remain"
-    ).not.toHaveProperty("NODE_VERSION")
-
-    for (const job of ["verify", "cms"]) {
-      const setup = (workflow.jobs[job]?.steps ?? []).filter(
-        (step) =>
-          typeof step.uses === "string" &&
-          step.uses.startsWith("actions/setup-node@")
-      )
-      expect(setup, `${job} must configure Node exactly once`).toHaveLength(1)
-      const withBlock = (setup[0].with ?? {}) as Record<string, unknown>
-      expect(
-        withBlock["node-version-file"],
-        `${job} must read the pinned Node version from .nvmrc`
-      ).toBe(".nvmrc")
-      expect(
-        withBlock,
-        `${job} must not configure a loose node-version major`
-      ).not.toHaveProperty("node-version")
-    }
-
-    expect(
-      read(".github/workflows/ci.yml"),
-      "a loose NODE_VERSION variable must not return"
-    ).not.toMatch(/NODE_VERSION/)
-  })
-})
-
-/**
  * CI gate topology (#114).
  *
  * CMS acceptance runs beside verification, and only an image that passed both
  * can be published. Two GitHub facts behind that shape cannot be executed by a
- * local test: a job that needs nothing but the detector is queued as soon as
- * detection finishes, and a job whose dependency failed is skipped unless its
- * `if` calls a status function — `always()`, `failure()` or `cancelled()`
- * cause the job to continue; `success()` is the implicit default and does not
- * override the skip. The remote run graph is the acceptance evidence; this
- * guard parses `ci.yml` so the graph and those conditions cannot drift back to
- * the serial topology.
+ * local test: a job with no `needs` is queued as soon as the run starts, and a
+ * job whose dependency failed is skipped unless its `if` calls a status
+ * function — `always()`, `failure()` or `cancelled()` cause the job to
+ * continue; `success()` is the implicit default and does not override the
+ * skip. The remote run graph is the acceptance evidence; this guard parses
+ * `ci.yml` so the graph and those conditions cannot drift back to the serial
+ * topology.
  */
 describe("CI gate topology (#114)", () => {
   const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
@@ -2991,6 +2800,197 @@ describe("required aggregate check (#115)", () => {
       `an aggregate that checks nothing must never pass\n${output}`
     ).not.toBe(0)
     expect(output).toContain("::error::CI required aggregated no jobs")
+  })
+})
+
+/**
+ * Pinned runtime and base images (#111).
+ *
+ * Reproducibility is a structural contract no served document can reveal: the
+ * package manifest, the committed Node version file and CI must agree on one
+ * exact Node/npm pair, and every external base image must be referenced by
+ * digest so a moved tag cannot change what a clean runner builds. The versions
+ * are asserted literally because the digest-pinned image is the independent
+ * source of truth: `node:22-bookworm-slim@sha256:bb1b…` resolves Node 22.24.0
+ * and npm 10.9.9 (verified 2026-12-13). Bump these values with the digest.
+ */
+describe("pinned runtime and base images (#111)", () => {
+  /** Payload 3's floor: the runtime may move up, never below this. */
+  const PAYLOAD_NODE_FLOOR = "22.23.5"
+  /** Resolved from the digest-pinned `node:22-bookworm-slim` base. */
+  const NODE_VERSION = "22.24.0"
+  const NPM_VERSION = "10.9.9"
+  /** `name:tag@sha256:<64 hex>`: the human tag stays, the digest is mandatory. */
+  const DIGEST_PINNED = /^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/
+  const DIGEST = /@sha256:[0-9a-f]{64}$/
+
+  function read(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+  }
+
+  function numeric(version: string): number[] {
+    return version.split(".").map(Number)
+  }
+
+  /** `true` when `left` is the same version as or newer than `right`. */
+  function atLeast(left: string, right: string): boolean {
+    const a = numeric(left)
+    const b = numeric(right)
+    for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+      const difference = (a[index] ?? 0) - (b[index] ?? 0)
+      if (difference !== 0) return difference > 0
+    }
+    return true
+  }
+
+  it("declares one exact package manager and a bounded runtime", () => {
+    const manifest = JSON.parse(read("package.json")) as {
+      packageManager?: string
+      engines?: { node?: string; npm?: string }
+    }
+
+    expect(
+      manifest.packageManager,
+      "packageManager must name the exact npm release bundled in the pinned Node image"
+    ).toBe(`npm@${NPM_VERSION}`)
+
+    const nvmrc = read(".nvmrc").trim()
+    expect(
+      nvmrc,
+      "commit the Node version resolved from the digest-pinned base image"
+    ).toBe(NODE_VERSION)
+
+    const nodeRange = manifest.engines?.node ?? ""
+    const nodeFloor = nodeRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1]
+    expect(nodeFloor, "engines.node must declare an explicit floor").toBeDefined()
+    expect(
+      atLeast(nodeFloor ?? "0.0.0", PAYLOAD_NODE_FLOOR),
+      `engines.node must keep Payload 3's ${PAYLOAD_NODE_FLOOR} floor`
+    ).toBe(true)
+    expect(
+      atLeast(nvmrc, nodeFloor ?? "0.0.0"),
+      ".nvmrc must satisfy the engines.node floor"
+    ).toBe(true)
+
+    const nodeCap = nodeRange.match(/<\s*(\d+)/)?.[1]
+    expect(nodeCap, "engines.node must cap the major version").toBeDefined()
+    expect(
+      Number(nvmrc.split(".")[0]),
+      ".nvmrc must stay under the engines.node major cap"
+    ).toBeLessThan(Number(nodeCap))
+
+    const npmRange = manifest.engines?.npm ?? ""
+    expect(
+      npmRange.match(/>=\s*(\d+\.\d+\.\d+)/)?.[1],
+      "engines.npm must declare the pinned npm floor"
+    ).toBe(NPM_VERSION)
+    expect(npmRange, "engines.npm must cap the major version").toMatch(
+      /<\s*\d+/
+    )
+  })
+
+  it("pins every Dockerfile base image by digest", () => {
+    const text = read("Dockerfile")
+    const fromLines = [...text.matchAll(/^FROM\s+(\S+)(?:\s+AS\s+(\w+))?\s*$/gim)]
+    const stages = new Set<string>()
+    const external: string[] = []
+    const unpinned: string[] = []
+    const withoutTag: string[] = []
+
+    for (const match of fromLines) {
+      const reference = match[1]
+      // `FROM deps AS migrator` inherits a stage built by this file.
+      if (stages.has(reference.toLowerCase())) {
+        if (match[2]) stages.add(match[2].toLowerCase())
+        continue
+      }
+      external.push(reference)
+      if (!DIGEST.test(reference)) unpinned.push(reference)
+      else if (!reference.split("@")[0].includes(":")) withoutTag.push(reference)
+      if (match[2]) stages.add(match[2].toLowerCase())
+    }
+
+    expect(
+      unpinned,
+      "every external base image must be `name:tag@sha256:<digest>`"
+    ).toEqual([])
+    expect(
+      withoutTag,
+      "keep the human-readable tag before the digest"
+    ).toEqual([])
+    expect(
+      external.filter((reference) =>
+        reference.startsWith("node:22-bookworm-slim@sha256:")
+      ),
+      "every application stage builds on the pinned Node 22 Debian base"
+    ).toEqual(external)
+    expect(
+      fromLines.length,
+      "the Dockerfile stages must exist"
+    ).toBeGreaterThanOrEqual(4)
+  })
+
+  it("pins every Compose service image by digest", () => {
+    const config = yaml.load(read("docker-compose.yml")) as {
+      services: Record<string, { image?: string }>
+    }
+    const images = Object.entries(config.services)
+      .filter(([, service]) => service.image)
+      .map(([name, service]) => [name, service.image as string] as const)
+
+    expect(images.map(([name]) => name).sort()).toEqual([
+      "hay2010-postgres",
+      "proxy",
+    ])
+    for (const [name, image] of images) {
+      expect(
+        image,
+        `${name} must be pinned as name:tag@sha256:<digest>`
+      ).toMatch(DIGEST_PINNED)
+    }
+    expect(
+      config.services["hay2010-postgres"].image,
+      "the database tag must stay PostgreSQL 17 Alpine"
+    ).toMatch(/^postgres:17-alpine@sha256:/)
+    expect(
+      config.services.proxy.image,
+      "the proxy tag must stay the Caddy 2.11 Alpine line"
+    ).toMatch(/^caddy:2\.11-alpine@sha256:/)
+  })
+
+  it("reads the pinned Node version in both CI jobs", () => {
+    const workflow = yaml.load(read(".github/workflows/ci.yml")) as {
+      env?: Record<string, unknown>
+      jobs: Record<string, { steps?: Array<Record<string, unknown>> }>
+    }
+
+    expect(
+      workflow.env ?? {},
+      "no loose NODE_VERSION variable may remain"
+    ).not.toHaveProperty("NODE_VERSION")
+
+    for (const job of ["verify", "cms"]) {
+      const setup = (workflow.jobs[job]?.steps ?? []).filter(
+        (step) =>
+          typeof step.uses === "string" &&
+          step.uses.startsWith("actions/setup-node@")
+      )
+      expect(setup, `${job} must configure Node exactly once`).toHaveLength(1)
+      const withBlock = (setup[0].with ?? {}) as Record<string, unknown>
+      expect(
+        withBlock["node-version-file"],
+        `${job} must read the pinned Node version from .nvmrc`
+      ).toBe(".nvmrc")
+      expect(
+        withBlock,
+        `${job} must not configure a loose node-version major`
+      ).not.toHaveProperty("node-version")
+    }
+
+    expect(
+      read(".github/workflows/ci.yml"),
+      "a loose NODE_VERSION variable must not return"
+    ).not.toMatch(/NODE_VERSION/)
   })
 })
 
@@ -4324,5 +4324,771 @@ describe("scheduled image and posture scan (#124)", () => {
         `${label}: the guard must reject this fixture`
       ).toContain(expected)
     }
+  })
+})
+
+/**
+ * Registry retention (#126).
+ *
+ * The rollback procedure in `docs/ops/deploy.md` rolls back by commit-sha tag,
+ * so the GHCR package must keep at least ten image versions. The retention
+ * workflow is the control that guarantees it. No served document can prove a
+ * scheduled workflow still exists, still keeps ten, and still cannot delete the
+ * package itself, so the guard has two halves:
+ *
+ *  - the parsed workflow must schedule a weekly run, expose a safe manual
+ *    dry-run, request only `contents: read` + `packages: write`, pass a keep
+ *    count of at least ten, and stay off the merge gate;
+ *  - the shell script must refuse a keep count below ten and must only ever
+ *    delete `/versions/<numeric id>` URLs.
+ *
+ * A guard that has never failed is documentation. The mutation test below
+ * feeds the guard deliberately broken copies of the workflow and asserts each
+ * one is rejected, so a future change that removes the schedule, lowers the
+ * keep count or adds a package-level delete fails this suite.
+ */
+describe("registry retention (#126)", () => {
+  const RETENTION_WORKFLOW = path.join(
+    ".github",
+    "workflows",
+    "registry-retention.yml"
+  )
+  const RETENTION_SCRIPT = path.join("scripts", "prune-ghcr-versions.sh")
+  const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
+  const MINIMUM_KEEP = 10
+
+  interface RetentionStep {
+    name?: string
+    run?: string
+    uses?: string
+    env?: Record<string, string>
+  }
+
+  interface RetentionJob {
+    steps?: RetentionStep[]
+    permissions?: Record<string, string>
+  }
+
+  interface RetentionWorkflow {
+    on?: {
+      schedule?: Array<{ cron?: string }>
+      workflow_dispatch?: {
+        inputs?: Record<string, { type?: string; default?: unknown }>
+      }
+      pull_request?: unknown
+      workflow_call?: unknown
+    }
+    permissions?: Record<string, string>
+    env?: Record<string, string>
+    jobs?: Record<string, RetentionJob>
+  }
+
+  function retentionWorkflow(): RetentionWorkflow {
+    return yaml.load(
+      readFileSync(path.join(ROOT, RETENTION_WORKFLOW), "utf8")
+    ) as RetentionWorkflow
+  }
+
+  function retentionScript(): string {
+    return readFileSync(path.join(ROOT, RETENTION_SCRIPT), "utf8")
+  }
+
+  function retentionSteps(workflow: RetentionWorkflow): RetentionStep[] {
+    return Object.values(workflow.jobs ?? {}).flatMap(
+      (job) => job.steps ?? []
+    )
+  }
+
+  /** Shell code lines only: a comment must not satisfy or trip a guard. */
+  function retentionCodeLines(text: string): string[] {
+    return text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("#"))
+  }
+
+  function retentionViolations(
+    workflow: RetentionWorkflow,
+    script: string
+  ): string[] {
+    const violations: string[] = []
+    const on = workflow.on ?? {}
+    const schedules = on.schedule ?? []
+
+    if (
+      !schedules.some(
+        (entry) =>
+          typeof entry.cron === "string" &&
+          entry.cron.trim().split(/\s+/).length === 5
+      )
+    ) {
+      violations.push("registry retention must keep its schedule trigger")
+    }
+    for (const entry of schedules) {
+      const fields = (entry.cron ?? "").trim().split(/\s+/)
+      if (fields.length === 5 && fields[4] === "*") {
+        violations.push("registry retention must run weekly, not every day")
+      }
+    }
+
+    if (!on.workflow_dispatch) {
+      violations.push("registry retention must keep its workflow_dispatch trigger")
+    } else {
+      const dryRun = on.workflow_dispatch.inputs?.dry_run
+      if (!dryRun) {
+        violations.push("workflow_dispatch must expose a dry_run input")
+      } else {
+        if (dryRun.type !== "boolean") {
+          violations.push("dry_run must be a boolean input")
+        }
+        if (dryRun.default !== true) {
+          violations.push("a manual retention run must default to dry-run")
+        }
+      }
+    }
+
+    if (on.pull_request) {
+      violations.push("registry retention must not run on pull requests")
+    }
+    if (on.workflow_call) {
+      violations.push("registry retention must not be called by CI")
+    }
+
+    const permissions = workflow.permissions ?? {}
+    if (permissions.contents !== "read") {
+      violations.push("registry retention must request contents: read")
+    }
+    if (permissions.packages !== "write") {
+      violations.push("registry retention must request packages: write")
+    }
+
+    const packageName = workflow.env?.PACKAGE
+    if (packageName !== "hay2010website") {
+      violations.push(
+        `the GHCR package must be hay2010website (got ${String(packageName)})`
+      )
+    } else if (packageName !== packageName.toLowerCase()) {
+      violations.push("the GHCR package name must stay lowercase")
+    }
+
+    const keep = Number(workflow.env?.KEEP)
+    if (!Number.isInteger(keep) || keep < MINIMUM_KEEP) {
+      violations.push(
+        `the keep count must stay at least ${MINIMUM_KEEP} (got ${String(
+          workflow.env?.KEEP
+        )})`
+      )
+    }
+
+    const steps = retentionSteps(workflow)
+    const runText = steps.map((step) => step.run ?? "").join("\n")
+    const dryRunExpression = steps
+      .map((step) => step.env?.DRY_RUN)
+      .find((value): value is string => typeof value === "string")
+
+    if (
+      !dryRunExpression ||
+      !/workflow_dispatch/.test(dryRunExpression) ||
+      !/inputs\.dry_run/.test(dryRunExpression)
+    ) {
+      violations.push(
+        "DRY_RUN must be true only for a workflow_dispatch dry_run input; a scheduled run must delete"
+      )
+    }
+    if (!/--keep\s+"?\$\{?KEEP\}?"?/.test(runText)) {
+      violations.push("the run step must pass KEEP to the retention script")
+    }
+    if (!/--dry-run/.test(runText) || !/DRY_RUN/.test(runText)) {
+      violations.push("the run step must gate --dry-run on DRY_RUN")
+    }
+    for (const match of runText.matchAll(/--keep\s+(\d+)/g)) {
+      if (Number(match[1]) < MINIMUM_KEEP) {
+        violations.push(
+          `a literal --keep below ${MINIMUM_KEEP} is forbidden (got ${match[1]})`
+        )
+      }
+    }
+
+    // A delete is allowed only against a package version URL. The package
+    // itself is the package URL without `/versions/<id>` and must never be a
+    // delete target.
+    const hasVersionUrlGuard = retentionCodeLines(script).some((line) =>
+      line.includes("*/versions/*")
+    )
+    for (const line of [
+      ...retentionCodeLines(runText),
+      ...retentionCodeLines(script),
+    ]) {
+      if (!/(?:--method|-X)\s+DELETE\b/.test(line)) continue
+      if (line.includes("/versions/")) continue
+      // A variable is acceptable only when the script builds it from
+      // /versions/<id> and refuses any URL outside /versions/ at runtime.
+      const usesValidatedVariable =
+        /(?:--method|-X)\s+DELETE\s+["']?\$/.test(line) &&
+        hasVersionUrlGuard
+      if (usesValidatedVariable) continue
+      violations.push(
+        `a delete must target /versions/<id>, never the package: ${line}`
+      )
+    }
+    if (!/versions\/\$\{?id\}?/.test(script)) {
+      violations.push("the retention script must build /versions/<id> URLs")
+    }
+
+    const minimumKeep = Number(
+      (/\bMIN_KEEP=(\d+)/.exec(script) ?? [])[1]
+    )
+    if (!Number.isInteger(minimumKeep) || minimumKeep < MINIMUM_KEEP) {
+      violations.push(
+        `the retention script must refuse a keep count below ${MINIMUM_KEEP}`
+      )
+    }
+    if (!hasVersionUrlGuard) {
+      violations.push(
+        "the retention script must refuse a delete URL outside /versions/"
+      )
+    }
+
+    // The retention workflow is operational, never a merge gate: CI must not
+    // call it and it must not run per pull request.
+    const ci = readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8")
+    if (/registry-retention/.test(ci)) {
+      violations.push("ci.yml must not depend on the retention workflow")
+    }
+
+    return violations
+  }
+
+  it("schedules a weekly run and exposes a safe manual dry-run", () => {
+    const workflow = retentionWorkflow()
+    const schedule = workflow.on?.schedule ?? []
+    const dryRun = workflow.on?.workflow_dispatch?.inputs?.dry_run
+
+    expect(schedule.length, "the weekly schedule trigger must exist").toBe(1)
+    expect(schedule[0].cron, "the schedule must be a five-field cron").toMatch(
+      /^\S+\s+\S+\s+\S+\s+\S+\s+\S+$/
+    )
+    expect(
+      schedule[0].cron?.trim().split(/\s+/)[4],
+      "the schedule must be weekly, not daily"
+    ).not.toBe("*")
+    expect(
+      dryRun,
+      "manual runs must expose dry_run and default to it"
+    ).toMatchObject({ type: "boolean", default: true })
+
+    expect(
+      retentionViolations(workflow, retentionScript()),
+      "the shipped workflow and script must satisfy the guard"
+    ).toEqual([])
+  })
+
+  it("keeps at least ten versions and stays off the merge gate", () => {
+    const workflow = retentionWorkflow()
+    const permissions = workflow.permissions ?? {}
+
+    expect(workflow.env?.PACKAGE).toBe("hay2010website")
+    expect(Number(workflow.env?.KEEP)).toBeGreaterThanOrEqual(MINIMUM_KEEP)
+    expect(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8"),
+      "the package name must be the lowercased last segment of the pushed image"
+    ).toContain("IMAGE: ghcr.io/${{ github.repository }}")
+    expect(permissions).toMatchObject({
+      contents: "read",
+      packages: "write",
+    })
+    expect(workflow.on?.pull_request).toBeUndefined()
+    expect(workflow.on?.workflow_call).toBeUndefined()
+    expect(
+      readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8"),
+      "ci.yml must not reference or wait on the retention workflow"
+    ).not.toMatch(/registry-retention/)
+  })
+
+  /**
+   * The workflow only wires the script; the retention rule is the script's.
+   * These tests execute the committed script with a fake `gh` on PATH that
+   * serves a version fixture and records DELETE calls. They observe the shell
+   * the workflow runs, not a reimplementation of its decision.
+   */
+  interface RetentionVersionFixture {
+    id: number | string
+    name?: string
+    created_at: string
+    metadata?: { container?: { tags?: string[] } }
+  }
+
+  interface RetentionRun {
+    status: number
+    output: string
+    deletes: number[]
+    gets: string[]
+    summary: string
+  }
+
+  const RETENTION_GH_STUB = [
+    "#!/usr/bin/env node",
+    'const fs = require("node:fs")',
+    "const args = process.argv.slice(2)",
+    'let method = "GET"',
+    'let url = ""',
+    "for (let index = 0; index < args.length; index += 1) {",
+    "  const arg = args[index]",
+    '  if (arg === "--method" || arg === "-X") {',
+    "    method = args[index + 1]",
+    "    index += 1",
+    '  } else if (arg !== "api" && !arg.startsWith("-")) {',
+    "    url = arg",
+    "  }",
+    "}",
+    "",
+    'if (process.env.GH_STUB_ABSENT === "1") {',
+    '  console.error("gh: Not Found (HTTP 404)")',
+    "  process.exit(1)",
+    "}",
+    'if (process.env.GH_STUB_FORBIDDEN === "1") {',
+    '  console.error("gh: You need at least read:packages scope to list package versions. (HTTP 403)")',
+    "  process.exit(1)",
+    "}",
+    "",
+    'const fixturePath = process.env.GH_STUB_FIXTURE',
+    'const deletesPath = process.env.GH_STUB_DELETES',
+    'const getsPath = process.env.GH_STUB_GETS',
+    'const readVersions = () => JSON.parse(fs.readFileSync(fixturePath, "utf8"))',
+    "",
+    'if (method === "DELETE") {',
+    "  const match = /\\/versions\\/([0-9]+)$/.exec(url)",
+    "  if (!match) {",
+    '    console.error("gh: Not Found (HTTP 404)")',
+    "    process.exit(1)",
+    "  }",
+    "  const id = Number(match[1])",
+    '  fs.appendFileSync(deletesPath, String(id) + "\\n")',
+    "  const remaining = readVersions().filter((version) => Number(version.id) !== id)",
+    '  fs.writeFileSync(fixturePath, JSON.stringify(remaining, null, 2))',
+    "  process.exit(0)",
+    "}",
+    "",
+    'if (!url.includes("/versions")) {',
+    '  console.error("gh: Not Found (HTTP 404)")',
+    "  process.exit(1)",
+    "}",
+    "if (getsPath) {",
+    '  fs.appendFileSync(getsPath, url + "\\n")',
+    "}",
+    'const parsed = new URL("https://api.github.com/" + url)',
+    'const perPage = Number(parsed.searchParams.get("per_page") || "100")',
+    'const page = Number(parsed.searchParams.get("page") || "1")',
+    "const versions = readVersions()",
+    "const start = (page - 1) * perPage",
+    "process.stdout.write(JSON.stringify(versions.slice(start, start + perPage)))",
+  ].join("\n")
+
+  function retentionSha(seed: number): string {
+    return seed.toString(16).padStart(40, "0")
+  }
+
+  function retentionVersion(
+    id: number | string,
+    createdAt: string,
+    tags: string[]
+  ): RetentionVersionFixture {
+    return {
+      id,
+      name: `sha256:${String(id).padStart(64, "0")}`,
+      created_at: createdAt,
+      metadata: { container: { tags } },
+    }
+  }
+
+  function retentionDate(day: number): string {
+    return new Date(
+      Date.UTC(2026, 10, 1) + day * 86_400_000
+    ).toISOString()
+  }
+
+  /**
+   * 12 image versions (101–112), one old untagged version (90), one old
+   * non-sha tag (100), and two versions newer than the cutoff (113 untagged,
+   * 114 tagged `latest`). Out of creation order on purpose.
+   */
+  function retentionFixture(): RetentionVersionFixture[] {
+    const images = Array.from({ length: 12 }, (_, index) =>
+      retentionVersion(
+        101 + index,
+        retentionDate(index),
+        [retentionSha(101 + index)]
+      )
+    )
+    return [
+      retentionVersion(114, retentionDate(13), ["latest"]),
+      ...images.slice(0, 1),
+      retentionVersion(90, retentionDate(-2), []),
+      ...images.slice(1),
+      retentionVersion(100, retentionDate(-1), ["latest"]),
+      retentionVersion(113, retentionDate(12), []),
+    ]
+  }
+
+  function runRetentionScript(
+    versions: RetentionVersionFixture[],
+    options: { args?: string[]; env?: Record<string, string> } = {}
+  ): RetentionRun {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "hay2010-retention-"))
+    try {
+      const bin = path.join(dir, "bin")
+      const fixture = path.join(dir, "versions.json")
+      const deletesFile = path.join(dir, "deletes.txt")
+      const getsFile = path.join(dir, "gets.txt")
+      const summaryFile = path.join(dir, "summary.md")
+      mkdirSync(bin)
+      writeFileSync(fixture, JSON.stringify(versions, null, 2))
+      writeFileSync(deletesFile, "")
+      writeFileSync(getsFile, "")
+      writeFileSync(summaryFile, "")
+      writeFileSync(path.join(bin, "gh"), RETENTION_GH_STUB, { mode: 0o755 })
+
+      const result = spawnSync(
+        "bash",
+        [
+          path.join(ROOT, RETENTION_SCRIPT),
+          "--owner",
+          "test-owner",
+          "--owner-type",
+          "user",
+          "--package",
+          "hay2010website",
+          "--keep",
+          "10",
+          ...(options.args ?? []),
+        ],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 15_000,
+          env: {
+            ...process.env,
+            PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+            GH_STUB_FIXTURE: fixture,
+            GH_STUB_DELETES: deletesFile,
+            GH_STUB_GETS: getsFile,
+            GITHUB_STEP_SUMMARY: summaryFile,
+            ...(options.env ?? {}),
+          },
+        }
+      )
+      expect(
+        result.error,
+        `the retention script could not run: ${String(result.error)}`
+      ).toBeUndefined()
+      return {
+        status: result.status ?? -1,
+        output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+        deletes: readFileSync(deletesFile, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map(Number),
+        gets: readFileSync(getsFile, "utf8")
+          .split("\n")
+          .filter(Boolean),
+        summary: readFileSync(summaryFile, "utf8"),
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  function plannedDeletes(output: string): number[] {
+    return output
+      .split("\n")
+      .filter((line) => line.startsWith("DELETE\t"))
+      .map((line) => Number(line.split("\t")[1]))
+      .sort((left, right) => left - right)
+  }
+
+  it("keeps the ten newest commit-sha versions and prunes older history", () => {
+    const result = runRetentionScript(retentionFixture(), {
+      args: ["--dry-run"],
+    })
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.deletes, "a dry run must never delete").toEqual([])
+    expect(
+      plannedDeletes(result.output),
+      "only versions older than the oldest kept image may be deleted"
+    ).toEqual([90, 100, 101, 102])
+    expect(result.output).toContain("BEFORE total=16 images=12")
+    expect(result.output).toContain(
+      "AFTER(dry-run) total=12 images=10 would_delete=4"
+    )
+    expect(result.output).toContain("KEEP\t103\t")
+    expect(result.output).toContain("DELETE\t101\t")
+    expect(result.summary, "the summary must say it was a dry run").toContain(
+      "**Dry run**"
+    )
+    expect(result.summary, "the summary must list the kept window").toContain(
+      "| `103` |"
+    )
+    expect(result.summary, "the summary must list what would go").toContain(
+      "| `101` |"
+    )
+    expect(result.summary).toContain("Rollback window")
+  })
+
+  it("deletes exactly the planned versions and records the after list", () => {
+    const result = runRetentionScript(retentionFixture())
+
+    expect(result.status, result.output).toBe(0)
+    expect(
+      result.deletes.slice().sort((left, right) => left - right)
+    ).toEqual([90, 100, 101, 102])
+    expect(result.output).toContain("AFTER total=12 images=10")
+    expect(result.output).toContain("AFTER-KEEP\t103\t")
+    expect(
+      result.output
+        .split("\n")
+        .filter((line) => line.startsWith("AFTER-KEEP\t"))
+    ).toHaveLength(10)
+    expect(result.summary).toContain("Deleted 4 of 4 planned versions")
+    expect(result.summary).toContain(
+      "| Before | 16 versions (12 image versions) |"
+    )
+    expect(result.summary).toContain(
+      "| After | 12 versions (10 image versions) |"
+    )
+  }, 30_000)
+
+  it("keeps attestations for kept images and prunes the old ones (#125)", () => {
+    // #125 attaches an SBOM and an attestation to each pushed digest. Those
+    // versions carry a `sha256-…att` tag, not a commit sha, so they must not
+    // consume the ten-image window. An attestation newer than the oldest kept
+    // image survives with its image; one older than the cutoff is pruned.
+    const attestationTag = (seed: string): string =>
+      `sha256-${seed.repeat(64)}.att`
+    const images = Array.from({ length: 11 }, (_, index) =>
+      retentionVersion(
+        201 + index,
+        retentionDate(index + 1),
+        [retentionSha(201 + index)]
+      )
+    )
+    const fixture = [
+      retentionVersion(100, retentionDate(12), [attestationTag("a")]),
+      ...images,
+      retentionVersion(101, retentionDate(0), [attestationTag("b")]),
+    ]
+
+    const result = runRetentionScript(fixture, { args: ["--dry-run"] })
+
+    expect(result.status, result.output).toBe(0)
+    expect(plannedDeletes(result.output)).toEqual([101, 201])
+    expect(result.output).toContain("BEFORE total=13 images=11")
+    expect(result.output).toContain(
+      "AFTER(dry-run) total=11 images=10 would_delete=2"
+    )
+    expect(result.output).toContain("KEEP\t211\t")
+    expect(result.output).not.toContain("DELETE\t100\t")
+  })
+
+  it("pages through more than one hundred versions", () => {
+    const versions = Array.from({ length: 105 }, (_, index) =>
+      retentionVersion(
+        1000 + index,
+        retentionDate(index),
+        [retentionSha(1000 + index)]
+      )
+    )
+    const result = runRetentionScript(versions, { args: ["--dry-run"] })
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.gets.some((url) => url.includes("page=1"))).toBe(true)
+    expect(result.gets.some((url) => url.includes("page=2"))).toBe(true)
+    expect(result.gets.every((url) => url.includes("per_page=100"))).toBe(true)
+    expect(plannedDeletes(result.output)).toHaveLength(95)
+  })
+
+  it("deletes nothing when there are fewer than ten image versions", () => {
+    const versions = Array.from({ length: 9 }, (_, index) =>
+      retentionVersion(
+        200 + index,
+        retentionDate(index),
+        [retentionSha(200 + index)]
+      )
+    )
+    const result = runRetentionScript(versions)
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.deletes).toEqual([])
+    expect(result.output).toContain("NO-OP")
+    expect(result.output).toContain("AFTER total=9 images=9")
+    expect(result.summary).toContain("fewer than 10 image versions")
+  })
+
+  it("refuses a keep count below the rollback window", () => {
+    const result = runRetentionScript(retentionFixture(), {
+      args: ["--keep", "9"],
+    })
+
+    expect(result.status, result.output).not.toBe(0)
+    expect(result.output).toContain("rollback window")
+    expect(result.deletes).toEqual([])
+  })
+
+  it("turns a missing package into an explicit notice, not a silent pass", () => {
+    const result = runRetentionScript([], { env: { GH_STUB_ABSENT: "1" } })
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.output).toContain("No package")
+    expect(result.deletes).toEqual([])
+    expect(result.summary).toContain("pending a published image")
+  })
+
+  it("fails loudly when the token cannot read the package", () => {
+    const result = runRetentionScript([], {
+      env: { GH_STUB_FORBIDDEN: "1" },
+    })
+
+    expect(result.status, result.output).not.toBe(0)
+    expect(result.output).toContain("403")
+    expect(result.output).toContain("Manage Actions access")
+    expect(result.deletes).toEqual([])
+  })
+
+  it("refuses a non-version delete id before any DELETE", () => {
+    const versions = Array.from({ length: 10 }, (_, index) =>
+      retentionVersion(
+        300 + index,
+        retentionDate(index + 1),
+        [retentionSha(300 + index)]
+      )
+    )
+    versions.push(
+      retentionVersion(
+        "12/../../packages/container/hay2010website",
+        retentionDate(0),
+        [retentionSha(999)]
+      )
+    )
+
+    const result = runRetentionScript(versions, { args: ["--dry-run"] })
+
+    expect(result.status, result.output).not.toBe(0)
+    expect(result.output).toContain("positive integer")
+    expect(result.deletes).toEqual([])
+  })
+
+  it("fails its own guard on mutated workflow and script fixtures", () => {
+    const workflow = retentionWorkflow()
+    const script = retentionScript()
+    expect(retentionViolations(workflow, script)).toEqual([])
+
+    const mutations: Array<{
+      label: string
+      mutate: (copy: RetentionWorkflow) => void
+      expected: RegExp
+    }> = [
+      {
+        label: "schedule removed",
+        mutate: (copy) => {
+          if (copy.on) delete copy.on.schedule
+        },
+        expected: /schedule trigger/i,
+      },
+      {
+        label: "dispatch removed",
+        mutate: (copy) => {
+          if (copy.on) delete copy.on.workflow_dispatch
+        },
+        expected: /workflow_dispatch trigger/i,
+      },
+      {
+        label: "keep count lowered",
+        mutate: (copy) => {
+          copy.env = { ...copy.env, KEEP: "9" }
+        },
+        expected: /at least 10|keep count/i,
+      },
+      {
+        label: "manual dry-run disabled",
+        mutate: (copy) => {
+          const input = copy.on?.workflow_dispatch?.inputs?.dry_run
+          if (input) input.default = false
+        },
+        expected: /default to dry-run/i,
+      },
+      {
+        label: "scheduled run made dry",
+        mutate: (copy) => {
+          const step = copy.jobs?.retention?.steps?.find(
+            (candidate) => candidate.env?.DRY_RUN
+          )
+          if (step?.env) step.env.DRY_RUN = "true"
+        },
+        expected: /scheduled run must delete/i,
+      },
+      {
+        label: "daily cron",
+        mutate: (copy) => {
+          const schedule = copy.on?.schedule?.[0]
+          if (schedule) schedule.cron = "43 4 * * *"
+        },
+        expected: /weekly/i,
+      },
+      {
+        label: "package name changed",
+        mutate: (copy) => {
+          copy.env = { ...copy.env, PACKAGE: "hay2010Website" }
+        },
+        expected: /hay2010website|lowercase/i,
+      },
+      {
+        label: "packages permission lowered",
+        mutate: (copy) => {
+          copy.permissions = { ...copy.permissions, packages: "read" }
+        },
+        expected: /packages: write/i,
+      },
+      {
+        label: "package-level delete added",
+        mutate: (copy) => {
+          copy.jobs?.retention?.steps?.push({
+            name: "bad delete",
+            run: 'gh api --method DELETE "users/o/packages/container/hay2010website"',
+          })
+        },
+        expected: /never the package/i,
+      },
+    ]
+
+    for (const { label, mutate, expected } of mutations) {
+      const copy = structuredClone(workflow)
+      mutate(copy)
+      const violations = retentionViolations(copy, script)
+      expect(
+        violations.length,
+        `${label}: the guard must fail on a mutated workflow`
+      ).toBeGreaterThan(0)
+      expect(
+        violations.join("\n"),
+        `${label}: the guard must name the failure`
+      ).toMatch(expected)
+    }
+
+    const loweredKeep = script.replace("MIN_KEEP=10", "MIN_KEEP=9")
+    expect(loweredKeep).not.toBe(script)
+    expect(
+      retentionViolations(workflow, loweredKeep).join("\n"),
+      "a mutated script must fail the guard"
+    ).toMatch(/refuse a keep count below 10/i)
+
+    const packageDelete = script.replace(
+      'if gh api --method DELETE "$url"',
+      'if gh api --method DELETE "users/o/packages/container/hay2010website"'
+    )
+    expect(packageDelete).not.toBe(script)
+    expect(
+      retentionViolations(workflow, packageDelete).join("\n"),
+      "a package-level delete must fail the guard"
+    ).toMatch(/never the package/i)
   })
 })
