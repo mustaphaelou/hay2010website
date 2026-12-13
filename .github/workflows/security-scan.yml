@@ -1,0 +1,199 @@
+# Scheduled image and posture scan (ticket #124, spec #104).
+#
+# Two reports, neither of them a merge gate:
+#
+#   image-scan — resolve a commit sha to the immutable GHCR digest
+#                (`docker buildx imagetools inspect`), then run Trivy against
+#                `ghcr.io/<repo>@sha256:<digest>` with HIGH,CRITICAL findings.
+#                `exit-code: "0"` keeps the job green while the window is open.
+#   scorecard  — OpenSSF Scorecard for the repository, published to
+#                api.scorecard.dev and uploaded as SARIF. Scores never fail CI.
+#
+# Report-only window: 30 days from 2026-12-13, ending **2027-01-12**. After
+# that date a separate change flips Trivy to block on HIGH/CRITICAL findings
+# that have an available fix (spec #104). This workflow is deliberately not
+# triggered by `push` or `pull_request` and `ci.yml` never references it, so it
+# cannot satisfy a required check today.
+#
+# The first real scan cannot run until `image` in ci.yml has pushed an image for
+# the chosen commit: this workflow fails at the digest step with the registry
+# error. That is the expected bootstrap state, not a defect. The same applies
+# to a `main` HEAD whose image job is red — the scan names the missing tag
+# instead of scanning a stale one.
+#
+# Scorecard v2 restrictions honoured below: no top-level env or defaults, no
+# workflow-level write permission, and `id-token: write` only on the Scorecard
+# job. Its job may contain only checkout, scorecard-action, upload-sarif and
+# upload-artifact, and declares no env, services or container.
+
+name: Security scan
+
+on:
+  schedule:
+    # Weekly, Monday 04:17 UTC: after the Monday deploy window and clear of the
+    # backup watchdog at 03:17.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Full 40-character commit sha to scan. Defaults to the current main HEAD."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  image-scan:
+    name: Trivy image scan (report-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # The GitHub-hosted runner ships buildx, but pinning setup-buildx keeps
+      # `docker buildx imagetools inspect` available regardless of runner image.
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR (read-only)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The pushed tag is mutable in principle and the image job owns it; the
+      # scan target is the digest it resolves to right now. Resolving through
+      # the registry (not a local `docker pull`) works for the linux/arm64
+      # artefact from an amd64 runner.
+      - name: Resolve the commit sha and its immutable digest
+        id: image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_IMAGE_TAG: ${{ github.event.inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_IMAGE_TAG:-}"
+          if [ -z "$tag" ]; then
+            # Default target: what is on main right now, not this workflow's sha
+            # (a schedule run checks out the default branch, a dispatch may not).
+            tag="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          fi
+          if ! [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::image_tag must be a full 40-character commit sha (got '${tag}')"
+            exit 1
+          fi
+          repository="$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          image="ghcr.io/${repository}:${tag}"
+          digest="$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -r '.digest')"
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::could not resolve ${image} to a sha256 digest (got '${digest}'); has the image job pushed this commit?"
+            exit 1
+          fi
+          scan_ref="ghcr.io/${repository}@${digest}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "scan_ref=${scan_ref}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image scan target"
+            echo ""
+            echo "- Commit: \`${tag}\`"
+            echo "- Digest: \`${digest}\`"
+            echo "- Reference: \`${scan_ref}\`"
+            echo "- Report-only window ends: 2027-01-12"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Human-readable report for the artifact. Report-only: findings never
+      # change the exit code while the window is open.
+      - name: Trivy report (table artifact)
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          # ci.yml publishes the linux/arm64 manifest only (possibly wrapped in
+          # an attestation index). Trivy otherwise resolves the runner's
+          # platform (linux/amd64) and rejects the index's only child.
+          TRIVY_PLATFORM: linux/arm64
+        with:
+          scan-type: image
+          image-ref: ${{ steps.image.outputs.scan_ref }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: "false"
+          exit-code: "0"
+          format: table
+          output: trivy-image.txt
+
+      # SARIF for the code-scanning dashboard. Same digest, same severity
+      # filter; still report-only.
+      - name: Trivy report (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/arm64
+        with:
+          scan-type: image
+          image-ref: ${{ steps.image.outputs.scan_ref }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: "false"
+          exit-code: "0"
+          format: sarif
+          output: trivy-image.sarif
+          limit-severities-for-sarif: "true"
+
+      - name: Upload Trivy SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+
+      - name: Upload the Trivy report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-image-${{ github.run_id }}
+          path: |
+            trivy-image.txt
+            trivy-image.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+  scorecard:
+    name: OpenSSF Scorecard (report-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Scorecard only supports the default branch; a dispatch from a ticket
+    # branch should not publish a branch result.
+    if: github.event.repository.default_branch == github.ref_name
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard and publish the result
+        uses: ossf/scorecard-action@v2.6.0
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Upload Scorecard SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: scorecard.sarif
+          category: scorecard
+
+      - name: Keep the Scorecard result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scorecard-${{ github.run_id }}
+          path: scorecard.sarif
+          if-no-files-found: warn
+          retention-days: 30

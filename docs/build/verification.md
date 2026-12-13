@@ -426,10 +426,15 @@ browser measurements and the red run on the old code.
 - the Référentiel éditorial and ADR-0002 are tracked in the repository;
 - the three retired CDC records explicitly name ADR-0002 as the superseding
   authority (a literal reference, not merely the word "superseded");
-- every relative Markdown link in active docs resolves (#55).
+- every relative Markdown link in active docs resolves (#55);
+- the runtime and the base images are pinned (#111): `package.json` declares
+  `packageManager` and a bounded `engines`, `.nvmrc` carries the exact Node
+  version resolved from the digest-pinned base image, every external Dockerfile
+  and Compose image reference keeps its tag and adds a `sha256` digest, and both
+  CI jobs read `.nvmrc` instead of a loose major.
 
-These last four are filesystem/documentation guards; #46 added no HTTP or
-runtime assertion.
+These filesystem/documentation guards add no HTTP or runtime assertion; #46
+kept them that way.
 
 ## Gate semantics and why there is a `proxy.ts`
 
@@ -502,7 +507,7 @@ audit is release evidence, not a second gate.
 | `tests/http/robots.test.ts` | #32 production robots rules, staging posture absent in production, sitemap advertised/served |
 | `tests/http/sitemap.test.ts` | #32 exact published sitemap set, canonical 200 per entry, gated-URL guards, no fake `lastmod` |
 | `tests/http/legacy-urls.test.ts` | #32 table-driven 301/410/case/query/trailing-slash legacy WordPress map, no gated target, `/api`/`/admin` untouched |
-| `tests/architecture.test.ts` | seam/layout/legal-ownership guards: no direct CMS import, no root `app/layout.tsx`, exactly six rubrique pages through the module with every other page explicitly gated, one copy-rule definition, legal copy code-owned; documentation integrity guards (#46/#55): one root glossary with canonical labels, tracked Référentiel + ADR-0002, explicit ADR-0002 supersession on retired CDC records, relative Markdown links resolve |
+| `tests/architecture.test.ts` | seam/layout/legal-ownership guards: no direct CMS import, no root `app/layout.tsx`, exactly six rubrique pages through the module with every other page explicitly gated, one copy-rule definition, legal copy code-owned; documentation integrity guards (#46/#55): one root glossary with canonical labels, tracked Référentiel + ADR-0002, explicit ADR-0002 supersession on retired CDC records, relative Markdown links resolve; runtime/base-image pinning (#111): exact `packageManager`/`engines`/`.nvmrc`, digest-pinned Dockerfile and Compose images, CI reads `.nvmrc` |
 | `scripts/generate-og-card.mjs` | #32 regenerates the committed typographic 1200×630 Open Graph card |
 
 ## Extending it (later tickets)

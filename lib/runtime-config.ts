@@ -26,6 +26,14 @@
  * server never sees `NEXT_PHASE` and fails closed. That `NEXT_PHASE` rule lives
  * here, not in the content seam or the Payload config — and it deliberately
  * never substitutes one content source for another (#80).
+ *
+ * Secret floor (#109): a running CMS deployment additionally needs a
+ * `PAYLOAD_SECRET` that is long *and* varied enough to sign sessions. The rule
+ * is two documented counts — at least 32 characters drawn from at least 12
+ * different characters — not an entropy estimator: it rejects `"a".repeat(32)`
+ * and a 32-character digit sequence, while accepting generated base64/hex
+ * secrets and the harness placeholders. Like the database and the origin, the
+ * check is runtime-only, so `next build` still visits with no secret at all.
  */
 
 /** A read-only environment record; `process.env` satisfies it. */
@@ -53,11 +61,18 @@ export type RuntimeEnvVar =
   | "S3_ACCESS_KEY_ID"
   | "S3_SECRET_ACCESS_KEY"
   | "S3_PUBLIC_URL"
+  | "HSTS_MAX_AGE"
+  | "HSTS_INCLUDE_SUBDOMAINS"
   | "PORTFOLIO_HOMEPAGE"
   | "NEXT_PHASE"
 
 export type RuntimeConfigIssueCode =
-  "missing" | "invalid_enum" | "invalid_url" | "invalid_database_url"
+  | "missing"
+  | "invalid_enum"
+  | "invalid_url"
+  | "invalid_database_url"
+  | "weak_secret"
+  | "invalid_number"
 
 /**
  * One validation issue. `message` is static rule text: it never interpolates
@@ -119,6 +134,11 @@ export interface RuntimeConfig {
    */
   readonly portfolioHomepage: boolean
   readonly storage: ObjectStorageConfig
+  /** HSTS posture: five minutes by default, one year + subdomains on ramp. */
+  readonly hsts: {
+    readonly maxAge: number
+    readonly includeSubDomains: boolean
+  }
 }
 
 /**
@@ -167,6 +187,15 @@ const FALLBACK_ORIGIN = "https://hay2010.ma"
 const BUILD_PHASE = "phase-production-build"
 /** The only accepted database schemes (validated, never parsed further). */
 const POSTGRES_URL = /^postgres(?:ql)?:\/\//i
+/**
+ * The runtime signing-secret floor (#109). Both counts are deliberately
+ * documented contract values, not tuned constants: length alone accepts
+ * `"a".repeat(32)` and `"12345678901234567890123456789012"`, and a
+ * distinct-character floor rejects both without rejecting a generated
+ * base64/hex secret (which carries far more than 12 distinct characters).
+ */
+const MIN_SECRET_LENGTH = 32
+const MIN_SECRET_DISTINCT_CHARACTERS = 12
 /** Phase 1 code floor: flipping `FORMS_ENABLED` alone never enables forms. */
 const FORMS_IMPLEMENTED_IN_P1 = false
 
@@ -188,6 +217,10 @@ function message(
       return `${variable} must be a valid http:// or https:// URL.`
     case "invalid_database_url":
       return "DATABASE_URL must use a postgres:// or postgresql:// scheme."
+    case "weak_secret":
+      return "PAYLOAD_SECRET must be at least 32 characters long and use at least 12 different characters."
+    case "invalid_number":
+      return `${variable} must be a positive integer.`
     case "missing":
       return variable.startsWith("S3_")
         ? `${variable} is required when S3_BUCKET is set.`
@@ -200,6 +233,14 @@ function issue(
   code: RuntimeConfigIssueCode
 ): RuntimeConfigIssue {
   return { variable, code, message: message(variable, code) }
+}
+
+/** Is this value long and varied enough to sign a running CMS's sessions? */
+function isStrongPayloadSecret(secret: string): boolean {
+  return (
+    secret.length >= MIN_SECRET_LENGTH &&
+    new Set(secret).size >= MIN_SECRET_DISTINCT_CHARACTERS
+  )
 }
 
 /** A parsed HTTP(S) URL, or `undefined` when the value is not one. */
@@ -289,8 +330,12 @@ export function inspectRuntimeConfig(
   }
 
   const payloadSecret = nonBlank(env, "PAYLOAD_SECRET") ?? null
-  if (runtimeCms && payloadSecret === null) {
-    issues.push(issue("PAYLOAD_SECRET", "missing"))
+  if (runtimeCms) {
+    if (payloadSecret === null) {
+      issues.push(issue("PAYLOAD_SECRET", "missing"))
+    } else if (!isStrongPayloadSecret(payloadSecret)) {
+      issues.push(issue("PAYLOAD_SECRET", "weak_secret"))
+    }
   }
 
   const serverUrlValue = nonBlank(env, "NEXT_PUBLIC_SERVER_URL")
@@ -314,6 +359,21 @@ export function inspectRuntimeConfig(
       : databaseIsPostgres
         ? { status: "configured", url: databaseUrl }
         : { status: "invalid", url: null }
+
+  // HSTS posture (spec #104): five minutes by default; the intentional ramp is
+  // `HSTS_MAX_AGE=31536000` plus `HSTS_INCLUDE_SUBDOMAINS=true`. An invalid
+  // number fails the contract instead of silently serving something unexpected.
+  const hstsMaxAgeValue = nonBlank(env, "HSTS_MAX_AGE")
+  let hstsMaxAge = 300
+  if (hstsMaxAgeValue !== undefined) {
+    if (!/^\d+$/.test(hstsMaxAgeValue) || Number(hstsMaxAgeValue) <= 0) {
+      issues.push(issue("HSTS_MAX_AGE", "invalid_number"))
+    } else {
+      hstsMaxAge = Number(hstsMaxAgeValue)
+    }
+  }
+  const hstsIncludeSubDomains =
+    nonBlank(env, "HSTS_INCLUDE_SUBDOMAINS")?.toLowerCase() === "true"
 
   /**
    * Object storage is all-or-nothing: a blank `S3_BUCKET` disables it (and its
@@ -384,6 +444,10 @@ export function inspectRuntimeConfig(
     content: { mode: requestedSource, scenario },
     portfolioHomepage,
     storage,
+    hsts: {
+      maxAge: hstsMaxAge,
+      includeSubDomains: hstsIncludeSubDomains,
+    },
   }
 
   const operational = {

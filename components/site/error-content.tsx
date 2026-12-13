@@ -1,0 +1,53 @@
+"use client"
+
+import Link from "next/link"
+
+import { Button } from "@/components/ui/button"
+import { ERROR_MESSAGE, ERROR_TITLE } from "@/lib/site/site"
+
+/**
+ * The 500 body shared by both error boundaries (#110):
+ *
+ * - `app/(frontend)/error.tsx` renders it inside the normal site layout when a
+ *   page or nested segment fails at render time;
+ * - `app/global-error.tsx` renders it as its own document when a root layout
+ *   itself fails (the app has no `app/layout.tsx`).
+ *
+ * The component receives a recovery callback, never the error. The error's
+ * message, stack, digest and request data must not reach a document: a server
+ * error can contain a cookie, a query string, an email address or a token. The
+ * copy is code-owned French interface text, so a CMS failure cannot also remove
+ * the page that explains it.
+ *
+ * `<title>` and the `noindex` robots directive are React document metadata: a
+ * client boundary cannot export `metadata`.
+ */
+export function ErrorContent({ retry }: { readonly retry: () => void }) {
+  return (
+    <>
+      <title>{`${ERROR_TITLE} — HAY2010`}</title>
+      <meta name="robots" content="noindex, nofollow" />
+
+      <section className="mx-auto max-w-page px-gutter py-section">
+        <p className="text-label text-copper uppercase">Erreur 500</p>
+        <h1 className="mbs-4 text-title text-ink">{ERROR_TITLE}</h1>
+        <p className="mbs-6 max-w-[52ch] text-copy text-body">
+          {ERROR_MESSAGE}
+        </p>
+
+        <div className="mbs-12 flex flex-wrap items-center gap-x-6 gap-y-4">
+          <Button type="button" onClick={retry}>
+            Réessayer
+          </Button>
+          <Button
+            render={<Link href="/" />}
+            nativeButton={false}
+            variant="outline"
+          >
+            Retour à l’accueil
+          </Button>
+        </div>
+      </section>
+    </>
+  )
+}

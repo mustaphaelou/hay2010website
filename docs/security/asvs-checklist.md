@@ -1,0 +1,199 @@
+# ASVS checklist — HAY2010 Phase 1
+
+**Status:** adopted 2026-12-13 (ticket #106). **Standard:** OWASP Application
+Security Verification Standard (ASVS) 5.0.0 — Level 1 across the application,
+plus the six Level 2 controls named in the [security program](security-program.md).
+**This is not a certification and not a claim that every ASVS requirement is
+met.** It is the control set HAY2010 chose to verify, with the evidence path
+for each one.
+
+**How to read a status**
+
+| Status | Meaning |
+|---|---|
+| **Met** | The control is implemented and has a reproducible evidence path in this repository (a test, a code assertion, or a recorded run). The HTTP and CMS suites are the acceptance suites the gate aggregates (`CI required`, enforced by the `Protect main` ruleset, #117); this checklist does not re-run them on every edit. |
+| **Partial** | The control exists for part of the surface, or the evidence covers only part of it. The gap is named in the row. |
+| **Planned** | Agreed, with the ticket that will implement it. No claim today. |
+| **Manual** | Verified by a dated human check because no repository test can see it. The evidence lives in the private store; the checklist records the date and result. |
+| **N/A** | The surface does not exist (for example, public form input while the contact form is deferred). |
+| **Open** | A legal/launch item with no technical control and no completed evidence. |
+
+The status column describes the repository on **2026-12-13**. A ticket that
+lands after this date must update its row with the evidence that actually ran;
+see [security-program.md](security-program.md) §10.
+
+---
+
+## 1. Scope decisions
+
+The checklist is the applicable control set, not a transcription of all 70
+ASVS Level 1 requirements. The following chapters are not represented by a
+dedicated row, for the stated reason:
+
+| ASVS chapter | Decision | Why |
+|---|---|---|
+| **V4 — API and Web Service** | Reviewed, not separately assessed | The only API is Payload's admin REST/GraphQL surface, behind authentication. Its authorization and session behaviour are covered by ACC-1–ACC-4 and SESS-1–SESS-3. There is no public API. |
+| **V5 — File Handling** | Reviewed, not separately assessed | Media upload is an admin-only, rights-gated surface; the public site serves static derivatives. The withdrawal and metadata controls are covered by ADR-0004 and the CMS media tests, not re-opened here. |
+| **V9 — Self-contained Tokens** | Framework-managed | Payload issues and verifies the session JWT; the application does not implement a token format. Session controls are in SESS-1–SESS-3. |
+| **V10 — OAuth and OIDC** | N/A | No OAuth/OIDC provider or client is used. Cloudflare Access is an edge policy, not an application OIDC integration. |
+| **V11 — Cryptography** | Platform-delegated | No custom cryptography. TLS is terminated by Cloudflare/Caddy; Payload hashes passwords; Node provides the CSPRNG. The relevant transport control is HDR-4. |
+| **V13 — Configuration** | Partly covered | Deployment and secret handling are covered by the ops documents and by the planned #109/#111/#112. Full Level 1 configuration hardening is not claimed. |
+| **V14 — Data Protection** | Partly covered | Phase 1 has no public account and no visitor store. Media rights are ADR-0004's; the contact form is deferred. Public data protection is covered by INP-1 and OUT-1. |
+| **V15 — Secure Coding and Architecture** | Review practice + CodeQL | Code review is the existing practice; CodeQL default setup is configured (#113). There is no separate architecture control to assert here. |
+| **V17 — WebRTC** | N/A | Not used. |
+
+If a future release adds a public API, file upload, OAuth flow or WebRTC
+surface, this section is the first thing to reopen.
+
+---
+
+## 2. The six Level 2 controls
+
+| # | Level 2 control | Checklist row(s) | ASVS 5.0.0 | Status |
+|---|---|---|---|---|
+| **L2-1** | Authentication — a second factor in front of the back office | AUTH-4 | V6.3.3 | **Manual** — Phase 1 launch gate; no dated Access evidence yet |
+| **L2-2** | Session management — bounded, secure session | SESS-2 | V7.3.2, V3.3.2, V3.3.4 | **Met #109** |
+| **L2-3** | Access control — field-level authorization | ACC-3 | V8.2.3 | **Met** |
+| **L2-4** | Input validation — related-data consistency | INP-3 | V2.2.3 | **Met** (publication path); form N/A |
+| **L2-5** | Security headers — CSP, frame protection, nosniff, referrer policy | HDR-2, HDR-3 | V3.4.3, V3.4.4, V3.4.5, V3.4.6 | **Met #107/#108** (CSP report-only) |
+| **L2-6** | Logging and error handling — generic errors, useful logs | ERR-1, ERR-2 | V16.5.1, V16.2.5, V16.3.4 | **Met #110** |
+
+---
+
+## 3. Controls
+
+### 3.1 Authentication
+
+| ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
+|---|---|---|---|---|---|
+| **AUTH-1** | No default or shared accounts exist in a non-local database; the seeded `.test` accounts are deactivated or deleted outside local development. | V6.3.2 | L1 | **Manual** | [`docs/ops/runbook.md`](../ops/runbook.md) §3 documents the seeded `.test` accounts and requires deactivating/deleting them on any non-local database. No dated record yet. |
+| **AUTH-2** | There is no public registration; the first-user bootstrap is the only account-creation path and is closed once a user exists. | — (program control) | L1-support | **Manual** | [`collections/Users.ts`](../../collections/Users.ts) documents "No public sign-up"; the bootstrap path is in [`docs/ops/runbook.md`](../ops/runbook.md) §3. Operator check: `POST /api/users/first-register` is refused once a user exists. No dated record yet. |
+| **AUTH-3** | A staff account locks after five failed logins for ten minutes. | V6.3.1 | L1 | **Met #109** | `collections/Users.ts` sets five attempts and a ten-minute lock; `tests/cms/cms.test.ts` proves it. |
+| **AUTH-4** | A second factor sits in front of the back office (Cloudflare Access), so a stolen password alone is not enough. | V6.3.3 | **L2** | **Manual** | [`docs/ops/external-steps.md`](../ops/external-steps.md) §3 records the Access application as a **verification gap**. The dated proof belongs in [quarterly-checklist.md](quarterly-checklist.md) INF-1. **Phase 1 launch gate.** |
+| **AUTH-5** | The CMS secret is at least 32 characters and passes a simple variety/entropy check; the build may run without it, runtime CMS refuses to start. | — (supports V7.2.2) | L2-support | **Met #109** | `lib/runtime-config.ts` enforces >=32 chars and >=12 distinct chars in runtime CMS; build phase still runs without it; `tests/runtime-config.test.ts`. |
+
+### 3.2 Session management
+
+| ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
+|---|---|---|---|---|---|
+| **SESS-1** | Session tokens are generated and verified by a trusted backend service; they are not static API secrets. | V7.2.1, V7.2.2, V7.2.3 | L1 | **Met** | Payload sessions: [`collections/Users.ts`](../../collections/Users.ts) (`tokenExpiration: 8h`), and the login/`/me` flow in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
+| **SESS-2** | The admin session cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, with an eight-hour absolute lifetime. | V3.3.1 (L1); V3.3.2, V3.3.4, V7.3.2 (**L2**) | L1 + L2 | **Met #109** | Login asserts all four attributes in `tests/cms/cms.test.ts`. |
+| **SESS-3** | Disabling an account ends the sessions already issued; a deleted account can no longer be resolved. | V7.4.1, V7.4.2 | L1 | **Met** | [`collections/Users.ts`](../../collections/Users.ts) `beforeLogin` and `afterChange` clear the server-side sessions; the "deactivated account loses sign-in and its live session" test in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
+| **SESS-4** | A new session is created on authentication rather than reusing a pre-login token. | V7.2.4 | L1 | **Partial** | Payload's login creates a session server-side (the login helper in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts)); there is no dedicated rotation assertion. |
+
+### 3.3 Access control
+
+| ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
+|---|---|---|---|---|---|
+| **ACC-1** | Admin and API routes require an authenticated, active staff session. | V8.2.1 | L1 | **Met** | "Rejects anonymous reads of accounts and anonymous writes" in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
+| **ACC-2** | Anonymous readers see only published documents; drafts, gated domains and non-cleared media are invisible. | V8.2.2 | L1 | **Met** | Same test: the published corpus is returned, gated domains by slug return `[]`, and only cleared media is listed. |
+| **ACC-3** | Role and field-level access: the developer owns accounts and deletion; the owner edits/publishes but cannot delete; the editor is draft-only; `role` and `active` are developer-only fields. | V8.2.3 | **L2** | **Met** | [`access/roles.ts`](../../access/roles.ts) is the capability table; [`collections/Users.ts`](../../collections/Users.ts) marks `role`/`active` with `developerOnlyField`; the role-matrix tests in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts) (owner delete denied, editor draft-only, Logos visible to owner/developer only). |
+| **ACC-4** | Authorization is enforced at the trusted service layer, not by a client-side control. | V8.3.1 | L1 | **Met** | The CMS tests call Payload's REST surface directly, without the admin UI; the access functions in [`access/roles.ts`](../../access/roles.ts) run server-side. |
+| **ACC-5** | Deactivating an account revokes its access, including tokens already issued. | V7.4.2 (supports) | L1 | **Met** | [`collections/Users.ts`](../../collections/Users.ts) `afterChange` clears `sessions`; the deactivation test in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
+
+### 3.4 Input validation and output encoding
+
+| ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
+|---|---|---|---|---|---|
+| **INP-1** | Phase 1 has no public input surface: no form, no submission storage, no file upload. | V2.2.1, V2.2.2 | L1 | **Met (by absence)** | [`tests/http/contact.test.ts`](../../tests/http/contact.test.ts) asserts no `form`, `input`, `textarea` or `select` on `/contact`; the contact form is deferred. |
+| **INP-2** | Admin writes are validated server-side, with required fields and type constraints. | V2.2.1, V2.2.2 | L1 | **Partial** | Payload enforces the field schema; [`tests/cms/schema.test.ts`](../../tests/cms/schema.test.ts) covers the schema and migrations, and the rights tests reject invalid combinations. There is no dedicated "every field rejects bad input" test; the admin is the only writer. |
+| **INP-3** | Related-data rules block publication: an image without recorded rights cannot illustrate a page, a named case study needs its permissions, a testimonial needs its permission and reference. | V2.2.3 | **L2** | **Met** | [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts) "blocks publishing a page whose image rights are pending", the people-release test, and the testimonial/named-client permission tests; [`lib/content/conditioned.ts`](../../lib/content/conditioned.ts) owns the conditioned-element invariants. |
+| **OUT-1** | Content is rendered as text or safely serialized; there is no unchecked HTML interpolation. | V3.2.2 | L1 | **Met** | React text rendering is the default; the only `dangerouslySetInnerHTML` is the JSON-LD serializer in [`components/seo/page-json-ld.tsx`](../../components/seo/page-json-ld.tsx), which escapes `<`, U+2028 and U+2029. [`tests/cms/schema.test.ts`](../../tests/cms/schema.test.ts) also checks the admin preview does not contain `dangerouslySetInnerHTML`. |
+| **OUT-2** | Responses declare their content type and browsers do not sniff it. | V3.2.1, V3.4.4 | L1/L2 | **Met #107** | `X-Content-Type-Options: nosniff` on the five asserted surfaces; `tests/http/security-headers.test.ts`. |
+
+### 3.5 Browser and transport
+
+| ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
+|---|---|---|---|---|---|
+| **HDR-1** | HSTS is sent on every document response, starting at `max-age=300` and ramping to one year with `includeSubDomains`; no `preload`. | V3.4.1 | L1 | **Met #107** | `max-age=300` default; `HSTS_MAX_AGE=31536000` + `HSTS_INCLUDE_SUBDOMAINS=true` serves the one-year stage; no `preload`; `tests/security-headers.test.ts`. |
+| **HDR-2** | The baseline header set is present: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, a minimal `Permissions-Policy`, and frame protection through CSP `frame-ancestors`. | V3.4.4, V3.4.5, V3.4.6 | **L2** | **Met #107** | `lib/security/headers.ts`, applied by `proxy.ts` and `next.config.ts`; asserted on five surfaces. |
+| **HDR-3** | A per-request nonce CSP ships report-only first, then enforced: `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, media host in `img-src`, `connect-src 'self'`. The back office, if it needs a looser policy, gets a written exception. | V3.4.3 | **L2** | **Met (report-only) #108** | Nonce policy on public and admin responses; enforcement waits for the observation window; `tests/http/security-headers.test.ts`. |
+| **HDR-4** | TLS is used on every public host with a publicly trusted certificate; there is no plain-HTTP fallback. | V12.1.1, V12.2.1, V12.2.2 | L1 | **Manual** | [`docs/ops/external-steps.md`](../ops/external-steps.md) §3 specifies Cloudflare TLS Full (strict). No dated check yet; [quarterly-checklist.md](quarterly-checklist.md) INF-1/INF-3 is the evidence path. |
+| **HDR-5** | Responses do not advertise the framework or stack. | V13.4.1 (information leakage) | L1 | **Met** | [`next.config.ts`](../../next.config.ts) sets `poweredByHeader: false`; "does not advertise the framework on the public site" in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
+
+### 3.6 Logging and error handling
+
+| ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
+|---|---|---|---|---|---|
+| **ERR-1** | An unexpected server error returns a stable, internals-free page — no stack trace, no framework detail. | V16.5.1 | **L2** | **Met #110** | `app/global-error.tsx` / `app/(frontend)/error.tsx`; forced-error observation in `docs/security/evidence/error-boundary.md`. |
+| **ERR-2** | Each handled failure emits one JSON log object with route, status and error class only — never message bodies, e-mails, tokens or personal data. | V16.2.5, V16.3.4 | **L2** | **Met #110** | `instrumentation.ts` + `lib/observability/request-error-log.ts`; `tests/error-logging.test.ts`. |
+| **ERR-3** | The 404 document is stable, has no internals, and keeps its status. | V16.5.1 (support) | L2-support | **Met** | [`tests/http/not-found.test.ts`](../../tests/http/not-found.test.ts) and [`app/global-not-found.tsx`](../../app/global-not-found.tsx); the routed `app/(frontend)/not-found.tsx` serves the same document. |
+
+### 3.7 Release and supply chain
+
+These are program controls rather than application-level ASVS requirements;
+they exist because a control that cannot fail is documentation.
+
+| ID | Control | ASVS / basis | Status | Evidence |
+|---|---|---|---|---|
+| **GATE-1** | One required check, named `CI required`, aggregates verification and CMS acceptance, runs even when a dependency fails, and accepts `skipped` as a pass. | Program (spec #104) | **Met** — job #115, enforcement #117 | The job is `.github/workflows/ci.yml` job `required` (name `CI required`, `always()`, accepts `skipped`); the `Protect main` ruleset (id `29416178`) requires it on an up-to-date branch. API state, probe refusals and the failing-pull-request observation: [2026-12-13-main-ruleset.md](evidence/2026-12-13-main-ruleset.md). The pull request that adds both was blocked while a check failed and is mergeable when the check passes. |
+| **GATE-2** | Documentation-only pull requests skip the heavy jobs without leaving a required check pending. | Program | **Met #116** | Job-level `changes` detection; `tests/architecture.test.ts`. |
+| **GATE-3** | A push to `main` never cancels a deploy; deploy and rollback share one queue and are the only writers of the Coolify tag. | Program | **Met #118** | PR-only cancellation; shared `deploy-staging` queue; `tests/architecture.test.ts`. |
+| **GATE-4** | A deploy succeeds only when `/api/health.version` equals the commit being deployed. | Program | **Met #119** | `scripts/assert-deployed-version.mjs` + `tests/deploy-version.test.ts`. |
+| **GATE-5** | An unconfigured deploy reports `skipped`, not success; the watchdog fails after its deadline. | Program | **Met #120** | `deploy-config` job + `scripts/check-backup-config-deadline.mjs`; `tests/backup-watchdog.test.ts`. |
+| **DEP-1** | `npm audit --omit=dev` blocks high/critical advisories only when the package is runtime-reachable; build-only exceptions need a valid, unexpired waiver. | Program (spec #104) | **Met #122/#123** | The seven-field register, validator and runtime-reachability audit gate run in `CI required`; seven dated waivers cover the build-only roots. |
+| **DEP-2** | Secret scanning and push protection are on; gitleaks covers non-provider patterns in the required check. | Program | **Met #113/#123** | Secret scanning and push protection are enabled; gitleaks runs in its own `secrets` job inside `CI required`, with a self-test proving the custom rule fails on a synthetic token. |
+| **DEP-3** | CodeQL runs on pull requests and weekly. | Program | **Met** | [2026-12-13-repository-automation.md](evidence/2026-12-13-repository-automation.md) records default setup configured, the setup run successful and the first analysis uploaded; the first analysis reported 6 results, whose triage is separate work. |
+| **DEP-4** | Dependabot opens grouped weekly updates; auto-merge only for development dependencies and GitHub Actions. | Program | **Met #121** | `.github/dependabot.yml` + classifier; `tests/dependabot-automerge.test.ts`. |
+| **BLD-1** | Node and npm are pinned; base images are referenced by digest. | Program | **Met #111** | `packageManager`/`engines`, `.nvmrc`, digest-pinned Dockerfile/compose; `tests/architecture.test.ts`. |
+| **CNT-1** | The container runs as non-root, drops capabilities, sets `no-new-privileges`, and has CPU/memory limits. | Program | **Met #112** | The Dockerfile runs a non-root user; compose sets `cap_drop: [ALL]`, `no-new-privileges`, CPU/memory limits for web and migrator. A read-only root filesystem remains deferred until tested on staging. |
+| **IMG-1** | Trivy scans the pushed image by digest and Scorecard runs weekly, report-only for 30 days, then blocking on high/critical with an available fix. | Program | **Met #124 (configured)** | `security-scan.yml`; first run pending a published image; report-only until 2027-01-12. |
+| **IMG-2** | Each image carries an SBOM and an artifact attestation that verifies against its digest. | Program | **Met #125** | [2026-12-13-image-attestation.md](evidence/2026-12-13-image-attestation.md): 3,845-entry SPDX SBOM and `gh attestation verify` passed against `sha256:1c83099e…`. |
+| **IMG-3** | GHCR keeps at least ten image versions so rollback targets survive. | Program | **Met #126 (configured)** | `registry-retention.yml` + `scripts/prune-ghcr-versions.sh`; first run pending a published image. |
+
+### 3.8 Infrastructure, backup and legal (manual)
+
+| ID | Control | Basis | Status | Evidence |
+|---|---|---|---|---|
+| **INF-1** | Cloudflare Access covers the back office; only authorised people and the CI service token can reach it; the login is tested from an unauthenticated client. | L2-1 / V6.3.3 | **Manual** | [quarterly-checklist.md](quarterly-checklist.md) INF-1; no completed quarter yet. |
+| **INF-2** | WAF and rate-limit rules are reviewed; the contact-form rule stays unarmed while the form is deferred. | Program | **Manual** | Checklist INF-2; no completed quarter yet. |
+| **INF-3** | Coolify has two-factor enabled for every account and the dashboard is not publicly exposed. | Program | **Manual** | Checklist INF-3; no completed quarter yet. |
+| **INF-4** | SSH is key-only; the firewall exposes only the required ports; unattended updates are on. | Program | **Manual** | Checklist INF-4; [`docs/ops/external-steps.md`](../ops/external-steps.md) §2. |
+| **INF-5** | R2 tokens are scoped: the media token to `hay2010`, the backup token read-only to `hay2010-backups`; no account-wide token. | Program | **Manual** | Checklist INF-5; [`docs/ops/external-steps.md`](../ops/external-steps.md) §4. |
+| **INF-6** | Container options in Coolify match the repository compose file: non-root, no privileged mode, limits, health check, no auto-migrations. | Program | **Manual** | Checklist INF-6; [`docs/ops/deploy.md`](../ops/deploy.md) §5. |
+| **BKP-1** | A nightly dump reaches R2 and a restore into a scratch database is rehearsed quarterly. | Program / operations | **Partial** | [`docs/ops/runbook.md`](../ops/runbook.md) §5 records the 2026-11-26 local rehearsal; the real R2 bucket and a Postgres 17 restore remain verification gaps in [`docs/ops/external-steps.md`](../ops/external-steps.md) §4. |
+| **LEG-1** | CNDP F-211, F-113 and F-118, the privacy policy and the rights contact are tracked as launch items owned by HAY2010. | Legal | **Open** | [`docs/legal/cndp-filings-launch-compliance.md`](../legal/cndp-filings-launch-compliance.md) records all three filings as not filed on 2026-11-09; re-check before launch. |
+
+---
+
+## 4. Reproduction commands
+
+These are the commands the evidence paths assume. They are not a new gate;
+`CI required` is the gate, and the `Protect main` ruleset enforces it (#117,
+GATE-1).
+
+```bash
+npm run typecheck
+npm run lint
+TEST_HTTP_PORT=3106 npm test        # builds and serves the production app
+npm run test:cms                   # disposable Postgres + CMS build + parity + tests
+npm run check:ops                  # OPS_CHECK_PORT=3406
+```
+
+The HTTP suite observes served documents and headers; the CMS suite logs in the
+three roles and exercises the admin REST surface. Neither suite is a substitute
+for the manual dashboard evidence in §3.8.
+
+---
+
+## 5. Open gaps this checklist makes visible
+
+These are not hidden in a ticket queue; they are the rows that are **not** green
+and have no implementation ticket, or are manual with no dated record yet:
+
+1. **AUTH-2 / AUTH-4 / INF-1** — the Access proof and the first-user bootstrap
+   check are manual and undated. Access is a Phase 1 launch gate.
+2. **INP-2** — admin field validation is framework-provided but not covered by
+   a dedicated rejection test. This is acceptable while the admin is the only
+   writer; it must be revisited if a public write surface is added.
+3. **SESS-4** — session rotation on login relies on Payload behaviour and has
+   no dedicated assertion. #109 should add it while it is touching the session.
+4. **HDR-4 / INF-2–6 / BKP-1** — external evidence is pending. The quarterly
+   checklist is the place to close them.
+5. **LEG-1** — the legal launch list is HAY2010's, not the repository's. A green
+   CI run must never be read as a filing.
+
+The first CodeQL analysis reported 6 results. That is a finding to triage, not
+a failure of DEP-3: the control is that the scanner runs, not that it is
+silent. Do not describe the repository as "clean" until the results are triaged
+and either fixed or waived by the owning ticket.

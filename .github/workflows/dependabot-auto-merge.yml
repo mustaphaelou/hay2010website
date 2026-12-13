@@ -1,0 +1,87 @@
+# Dependabot auto-merge (#121).
+#
+# Only development dependencies and GitHub Actions updates are eligible. The
+# decision is made by scripts/dependabot-automerge.mjs from the actual changed
+# files and package.json sections, so a grouped PR that mixes a production
+# package into a development group stays manual. Payload and Next/React are
+# explicitly manual even when they appear as a dev dependency.
+#
+# Every Dependabot PR gets the `merge-or-waive-7d` label: the queue is reviewed
+# or waived within seven days. Auto-merge waits for the required `CI required`
+# check through the main ruleset; it never bypasses the gate.
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Decide and enable auto-merge
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Ensure the seven-day label exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create merge-or-waive-7d \
+            --color FBCA04 \
+            --description "Dependabot PR must be merged or waived within 7 days" \
+            --force
+          gh pr edit "${{ github.event.pull_request.number }}" \
+            --add-label merge-or-waive-7d
+
+      - name: Classify the update
+        id: classify
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "${BASE_REF}" --depth=1
+          merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)"
+          git show "${merge_base}:package.json" > /tmp/base-package.json
+          cp package.json /tmp/head-package.json
+          gh pr diff "${PR}" --name-only > /tmp/changed-files.txt
+          node scripts/dependabot-automerge.mjs \
+            --files /tmp/changed-files.txt \
+            --base-package /tmp/base-package.json \
+            --head-package /tmp/head-package.json | tee /tmp/decision.txt
+          eligibility="$(grep '^eligible=' /tmp/decision.txt | cut -d= -f2)"
+          echo "eligible=${eligibility}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Dependabot auto-merge"
+            echo ""
+            echo '```'
+            cat /tmp/decision.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enable auto-merge for an eligible update
+        if: steps.classify.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr merge "${PR}" --auto --squash
+
+      - name: Record that a human owns the decision
+        if: steps.classify.outputs.eligible != 'true'
+        run: |
+          echo "::notice::This Dependabot PR is not auto-merge eligible; review or waive it within seven days (label merge-or-waive-7d)."
