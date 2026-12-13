@@ -16,6 +16,13 @@ import {
 /** The public production apex: the documented fallback for previews/local work. */
 const FALLBACK_ORIGIN = "https://hay2010.ma"
 
+/**
+ * A signing secret that satisfies the runtime floor (#109): at least 32
+ * characters drawn from at least 12 different characters. Tests that only need
+ * a valid CMS environment share it; the strength matrix asserts the rule.
+ */
+const VALID_SECRET = "runtime-config-unit-secret-4f8a1c0d9e2b7"
+
 describe("fixture-mode defaults", () => {
   it("resolves an empty environment to the documented fixture defaults", () => {
     const config = readRuntimeConfig({})
@@ -35,7 +42,30 @@ describe("fixture-mode defaults", () => {
       },
       portfolioHomepage: false,
       storage: { enabled: false },
+      hsts: { maxAge: 300, includeSubDomains: false },
     })
+  })
+
+  it("reads the HSTS ramp from the environment, failing safe on invalid input", () => {
+    expect(readRuntimeConfig({}).hsts).toEqual({
+      maxAge: 300,
+      includeSubDomains: false,
+    })
+    expect(
+      readRuntimeConfig({
+        HSTS_MAX_AGE: "31536000",
+        HSTS_INCLUDE_SUBDOMAINS: "true",
+      }).hsts
+    ).toEqual({ maxAge: 31536000, includeSubDomains: true })
+    expect(
+      inspectRuntimeConfig({ HSTS_MAX_AGE: "soon" }).issues
+    ).toEqual([
+      {
+        variable: "HSTS_MAX_AGE",
+        code: "invalid_number",
+        message: "HSTS_MAX_AGE must be a positive integer.",
+      },
+    ])
   })
 
   it("trims values and treats whitespace-only values as unset", () => {
@@ -257,7 +287,7 @@ describe("runtime CMS validation", () => {
     const config = readRuntimeConfig({
       CONTENT_SOURCE: " cms ",
       DATABASE_URL: "  postgresql://user:pass@db.internal:5432/hay2010  ",
-      PAYLOAD_SECRET: "  session-secret  ",
+      PAYLOAD_SECRET: `  ${VALID_SECRET}  `,
       NEXT_PUBLIC_SERVER_URL: "  https://staging.hay2010.ma/  ",
     })
 
@@ -265,7 +295,7 @@ describe("runtime CMS validation", () => {
     expect(config.databaseUrl).toBe(
       "postgresql://user:pass@db.internal:5432/hay2010"
     )
-    expect(config.payloadSecret).toBe("session-secret")
+    expect(config.payloadSecret).toBe(VALID_SECRET)
     expect(config.serverUrl).toBe("https://staging.hay2010.ma")
   })
 
@@ -288,7 +318,7 @@ describe("runtime CMS validation", () => {
     const inspection = inspectRuntimeConfig({
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
-      PAYLOAD_SECRET: "secret",
+      PAYLOAD_SECRET: VALID_SECRET,
       NEXT_PUBLIC_SERVER_URL: " ",
     })
 
@@ -298,7 +328,7 @@ describe("runtime CMS validation", () => {
   it("reports a missing database as invalid for the health probe, never skipped", () => {
     const inspection = inspectRuntimeConfig({
       CONTENT_SOURCE: "cms",
-      PAYLOAD_SECRET: "secret",
+      PAYLOAD_SECRET: VALID_SECRET,
       NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
     })
 
@@ -310,12 +340,135 @@ describe("runtime CMS validation", () => {
     const inspection = inspectRuntimeConfig({
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "mysql://user:pass@db:3306/hay2010",
-      PAYLOAD_SECRET: "secret",
+      PAYLOAD_SECRET: VALID_SECRET,
       NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
     })
 
     expect(issueKeys(inspection)).toEqual(["DATABASE_URL:invalid_database_url"])
     expect(inspection.database).toEqual({ status: "invalid", url: null })
+  })
+})
+
+/**
+ * #109 — the signing-secret floor.
+ *
+ * The rule is a pure function of configuration: a *running* CMS deployment must
+ * present a secret of at least 32 characters drawn from at least 12 different
+ * characters, while `next build` may run without one (Coolify exposes runtime
+ * variables to the build, which never signs a session). The CMS acceptance
+ * suite observes the refusal on a real server; this seam pins the matrix.
+ */
+describe("payload secret strength (#109)", () => {
+  /** A complete runtime CMS environment; each case overrides the secret. */
+  const RUNTIME_CMS = {
+    CONTENT_SOURCE: "cms",
+    DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
+    NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
+  } as const
+
+  it("accepts the secrets the CMS harness, CI and compose verification use", () => {
+    for (const secret of [
+      // scripts/test-cms.mjs — the CMS acceptance server.
+      "hay2010-test-cms-only-not-a-secret",
+      // .github/workflows/ci.yml — the migrate step run before check:ops.
+      "ci-ops-check-only-not-a-secret-value",
+      // scripts/verify-compose.mjs — the live Compose stack.
+      "verify-compose-placeholder-not-a-secret",
+    ]) {
+      expect(
+        readRuntimeConfig({ ...RUNTIME_CMS, PAYLOAD_SECRET: secret })
+          .payloadSecret,
+        secret
+      ).toBe(secret)
+    }
+  })
+
+  it("accepts a 32-character secret with enough variety", () => {
+    const secret = "0123456789abcdefghijklmnopqrstuv"
+    expect(secret).toHaveLength(32)
+
+    expect(
+      readRuntimeConfig({ ...RUNTIME_CMS, PAYLOAD_SECRET: secret })
+        .payloadSecret
+    ).toBe(secret)
+  })
+
+  it("refuses a high-variety secret shorter than 32 characters", () => {
+    const secret = "runtime-cms-unit-secret-4f8a1c0"
+    expect(secret).toHaveLength(31)
+
+    expect(
+      issueKeys(
+        inspectRuntimeConfig({ ...RUNTIME_CMS, PAYLOAD_SECRET: secret })
+      )
+    ).toEqual(["PAYLOAD_SECRET:weak_secret"])
+  })
+
+  it("refuses a long secret with too little variety", () => {
+    for (const secret of [
+      "a".repeat(32),
+      "12345678901234567890123456789012",
+      "passwordpasswordpasswordpassword",
+    ]) {
+      const inspection = inspectRuntimeConfig({
+        ...RUNTIME_CMS,
+        PAYLOAD_SECRET: secret,
+      })
+
+      expect(issueKeys(inspection), secret).toEqual([
+        "PAYLOAD_SECRET:weak_secret",
+      ])
+      expect(inspection.config).toBeNull()
+    }
+  })
+
+  it("reports a secret-free weak-secret issue and refuses the strict read", () => {
+    const weak = "a".repeat(32)
+    const env = { ...RUNTIME_CMS, PAYLOAD_SECRET: weak }
+    const inspection = inspectRuntimeConfig(env)
+    if (inspection.ok) throw new Error("expected the weak secret to be refused")
+
+    expect(inspection.config).toBeNull()
+    expect(inspection.issues).toHaveLength(1)
+    const [weakIssue] = inspection.issues
+    expect(weakIssue.variable).toBe("PAYLOAD_SECRET")
+    expect(weakIssue.code).toBe("weak_secret")
+    expect(weakIssue.message).toMatch(/\b32\b/)
+    expect(weakIssue.message).not.toContain(weak)
+
+    expect(() => readRuntimeConfig(env)).toThrow(RuntimeConfigError)
+    try {
+      readRuntimeConfig(env)
+    } catch (error) {
+      if (!(error instanceof RuntimeConfigError)) throw error
+      expect(error.issues).toEqual(inspection.issues)
+      expect(error.message).not.toContain(weak)
+    }
+  })
+
+  it("keeps reporting an absent secret as missing, not weak", () => {
+    expect(
+      issueKeys(inspectRuntimeConfig({ ...RUNTIME_CMS, PAYLOAD_SECRET: "   " }))
+    ).toEqual(["PAYLOAD_SECRET:missing"])
+  })
+
+  it("does not enforce the floor outside CMS mode", () => {
+    // Fixture mode signs no Payload session: a leftover placeholder must not
+    // stop a fixture server or the database-free merge gate.
+    const weak = "a".repeat(32)
+    expect(readRuntimeConfig({ PAYLOAD_SECRET: weak }).payloadSecret).toBe(weak)
+  })
+
+  it("does not enforce the floor during next build", () => {
+    const weak = "a".repeat(32)
+    const config = readRuntimeConfig({
+      CONTENT_SOURCE: "cms",
+      NEXT_PHASE: "phase-production-build",
+      PAYLOAD_SECRET: weak,
+    })
+
+    expect(config.isBuildPhase).toBe(true)
+    expect(config.payloadSecret).toBe(weak)
   })
 })
 
@@ -535,7 +688,7 @@ describe("diagnostics and operational safety", () => {
     const inspection = inspectRuntimeConfig({
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
-      PAYLOAD_SECRET: "secret",
+      PAYLOAD_SECRET: VALID_SECRET,
       NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
       S3_BUCKET: "hay2010",
     })
@@ -562,7 +715,7 @@ describe("diagnostics and operational safety", () => {
     const env = {
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "mysql://dbuser:db-password-value@db.internal:3306/hay2010",
-      PAYLOAD_SECRET: "payload-secret-value",
+      PAYLOAD_SECRET: "payload-secret-value-0123456789abcdef",
       NEXT_PUBLIC_SERVER_URL: "ftp://server.internal",
       S3_BUCKET: "hay2010",
       S3_ENDPOINT: "https://s3.internal",

@@ -196,7 +196,7 @@ The VPS is ARM64, so the image must be ARM64. Do not cross-build with QEMU; it i
 
 **Rules**
 
-- Base image: `node:22-bookworm-slim` (Debian/glibc), not Alpine. The prebuilt binaries for `sharp`, `@tailwindcss/oxide` and `@next/swc` are the reliable path; musl variants exist but are a needless variable.
+- Base image: `node:22-bookworm-slim` (Debian/glibc), pinned by manifest-list digest in the Dockerfile, not Alpine. The prebuilt binaries for `sharp`, `@tailwindcss/oxide` and `@next/swc` are the reliable path; musl variants exist but are a needless variable.
 - Build on ARM natively: either Coolify on the VPS (only if ≥8 GB) or GitHub Actions `ubuntu-24.04-arm` (free for public repositories) pushing to GHCR.
 - **Default: CI-built image.** It keeps build memory off the VPS, makes the artifact reproducible and pins the architecture. Coolify pulls the image and keeps the previous tags for rollback. If the VPS has ≥8 GB and simplicity matters more, a Coolify Git Application with a Dockerfile is acceptable.
 - Pin the image tag/digest per deploy; do not deploy `latest` blindly.

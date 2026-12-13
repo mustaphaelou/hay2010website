@@ -1,6 +1,11 @@
 import { withPayload } from "@payloadcms/next/withPayload"
 import type { NextConfig } from "next"
 
+import {
+  hstsHeaderValue,
+  STATIC_ASSET_SECURITY_HEADERS,
+} from "./lib/security/headers"
+
 /**
  * `output: "standalone"` is only enabled for the Docker image build.
  *
@@ -162,13 +167,39 @@ const nextConfig: NextConfig = {
     ]
   },
   async headers() {
+    /**
+     * These immutable asset families never reach `proxy.ts` (its matcher
+     * excludes them). They receive the static-asset subset — HSTS, nosniff,
+     * referrer and opener — from the same contract module as the documents
+     * (#107). No document CSP here: a hashed chunk is not framed.
+     */
+    const staticAssetHeaders = [
+      "/_next/static/:path*",
+      "/_next/image/:path*",
+    ].map((source) => ({
+      source,
+      headers: STATIC_ASSET_SECURITY_HEADERS.map(({ key, value }) => ({
+        key,
+        value:
+          key === "Strict-Transport-Security"
+            ? hstsHeaderValue(process.env)
+            : value,
+      })),
+    }))
+
     // Developer surfaces are never indexable: defense in depth with robots.txt
     // and the admin layout's `noindex` (SEO §3.8/§6.3). Public pages carry no
     // X-Robots-Tag; staging adds it to every response in proxy.ts.
-    return ["/admin/:path*", "/api/:path*", "/preview/:path*"].map((source) => ({
+    const developerSurfaceHeaders = [
+      "/admin/:path*",
+      "/api/:path*",
+      "/preview/:path*",
+    ].map((source) => ({
       source,
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
     }))
+
+    return [...staticAssetHeaders, ...developerSurfaceHeaders]
   },
 }
 

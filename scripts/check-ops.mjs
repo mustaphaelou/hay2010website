@@ -32,6 +32,11 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { once } from "node:events"
 
+import {
+  assertDeployedVersion,
+  describeDeployedVersion,
+} from "../lib/ops/deployed-version.ts"
+
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   ".."
@@ -43,6 +48,25 @@ const nextBin = path.join(projectRoot, "node_modules", "next", "dist", "bin", "n
 const READINESS_TIMEOUT_MS = 60_000
 const SERVER_STOP_TIMEOUT_MS = 5_000
 const STDERR_KEEP = 8_000
+/**
+ * A release identity the local server can report. The same assertion the
+ * deploy job runs against staging is exercised here with a known version, so
+ * the match and the mismatch are both proven before the workflow relies on it.
+ */
+const LOCAL_APP_VERSION = "0123456789abcdef0123456789abcdef01234567"
+
+/**
+ * Baseline document headers (#107, spec #104), literal from the specification.
+ * The staging scenario proves they are additive with the noindex directive.
+ */
+const DOCUMENT_SECURITY_HEADERS = [
+  ["x-content-type-options", "nosniff"],
+  ["referrer-policy", "strict-origin-when-cross-origin"],
+  ["permissions-policy", "camera=(), microphone=(), geolocation=()"],
+  ["cross-origin-opener-policy", "same-origin"],
+  ["content-security-policy", "frame-ancestors 'none'"],
+  ["strict-transport-security", "max-age=300"],
+]
 
 const results = []
 
@@ -348,6 +372,49 @@ async function scenarioStaging() {
       )
     })
 
+    await check("staging keeps the baseline security header set", async () => {
+      for (const pathname of ["/", "/a-propos", "/api/health"]) {
+        const response = await get(pathname)
+        for (const [key, value] of DOCUMENT_SECURITY_HEADERS) {
+          assert(
+            `${pathname}: expected ${key}: ${value}, got ${JSON.stringify(response.headers.get(key))}`,
+            response.headers.get(key) === value
+          )
+        }
+      }
+    })
+
+    await check(
+      "staging static assets carry the transport/type/opener subset",
+      async () => {
+        const home = await get("/")
+        const stylesheet = [...home.text.matchAll(/<link\b[^>]*>/gi)]
+          .find((tag) => /rel="stylesheet"/i.test(tag[0]))?.[0]
+          .match(/href="([^"]+)"/i)?.[1]
+        assert(
+          `expected a /_next/static stylesheet on /, got ${JSON.stringify(stylesheet)}`,
+          Boolean(stylesheet) && stylesheet.startsWith("/_next/static/")
+        )
+        const response = await fetch(`${baseUrl}${stylesheet}`, {
+          signal: AbortSignal.timeout(10_000),
+        })
+        await response.body?.cancel()
+        assert(
+          `expected 200 from ${stylesheet}, got ${response.status}`,
+          response.status === 200
+        )
+        for (const [key, value] of DOCUMENT_SECURITY_HEADERS.filter(
+          ([name]) =>
+            name !== "permissions-policy" && name !== "content-security-policy"
+        )) {
+          assert(
+            `${stylesheet}: expected ${key}: ${value}, got ${JSON.stringify(response.headers.get(key))}`,
+            response.headers.get(key) === value
+          )
+        }
+      }
+    )
+
     await check("staging serves a disallow-all /robots.txt", async () => {
       const robots = await get("/robots.txt")
       assert(`expected 200, got ${robots.status}`, robots.status === 200)
@@ -475,6 +542,52 @@ async function scenarioInvalidConfig() {
 }
 
 // ---------------------------------------------------------------------------
+// Scenario: the deploy-time version assertion, against a local server
+// ---------------------------------------------------------------------------
+async function scenarioDeployedVersion() {
+  log("scenario deployed version assertion (APP_VERSION on /api/health)")
+  await withServer({ APP_VERSION: LOCAL_APP_VERSION }, async () => {
+    await check("the deploy assertion passes when health serves APP_VERSION", async () => {
+      const result = await assertDeployedVersion({
+        baseUrl,
+        expectVersion: LOCAL_APP_VERSION,
+        attempts: 1,
+        retryDelayMs: 0,
+      })
+      assert(describeDeployedVersion(result), result.ok)
+    })
+
+    await check("the deploy assertion fails with both versions and the URL", async () => {
+      const otherVersion = "ffffffffffffffffffffffffffffffffffffffff"
+      const result = await assertDeployedVersion({
+        baseUrl,
+        expectVersion: otherVersion,
+        attempts: 2,
+        retryDelayMs: 0,
+      })
+      const message = describeDeployedVersion(result)
+      assert(`expected a failure, got: ${message}`, !result.ok)
+      assert(
+        `the failure must print the expected version: ${message}`,
+        message.includes(otherVersion)
+      )
+      assert(
+        `the failure must print the served version: ${message}`,
+        message.includes(LOCAL_APP_VERSION)
+      )
+      assert(
+        `the failure must print the URL: ${message}`,
+        message.includes(`${baseUrl}/api/health`)
+      )
+      assert(
+        `the assertion must spend its bounded attempts, got ${result.attempts}`,
+        result.attempts === 2
+      )
+    })
+  })
+}
+
+// ---------------------------------------------------------------------------
 // Scenario: a configured database that cannot answer fails the probe closed
 // ---------------------------------------------------------------------------
 async function scenarioDatabaseDown() {
@@ -574,6 +687,7 @@ async function main() {
     scenarioStaging,
     scenarioFormsForcedOn,
     scenarioInvalidConfig,
+    scenarioDeployedVersion,
     scenarioDatabaseDown,
     scenarioDatabaseUp,
   ]
