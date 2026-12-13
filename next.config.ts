@@ -1,5 +1,9 @@
 import { withPayload } from "@payloadcms/next/withPayload"
 import type { NextConfig } from "next"
+import fs from "node:fs"
+import path from "node:path"
+
+import { STATIC_ASSET_SECURITY_HEADERS } from "./lib/security/headers"
 
 /**
  * `output: "standalone"` is only enabled for the Docker image build.
@@ -103,6 +107,28 @@ const LEGACY_REDIRECTS: readonly LegacyRedirect[] = [
  * `Location`, which the proxy gives.
  */
 
+/**
+ * Turbopack workspace root.
+ *
+ * A local git worktree links `node_modules` to the main checkout, so the
+ * dependency tree sits outside the worktree directory. Turbopack refuses to
+ * resolve through a link that leaves its root and aborts the build. The parent
+ * of both the worktree and that dependency tree is the repository root; only a
+ * checkout whose `node_modules` is a symlink needs it. The main checkout, Docker
+ * and CI keep Next's detected root.
+ */
+const worktreeTurbopackRoot = ((): string | undefined => {
+  const nodeModules = path.resolve(__dirname, "node_modules")
+  try {
+    if (!fs.lstatSync(nodeModules).isSymbolicLink()) return undefined
+    // The directory that contains the real dependency tree (the repository
+    // root for the shared `.worktrees/<ticket>` layout).
+    return path.dirname(fs.realpathSync(nodeModules))
+  } catch {
+    return undefined
+  }
+})()
+
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_STANDALONE === "1"
     ? { output: "standalone" as const }
@@ -152,6 +178,9 @@ const nextConfig: NextConfig = {
      */
     globalNotFound: true,
   },
+  ...(worktreeTurbopackRoot
+    ? { turbopack: { root: worktreeTurbopackRoot } }
+    : {}),
   async redirects() {
     return [
       ...LEGACY_REDIRECTS.map((redirect) => ({
@@ -162,13 +191,36 @@ const nextConfig: NextConfig = {
     ]
   },
   async headers() {
+    /**
+     * These immutable asset families never reach `proxy.ts` (its matcher
+     * excludes them). They receive the static-asset subset — HSTS, nosniff,
+     * referrer and opener — from the same contract module as the documents
+     * (#107). No document CSP here: a hashed chunk is not framed.
+     */
+    const staticAssetHeaders = [
+      "/_next/static/:path*",
+      "/_next/image/:path*",
+    ].map((source) => ({
+      source,
+      headers: STATIC_ASSET_SECURITY_HEADERS.map(({ key, value }) => ({
+        key,
+        value,
+      })),
+    }))
+
     // Developer surfaces are never indexable: defense in depth with robots.txt
     // and the admin layout's `noindex` (SEO §3.8/§6.3). Public pages carry no
     // X-Robots-Tag; staging adds it to every response in proxy.ts.
-    return ["/admin/:path*", "/api/:path*", "/preview/:path*"].map((source) => ({
+    const developerSurfaceHeaders = [
+      "/admin/:path*",
+      "/api/:path*",
+      "/preview/:path*",
+    ].map((source) => ({
       source,
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
     }))
+
+    return [...staticAssetHeaders, ...developerSurfaceHeaders]
   },
 }
 
