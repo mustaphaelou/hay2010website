@@ -14,15 +14,15 @@ claimed in this file.
 
 Workflow: [`.github/workflows/security-scan.yml`](../../../.github/workflows/security-scan.yml).
 
-| Item              | Value                                                               |
-| ----------------- | ------------------------------------------------------------------- |
-| Triggers          | Weekly `17 4 * * 1`, plus `workflow_dispatch` with `image_tag`      |
-| Default target    | Current `main` HEAD from the REST API                               |
-| Digest resolution | `docker buildx imagetools inspect`, then `.Manifest.digest`         |
-| Scan reference    | `ghcr.io/<repo>@sha256:<digest>`, never a tag                       |
-| Trivy             | `aquasecurity/trivy-action@0.36.0`, HIGH/CRITICAL, `exit-code: "0"` |
-| Scorecard         | `ossf/scorecard-action@v2.6.0`, SARIF, `publish_results: true`      |
-| Merge gate        | None: no `push`/`pull_request`, no `needs`, no required check       |
+| Item              | Value                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| Triggers          | Weekly `17 4 * * 1`, plus `workflow_dispatch` with `image_tag`                                    |
+| Default target    | Current `main` HEAD from the REST API                                                             |
+| Digest resolution | `docker buildx imagetools inspect`, then `.Manifest.digest`                                       |
+| Scan reference    | `ghcr.io/<repo>@sha256:<digest>`, never a tag                                                     |
+| Trivy             | `aquasecurity/trivy-action@0.36.0`, HIGH/CRITICAL, `exit-code: "0"`, `TRIVY_PLATFORM=linux/arm64` |
+| Scorecard         | `ossf/scorecard-action@v2.6.0`, SARIF, `publish_results: true`                                    |
+| Merge gate        | None: no `push`/`pull_request`, no `needs`, no required check                                     |
 
 Permissions are declared per job so the Scorecard restriction holds: the
 workflow itself has only `contents: read`; `image-scan` adds `packages: read`

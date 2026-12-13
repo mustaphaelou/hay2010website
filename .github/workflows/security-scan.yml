@@ -111,6 +111,11 @@ jobs:
       # change the exit code while the window is open.
       - name: Trivy report (table artifact)
         uses: aquasecurity/trivy-action@0.36.0
+        env:
+          # ci.yml publishes the linux/arm64 manifest only (possibly wrapped in
+          # an attestation index). Trivy otherwise resolves the runner's
+          # platform (linux/amd64) and rejects the index's only child.
+          TRIVY_PLATFORM: linux/arm64
         with:
           scan-type: image
           image-ref: ${{ steps.image.outputs.scan_ref }}
@@ -124,6 +129,8 @@ jobs:
       # filter; still report-only.
       - name: Trivy report (SARIF)
         uses: aquasecurity/trivy-action@0.36.0
+        env:
+          TRIVY_PLATFORM: linux/arm64
         with:
           scan-type: image
           image-ref: ${{ steps.image.outputs.scan_ref }}
