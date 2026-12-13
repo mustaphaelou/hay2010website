@@ -4,7 +4,7 @@
 # sha. That only works while the old versions still exist in GHCR. This workflow
 # keeps the newest ten image versions (versions tagged with a full 40-hex commit
 # sha, the rollback unit) and deletes every version older than the oldest kept
-# image. Untagged versions created after that cutoff are kept, so a future SBOM
+# image. Untagged versions created after that cutoff are kept, so an SBOM
 # or attestation attached to a kept image is not pruned out from under it.
 #
 # It is an operational control, not a merge gate: separate workflow, weekly

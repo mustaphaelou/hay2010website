@@ -3586,6 +3586,38 @@ describe("registry retention (#126)", () => {
     )
   }, 30_000)
 
+  it("keeps attestations for kept images and prunes the old ones (#125)", () => {
+    // #125 attaches an SBOM and an attestation to each pushed digest. Those
+    // versions carry a `sha256-…att` tag, not a commit sha, so they must not
+    // consume the ten-image window. An attestation newer than the oldest kept
+    // image survives with its image; one older than the cutoff is pruned.
+    const attestationTag = (seed: string): string =>
+      `sha256-${seed.repeat(64)}.att`
+    const images = Array.from({ length: 11 }, (_, index) =>
+      retentionVersion(
+        201 + index,
+        retentionDate(index + 1),
+        [retentionSha(201 + index)]
+      )
+    )
+    const fixture = [
+      retentionVersion(100, retentionDate(12), [attestationTag("a")]),
+      ...images,
+      retentionVersion(101, retentionDate(0), [attestationTag("b")]),
+    ]
+
+    const result = runRetentionScript(fixture, { args: ["--dry-run"] })
+
+    expect(result.status, result.output).toBe(0)
+    expect(plannedDeletes(result.output)).toEqual([101, 201])
+    expect(result.output).toContain("BEFORE total=13 images=11")
+    expect(result.output).toContain(
+      "AFTER(dry-run) total=11 images=10 would_delete=2"
+    )
+    expect(result.output).toContain("KEEP\t211\t")
+    expect(result.output).not.toContain("DELETE\t100\t")
+  })
+
   it("pages through more than one hundred versions", () => {
     const versions = Array.from({ length: 105 }, (_, index) =>
       retentionVersion(
