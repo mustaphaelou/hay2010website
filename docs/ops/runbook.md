@@ -317,6 +317,11 @@ bucket and a restore into a **Postgres 17** database are still operator actions.
 
 - [ ] Restore rehearsal recorded above (or Coolify *Import backup* into a
       disposable database).
+- [ ] Complete the infrastructure security checklist
+      ([`docs/security/quarterly-checklist.md`](../security/quarterly-checklist.md)):
+      Cloudflare Access, WAF/rate limits, Coolify 2FA/exposure, SSH/firewall,
+      R2 token scope and container options. Keep raw exports private; the
+      checklist records the date, result and signature.
 - [ ] Handover check: a second operator can deploy, roll back and restore using
       this runbook only.
 - [ ] Handover check: the owner's training sign-off and the signed ownership record are still valid;
