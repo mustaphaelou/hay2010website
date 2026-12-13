@@ -21,6 +21,7 @@ tags = ["test", "synthetic"]
 description = "Committed test fixtures and deliberate non-secret placeholders"
 paths = [
   '''tests/fixtures/secrets/.*''',
+  '''\.next/.*''',
 ]
 regexes = [
   '''ci-ops-check-only-not-a-secret-value''',
@@ -29,4 +30,5 @@ regexes = [
   '''dev-only-placeholder-not-a-real-secret''',
   '''verify-only-not-a-secret''',
   '''0123456789abcdef0123456789abcdef01234567''',
+  '''0123456789abcdefghijklmnopqrstuv''',
 ]
