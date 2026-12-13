@@ -127,7 +127,7 @@ tree:
 TEST_HTTP_PORT=3110 npm test
 ```
 
-Result: 25 test files, **403 passed, 1 skipped (404 total)**, across all six
+Result: 25 test files, **407 passed, 1 skipped (408 total)**, across all six
 fixture scenarios, the two runtime-origin boots, the CMS fail-closed boot and
 the staging-header boot.
 `tests/error-logging.test.ts` passed in every scenario; the seven
