@@ -11,7 +11,7 @@ for each one.
 
 | Status | Meaning |
 |---|---|
-| **Met** | The control is implemented and has a reproducible evidence path in this repository (a test, a code assertion, or a recorded run). The HTTP and CMS suites are the acceptance suites the planned gate will aggregate (#117); this checklist does not re-run them on every edit. |
+| **Met** | The control is implemented and has a reproducible evidence path in this repository (a test, a code assertion, or a recorded run). The HTTP and CMS suites are the acceptance suites the gate aggregates (`CI required`, enforced by the `Protect main` ruleset, #117); this checklist does not re-run them on every edit. |
 | **Partial** | The control exists for part of the surface, or the evidence covers only part of it. The gap is named in the row. |
 | **Planned** | Agreed, with the ticket that will implement it. No claim today. |
 | **Manual** | Verified by a dated human check because no repository test can see it. The evidence lives in the private store; the checklist records the date and result. |
@@ -126,7 +126,7 @@ they exist because a control that cannot fail is documentation.
 
 | ID | Control | ASVS / basis | Status | Evidence |
 |---|---|---|---|---|
-| **GATE-1** | One required check, named `CI required`, aggregates verification and CMS acceptance, runs even when a dependency fails, and accepts `skipped` as a pass. | Program (spec #104) | **Planned #105, #114, #115, #117** | No job named `CI required` today; `main` had no protection and `rulesets` was `[]` on 2026-12-13 (see [`docs/research/ci-cd-workflow-improvements.md`](../research/ci-cd-workflow-improvements.md)). |
+| **GATE-1** | One required check, named `CI required`, aggregates verification and CMS acceptance, runs even when a dependency fails, and accepts `skipped` as a pass. | Program (spec #104) | **Met** — job #115, enforcement #117 | The job is `.github/workflows/ci.yml` job `required` (name `CI required`, `always()`, accepts `skipped`); the `Protect main` ruleset (id `29416178`) requires it on an up-to-date branch. API state, probe refusals and the failing-pull-request observation: [2026-12-13-main-ruleset.md](evidence/2026-12-13-main-ruleset.md). The pull request that adds both was blocked while a check failed and is mergeable when the check passes. |
 | **GATE-2** | Documentation-only pull requests skip the heavy jobs without leaving a required check pending. | Program | **Planned #116** | No docs-only detection today; the condition must be job-level, never a workflow path filter. |
 | **GATE-3** | A push to `main` never cancels a deploy; deploy and rollback share one queue and are the only writers of the Coolify tag. | Program | **Planned #118** | Separate concurrency groups today; push runs can cancel. |
 | **GATE-4** | A deploy succeeds only when `/api/health.version` equals the commit being deployed. | Program | **Planned #119** | The deploy job does not read the served version today. |
@@ -159,7 +159,8 @@ they exist because a control that cannot fail is documentation.
 ## 4. Reproduction commands
 
 These are the commands the evidence paths assume. They are not a new gate;
-`CI required` will be the gate once #117 exists (GATE-1).
+`CI required` is the gate, and the `Protect main` ruleset enforces it (#117,
+GATE-1).
 
 ```bash
 npm run typecheck

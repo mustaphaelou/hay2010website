@@ -230,8 +230,9 @@ status, `docker inspect` excerpt (secrets redacted), migration config.
 ## 4. Repository automation evidence (appendix for #113)
 
 This section records the API-observable repository settings that are not
-dashboard checks. It was opened by ticket #113 on 2026-12-13; rows for #123
-(gitleaks) and #124 (Trivy and Scorecard) are attributed to those tickets.
+dashboard checks. It was opened by ticket #113 on 2026-12-13; rows for #117
+(the `main` ruleset), #123 (gitleaks) and #124 (Trivy and Scorecard) are
+attributed to those tickets.
 
 ### 2026-12-13 — repository automation (#113)
 
@@ -259,6 +260,17 @@ Do not overwrite a recorded row; add a new dated row when a setting changes. Do
 not paste a token, a secret value or a full webhook URL. This is evidence of
 configuration, not proof that a scanner found nothing; findings belong in the
 scanner's own alert list.
+
+### 2026-12-13 — main branch ruleset (#117)
+
+| Date (UTC) | Check | Result | Evidence | Recorded by |
+|---|---|---|---|---|
+| 2026-12-13 | **`main` ruleset** — `Protect main` (id `29416178`), enforcement `active` | `GET /rules/branches/main` reports all five rules for `refs/heads/main`: `required_status_checks` (context `CI required`, strict up-to-date), `pull_request` (0 required approvals), `required_linear_history`, `non_fast_forward`, `deletion`. A temporary no-bypass probe ruleset refused the force push (`422 Cannot force-push to this branch`) and the branch delete (`422 Cannot delete this branch`); a pull request with a failing `CI required` stayed blocked while a passing one is mergeable. Administrator bypass is allowed and audited. | [2026-12-13-main-ruleset.md](evidence/2026-12-13-main-ruleset.md) | #117 |
+
+The ruleset is repository configuration, so the evidence is the API state, the
+refusals and the pull-request observation, replayed with `gh api`. Do not
+force-push or delete `main` to test it: the probe uses a temporary branch and a
+temporary ruleset instead.
 
 ---
 
