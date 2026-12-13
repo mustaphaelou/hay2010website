@@ -6,8 +6,10 @@
  * It asserts the observable surface over HTTP, the same seam the rest of the
  * suite uses: status codes, JSON bodies and rendered documents. No page or
  * server module is imported; the only non-HTTP checks live in
- * `schema.test.ts` (static schema/migration guards) and `storage-config.test.ts`
- * (pure object-storage configuration).
+ * `schema.test.ts` (static schema/migration guards), `storage-config.test.ts`
+ * (pure object-storage configuration) and the single lock-duration read in the
+ * #109 session block below (Payload hides `lockUntil` from every REST
+ * response).
  *
  * The fixture-vs-CMS parity comparison runs in `scripts/test-cms.mjs` BEFORE
  * this suite (the suite mutates the seeded content on purpose), so the parity
@@ -18,6 +20,7 @@
  */
 import { parse } from "node-html-parser"
 import type { HTMLElement } from "node-html-parser"
+import { Client } from "pg"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
@@ -1258,6 +1261,193 @@ describe("a deactivated account loses sign-in and its live session", () => {
         revoked.user,
         "the token issued before deactivation must stop working"
       ).toBeNull()
+    } finally {
+      expect(
+        (await rest(developer, `/api/users/${doc.id}`, { method: "DELETE" }))
+          .status
+      ).toBe(200)
+    }
+  })
+})
+
+/**
+ * #109 — the Administrateur session and the login lockout.
+ *
+ * The cookie attributes and the lockout are observed over HTTP on the
+ * production server. The lock *duration* is the one fact no REST response
+ * exposes (`loginAttempts` and `lockUntil` are Payload hidden fields), so it is
+ * read from the `users` row the failed logins wrote — the same row the next
+ * login consults. The account is dedicated to this block, then unlocked and
+ * deleted, so the seeded roles the rest of the suite depends on can never be
+ * locked out.
+ */
+describe("session hardening and the login lockout (#109)", () => {
+  const LOCK_EMAIL = "compte-verrouille@hay2010.test"
+  const LOCK_PASSWORD = "Verrou-Test-2010!"
+  const MAX_LOGIN_ATTEMPTS = 5
+  const LOCK_TIME_MS = 10 * 60 * 1000
+  const SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000
+
+  interface RestUser {
+    id: number
+  }
+
+  /** The request a browser makes, returning the raw response (Set-Cookie). */
+  function loginRequest(email: string, password: string): Promise<Response> {
+    return fetch(`${BASE_URL}/api/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
+      body: JSON.stringify({ email, password }),
+    })
+  }
+
+  /** Every `Set-Cookie` value (Node exposes them through getSetCookie). */
+  function setCookies(headers: Headers): string[] {
+    const withCookies = headers as Headers & { getSetCookie?: () => string[] }
+    if (typeof withCookies.getSetCookie === "function")
+      return withCookies.getSetCookie()
+    const raw = headers.get("set-cookie")
+    return raw ? raw.split(/,(?=\s*[^;,=]+=)/u) : []
+  }
+
+  /** One cookie header's attributes, keyed by lower-case name. */
+  function cookieAttributes(header: string): Map<string, string> {
+    const attributes = new Map<string, string>()
+    for (const part of header.split(";").slice(1)) {
+      const trimmed = part.trim()
+      const equals = trimmed.indexOf("=")
+      const name = (
+        equals === -1 ? trimmed : trimmed.slice(0, equals)
+      ).toLowerCase()
+      attributes.set(
+        name,
+        equals === -1 ? "" : trimmed.slice(equals + 1).trim()
+      )
+    }
+    return attributes
+  }
+
+  /** The lock columns the failed logins wrote (Payload hides them from REST). */
+  async function readLockState(
+    email: string
+  ): Promise<{ attempts: number; lockUntil: Date | null }> {
+    const connectionString = process.env.DATABASE_URL
+    if (!connectionString) {
+      throw new Error("tests/cms needs DATABASE_URL; run `npm run test:cms`")
+    }
+    const client = new Client({ connectionString })
+    await client.connect()
+    try {
+      const { rows } = await client.query<{
+        login_attempts: string | number
+        lock_until: string | Date | null
+      }>("select login_attempts, lock_until from users where email = $1", [
+        email,
+      ])
+      const row = rows[0]
+      if (!row) throw new Error(`no users row for ${email}`)
+      return {
+        attempts: Number(row.login_attempts),
+        lockUntil: row.lock_until ? new Date(row.lock_until) : null,
+      }
+    } finally {
+      await client.end()
+    }
+  }
+
+  it("sets a Secure, HttpOnly, SameSite=Lax cookie with an eight-hour expiry", async () => {
+    const before = Date.now()
+    const response = await loginRequest(account("developer").email, PASSWORD)
+    expect(response.status).toBe(200)
+
+    const sessionCookie = setCookies(response.headers).find((cookie) =>
+      cookie.startsWith("payload-token=")
+    )
+    expect(
+      sessionCookie,
+      "the login response must set the Payload session cookie"
+    ).toBeTruthy()
+
+    const cookie = sessionCookie as string
+    const attributes = cookieAttributes(cookie)
+    expect(attributes.has("secure"), `Secure missing from ${cookie}`).toBe(true)
+    expect(attributes.has("httponly"), `HttpOnly missing from ${cookie}`).toBe(
+      true
+    )
+    expect(attributes.get("samesite")?.toLowerCase()).toBe("lax")
+
+    const expires = Date.parse(attributes.get("expires") ?? "")
+    expect(Number.isNaN(expires), "the cookie needs an Expires date").toBe(
+      false
+    )
+    // `tokenExpiration` bounds the cookie at eight hours; allow one minute of
+    // clock skew between this process and the server.
+    expect(expires - before).toBeGreaterThan(SESSION_LIFETIME_MS - 60_000)
+    expect(expires - before).toBeLessThan(SESSION_LIFETIME_MS + 60_000)
+  })
+
+  it("locks the account for ten minutes after five failed logins", async () => {
+    const created = await rest(developer, "/api/users", {
+      method: "POST",
+      body: {
+        email: LOCK_EMAIL,
+        name: "Compte verrouillé",
+        password: LOCK_PASSWORD,
+        role: "editor",
+        active: true,
+      },
+    })
+    expect([200, 201]).toContain(created.status)
+    const { doc } = await restJson<{ doc: RestUser }>(created)
+
+    try {
+      for (let attempt = 1; attempt <= MAX_LOGIN_ATTEMPTS; attempt += 1) {
+        const failed = await loginRequest(LOCK_EMAIL, "mauvais-mot-de-passe")
+        expect(failed.status, `failed login ${attempt}`).toBe(401)
+      }
+
+      // The real password is refused too: the account is locked, its
+      // credentials are not merely rejected.
+      const locked = await loginRequest(LOCK_EMAIL, LOCK_PASSWORD)
+      expect(
+        locked.status,
+        "a locked account must refuse its real password"
+      ).toBe(401)
+      const lockedBody = (await locked.json()) as {
+        errors?: Array<{ message?: string }>
+      }
+      const lockedMessage = (lockedBody.errors ?? [])
+        .map((error) => error.message ?? "")
+        .join(" ")
+      expect(lockedMessage).toMatch(/verrouill/iu)
+
+      const state = await readLockState(LOCK_EMAIL)
+      expect(state.attempts, "five failures must be counted").toBe(
+        MAX_LOGIN_ATTEMPTS
+      )
+      expect(
+        state.lockUntil,
+        "the fifth failure must set the lock"
+      ).not.toBeNull()
+      const remaining = (state.lockUntil as Date).getTime() - Date.now()
+      expect(remaining, "the lock must last ten minutes").toBeGreaterThan(
+        LOCK_TIME_MS - 60_000
+      )
+      expect(remaining, "the lock must not outlast ten minutes").toBeLessThan(
+        LOCK_TIME_MS + 60_000
+      )
+
+      // The developer lifts the lock and the real password works again: this
+      // proves the refusal above was the lock, not a broken password.
+      const unlock = await rest(developer, "/api/users/unlock", {
+        method: "POST",
+        body: { email: LOCK_EMAIL },
+      })
+      expect(unlock.status, "the developer may unlock the account").toBe(200)
+      const restored = await loginRequest(LOCK_EMAIL, LOCK_PASSWORD)
+      expect(restored.status, "an unlocked account must sign in again").toBe(
+        200
+      )
     } finally {
       expect(
         (await rest(developer, `/api/users/${doc.id}`, { method: "DELETE" }))

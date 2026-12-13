@@ -47,7 +47,8 @@ const BASE = {
   POSTGRES_USER: "hay2010",
   POSTGRES_DB: "hay2010",
   POSTGRES_PASSWORD: "verify-url-safe-password",
-  PAYLOAD_SECRET: "verify-only-not-a-secret",
+  // The #109 runtime floor: 32+ characters from 12+ different characters.
+  PAYLOAD_SECRET: "verify-compose-placeholder-not-a-secret",
   NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: "verify-only-not-a-secret",
   NEXT_PUBLIC_SERVER_URL: "https://staging.example.test",
 }
