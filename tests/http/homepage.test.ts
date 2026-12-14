@@ -565,9 +565,10 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
       0
     )
 
-    // On the orange band the shared pill must use the accent-surface variant:
-    // its ink field reads at rest and flips to a white field with ink text on a
-    // fine pointer, instead of the default orange hover that melts into the band.
+    // On the orange band the shared pill must use the primary variant's
+    // on-accent tone (ADR-0007 / trame §3): its ink field reads at rest and
+    // flips to a white field with ink text on a fine pointer, instead of the
+    // default orange hover that melts into the band.
     const button = cta.querySelector('a[data-slot="button"]')
     expect(
       button,
@@ -575,7 +576,11 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     ).not.toBeNull()
     expect(
       button?.getAttribute("data-variant"),
-      "the orange contact band needs the accent-surface pill variant"
+      "the orange contact band needs the primary pill"
+    ).toBe("primary")
+    expect(
+      button?.getAttribute("data-tone"),
+      "the orange contact band needs the on-accent tone"
     ).toBe("on-accent")
   })
 })

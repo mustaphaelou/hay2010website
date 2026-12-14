@@ -279,7 +279,7 @@ function LiveApplication({
         <Button
           render={<a href={buildSpontaneousApplicationMailto()} />}
           nativeButton={false}
-          variant="default"
+          variant="primary"
         >
           {CAREERS_COPY.liveCtaLabel}
           <TrailingArrow />

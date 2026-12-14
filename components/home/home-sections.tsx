@@ -255,7 +255,7 @@ export function HomeRealisations({
             <Button
               render={<Link href={block.link.href} />}
               nativeButton={false}
-              variant="outline"
+              variant="secondary"
               className="mbs-8"
             >
               {block.link.label}
@@ -344,7 +344,8 @@ export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
           <Button
             render={<Link href={block.link.href} />}
             nativeButton={false}
-            variant="on-accent"
+            variant="primary"
+            tone="on-accent"
             className="w-fit"
           >
             {block.link.label}

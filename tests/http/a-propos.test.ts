@@ -525,9 +525,14 @@ describe.skipIf(A_PROPOS_GATED)(
         "a navigational CTA must render as an anchor, not a native button"
       ).toBe("A")
       expect(button?.getAttribute("href")).toBe("/contact")
+      // ADR-0007 / trame §3 (Buttons): colour context is the separate tone.
       expect(
         button?.getAttribute("data-variant"),
-        "the orange band needs the accent-surface pill variant"
+        "the orange band needs the primary pill variant"
+      ).toBe("primary")
+      expect(
+        button?.getAttribute("data-tone"),
+        "the orange band needs the on-accent tone"
       ).toBe("on-accent")
       expect(textOf(button as HTMLElement).length).toBeGreaterThan(0)
 
@@ -556,7 +561,10 @@ describe.skipIf(A_PROPOS_GATED)(
 
     it("compiles the CTA as a white-with-ink hover and a safe press response", async () => {
       const { canonical } = await fetchOpenAPropos()
-      const button = canonical.main.querySelector('a[data-variant="on-accent"]')
+      // ADR-0007 / trame §3 (Buttons): primary in its on-accent tone.
+      const button = canonical.main.querySelector(
+        'a[data-variant="primary"][data-tone="on-accent"]'
+      )
       if (!button) throw new Error("the contact CTA must render")
       const css = await aProposCss()
       const rules = appliedRules(css, button)

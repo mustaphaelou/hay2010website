@@ -22,6 +22,7 @@ export const SHELL = "mx-auto max-w-page px-gutter"
 export const BAND = `${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`
 
 type CtaVariant = NonNullable<React.ComponentProps<typeof Button>["variant"]>
+type CtaTone = NonNullable<React.ComponentProps<typeof Button>["tone"]>
 
 /** The trailing vector arrow of every CTA (§2.6: 1.4 px stroke). */
 function CtaArrow() {
@@ -44,12 +45,14 @@ function CtaArrow() {
 export function CtaLink({
   href,
   children,
-  variant = "default",
+  variant = "primary",
+  tone = "default",
   className,
 }: {
   readonly href: string
   readonly children: React.ReactNode
   readonly variant?: CtaVariant
+  readonly tone?: CtaTone
   readonly className?: string
 }) {
   const leavesSite = href.startsWith("mailto:") || href.startsWith("http")
@@ -66,6 +69,7 @@ export function CtaLink({
         render={<a href={href} />}
         nativeButton={false}
         variant={variant}
+        tone={tone}
         className={className}
       >
         {content}
@@ -78,6 +82,7 @@ export function CtaLink({
       render={<Link href={href} />}
       nativeButton={false}
       variant={variant}
+      tone={tone}
       className={className}
     >
       {content}

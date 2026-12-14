@@ -151,7 +151,8 @@ function ContactEmailBand({ block }: { readonly block: ContactCtaBlock }) {
           <Button
             render={<a href={CONTACT_MAILTO} id={EMAIL_ANCHOR_ID} />}
             nativeButton={false}
-            variant="inverse"
+            variant="primary"
+            tone="inverse"
             className="max-w-full break-all select-text"
           >
             {COMPANY.email}

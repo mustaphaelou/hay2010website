@@ -91,7 +91,7 @@ function RealisationsHero({
                 <li key={`${link.label}-${link.href}`}>
                   <CtaLink
                     href={link.href}
-                    variant={index === 0 ? "default" : "outline"}
+                    variant={index === 0 ? "primary" : "secondary"}
                   >
                     {link.label}
                   </CtaLink>
@@ -245,7 +245,7 @@ function RealisationsReferences({
           {block.link ? (
             <CtaLink
               href={block.link.href}
-              variant="default"
+              variant="primary"
               className="mbs-10"
             >
               {block.link.label}
@@ -381,7 +381,12 @@ function RealisationsContactCta({
         </div>
 
         {block.link ? (
-          <CtaLink href={block.link.href} variant="on-accent" className="w-fit">
+          <CtaLink
+            href={block.link.href}
+            variant="primary"
+            tone="on-accent"
+            className="w-fit"
+          >
             {block.link.label}
           </CtaLink>
         ) : null}

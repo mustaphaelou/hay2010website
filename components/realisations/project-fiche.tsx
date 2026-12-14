@@ -201,7 +201,8 @@ export function ProjectFiche({
           <Button
             render={<Link href="/contact" />}
             nativeButton={false}
-            variant="on-accent"
+            variant="primary"
+            tone="on-accent"
             className="w-fit"
           >
             Nous contacter

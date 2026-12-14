@@ -42,7 +42,7 @@ export function ErrorContent({ retry }: { readonly retry: () => void }) {
           <Button
             render={<Link href="/" />}
             nativeButton={false}
-            variant="outline"
+            variant="secondary"
           >
             Retour à l’accueil
           </Button>

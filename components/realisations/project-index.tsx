@@ -143,7 +143,7 @@ export function ProjectIndex({
                 <Button
                   render={<Link href="/contact" />}
                   nativeButton={false}
-                  variant="default"
+                  variant="primary"
                   className="mbs-8"
                 >
                   Nous contacter

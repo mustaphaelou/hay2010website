@@ -692,7 +692,9 @@ async function motionPass(browser) {
 
       // Press feedback: hold `:active` with CDP so the pointer never clicks
       // through and navigates away mid-measurement.
-      const pressSelector = '[data-variant="on-accent"]'
+      // ADR-0007 / trame §3: the orange band's CTA is the primary variant in
+      // its on-accent tone.
+      const pressSelector = '[data-variant="primary"][data-tone="on-accent"]'
       let press = null
       try {
         press = await withForcedPseudoState(
@@ -1024,7 +1026,9 @@ async function ctaContrastPass(browser, publishedRoutes) {
 
   const readCta = () => {
     const elements = [
-      ...document.querySelectorAll('[data-variant="on-accent"]'),
+      ...document.querySelectorAll(
+        '[data-variant="primary"][data-tone="on-accent"]'
+      ),
     ]
     const element = elements.find((candidate) => {
       const rect = candidate.getBoundingClientRect()
@@ -1088,13 +1092,15 @@ async function ctaContrastPass(browser, publishedRoutes) {
           route,
           key: "missing-pill",
           detail:
-            'no visible [data-variant="on-accent"] pill on the accent band',
+            'no visible [data-variant="primary"][data-tone="on-accent"] pill on the accent band',
         })
         byRoute[route] = { rest }
         continue
       }
 
-      const locator = page.locator('[data-variant="on-accent"]').first()
+      const locator = page
+        .locator('[data-variant="primary"][data-tone="on-accent"]')
+        .first()
       await locator.hover()
       await page.waitForTimeout(400)
       const hover = await page.evaluate(readCta)
@@ -1152,7 +1158,9 @@ async function arrowMotionPass(browser) {
   log("trailing arrow pass (2 px / 150 ms on fine pointer, still under reduce)")
 
   const readArrow = () => {
-    const button = document.querySelector('[data-variant="on-accent"]')
+    const button = document.querySelector(
+      '[data-variant="primary"][data-tone="on-accent"]'
+    )
     const arrow = button?.querySelector('[data-icon="inline-end"]')
     if (!button || !arrow) return { found: false }
     const arrowStyle = getComputedStyle(arrow)
@@ -1186,7 +1194,10 @@ async function arrowMotionPass(browser) {
       await waitForFonts(page)
       const rest = await page.evaluate(readArrow)
       if (!rest.found) return { rest, hover: null }
-      await page.locator('[data-variant="on-accent"]').first().hover()
+      await page
+        .locator('[data-variant="primary"][data-tone="on-accent"]')
+        .first()
+        .hover()
       await page.waitForTimeout(400)
       const hover = await page.evaluate(readArrow)
       await page.mouse.move(0, 0)
