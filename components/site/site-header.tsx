@@ -10,10 +10,10 @@ import {
  * rubrique pill navigation centered on desktop, the « Nous contacter » CTA and,
  * while the bar is narrower than 64 rem, the full-screen drawer trigger.
  *
- * The only thing that changes between routes is the surface it sits on: over
- * the full-screen navy hero of `/` the bar is an absolute overlay with the
- * white stencil badge and a frosted-glass pill; elsewhere it is a sticky
- * solid-white bar (76 px) with the full-colour badge and a navy pill.
+ * The bar is the same on every route, the full-screen navy hero of `/`
+ * included: sticky, edge to edge, 4.75 rem tall, solid --color-surface with
+ * the full-colour badge; no route gets a separate overlay or glass variant
+ * (ADR-0007, trame §2).
  *
  * The item list is derived on the server from the rubrique registry through the
  * content seam, so a closed gate disappears from the row, the CTA, the drawer

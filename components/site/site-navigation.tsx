@@ -19,21 +19,15 @@ import { cn } from "@/lib/utils"
  * The one header + navigation component, identical on every route: the brand
  * badge on the start, the published rubriques centered, then the accent
  * « Nous contacter » pill and (while the bar is narrower than 64 rem) the menu
- * trigger on the end — all of it inside one floating glass capsule.
+ * trigger on the end.
  *
- * The capsule is the Apple-style material of `globals.css` (`.site-header-glass`):
- * a translucent pane blurred and saturated from what scrolls behind it, with a
- * bright 1 px rim and one ambient shadow. Only the material's tint follows the
- * page underneath:
- * - Accueil (`/`): the capsule is an overlay on the navy hero, the badge is the
- *   white stencil and the glass is dark;
- * - every other route: the bar is sticky, the glass is light, and the page
- *   softens under a scroll-edge blur before it reaches the floating capsule.
- *
- * Structure, labels, active state and hit areas never differ between routes, so
- * a visitor sees the same navbar everywhere. The selected rubrique is a solid
- * white "lens" — the one opaque control inside the glass — and never a second
- * translucent layer.
+ * The bar is solid, sticky and edge to edge on --color-surface (ADR-0007,
+ * trame §2), 4.75 rem tall on every route — the homepage hero included; there
+ * is no overlay variant. It carries no glass material: no inset, blur, rim,
+ * sheen, lens shadow or bar shadow. Once the page has moved, useScrolled()
+ * writes [data-scrolled] on the header and globals.css draws the one 1 px
+ * --color-line hairline. The selected rubrique is a flat --color-paper pill
+ * with navy text, no shadow.
  *
  * The bar is its own size container: the switch between the inline pill and the
  * drawer trigger is a container query on the header's width (64 rem, i.e. the
@@ -56,20 +50,17 @@ function isCurrentSection(href: string, pathname: string): boolean {
 }
 
 /**
- * Thicken the glass once the page has moved.
+ * Raise the scroll hairline once the page has moved.
  *
- * The capsule is read through on the first screen and then settles into a
- * denser pane, so the bar never fights the copy it floats over. One passive
- * listener on one `requestAnimationFrame` tick writes one attribute; every
- * value the state changes lives in `globals.css`. The overlay header on the
- * Accueil scrolls away with its hero, so it never tracks.
+ * One passive listener on one `requestAnimationFrame` tick writes one
+ * attribute; every value the state changes lives in `globals.css`. The bar is
+ * sticky on every route — the Accueil hero included — so it tracks the scroll
+ * everywhere.
  */
-function useScrolled(enabled: boolean): boolean {
+function useScrolled(): boolean {
   const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
-    if (!enabled) return
-
     let frame = 0
 
     const sync = () => {
@@ -91,10 +82,9 @@ function useScrolled(enabled: boolean): boolean {
       window.removeEventListener("scroll", onScroll)
       if (frame !== 0) window.cancelAnimationFrame(frame)
     }
-  }, [enabled])
+  }, [])
 
-  // The overlay header scrolls away with its hero, so it never thickens.
-  return enabled && scrolled
+  return scrolled
 }
 
 export interface SiteNavigationProps {
@@ -113,8 +103,7 @@ export function SiteNavigation({
   base,
 }: SiteNavigationProps) {
   const pathname = usePathname() ?? "/"
-  const overlay = pathname === "/"
-  const scrolled = useScrolled(!overlay)
+  const scrolled = useScrolled()
   const contactItem = items.find((item) => item.href === "/contact") ?? null
 
   const [open, setOpen] = useState(false)
@@ -141,118 +130,85 @@ export function SiteNavigation({
 
   return (
     <header
-      data-header-variant={overlay ? "hero-overlay" : "solid"}
+      data-header-variant="solid"
       data-scrolled={scrolled ? "" : undefined}
-      className={cn(
-        "@container inset-bs-0 z-40",
-        overlay ? "absolute inset-x-0 text-surface" : "sticky"
-      )}
+      className="@container sticky inset-bs-0 z-40 bg-surface text-ink"
     >
-      {overlay ? null : (
-        <div aria-hidden="true" className="site-header-scrim" />
-      )}
-
       <div
-        className={cn(
-          "relative mx-auto max-w-page px-gutter pbs-[var(--header-inset)]",
-          !overlay && "pbe-[var(--header-inset)]"
-        )}
+        className="mx-auto grid h-[var(--header-height)] max-w-page grid-cols-[1fr_auto_1fr] items-center gap-3 px-gutter"
       >
-        <div
-          data-slot="site-header-glass"
-          className="site-header-glass grid h-[var(--header-height)] grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-full ps-3 pe-2.5 @5xl:ps-4"
+        <Link
+          href="/"
+          aria-label="HAY2010 — accueil"
+          className="col-start-1 flex shrink-0 items-center justify-self-start transition-[opacity] duration-150 ease-out active:opacity-80 motion-safe:transition-[opacity,scale] motion-safe:active:scale-[0.97]"
         >
-          <Link
-            href="/"
-            aria-label="HAY2010 — accueil"
-            className={cn(
-              "col-start-1 flex shrink-0 items-center justify-self-start transition-[opacity] duration-150 ease-out active:opacity-80 motion-safe:transition-[opacity,scale] motion-safe:active:scale-[0.97]",
-              overlay && "focus-visible:outline-surface"
-            )}
-          >
-            <SiteLogo priority tone={overlay ? "white" : "color"} />
-          </Link>
+          <SiteLogo priority />
+        </Link>
 
-          <nav
-            aria-label="Navigation principale"
-            className="col-start-2 hidden items-center gap-0.5 justify-self-center @5xl:flex"
-          >
-            {items.map((item) => {
-              const current = isCurrentSection(item.href, pathname)
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={current ? "page" : undefined}
-                  className={cn(
-                    "relative inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
-                    overlay
-                      ? "focus-visible:outline-surface"
-                      : "focus-visible:outline-ink",
-                    current
-                      ? "bg-surface text-navy shadow-lens active:opacity-90"
-                      : overlay
-                        ? "text-surface/85 hover:bg-surface/12 hover:text-surface active:opacity-80"
-                        : "text-ink/85 hover:bg-ink/5 hover:text-ink active:opacity-80"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              )
-            })}
-          </nav>
-
-          <div className="col-start-3 flex items-center gap-2.5 justify-self-end">
-            {contactItem ? (
+        <nav
+          aria-label="Navigation principale"
+          className="col-start-2 hidden items-center gap-0.5 justify-self-center @5xl:flex"
+        >
+          {items.map((item) => {
+            const current = isCurrentSection(item.href, pathname)
+            return (
               <Link
-                href={contactItem.href}
+                key={item.key}
+                href={item.href}
+                aria-current={current ? "page" : undefined}
                 className={cn(
-                  "group/header-cta inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-orange py-1.5 ps-header-cta pe-1.5 text-sm font-semibold text-navy shadow-cta transition-[background-color,color,opacity] duration-150 ease-out active:opacity-90 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:active:scale-[0.97]",
-                  overlay
-                    ? "hover:bg-surface focus-visible:outline-surface"
-                    : "hover:bg-navy hover:text-surface"
+                  "relative inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out focus-visible:outline-ink motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
+                  current
+                    ? "bg-paper text-navy active:opacity-90"
+                    : "text-ink/85 hover:bg-ink/5 hover:text-ink active:opacity-80"
                 )}
               >
-                <span>
-                  <span className="hidden @[40rem]:inline">Nous contacter</span>
-                  <span className="@[40rem]:hidden">{contactItem.label}</span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-full bg-navy text-surface motion-safe:transition-[translate,background-color,color] motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/header-cta:translate-x-0.5 motion-safe:group-hover/header-cta:-translate-y-0.5",
-                    !overlay &&
-                      "group-hover/header-cta:bg-surface group-hover/header-cta:text-navy"
-                  )}
-                >
-                  <HugeiconsIcon
-                    icon={ArrowUpRight01Icon}
-                    strokeWidth={1.6}
-                    className="size-4"
-                  />
-                </span>
+                {item.label}
               </Link>
-            ) : null}
+            )
+          })}
+        </nav>
 
-            <Button
-              ref={triggerRef}
-              type="button"
-              aria-expanded={open}
-              aria-controls={DRAWER_ID}
-              aria-label="Ouvrir le menu"
-              onClick={() => setOpen(true)}
-              variant="ghost"
-              tone={overlay ? "glass-inverse" : "glass"}
-              square
-              className="@5xl:hidden"
+        <div className="col-start-3 flex items-center gap-2.5 justify-self-end">
+          {contactItem ? (
+            <Link
+              href={contactItem.href}
+              className="group/header-cta inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-orange py-1.5 ps-header-cta pe-1.5 text-sm font-semibold text-navy transition-[background-color,color,opacity] duration-150 ease-out hover:bg-navy hover:text-surface active:opacity-90 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:active:scale-[0.97]"
             >
-              <HugeiconsIcon
-                icon={Menu01Icon}
-                strokeWidth={1.4}
-                className="size-6"
-              />
-            </Button>
-          </div>
+              <span>
+                <span className="hidden @[40rem]:inline">Nous contacter</span>
+                <span className="@[40rem]:hidden">{contactItem.label}</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-navy text-surface motion-safe:transition-[translate,background-color,color] motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/header-cta:translate-x-0.5 motion-safe:group-hover/header-cta:-translate-y-0.5 group-hover/header-cta:bg-surface group-hover/header-cta:text-navy"
+              >
+                <HugeiconsIcon
+                  icon={ArrowUpRight01Icon}
+                  strokeWidth={1.6}
+                  className="size-4"
+                />
+              </span>
+            </Link>
+          ) : null}
+
+          <Button
+            ref={triggerRef}
+            type="button"
+            aria-expanded={open}
+            aria-controls={DRAWER_ID}
+            aria-label="Ouvrir le menu"
+            onClick={() => setOpen(true)}
+            variant="ghost"
+            square
+            className="@5xl:hidden"
+          >
+            <HugeiconsIcon
+              icon={Menu01Icon}
+              strokeWidth={1.4}
+              className="size-6"
+            />
+          </Button>
         </div>
       </div>
 

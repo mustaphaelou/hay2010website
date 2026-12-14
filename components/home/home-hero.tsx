@@ -15,9 +15,8 @@ import { COMPANY } from "@/lib/site/company"
  * - Cleared documentary photograph: full-bleed `<Image>` with explicit
  *   intrinsic dimensions (zero layout shift), 22 s single-pass Ken Burns
  *   (guarded by `prefers-reduced-motion: no-preference`), and a navy radial +
- *   vertical cinema veil that keeps both the overlay glass header and the
- *   centered copy above WCAG AA contrast while melting into `--color-navy-deep`
- *   at the bottom edge.
+ *   vertical cinema veil that keeps the centered copy above WCAG AA contrast
+ *   while melting into `--color-navy-deep` at the bottom edge.
  * - Approved navy fallback: when no cleared photograph is published yet, a pure
  *   CSS atmospheric lighting field (`--color-navy`, `--color-badge-blue`,
  *   `--color-orange`, `--color-navy-deep`) gives depth behind the centered
@@ -103,7 +102,9 @@ export function HomeHero({
           />
         )}
 
-        <div className="accueil-hero-copy relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-[calc(var(--header-height)+3.5rem)] pbe-16 text-center lg:pbs-[calc(var(--header-height)+4.5rem)] lg:pbe-24">
+        {/* The sticky header now sits above the hero in flow, so the copy's top
+            padding no longer adds --header-height to clear an overlay. */}
+        <div className="accueil-hero-copy relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-14 pbe-16 text-center lg:pbs-18 lg:pbe-24">
           <p className="inline-flex items-center gap-2.5 rounded-full border border-surface/15 bg-surface/6 px-4 py-1.5 text-label text-surface/85 uppercase backdrop-blur-xs">
             <span
               aria-hidden="true"

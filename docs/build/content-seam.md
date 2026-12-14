@@ -448,11 +448,11 @@ appears there.
   it to `site-navigation.tsx` (client).
 - `site-navigation.tsx` is the one navigation component, and it renders the
   same navbar on every route: badge, pill row at ≥64 rem of header width
-  (1024 px at the default type size), `Nous contacter` CTA, burger below. Only
-  the surface follows the page — over the Accueil hero the bar is an absolute
-  overlay (white stencil, glass pill), elsewhere the sticky solid bar (colour
-  badge, navy pill) — so no route gets a second, different header. It also
-  owns the native modal `<dialog>` drawer. Accessibility contract:
+  (1024 px at the default type size), `Nous contacter` CTA, burger below. The
+  bar is solid, sticky and edge to edge on `--color-surface` on every route,
+  the Accueil hero included, with a 1 px `--color-line` hairline only after
+  scroll (ADR-0007, trame §2) — no route gets a second, different header. It
+  also owns the native modal `<dialog>` drawer. Accessibility contract:
   `aria-current="page"` on the current section (domain children mark their
   parent), `aria-expanded`/`aria-controls` on the trigger, native `showModal()`
   focus trap, Escape, body scroll lock, focus returned to the trigger, closed
