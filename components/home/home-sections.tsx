@@ -4,6 +4,7 @@ import Link from "next/link"
 
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { SectionBand } from "@/components/site/section-band"
 import type {
   ContactCtaBlock,
   ContentLink,
@@ -190,29 +191,45 @@ export function HomeReperes({
 }) {
   if (items.length === 0) return null
 
+  // The band header uses two of the cleared facts themselves: the experience
+  // line is the claim, the base is the proof line, and the remaining (Métier)
+  // facts stay the spec list. No word is invented; the content is reused.
+  const experienceIndex = items.findIndex((item) => item.label === "Expérience")
+  const baseIndex = items.findIndex((item) => item.label === "Base")
+  const claimIndex = experienceIndex >= 0 ? experienceIndex : 0
+  const proofIndex = baseIndex >= 0 && baseIndex !== claimIndex ? baseIndex : -1
+  const rest = items.filter(
+    (_, index) => index !== claimIndex && index !== proofIndex
+  )
+
   return (
     <section
       aria-labelledby="accueil-reperes"
       className="border-y border-line bg-surface"
     >
       <div className={`${SHELL} py-12`}>
-        <h2 id="accueil-reperes" className="text-label text-copper uppercase">
-          {LABELS.reperes}
-        </h2>
+        <SectionBand
+          id="accueil-reperes"
+          eyebrow={LABELS.reperes}
+          claim={items[claimIndex].value}
+          proof={proofIndex >= 0 ? items[proofIndex].value : undefined}
+        />
 
-        <dl className="mbs-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item, index) => (
-            <div
-              key={`${item.label}-${index}`}
-              className="border-bs border-line pbs-3"
-            >
-              <dt className="text-meta text-body uppercase">{item.label}</dt>
-              <dd className="mbs-2 text-copy font-medium text-ink tabular-nums">
-                {item.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {rest.length > 0 ? (
+          <dl className="mbs-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            {rest.map((item, index) => (
+              <div
+                key={`${item.label}-${index}`}
+                className="border-bs border-line pbs-3"
+              >
+                <dt className="text-meta text-body uppercase">{item.label}</dt>
+                <dd className="mbs-2 text-copy font-medium text-ink tabular-nums">
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
       </div>
     </section>
   )
@@ -231,42 +248,29 @@ export function HomeRealisations({
 }) {
   return (
     <section aria-labelledby="accueil-realisations" className="bg-background">
-      <div
-        className={`${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`}
-      >
-        <div className="md:col-span-4">
-          <h2
-            id="accueil-realisations"
-            className="text-label text-copper uppercase"
-          >
-            {LABELS.realisations}
-          </h2>
-          <p className="mbs-6 max-w-[16ch] text-title text-balance text-ink">
-            {block.statement}
-          </p>
-        </div>
-
-        <div className="md:col-span-7 md:col-start-6">
-          {block.body ? (
-            <p className="max-w-[52ch] text-copy text-body">{block.body}</p>
-          ) : null}
-
-          {block.link ? (
-            <Button
-              render={<Link href={block.link.href} />}
-              nativeButton={false}
-              variant="secondary"
-              className="mbs-8"
-            >
-              {block.link.label}
-              <HugeiconsIcon
-                icon={ArrowRight02Icon}
-                strokeWidth={1.4}
-                data-icon="inline-end"
-              />
-            </Button>
-          ) : null}
-        </div>
+      <div className={`${SHELL} py-section`}>
+        <SectionBand
+          id="accueil-realisations"
+          eyebrow={LABELS.realisations}
+          claim={block.statement}
+          proof={block.body}
+          action={
+            block.link ? (
+              <Button
+                render={<Link href={block.link.href} />}
+                nativeButton={false}
+                variant="secondary"
+              >
+                {block.link.label}
+                <HugeiconsIcon
+                  icon={ArrowRight02Icon}
+                  strokeWidth={1.4}
+                  data-icon="inline-end"
+                />
+              </Button>
+            ) : undefined
+          }
+        />
       </div>
     </section>
   )
@@ -323,39 +327,33 @@ export function HomeEngagements({
 export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
     <section aria-labelledby="accueil-contact" className="bg-orange text-ink">
-      <div
-        className={`${SHELL} flex flex-col gap-8 py-section md:flex-row md:items-center md:justify-between`}
-      >
-        <div>
-          <h2
-            id="accueil-contact"
-            className="max-w-[24ch] text-title-sm text-balance"
-          >
-            {block.title}
-          </h2>
-          {block.body ? (
-            <p className="mbs-4 max-w-[48ch] text-copy text-ink">
-              {block.body}
-            </p>
-          ) : null}
-        </div>
-
-        {block.link ? (
-          <Button
-            render={<Link href={block.link.href} />}
-            nativeButton={false}
-            variant="primary"
-            tone="on-accent"
-            className="w-fit"
-          >
-            {block.link.label}
-            <HugeiconsIcon
-              icon={ArrowRight02Icon}
-              strokeWidth={1.4}
-              data-icon="inline-end"
-            />
-          </Button>
-        ) : null}
+      <div className={`${SHELL} py-section`}>
+        <SectionBand
+          id="accueil-contact"
+          eyebrow="Contact"
+          tone="accent"
+          size="title-sm"
+          claim={block.title}
+          proof={block.body}
+          action={
+            block.link ? (
+              <Button
+                render={<Link href={block.link.href} />}
+                nativeButton={false}
+                variant="primary"
+                tone="on-accent"
+                className="w-fit"
+              >
+                {block.link.label}
+                <HugeiconsIcon
+                  icon={ArrowRight02Icon}
+                  strokeWidth={1.4}
+                  data-icon="inline-end"
+                />
+              </Button>
+            ) : undefined
+          }
+        />
       </div>
     </section>
   )

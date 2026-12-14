@@ -63,7 +63,10 @@ export function HomeHero({
       aria-labelledby="accueil-titre"
       className="relative overflow-clip bg-navy text-surface"
     >
-      <div className="grid min-h-svh">
+      <div
+        data-slot="hero-stage"
+        className="grid [min-block-size:var(--spacing-hero)]"
+      >
         {image ? (
           <>
             <div className="accueil-hero-media pointer-events-none col-start-1 row-start-1">
@@ -113,7 +116,7 @@ export function HomeHero({
 
           <h1
             id="accueil-titre"
-            className="mbs-6 max-w-[18ch] text-[clamp(2.25rem,1.2rem+4.5vw,5rem)] leading-[1.04] font-medium tracking-[-0.03em] text-balance text-surface"
+            className="mbs-6 line-clamp-3 max-w-[18ch] text-display text-balance text-surface md:line-clamp-2"
           >
             {headline}
           </h1>

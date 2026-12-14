@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
   assertCanonicalDocument,
   elementChildren,
+  elementDeclarations,
   fetchPage,
   fetchStylesheets,
   findAnalyticsSignals,
@@ -58,12 +59,20 @@ const APPROVED_SERVICE_WORDS = [
   "CFO/CFA",
 ] as const
 
-/** Non-hero section headings of the CDC trame, in order (spec §Homepage). */
+/**
+ * Non-hero band headings, in order (trame §4, ADR-0007).
+ *
+ * The grammar makes the claim the h2 and the CDC label the eyebrow. Repères
+ * therefore claims the cleared experience fact and Réalisations claims the
+ * approved fallback statement. The intro, domain and engagement bands keep
+ * their CDC label as the heading: their content source has no separate
+ * approved claim line, and the trame forbids inventing one.
+ */
 const TRAME_HEADINGS = [
   "Qui sommes-nous",
   "Nos domaines d’activité",
-  "Repères",
-  "Réalisations",
+  "Plus de 10 ans d’expérience",
+  "Références sur demande.",
   "Nos engagements",
 ] as const
 
@@ -93,7 +102,13 @@ function heroOf(main: HTMLElement): HTMLElement {
 function sectionByHeading(main: HTMLElement, heading: string): HTMLElement {
   const section = sectionsOf(main).find((candidate) => {
     const h2 = candidate.querySelector("h2")
-    return h2 !== null && textOf(h2) === heading
+    if (h2 !== null && textOf(h2) === heading) return true
+    // Trame §4: the uppercase label that used to be the h2 is now the
+    // section-band eyebrow. Bands are still looked up by that label.
+    const eyebrow = candidate.querySelector(
+      '[data-slot="section-band-eyebrow"]'
+    )
+    return eyebrow !== null && textOf(eyebrow) === heading
   })
   if (!section)
     throw new Error(`the homepage must render the « ${heading} » section`)
@@ -180,6 +195,51 @@ function cssLengthPx(value: string): number {
   if (!match) throw new Error(`not a CSS length: ${value}`)
   const amount = Number(match[1])
   return match[2] === "rem" ? amount * 16 : amount
+}
+
+/** CSS custom properties of the served stylesheet, last declaration wins. */
+function cssVariables(css: string): Map<string, string> {
+  const variables = new Map<string, string>()
+  for (const match of css.matchAll(/--([A-Za-z0-9-]+)\s*:\s*([^;}]+)/gu)) {
+    variables.set(`--${match[1]}`, match[2].trim())
+  }
+  return variables
+}
+
+/** A shared `clamp()` token's two ends, in px. */
+function clampEndsPx(value: string): { min: number; max: number } {
+  const clamp = /^clamp\(([^,]+),([^,]+),([^)]+)\)$/u.exec(value.trim())
+  if (!clamp) throw new Error(`not a clamp(): ${value}`)
+  return { min: cssLengthPx(clamp[1]), max: cssLengthPx(clamp[3]) }
+}
+
+/**
+ * A font-size declaration's ceiling in px, following `var()` references and
+ * the upper bound of a `clamp()`. `null` when the value is not an absolute
+ * length (inherit, a percentage, a keyword) and has no ceiling to compare.
+ */
+function fontSizeCeilingPx(
+  value: string,
+  variables: ReadonlyMap<string, string>,
+  depth = 0
+): number | null {
+  if (depth > 8) return null
+  const trimmed = value.trim()
+  const variable = /^var\((--[\w-]+)(?:\s*,[^)]*)?\)$/u.exec(trimmed)
+  if (variable) {
+    return fontSizeCeilingPx(
+      variables.get(variable[1]) ?? "",
+      variables,
+      depth + 1
+    )
+  }
+  const clamp = /^clamp\(([^,]+),([^,]+),([^)]+)\)$/u.exec(trimmed)
+  if (clamp) return fontSizeCeilingPx(clamp[3], variables, depth + 1)
+  const rem = /^(-?[\d.]+)rem$/u.exec(trimmed)
+  if (rem) return Number(rem[1]) * 16
+  const px = /^(-?[\d.]+)px$/u.exec(trimmed)
+  if (px) return Number(px[1])
+  return null
 }
 
 describe(`accueil — composition (${scenario.name})`, () => {
@@ -348,6 +408,261 @@ describe(`accueil — hero (${scenario.name})`, () => {
     // The headline and the subline stay over the photograph.
     expect(textOf(hero)).toContain(HERO_HEADLINE)
     expect(textOf(hero)).toContain("Depuis plus de 10 ans")
+  })
+})
+
+describe(`accueil — trame type scale and section band (${scenario.name})`, () => {
+  it("serves the five trame tokens and leaves body and label untouched", async () => {
+    const css = await homepageCss()
+    const variables = cssVariables(css)
+
+    // Trame §1: the four text tokens that change with the trame.
+    const changed = [
+      {
+        name: "--text-display",
+        min: 40,
+        max: 64,
+        lineHeight: 1.02,
+        weight: 400,
+        tracking: -0.01,
+      },
+      {
+        name: "--text-title",
+        min: 30,
+        max: 44,
+        lineHeight: 1.06,
+        weight: 400,
+        tracking: -0.015,
+      },
+      {
+        name: "--text-title-sm",
+        min: 28,
+        max: 36,
+        lineHeight: 1.08,
+        weight: 400,
+        tracking: -0.015,
+      },
+      {
+        name: "--text-lead",
+        min: 20,
+        max: 24,
+        lineHeight: 1.4,
+        weight: 400,
+        tracking: -0.01,
+      },
+    ] as const
+
+    for (const token of changed) {
+      const value = variables.get(token.name)
+      expect(value, `${token.name} must be served`).toBeDefined()
+      const ends = clampEndsPx(value ?? "")
+      expect(ends.min, `${token.name} floor`).toBe(token.min)
+      expect(ends.max, `${token.name} ceiling`).toBe(token.max)
+      expect(
+        Number(variables.get(`${token.name}--line-height`)),
+        `${token.name} line-height`
+      ).toBeCloseTo(token.lineHeight, 3)
+      expect(
+        Number(variables.get(`${token.name}--font-weight`)),
+        `${token.name} weight`
+      ).toBe(token.weight)
+      expect(
+        Number(
+          variables.get(`${token.name}--letter-spacing`)?.replace("em", "")
+        ),
+        `${token.name} tracking`
+      ).toBeCloseTo(token.tracking, 4)
+    }
+
+    // Unchanged by the trame: body 15–17 px at 1.6, the heading, the label
+    // and the meta rows.
+    const copy = clampEndsPx(variables.get("--text-copy") ?? "")
+    expect(copy).toEqual({ min: 15, max: 17 })
+    expect(Number(variables.get("--text-copy--line-height"))).toBe(1.6)
+
+    const heading = clampEndsPx(variables.get("--text-heading") ?? "")
+    expect(heading).toEqual({ min: 18, max: 20 })
+    expect(Number(variables.get("--text-heading--line-height"))).toBe(1.2)
+    expect(Number(variables.get("--text-heading--font-weight"))).toBe(500)
+    expect(
+      Number(variables.get("--text-heading--letter-spacing")?.replace("em", ""))
+    ).toBeCloseTo(-0.01, 4)
+
+    expect(cssLengthPx(variables.get("--text-label") ?? "")).toBe(10.5)
+    expect(Number(variables.get("--text-label--line-height"))).toBe(1.2)
+    expect(Number(variables.get("--text-label--font-weight"))).toBe(600)
+    expect(
+      Number(variables.get("--text-label--letter-spacing")?.replace("em", ""))
+    ).toBeCloseTo(0.2, 4)
+    expect(cssLengthPx(variables.get("--text-meta") ?? "")).toBe(10.5)
+    expect(Number(variables.get("--text-meta--line-height"))).toBe(1.4)
+    expect(Number(variables.get("--text-meta--font-weight"))).toBe(500)
+
+    // Trame §4: the hero measure is the larger of 35rem and the viewport.
+    expect((variables.get("--spacing-hero") ?? "").replace(/\s+/gu, "")).toBe(
+      "max(35rem,100svh)"
+    )
+  })
+
+  it("fills the hero through --spacing-hero and sets its headline on the display token", async () => {
+    const page = await fetchPage(HOMEPAGE)
+    const { main } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const hero = heroOf(main)
+
+    const stage = hero.querySelector('[data-slot="hero-stage"]')
+    expect(stage, "the hero stage must exist").not.toBeNull()
+    const stageDeclarations = elementDeclarations(css, stage as HTMLElement)
+    expect(
+      stageDeclarations.get("min-block-size"),
+      "the hero minimum height must read the single hero-measure token"
+    ).toBe("var(--spacing-hero)")
+
+    const h1 = hero.querySelector("h1")
+    if (!h1) throw new Error("the hero must carry its h1")
+    const declarations = elementDeclarations(css, h1)
+    expect(
+      declarations.get("font-size"),
+      "the hero headline must use the shared display token, not an arbitrary clamp"
+    ).toBe("var(--text-display)")
+    expect(
+      declarations.get("font-weight"),
+      "the hero headline must use the display token's weight"
+    ).toContain("--text-display--font-weight")
+    expect(
+      declarations.get("letter-spacing"),
+      "the hero headline must use the display token's tracking"
+    ).toContain("--text-display--letter-spacing")
+  })
+
+  it("never serves a font size above the 64 px display ceiling", async () => {
+    const css = await homepageCss()
+    const variables = cssVariables(css)
+    const over: string[] = []
+
+    for (const match of css.matchAll(/font-size\s*:\s*([^;}]+)/gu)) {
+      const ceiling = fontSizeCeilingPx(match[1], variables)
+      if (ceiling !== null && ceiling > 64) over.push(match[0])
+    }
+
+    expect(
+      over,
+      "no served font-size may exceed the 4rem display ceiling (ADR-0007)"
+    ).toEqual([])
+  })
+
+  it("renders the homepage bands through the shared section-band grammar", async () => {
+    const page = await fetchPage(HOMEPAGE)
+    const { main } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const bands = main.querySelectorAll('[data-slot="section-band"]')
+    expect(
+      bands.length,
+      "the homepage bands must use the shared section-band primitive"
+    ).toBeGreaterThanOrEqual(3)
+
+    const eyebrows: string[] = []
+    for (const band of bands) {
+      const eyebrow = band.querySelector('[data-slot="section-band-eyebrow"]')
+      expect(eyebrow, "a band needs its eyebrow").not.toBeNull()
+      eyebrows.push(textOf(eyebrow as HTMLElement))
+      expect(
+        elementDeclarations(css, eyebrow as HTMLElement).get("font-size"),
+        "the eyebrow uses the existing uppercase label token"
+      ).toBe("var(--text-label)")
+      expect(
+        elementDeclarations(css, eyebrow as HTMLElement).get("text-transform")
+      ).toBe("uppercase")
+
+      const claims = band.querySelectorAll('[data-slot="section-band-claim"]')
+      expect(claims, "one claim per band").toHaveLength(1)
+      expect(claims[0].tagName).toMatch(/^H[123]$/u)
+      expect(textOf(claims[0]).length).toBeGreaterThan(0)
+
+      expect(
+        band.querySelectorAll('[data-slot="section-band-proof"]').length,
+        "at most one proof line"
+      ).toBeLessThanOrEqual(1)
+
+      const actions = band.querySelectorAll('[data-slot="section-band-action"]')
+      expect(actions.length, "at most one call to action").toBeLessThanOrEqual(
+        1
+      )
+      if (actions[0]) {
+        expect(
+          actions[0].querySelectorAll("a[href], button"),
+          "the action slot carries one control"
+        ).toHaveLength(1)
+      }
+
+      const section = sectionsOf(main).find((candidate) =>
+        [candidate, ...candidate.querySelectorAll("section")].some(
+          (candidateSection) =>
+            candidateSection
+              .querySelectorAll('[data-slot="section-band"]')
+              .includes(band)
+        )
+      )
+      expect(section, "a band sits inside a labelled section").not.toBeNull()
+      expect(section?.getAttribute("aria-labelledby")).toBe(
+        claims[0].getAttribute("id")
+      )
+    }
+
+    // The three bands whose approved copy carries a full claim and proof
+    // line: Repères, Réalisations and Contact.
+    expect(eyebrows).toEqual(["Repères", "Réalisations", "Contact"])
+  })
+
+  it("caps every band claim at two lines from 48rem and three below, in the served CSS", async () => {
+    const page = await fetchPage(HOMEPAGE)
+    const { main } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const claims = main.querySelectorAll('[data-slot="section-band-claim"]')
+    expect(claims.length).toBeGreaterThan(0)
+
+    const threeLines = findRule(cssRules(css), ".line-clamp-3")
+    expect(
+      cssDeclaration(threeLines?.body ?? "", "-webkit-line-clamp"),
+      "the base clamp is three lines (390 px)"
+    ).toBe("3")
+    expect(cssDeclaration(threeLines?.body ?? "", "display")).toBe(
+      "-webkit-box"
+    )
+
+    const twoLines = findRule(cssRules(css), ".line-clamp-2")
+    expect(
+      cssDeclaration(twoLines?.body ?? "", "-webkit-line-clamp"),
+      "the wide clamp is two lines (1440 px)"
+    ).toBe("2")
+
+    // The two-line clamp must be the responsive step at 48rem, not a rule
+    // that also applies at 390 px.
+    const responsive = mediaBlockBodies(css, /min-width:\s*48rem/).join("\n")
+    const responsiveRule = findRule(cssRules(responsive), ".md\\:line-clamp-2")
+    expect(
+      responsiveRule,
+      "the two-line clamp must sit behind the 48rem media query"
+    ).toBeDefined()
+    expect(
+      cssDeclaration(responsiveRule?.body ?? "", "-webkit-line-clamp")
+    ).toBe("2")
+
+    for (const claim of claims) {
+      const classes = (claim.getAttribute("class") ?? "").split(/\s+/u)
+      expect(classes).toContain("line-clamp-3")
+      expect(classes).toContain("md:line-clamp-2")
+      expect(
+        elementDeclarations(css, claim).get("-webkit-line-clamp"),
+        "the claim element carries the served clamp"
+      ).toBe("2")
+    }
   })
 })
 
@@ -893,7 +1208,11 @@ describe(`accueil — client logos (${scenario.name})`, () => {
     expect(headings.slice(0, TRAME_HEADINGS.length)).toEqual([
       ...TRAME_HEADINGS,
     ])
-    expect(headings[3], "Réalisations keeps its place").toBe("Réalisations")
+    // Trame §4: the band heading is its claim; the label "Réalisations" is the
+    // eyebrow the section lookup above reads.
+    expect(headings[3], "Réalisations keeps its place").toBe(
+      "Références sur demande."
+    )
     expect(headings[4], "Nos engagements follows Réalisations").toBe(
       "Nos engagements"
     )

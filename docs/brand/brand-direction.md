@@ -98,23 +98,26 @@ Rules:
 
 ### 2.3 Typography
 
-**Poppins** (SIL Open Font License), self-hosted through `next/font/google`: 300, 400, 500, 600. Retained from Direction A and confirmed by the Référentiel éditorial (§8). The brand's distinctiveness comes from scale, spacing and photography, not from a novelty face.
+**Poppins** (SIL Open Font License), self-hosted through `next/font/google`: 400, 500, 600. Weight 300 was dropped from the web request with the trame (ADR-0007, trame §1): once the display moved from 300 to 400 no role used it. Retained from Direction A and confirmed by the Référentiel éditorial (§8). The brand's distinctiveness comes from scale, spacing and photography, not from a novelty face.
 
 The badge's lettering is part of the supplied artwork. Do not recreate it in Poppins or “fix” its spacing; set the website type alongside it.
 
-| Role | Size / line-height | Weight | Tracking |
-|---|---|---|---|
-| Display / hero | `clamp(42px, 6.4vw, 92px)` / 0.94 | 300 | `-0.035em` |
-| H2 | `clamp(30px, 4vw, 54px)` / 1.02 | 300 | `-0.03em` |
-| H3 / card title | 18–20 px / 1.2 | 500 | `-0.01em` |
-| Body | 15–17 px / 1.6 | 400 | 0 |
-| Label | 10.5 px / 1.2, uppercase | 600 | `0.2em` |
-| Meta / caption | 10.5 px / 1.4 | 500 | `0.18em` |
+| Role | Token | Size / line-height | Weight | Tracking |
+|---|---|---|---|---|
+| Display / hero | `--text-display` | `clamp(2.5rem, 1.9429rem + 2.2857vw, 4rem)` (40 → 64 px) / 1.02 | 400 | `-0.01em` |
+| H2 / title | `--text-title` | `clamp(1.875rem, 1.55rem + 1.3333vw, 2.75rem)` (30 → 44 px) / 1.06 | 400 | `-0.015em` |
+| H3 / title-sm | `--text-title-sm` | `clamp(1.75rem, 1.5643rem + 0.7619vw, 2.25rem)` (28 → 36 px) / 1.08 | 400 | `-0.015em` |
+| Lead | `--text-lead` | `clamp(1.25rem, 1.1571rem + 0.381vw, 1.5rem)` (20 → 24 px) / 1.4 | 400 | `-0.01em` |
+| Heading / card title | `--text-heading` | 18–20 px / 1.2 | 500 | `-0.01em` |
+| Body | `--text-copy` | 15–17 px / 1.6 | 400 | 0 |
+| Label | `--text-label` | 10.5 px / 1.2, uppercase | 600 | `0.2em` |
+| Meta / caption | `--text-meta` | 10.5 px / 1.4 | 500 | `0.18em` |
 
 - Fallback stack: `ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`. Do not add a second display family.
 - French typesetting: typographic apostrophes (`’`), non-breaking spaces before `: ; ? !` and inside `« »`, accented capitals. Line length 45–65 characters.
 - Body text never below 15 px; labels are never the only carrier of meaning (WCAG 1.4.1).
-- The navy typographic hero fallback (§2.5) uses this same Poppins 300 scale; it does not introduce a display face or a monochrome ink treatment.
+- Claims cap at two lines at 1440 px and three at 390 px; the cap is a real line clamp, not an editorial note.
+- The navy typographic hero fallback (§2.5) uses this same Poppins 400 scale; it does not introduce a display face or a monochrome ink treatment.
 
 ### 2.4 Layout and components
 
@@ -134,7 +137,7 @@ The 60–80 % desaturation rule of Direction A is **retired**. Authenticity, not
 - **Subjects:** real HAY2010 sites and work — public lighting at dusk and at night, masts and luminaires, cable trenches and jointing, transformer stations, CFO/CFA panel rooms, tools and cable details, teams in PPE; **renewable equipment** (solar panels, inverters, renewable installations) and **physical fleet assets** (company vehicles, lifting and earthmoving machinery, specialised tools). Fleet and equipment frames follow the glossary term **Moyen**: show only assets HAY2010 owns or genuinely mobilises.
 - **Imagery guardrails:** **no stock photograph may be presented as a HAY2010 project or Réalisation.** No client names, logos or readable plates in frame; no identifiable worker without a signed release; no restricted infrastructure without written site authorisation (transformer stations are sensitive). Every published image requires its licence, model release, site authorisation or client permission to be recorded as a **Preuve documentaire** in the back-office media workflow before it can publish. The images currently on `hay2010.ma` are Porto demo stock — not licensed for HAY2010 and never usable here.
 - **Hero:** one static, verified, true-colour photograph — 16:9 desktop and a 4:5 mobile crop — with a navy gradient overlay on the copy side to hold AA contrast; optional 22 s Ken Burns at scale 1 → 1.08, disabled under `prefers-reduced-motion`. The hero photograph is published only once the **Administrateur** has uploaded it and cleared its rights.
-- **Hero fallback (launch state):** a **clean navy typographic hero** — a flat `#0F203F` field, the same Poppins 300 headline in white, and a thin badge-blue or orange rule. No photograph, no generated scene, no stock, no monochrome stand-in. This is the fallback until the Administrateur uploads a verified hero photograph, not a permanent alternative; it is retired when that photograph goes live.
+- **Hero fallback (launch state):** a **clean navy typographic hero** — a flat `#0F203F` field, the same Poppins 400 headline in white, and a thin badge-blue or orange rule. No photograph, no generated scene, no stock, no monochrome stand-in. This is the fallback until the Administrateur uploads a verified hero photograph, not a permanent alternative; it is retired when that photograph goes live.
 - **Alt text:** French, descriptive, no “image de…” prefixes; mention the place or operation only when verified against the Registre des faits.
 
 ### 2.6 Iconography
