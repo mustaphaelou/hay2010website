@@ -79,6 +79,9 @@ The suite must pass from an empty `.next`; `npm test` builds it itself.
 `gh run view … --log-failed` needs a writable cache; `npm run ci:log -- --job <id> --log-failed`
 runs the same command with `XDG_CACHE_HOME` under `TMPDIR`. The wrapper writes only under `TMPDIR` and reads no secret.
 
+A docs-only pull request skips `verify`, but `Docs integrity` still runs and is
+part of `CI required`.
+
 ## Scenarios
 
 > **Baseline note (#46):** the scenarios below describe the **shipping Phase 1
