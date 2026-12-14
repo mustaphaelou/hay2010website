@@ -9,14 +9,14 @@ the browser pass below is not wired into it.
 
 | Item | Value |
 | --- | --- |
-| Audited tree | `ticket/136-solid-bar` @ `53374136bb9edc8e4c3fb27585aed130f9cecf48` (dirty: `true`) |
+| Audited tree | `ticket/136-solid-bar` @ `b9e4d21c4e7dfc4d592279e80309723b582a1702` (dirty: `false`) |
 | Next.js | 16.5.1 (App Router, Turbopack build and `next start`) |
 | Tailwind CSS | 4.3.5 (`@container`, `@5xl`, `@[40rem]`, logical utilities) |
 | Browser | Google Chrome (Chromium **159.0.8154.59**) launched by `playwright-core` 1.66.0 |
 | Accessibility scanner | `axe-core` 4.14.1, header scope, `wcag2a/wcag2aa/wcag21a/wcag21aa` |
 | Fixture scenario | `p1` (launch state) |
 | Width matrix | 320, 375, 639, 640, 768, 1023, 1024, 1280, 1440 × `/`, `/a-propos`, `/contact`, a 404 URL |
-| Run | `2026-12-14T22:01:04Z` on port 3136 (Chrome debug port 9136) |
+| Run | `2026-12-14T22:10:27Z` on port 3136 (Chrome debug port 9136) |
 
 ## 1. The acceptance contract
 

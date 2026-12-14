@@ -2,15 +2,15 @@
   "meta": {
     "pass": "header",
     "scenario": "p1",
-    "commit": "53374136bb9edc8e4c3fb27585aed130f9cecf48",
-    "timestamp": "2026-12-14T22:01:04.442Z",
+    "commit": "b9e4d21c4e7dfc4d592279e80309723b582a1702",
+    "timestamp": "2026-12-14T22:10:27.615Z",
     "node": "v22.24.0",
     "playwrightCore": "1.66.0",
     "axeCore": "4.14.1",
     "chromium": "159.0.8154.59",
     "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "baseUrl": "http://127.0.0.1:3136",
-    "dirty": true,
+    "dirty": false,
     "widths": [
       320,
       375,
@@ -2606,8 +2606,8 @@
   "arrow": {
     "running": {
       "arrow": {
-        "translate": "1.45333px -1.45333px",
-        "rect": 1363.453369140625
+        "translate": "0px",
+        "rect": 1362
       },
       "animations": [
         {
