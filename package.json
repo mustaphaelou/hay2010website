@@ -24,6 +24,8 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "test": "node scripts/test-http.mjs",
     "typecheck": "tsc --noEmit",
+    "check:docs": "vitest run tests/architecture.test.ts -t 'documentation integrity'",
+    "ci:log": "bash scripts/ci-log.sh",
     "check:ops": "node scripts/check-ops.mjs",
     "verify:compose": "node scripts/verify-compose.mjs",
     "verify:compose:live": "node scripts/verify-compose.mjs --live",

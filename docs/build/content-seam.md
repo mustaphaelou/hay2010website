@@ -1,5 +1,11 @@
 # The content seam — contract for every content ticket
 
+> **Read this first if** you are writing any page, navigation, sitemap or metadata code — §1, §4 and §5.
+> **Sections:** 1 The content source · 2 Code-owned vs content-owned · 3 Fixture corpus and scenarios
+> · 4 The rubrique registry · 5 Gate semantics — two layers · 6 Layout and the 404 document
+> · 7 Navigation surfaces · 8 `/en` reserved · 9 How #29 plugs the CMS provider in
+> · 10 Implemented by #30 · 11 Environment summary · 12 Verification
+
 Status: established by ticket #21. Read this before writing any page, navigation,
 sitemap or metadata code in the P1 build.
 

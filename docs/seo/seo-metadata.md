@@ -1,5 +1,11 @@
 # HAY2010 — SEO, metadata and structured data
 
+> **Read this first if** you are changing a title, canonical URL, structured data, sitemap or redirect — §2, §3 and §5.
+> **Sections:** 1 The decision · 2 Canonical origin and URL policy · 3 Metadata model
+> · 4 Open Graph and Twitter · 5 Structured data · 6 Crawl and discovery
+> · 7 Legacy WordPress migration · 8 Keyword targets and on-page rules · 9 Implementation map
+> · 10 Tests and launch gates · 11 Open items and owner actions · 12 Sources · 13 Change log
+
 **Status:** resolved 2026-11-09 — ticket [#11](https://github.com/mustaphaelou/hay2010website/issues/11) (local `10-seo-metadata.md`).
 **Depends on (all resolved):** [#2](https://github.com/mustaphaelou/hay2010website/issues/2) (page tree), [#3](https://github.com/mustaphaelou/hay2010website/issues/3) (facts), [#4](https://github.com/mustaphaelou/hay2010website/issues/4) (brand), [#5](https://github.com/mustaphaelou/hay2010website/issues/5) (content model), [#6](https://github.com/mustaphaelou/hay2010website/issues/6) (réalisations), [#8](https://github.com/mustaphaelou/hay2010website/issues/8) (hosting) and [#10](https://github.com/mustaphaelou/hay2010website/issues/10) (legal/analytics).
 **Scope:** on-site SEO, metadata, Open Graph, structured data, `robots.txt`, `sitemap.xml`, legacy WordPress URLs and French keyword targets for the launch pages. Not in scope: analytics (decided in [#10](https://github.com/mustaphaelou/hay2010website/issues/10)), forms ([#12](https://github.com/mustaphaelou/hay2010website/issues/12)), public launch ([#16](https://github.com/mustaphaelou/hay2010website/issues/16)), Google Business Profile, paid search or content marketing.

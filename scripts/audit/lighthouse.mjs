@@ -5,19 +5,8 @@
  * Budgets from `docs/spec/p1-website-build.md` ("Accessibility, performance and
  * motion"): LCP < 2.5 s, CLS < 0.1, INP < 200 ms on mobile 4G.
  *
- * Method (from `.worktrees/notes/verification-tooling.md` §4):
- * - one production fixture build served with `next start` (never the dev server);
- * - our own cached Playwright Chromium is launched on a DevTools port and
- *   `npx lighthouse@13.6.0` attaches to it with `--port`. This skips
- *   `chrome-launcher`, which fails on this WSL2 host (EACCES under
- *   `/mnt/c/Users/...`); `CHROME_PATH` does not help;
- * - Lighthouse's default mobile preset (mobile form factor 412×823 dpr 1.75,
- *   simulated throttling rtt 150 ms / 1638 kbps / 4× CPU) measures LCP, CLS and
- *   TBT per route, three runs, median reported;
- * - **INP cannot be measured locally**: there is no field data (site not
- *   launched, no CrUX/RUM) and Lighthouse does not measure INP. TBT is reported
- *   as the lab proxy and the limitation is stated in the report — the INP
- *   criterion is NOT claimed as verified.
+ * Method: see `docs/build/verification.md` §Lab audit. The budgets above are
+ * the hard numbers; INP has no local field data, so TBT is the lab proxy.
  *
  * Usage:
  *   node scripts/audit/lighthouse.mjs                    # all published routes
