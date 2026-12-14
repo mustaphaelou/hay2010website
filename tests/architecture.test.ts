@@ -13,6 +13,7 @@ import os from "node:os"
 import path from "node:path"
 
 import * as yaml from "js-yaml"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import siteFixture from "../content/fixtures/site"
@@ -5902,5 +5903,90 @@ describe("registry retention (#126)", () => {
       retentionViolations(workflow, packageDelete).join("\n"),
       "a package-level delete must fail the guard"
     ).toMatch(/never the package/i)
+  })
+})
+
+/**
+ * Shared Button API (#135, trame §3).
+ *
+ * The served pages cannot show which variant or size values still exist in the
+ * component's API — a page only exercises the ones it uses. This guard reads
+ * the cva config and closes both unions: four variants (primary, secondary,
+ * ghost, link) and two sizes (md, sm), with the colour context living on the
+ * separate `tone` prop. A deleted value cannot quietly come back.
+ */
+describe("shared Button API (#135, trame §3)", () => {
+  const BUTTON_FILE = path.join(ROOT, "components", "ui", "button.tsx")
+
+  function propertyName(name: ts.PropertyName): string {
+    return ts.isIdentifier(name) || ts.isStringLiteral(name)
+      ? name.text
+      : name.getText()
+  }
+
+  function objectProperty(
+    object: ts.ObjectLiteralExpression,
+    name: string
+  ): ts.ObjectLiteralExpression | null {
+    const property = object.properties.find(
+      (candidate): candidate is ts.PropertyAssignment =>
+        ts.isPropertyAssignment(candidate) &&
+        propertyName(candidate.name) === name
+    )
+    return property && ts.isObjectLiteralExpression(property.initializer)
+      ? property.initializer
+      : null
+  }
+
+  function keysOf(object: ts.ObjectLiteralExpression): string[] {
+    return object.properties
+      .filter(ts.isPropertyAssignment)
+      .map((property) => propertyName(property.name))
+      .sort()
+  }
+
+  function buttonConfig(): ts.ObjectLiteralExpression | null {
+    const sourceFile = ts.createSourceFile(
+      "button.tsx",
+      readFileSync(BUTTON_FILE, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX
+    )
+    let found: ts.ObjectLiteralExpression | null = null
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "buttonVariants" &&
+        node.initializer &&
+        ts.isCallExpression(node.initializer) &&
+        ts.isObjectLiteralExpression(node.initializer.arguments[1])
+      ) {
+        found = node.initializer.arguments[1]
+      }
+      ts.forEachChild(node, visit)
+    }
+    ts.forEachChild(sourceFile, visit)
+    return found
+  }
+
+  it("offers exactly four variants and two sizes", () => {
+    const config = buttonConfig()
+    expect(config, "components/ui/button.tsx keeps a cva config").not.toBeNull()
+    const variants = objectProperty(config!, "variants")
+    expect(variants, "the cva config keeps its variants block").not.toBeNull()
+    const variant = objectProperty(variants!, "variant")
+    const size = objectProperty(variants!, "size")
+    expect(variant, "the Button has a variant dimension").not.toBeNull()
+    expect(size, "the Button has a size dimension").not.toBeNull()
+    expect(
+      keysOf(variant!),
+      "trame §3: the Button variant union is closed at four"
+    ).toEqual(["ghost", "link", "primary", "secondary"])
+    expect(
+      keysOf(size!),
+      "trame §3: the Button size union is closed at md and sm"
+    ).toEqual(["md", "sm"])
   })
 })

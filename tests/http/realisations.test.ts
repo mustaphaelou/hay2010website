@@ -665,6 +665,8 @@ describe(`réalisations — call to action primitive (${scenario.name})`, () => 
     const main = canonical.main
 
     // Trame order: hero primary and secondary pills, then the intro text link.
+    // ADR-0007 / trame §3 (Buttons): the four variants are primary, secondary,
+    // ghost and link; colour context is the separate `tone`.
     const hero = main.querySelector("h1")?.closest("section") ?? null
     expect(hero, "the page must keep its hero band").not.toBeNull()
     const heroVariants = (hero as HTMLElement)
@@ -673,7 +675,15 @@ describe(`réalisations — call to action primitive (${scenario.name})`, () => 
     expect(
       heroVariants,
       "hero primary, secondary and the intro link, in trame order"
-    ).toEqual(["default", "outline", "link"])
+    ).toEqual(["primary", "secondary", "link"])
+    const heroTones = (hero as HTMLElement)
+      .querySelectorAll('a[data-slot="button"]')
+      .map((cta) => cta.getAttribute("data-tone"))
+    expect(heroTones, "the hero pills keep the default tone").toEqual([
+      "default",
+      "default",
+      "default",
+    ])
 
     // One row per published domain; each action is the underlined text link.
     const services = sectionFor(main, "Ce que nous réalisons")
@@ -696,11 +706,11 @@ describe(`réalisations — call to action primitive (${scenario.name})`, () => 
     expect(
       requestCta?.getAttribute("data-variant"),
       "the reference request is the primary pill"
-    ).toBe("default")
+    ).toBe("primary")
 
-    // On the orange band the pill must be the accent-surface variant, which
+    // On the orange band the primary pill must take the on-accent tone, which
     // flips to a white field with ink text on a fine pointer instead of an
-    // orange hover that would melt into the band.
+    // orange hover that would melt into the band (ADR-0007 / trame §3).
     const closing = sectionFor(
       main,
       "Un projet d’éclairage public ou d’électrification ?"
@@ -709,7 +719,11 @@ describe(`réalisations — call to action primitive (${scenario.name})`, () => 
     expect(closingCta?.getAttribute("href")).toBe("/contact")
     expect(
       closingCta?.getAttribute("data-variant"),
-      "the orange band needs the accent-surface pill"
+      "the orange band needs the primary pill"
+    ).toBe("primary")
+    expect(
+      closingCta?.getAttribute("data-tone"),
+      "the orange band needs the on-accent tone"
     ).toBe("on-accent")
   })
 

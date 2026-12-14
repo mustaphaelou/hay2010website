@@ -241,8 +241,9 @@ export function SiteNavigation({
               aria-controls={DRAWER_ID}
               aria-label="Ouvrir le menu"
               onClick={() => setOpen(true)}
-              variant={overlay ? "glass-inverse" : "glass"}
-              size="icon"
+              variant="ghost"
+              tone={overlay ? "glass-inverse" : "glass"}
+              square
               className="@5xl:hidden"
             >
               <HugeiconsIcon
@@ -276,8 +277,8 @@ export function SiteNavigation({
               type="button"
               aria-label="Fermer le menu"
               onClick={() => drawerRef.current?.close()}
-              variant="outline"
-              size="icon"
+              variant="secondary"
+              square
             >
               <HugeiconsIcon
                 icon={Cancel01Icon}

@@ -49,7 +49,8 @@ function QualificationsSection({
               </p>
               <CtaLink
                 href={getRubrique("a-propos").href}
-                variant="link-inverse"
+                variant="link"
+                tone="inverse"
                 className="mbs-8"
               >
                 En savoir plus sur l’entreprise

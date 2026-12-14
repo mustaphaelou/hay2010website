@@ -674,9 +674,16 @@ describe(`domaine pages — closing CTA (${scenario.name})`, () => {
         cta,
         `${slug} closing CTA must be the shared Button primitive as a link`
       ).not.toBeNull()
+      // ADR-0007 / trame §3 (Buttons): the four variants take their colour
+      // context from `tone`, not from a colour-named variant — the orange band
+      // is the primary variant in its on-accent tone.
       expect(
         cta?.getAttribute("data-variant"),
-        `${slug} orange band needs the accent-surface variant`
+        `${slug} orange band needs the primary variant`
+      ).toBe("primary")
+      expect(
+        cta?.getAttribute("data-tone"),
+        `${slug} orange band needs the on-accent tone`
       ).toBe("on-accent")
       expect(cta?.getAttribute("href")).toBe("/contact")
       expect(cta?.rawTagName, `${slug} CTA must stay a semantic link`).toBe("a")

@@ -67,7 +67,8 @@ export function HomeCredibility({
             <Button
               render={<Link href={link.href} />}
               nativeButton={false}
-              variant="link-inverse"
+              variant="link"
+              tone="inverse"
               className="mbs-8"
             >
               {link.label}

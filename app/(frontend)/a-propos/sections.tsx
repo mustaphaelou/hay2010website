@@ -179,7 +179,8 @@ export function AProposChapter({
               <Button
                 render={<Link href={certifications.href} />}
                 nativeButton={false}
-                variant={ink ? "link-inverse" : "link"}
+                variant="link"
+                tone={ink ? "inverse" : "default"}
                 className="mbs-10"
               >
                 {certifications.label}
@@ -226,7 +227,8 @@ export function AProposContactCta({ block }: { block: ContactCtaBlock }) {
           <Button
             render={<Link href={block.link.href} />}
             nativeButton={false}
-            variant="on-accent"
+            variant="primary"
+            tone="on-accent"
             className="w-fit"
           >
             {block.link.label}

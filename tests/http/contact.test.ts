@@ -419,7 +419,10 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     // components/ui/button.tsx; the rendered target is measured by the browser
     // audit, so this suite keeps only the primitive's semantic hook.
     expect(action.getAttribute("data-slot")).toBe("button")
-    expect(action.getAttribute("data-variant")).toBe("inverse")
+    // ADR-0007 / trame §3 (Buttons): the contact band is the primary variant
+    // in its inverse tone — paper pill, ink label.
+    expect(action.getAttribute("data-variant")).toBe("primary")
+    expect(action.getAttribute("data-tone")).toBe("inverse")
   })
 
   it("offers a non-submit copy button beside it with a polite live region", async () => {
@@ -430,10 +433,16 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     const button = buttons[0]
     expect(button.getAttribute("type"), "never a submit button").toBe("button")
     expect(button.getAttribute("data-slot")).toBe("button")
+    // ADR-0007 / trame §3 (Buttons): the ink band's outline pill is the
+    // secondary variant in its inverse tone.
     expect(
       button.getAttribute("data-variant"),
       "the ink band needs the outline pill's inverse tone"
-    ).toBe("outline-inverse")
+    ).toBe("secondary")
+    expect(
+      button.getAttribute("data-tone"),
+      "the ink band needs the inverse tone"
+    ).toBe("inverse")
     expect(button.getAttribute("data-copy-state")).toBe("idle")
 
     // The accessible name is stable and says both the action and the mailbox;

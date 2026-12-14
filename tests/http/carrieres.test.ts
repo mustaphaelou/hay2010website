@@ -546,8 +546,9 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     const { main } = canonical
 
     if (scenario.careers.mailboxLive) {
+      // ADR-0007 / trame §3 (Buttons): the shared pill is the primary variant.
       const pill = main.querySelector(
-        'a[data-slot="button"][data-variant="default"]'
+        'a[data-slot="button"][data-variant="primary"]'
       )
       expect(
         pill,
@@ -603,7 +604,7 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     } else {
       // Strict F-113 gating: no primary application pill while the gate is shut.
       expect(
-        main.querySelectorAll('[data-slot="button"][data-variant="default"]'),
+        main.querySelectorAll('[data-slot="button"][data-variant="primary"]'),
         "no primary CTA may render before F-113 opens"
       ).toHaveLength(0)
       expect(textOf(main)).not.toContain(CAREERS_LIVE_CTA)
@@ -660,7 +661,9 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
         `the action link "${label}" must use the brand ease-out curve`
       ).toMatch(/^cubic-bezier\(\s*0?\.23\s*,\s*1\s*,\s*0?\.32\s*,\s*1\s*\)$/u)
 
-      if (link.getAttribute("data-variant") !== "default") {
+      // ADR-0007 / trame §3 (Buttons): primary and link are the two variants
+      // a Carrières action may use.
+      if (link.getAttribute("data-variant") !== "primary") {
         expect(
           link.getAttribute("data-variant"),
           `the action link "${label}" must use the shared link variant`

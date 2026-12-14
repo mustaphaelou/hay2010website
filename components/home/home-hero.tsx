@@ -131,8 +131,8 @@ export function HomeHero({
                   key={`${link.href}-${link.label}`}
                   render={<Link href={link.href} />}
                   nativeButton={false}
-                  size={index === 0 ? "lg" : "default"}
-                  variant={index === 0 ? "hero" : "link-inverse"}
+                  variant={index === 0 ? "primary" : "link"}
+                  tone={index === 0 ? "hero" : "inverse"}
                 >
                   {link.label}
                   <HugeiconsIcon

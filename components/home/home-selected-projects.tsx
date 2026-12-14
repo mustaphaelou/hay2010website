@@ -50,7 +50,7 @@ export function HomeSelectedProjects({
           <Button
             render={<Link href="/realisations" />}
             nativeButton={false}
-            variant="outline"
+            variant="secondary"
             className="w-fit"
           >
             Toutes les réalisations

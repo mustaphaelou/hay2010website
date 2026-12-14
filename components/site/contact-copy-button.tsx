@@ -82,7 +82,8 @@ export function ContactCopyButton({
     <>
       <Button
         type="button"
-        variant="outline-inverse"
+        variant="secondary"
+        tone="inverse"
         data-copy-button="true"
         data-copy-state={state}
         aria-label={`${IDLE_LABEL} ${COMPANY.email}`}
