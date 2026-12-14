@@ -32,19 +32,23 @@ import {
 import { RUBRIQUE_REGISTRY } from "../lib/site/rubrique-registry"
 
 /**
- * Architecture guards for the content seam and the layout constraint.
+ * Architecture guards — the repository's structural decisions; not HTTP assertions.
  *
- * These are not HTTP assertions: they protect two structural decisions that no
- * served document can reveal, and that are explicitly part of ticket #21:
+ * The suite owns the content seam and layout constraint, plus CI gate topology,
+ * workflow shell, dependency and release gates, branch rulesets, the image
+ * supply chain, security automation, documentation integrity and GHCR
+ * retention. It runs as a filesystem/workflow check in the same Vitest runner.
  *
- * - every content decision goes through the content-source adapter, so no
- *   rendering file may import the CMS or a provider directly (acceptance
- *   criterion); ticket #29 must keep this true;
- * - the app has no root `app/layout.tsx`, because the embedded Payload admin
- *   (#29) brings its own root layout in `app/(payload)/layout.tsx`.
- *
- * They run as a pure filesystem check in the same Vitest runner (no second
- * runner, no second seam); the rest of the suite stays HTTP-only.
+ * Describe names, in file order (grep -n "describe(" finds each):
+ * content seam architecture · dependency upkeep (#121) · honest deploy and watchdog (#120) ·
+ * dependency and secret gate (#123) · runtime configuration architecture · rubrique registry single source ·
+ * root layout constraint (#29) · code-owned legal pages (#28) · documentation integrity (#46/#55) ·
+ * production Compose stack (#76) · object storage architecture (ADR-0004) · operator media cache procedure (ADR-0004) ·
+ * build-vs-runtime seam (#80) · conditioned-element architecture (#97) · channel gates (#98) · release path (#105) ·
+ * CI gate topology (#114) · required aggregate check (#115) · deploy and rollback share one queue (#118) ·
+ * pinned runtime and base images (#111) · documentation-only change scope (#116) · image supply chain (#125) ·
+ * repository security automation evidence (#113) · main branch ruleset evidence (#117) ·
+ * scheduled image and posture scan (#124) · registry retention (#126)
  */
 
 const ROOT = process.cwd()
@@ -844,6 +848,112 @@ describe("documentation integrity (#46/#55)", () => {
     return target.split(/[?#]/, 1)[0] || null
   }
 
+  const DOCS_INDEX = path.join("docs", "README.md")
+  const DOCS_STATUSES = ["current", "record", "superseded"] as const
+
+  interface DocsIndexRow {
+    /** The first cell exactly as written. */
+    rawPath: string
+    /** The path inside one code span, or rawPath when it is malformed. */
+    path: string
+    status: string
+  }
+
+  /**
+   * Parse the one table under `## All documents` of a docs index text.
+   * The first column is the only path source; the third carries the status.
+   */
+  function docsIndexRows(markdown: string): DocsIndexRow[] {
+    const lines = markdown.split(/\r?\n/)
+    const start = lines.findIndex((line) => /^## All documents\s*$/.test(line))
+    if (start === -1) return []
+    const rows: DocsIndexRow[] = []
+    for (const line of lines.slice(start + 1)) {
+      if (/^#{1,6}\s/.test(line)) break
+      const trimmed = line.trim()
+      if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) continue
+      const cells = trimmed
+        .slice(1, -1)
+        .split("|")
+        .map((cell) => cell.trim())
+      if (cells.length < 3) continue
+      const [first] = cells
+      if (first === "Path" || /^:?-+:?$/.test(first)) continue
+      const code = /^`([^`]+)`$/.exec(first)
+      rows.push({
+        rawPath: first,
+        path: code ? code[1] : first,
+        status: cells[2],
+      })
+    }
+    return rows
+  }
+
+  /** Markdown files under docs/, relative to `root`, excluding docs/README.md. */
+  function docsIndexTargets(root = ROOT): string[] {
+    const targets: string[] = []
+    const walk = (relativeDir: string) => {
+      for (const entry of readdirSync(path.join(root, relativeDir))) {
+        const child = path.join(relativeDir, entry)
+        if (statSync(path.join(root, child)).isDirectory()) walk(child)
+        else if (entry.endsWith(".md") && child !== DOCS_INDEX) targets.push(child)
+      }
+    }
+    walk("docs")
+    return targets.sort()
+  }
+
+  /** Every index path must be exactly one repo-relative code span. */
+  function docsIndexPathProblems(root = ROOT): string[] {
+    return docsIndexRows(readFileSync(path.join(root, DOCS_INDEX), "utf8"))
+      .filter(
+        (row) =>
+          row.rawPath !== "`" + row.path + "`" ||
+          path.posix.isAbsolute(row.path) ||
+          row.path.split("/").includes("..")
+      )
+      .map((row) => row.rawPath)
+  }
+
+  /** Sorted docs markdown files no own row or directory row covers. */
+  function uncoveredDocsFiles(root = ROOT): string[] {
+    const rows = docsIndexRows(readFileSync(path.join(root, DOCS_INDEX), "utf8"))
+    const targets = docsIndexTargets(root)
+    const covered = new Set<string>()
+    for (const row of rows) {
+      if (row.path.endsWith("/")) {
+        for (const file of targets) {
+          if (file.startsWith(row.path)) covered.add(file)
+        }
+      } else {
+        covered.add(row.path)
+      }
+    }
+    return targets.filter((file) => !covered.has(file))
+  }
+
+  /** Rows whose third column is not one of the three status vocabulary words. */
+  function docsIndexStatusProblems(root = ROOT): string[] {
+    return docsIndexRows(readFileSync(path.join(root, DOCS_INDEX), "utf8"))
+      .filter((row) => !(DOCS_STATUSES as readonly string[]).includes(row.status))
+      .map((row) => `${row.path}: ${row.status}`)
+  }
+
+  /** Every duplicated `docs/adr/NNNN-*` number, naming all offending paths. */
+  function adrNumberProblems(root = ROOT): string[] {
+    const byNumber = new Map<string, string[]>()
+    for (const file of readdirSync(path.join(root, "docs", "adr"))) {
+      const number = /^(\d{4})-.*\.md$/.exec(file)?.[1]
+      if (!number) continue
+      const filePath = path.join("docs", "adr", file)
+      byNumber.set(number, [...(byNumber.get(number) ?? []), filePath])
+    }
+    return [...byNumber]
+      .filter(([, files]) => files.length > 1)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([number, files]) => `ADR ${number} is duplicated: ${files.sort().join(", ")}`)
+  }
+
   it("keeps one root domain glossary with the canonical terms", () => {
     const glossary = path.join(ROOT, "GLOSSARY.md")
     expect(existsSync(glossary), "the root domain glossary must exist").toBe(true)
@@ -929,6 +1039,128 @@ describe("documentation integrity (#46/#55)", () => {
       broken,
       "relative Markdown links in active docs must resolve to repository files"
     ).toEqual([])
+  })
+
+  it("covers every docs markdown file from docs/README.md §All documents", () => {
+    expect(
+      uncoveredDocsFiles(),
+      "docs/README.md §All documents must cover every docs markdown file; " +
+        "the sorted list of uncovered files follows"
+    ).toEqual([])
+  })
+
+  it("uses only the three docs index status values and code-span paths", () => {
+    expect(
+      docsIndexStatusProblems(),
+      "every docs index status must be current, record or superseded"
+    ).toEqual([])
+    expect(
+      docsIndexPathProblems(),
+      "every docs index path must be wrapped in exactly one code span"
+    ).toEqual([])
+  })
+
+  it("keeps every ADR number unique", () => {
+    expect(
+      adrNumberProblems(),
+      "docs/adr/NNNN-*.md numbers must be unique"
+    ).toEqual([])
+  })
+
+  /** A tiny docs tree (two guides, two ADRs) the mutation proofs can break. */
+  function docsFixture(): string {
+    const root = mkdtempSync(path.join(os.tmpdir(), "hay2010-docs-"))
+    mkdirSync(path.join(root, "docs", "adr"), { recursive: true })
+    writeFileSync(path.join(root, "docs", "guide.md"), "# Guide\n")
+    writeFileSync(path.join(root, "docs", "notes.md"), "# Notes\n")
+    writeFileSync(path.join(root, "docs", "adr", "0001-first.md"), "# First\n")
+    writeFileSync(path.join(root, "docs", "adr", "0002-second.md"), "# Second\n")
+    writeFileSync(
+      path.join(root, DOCS_INDEX),
+      [
+        "# Docs",
+        "",
+        "## All documents",
+        "",
+        "| Path | What it answers | Status |",
+        "|---|---|---|",
+        "| `docs/guide.md` | what does the guide answer? | current |",
+        "| `docs/notes.md` | what do the notes answer? | record |",
+        "| `docs/adr/0001-first.md` | what does the first ADR answer? | current |",
+        "| `docs/adr/0002-second.md` | what does the second ADR answer? | current |",
+        "",
+      ].join("\n")
+    )
+    return root
+  }
+
+  it("fails the coverage check when one docs index row is removed", () => {
+    const root = docsFixture()
+    try {
+      expect(uncoveredDocsFiles(root), "the fixture starts covered").toEqual([])
+      const index = path.join(root, DOCS_INDEX)
+      writeFileSync(
+        index,
+        readFileSync(index, "utf8")
+          .split("\n")
+          .filter((line) => !line.startsWith("| `docs/notes.md`"))
+          .join("\n")
+      )
+      expect(uncoveredDocsFiles(root)).toEqual(["docs/notes.md"])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("fails the ADR check when one ADR number is duplicated", () => {
+    const root = docsFixture()
+    try {
+      expect(adrNumberProblems(root), "the fixture starts unique").toEqual([])
+      writeFileSync(
+        path.join(root, "docs", "adr", "0001-duplicate.md"),
+        "# Duplicate\n"
+      )
+      expect(adrNumberProblems(root)).toEqual([
+        "ADR 0001 is duplicated: docs/adr/0001-duplicate.md, docs/adr/0001-first.md",
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("fails the status check when one docs index status is misspelled", () => {
+    const root = docsFixture()
+    try {
+      expect(docsIndexStatusProblems(root), "the fixture starts valid").toEqual(
+        []
+      )
+      const index = path.join(root, DOCS_INDEX)
+      writeFileSync(
+        index,
+        readFileSync(index, "utf8").replace("| current |", "| curent |")
+      )
+      expect(docsIndexStatusProblems(root)).toEqual(["docs/guide.md: curent"])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("fails the path check when one docs index path loses its code span", () => {
+    const root = docsFixture()
+    try {
+      expect(docsIndexPathProblems(root), "the fixture starts valid").toEqual([])
+      const index = path.join(root, DOCS_INDEX)
+      writeFileSync(
+        index,
+        readFileSync(index, "utf8").replace(
+          "| `docs/guide.md` |",
+          "| docs/guide.md |"
+        )
+      )
+      expect(docsIndexPathProblems(root)).toEqual(["docs/guide.md"])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
@@ -2590,6 +2822,7 @@ describe("CI gate topology (#114)", () => {
   const CI_WORKFLOW = path.join(".github", "workflows", "ci.yml")
 
   interface WorkflowJob {
+    name?: string
     needs?: string | string[]
     if?: string
   }
@@ -2651,6 +2884,21 @@ describe("CI gate topology (#114)", () => {
       needs("image"),
       "the image waits for both gate jobs and the detector they read"
     ).toEqual(["changes", "cms", "verify"])
+  })
+
+  it("runs the docs integrity gate on every event and through CI required", () => {
+    const job = workflow().jobs.docs
+    expect(job, "ci.yml must define the docs job").toBeDefined()
+    expect(job?.name, "the job name PR checks will show").toBe("Docs integrity")
+    expect(
+      job?.if,
+      "no condition: a docs-only pull request must still run this gate"
+    ).toBeUndefined()
+    expect(
+      needs("docs"),
+      "the docs job waits only for the change detector"
+    ).toEqual(["changes"])
+    expect(needs("required")).toContain("docs")
   })
 
   it("keeps the image push-only and skipped when CMS fails", () => {
@@ -2854,8 +3102,8 @@ describe("required aggregate check (#115)", () => {
     expect(
       sortedNeeds(job),
       "the aggregate names the detector and the gate jobs, and only those"
-    ).toEqual(["changes", "cms", "image", "secrets", "verify"])
-    for (const id of ["verify", "cms", "image", "changes", "secrets"]) {
+    ).toEqual(["changes", "cms", "docs", "image", "secrets", "verify"])
+    for (const id of ["verify", "cms", "docs", "image", "changes", "secrets"]) {
       expect(jobs[id], `${id} is in needs and must still exist`).toBeDefined()
     }
     expect(
@@ -3724,7 +3972,7 @@ describe("documentation-only change scope (#116)", () => {
     expect(
       sortedNeeds(matches[0][0]),
       "the aggregate reads the detector's result too, so a failed detection fails closed"
-    ).toEqual(["changes", "cms", "image", "secrets", "verify"])
+    ).toEqual(["changes", "cms", "docs", "image", "secrets", "verify"])
     expect(
       matches[0][1].if,
       "always() is what reports the gate after a failed need"
@@ -3742,6 +3990,7 @@ describe("documentation-only change scope (#116)", () => {
       verify: { result: "skipped" },
       cms: { result: "skipped" },
       image: { result: "skipped" },
+      docs: { result: "success" },
     })
     expect(
       skipped.status,
@@ -3750,6 +3999,7 @@ describe("documentation-only change scope (#116)", () => {
     expect(skipped.output).toContain("PASS verify: skipped")
     expect(skipped.output).toContain("PASS cms: skipped")
     expect(skipped.output).toContain("PASS image: skipped")
+    expect(skipped.output).toContain("PASS docs: success")
     expect(skipped.output, "the required check must show why it passed").toContain(
       "docs_only=true"
     )

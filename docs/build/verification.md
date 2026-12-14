@@ -1,5 +1,10 @@
 # Verification — the HTTP test suite
 
+> **Read this first if** you are changing the HTTP suite, a gate or the merge gate — start at §The one command and §Merge gate.
+> **Sections:**
+> The one command · Merge gate · Reading CI failures · Scenarios · What the suites assert ·
+> Gate semantics and why there is a `proxy.ts` · What the suite cannot see (browser-only) · Lab audit · Files · Extending it (later tickets)
+
 The single verification seam for the site: one command builds the production
 app, serves it, and checks what a visitor or a crawler actually receives. No
 component tests, no second runner, no browser.
@@ -68,6 +73,14 @@ npm run typecheck && npm run lint && npm test
 ```
 
 The suite must pass from an empty `.next`; `npm test` builds it itself.
+
+## Reading CI failures
+
+`gh run view … --log-failed` needs a writable cache; `npm run ci:log -- --job <id> --log-failed`
+runs the same command with `XDG_CACHE_HOME` under `TMPDIR`. The wrapper writes only under `TMPDIR` and reads no secret.
+
+A docs-only pull request skips `verify`, but `Docs integrity` still runs and is
+part of `CI required`.
 
 ## Scenarios
 
@@ -478,6 +491,10 @@ Container queries need Safari 16+; the site's floor is already there
 pass was added with the navbar regression that justified it; it is not wired
 into the merge gate, and pixel baselines stay deferred (spec: "Deferred"). The
 audit is release evidence, not a second gate.
+
+### Lab audit
+
+`node scripts/audit/lighthouse.mjs` is the lab performance audit (budgets: LCP < 2.5 s, CLS < 0.1, INP < 200 ms, mobile 4G). It serves one production fixture build with `next start` (never the dev server), launches our own cached Playwright Chromium on a DevTools port and attaches `npx lighthouse@13.6.0` to it with `--port` (this skips `chrome-launcher`). Lighthouse's default mobile preset measures LCP, CLS and TBT per route, three runs, median reported. INP cannot be measured locally: there is no field data and Lighthouse does not measure INP, so TBT is reported as the lab proxy and the limitation is stated in the report.
 
 ## Files
 

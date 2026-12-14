@@ -9,6 +9,10 @@
 #                and writes the verdict plus the file count to the job summary.
 #                A manual dispatch, a push with no previous commit (new or
 #                force-reset branch) and an empty list are NOT docs-only.
+#   0b. docs   — the documentation-integrity gate (`npm run check:docs`): index
+#                coverage, status vocabulary, ADR numbering and relative links.
+#                It has no job-level `if:`, so it also runs on a docs-only
+#                change and is part of `CI required`.
 #   1. verify  — typecheck, lint, the HTTP acceptance suite (next start), the ops
 #                checks (staging noindex + robots, forms floor, /api/health with
 #                and without a database) and a real Postgres backup/restore
@@ -242,6 +246,24 @@ jobs:
           fi
 
           echo "docs_only=${docs_only} changed_count=${changed_count} (${reason})"
+
+  # Documentation integrity. Before this job, a docs-only pull request skipped
+  # `verify` and therefore every docs guard in tests/architecture.test.ts.
+  # There is deliberately no `if:` here: this job runs on every event,
+  # including the docs-only runs that still skip `verify`, `cms` and `image`.
+  docs:
+    name: Docs integrity
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:docs
 
   verify:
     name: Verify (typecheck, lint, HTTP suite, ops checks, restore rehearsal)
@@ -849,13 +871,14 @@ jobs:
   # heavy jobs on a docs-only run (#116) — is a PASS; only `failure` and
   # `cancelled` fail. `changes` is in `needs` on purpose: if the detector
   # failed, every heavy job is skipped, and without its result the aggregate
-  # would see all-skipped and go green. To add a gate job later (`audit`,
-  # `secrets`), add its id to `needs`: the shell below reads every entry, so
+  # would see all-skipped and go green. `docs` is in `needs` because a docs-only
+  # run skips verify and must still run the documentation-integrity gate.
+  # To add a gate job later (`audit`, `secrets`), add its id to `needs`: the shell below reads every entry, so
   # there is no second list to keep in sync. It never deploys: no action, no
   # container or Coolify command, `contents: read` only.
   required:
     name: CI required
-    needs: [verify, cms, image, changes, secrets]
+    needs: [verify, cms, image, changes, secrets, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

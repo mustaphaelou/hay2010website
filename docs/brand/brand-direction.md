@@ -1,5 +1,11 @@
 # HAY2010 — Brand direction and asset plan
 
+> **Read this first if** you are changing the header, a button or the type scale — §2.3 Typography and §2.4 Layout and components.
+> **Sections:** 1 The decision · 2 Identity system (2.1 Logo · 2.2 Palette · 2.3 Typography ·
+> 2.4 Layout and components · 2.5 Imagery · 2.6 Iconography · 2.7 Motion · 2.8 Consistency) ·
+> 3 Asset checklist · 4 Placeholder-only · 5 Photography production brief · 6 Sequence and launch gates ·
+> 7 Handoffs · 8 Administrateur and owner actions · 9 Prototype provenance · 10 Amendment log
+
 **Status:** re-baselined 2026-11-28 — ticket [#50](https://github.com/mustaphaelou/hay2010website/issues/50). The Direction A monochrome ink-and-paper palette and its 60–80 % desaturation rule are retired. The institutional navy-blue identity fixed in the [Référentiel éditorial](../spec/referentiel-editorial.md) (§8 *Identité visuelle*) and ratified by [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) is now the visual authority. Direction A prototype material is retained as provenance only (§9).
 **Authority:** the Référentiel éditorial governs structure, editorial voice and visual identity; the [Registre des faits](../company/facts-register.md) governs what may be claimed or published; the root [domain glossary](../../GLOSSARY.md) fixes the vocabulary used here — Référentiel éditorial, Administrateur, Preuve documentaire, Élément conditionné, Rubrique, Page utilitaire, Domaine d'activité, Réalisation, Qualification, Moyen, Actualité, Phase 1 / Phase 2 / Phase 3.
 **Chosen identity:** deep institutional navy harmonised with the existing HAY2010 badge blue, crisp white and light-grey surfaces, readable neutral ink, and the badge's orange as the sole accent — with an accessible dark orange/copper for small text on light backgrounds. Turquoise is explicitly excluded. Photography is natural true-colour documentary imagery of real HAY2010 work; until the Administrateur uploads a verified hero photograph, the hero is a clean navy typographic composition.

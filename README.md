@@ -1,21 +1,23 @@
-# Next.js template
+# HAY2010
 
-This is a Next.js template with shadcn/ui.
+The institutional website of HAY2010: French public pages for the Rabat-based
+electrical-works contractor, with an embedded Payload CMS for the back office.
+Built with the Next.js App Router, React and Payload CMS.
 
-## Adding components
-
-To add components to your app, run the following command:
+## Start
 
 ```bash
-npx shadcn@latest add button
+npm ci
+npm run dev
+npm run typecheck
+npm test
 ```
 
-This will place the ui components in the `components` directory.
+`npm test` builds the production app and runs the HTTP acceptance suite; [the
+verification guide](docs/build/verification.md) covers its scenarios and the
+merge gate.
 
-## Using components
+## Documentation
 
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button";
-```
+[docs/README.md](docs/README.md) is the index of every document — start with
+its task table.
