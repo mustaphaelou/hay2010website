@@ -7,3 +7,14 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Start here
+
+- [docs/README.md](docs/README.md) — the index of every document.
+- [verification.md](docs/build/verification.md) — the one test command and the merge gate.
+- [worktrees.md](docs/agents/worktrees.md) — ticket worktrees, ports and the integration rule.
+- [GLOSSARY.md](GLOSSARY.md) — the domain vocabulary.
+
+Code map: `app/(frontend)` public routes · `app/(payload)` admin and API · `lib/content` content seam · `lib/payload` CMS wiring · `components/<domain>` · `tests/http` HTTP acceptance · `tests/architecture.test.ts` structural guards.
+
+Active specs and tickets are GitHub issues; accepted specs live in `docs/spec/`.
