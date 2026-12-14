@@ -1,6 +1,7 @@
 # tesla.com — structure, typography and design research
 
 **Last updated:** 2026-12-12
+**Companion (2026-12-13):** [block vocabulary, card anatomy and minimal UI/UX](tesla-layout-blocks-and-minimal-ui.md). Its §9 corrects six figures in this file — hero height, CTA count, the homepage modules, reveal timing, the highlighted-card shadow and the number of rendered sizes. Read those corrections before quoting a figure below.
 **Scope guard:** Read-only inspiration research for HAY2010. No Tesla copy, image, code or font file is reproduced or added to the repo. Tesla's typeface is proprietary and is **not** proposed for shipping. Figures below come from Tesla-served HTML, CSS and font binaries, or from dated captures of those files; where the live site blocked access, the archived page is cited and its snapshot date is recorded.
 
 ## TL;DR
