@@ -1,5 +1,10 @@
 # Embedded Payload CMS — content model, seed, gates and migration workflow
 
+> **Read this first if** you are changing a collection, a migration, the seed or the media gate — §4, §6 and §9.
+> **Sections:** 1 Packages · 2 Files · 3 Environment · 4 Content model · 5 Clean database
+> · 6 Migrations workflow · 7 Roles and access · 8 The seed · 9 Media rights gate
+> · 10 Revalidation · 11 Gate resolution in CMS mode · 12 Verification · 13 Known limitations
+
 Status: established by ticket **#29** (foundation); content types, seed,
 fixture parity, gate visibility and revalidation added by ticket **#30**.
 **#31** wires the migrations into the deployment pipeline; **#32/#33** own the

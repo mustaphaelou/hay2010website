@@ -1,5 +1,12 @@
 # HAY2010 — Contact, Devis and Carrières forms
 
+> **Read this first if** you are changing the Contact form, its spam defence or the Carrières route — §3, §7 and §8.
+> **Sections:** Sources of authority · 1 Decision · 2 Scope and phases · 3 Contact & Devis form
+> · 4 Phase 2 — optional technical attachments · 5 Carrières — email-only
+> · 6 Back-office activation (Éléments conditionnés) · 7 Backend and infrastructure
+> · 8 Privacy, CNDP and retention · 9 Phase 3 — Odoo study · 10 Acceptance and verification
+> · 11 Handoffs and open items · 12 Sources · 13 Change log
+
 **Status:** re-baselined 2026-11-28 — ticket [#52](https://github.com/mustaphaelou/hay2010website/issues/52). This replaces the six-field, text-only form and the **developer-owned flag** activation model of the [#12](https://github.com/mustaphaelou/hay2010website/issues/12) decision wherever they conflict with the Référentiel éditorial; the sound legal, anti-abuse, accessibility and zero-storage detail of #12 is retained.
 **Authority:** the [Référentiel éditorial](../spec/referentiel-editorial.md) (§4 Pages utilitaires, §5 six Domaines d'activité, §7.7 contact, §10 Phase 1/2/3) fixes the intake contract and the phase map; [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md) ratifies that evidence governance belongs to the **Administrateur** in the back-office, not to code flags or a developer release; the [Registre des faits](../company/facts-register.md) remains the sole authority for what may be published. Every term below follows the [root domain glossary](../../GLOSSARY.md).
 **Scope:** the **Contact** Rubrique (`/contact`) and the **Carrières** Page utilitaire (`/carrieres`), the SMTP relay behind them and their CNDP-facing behaviour. Canonical slugs and the Rubrique inventory belong to [information architecture](../content/information-architecture.md); back-office record definitions belong to the [content model](../content/content-model.md); the filing plan belongs to [CNDP filings and launch compliance](../legal/cndp-filings-launch-compliance.md).
