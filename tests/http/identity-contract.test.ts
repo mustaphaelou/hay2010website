@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest"
 
-import { fetchPage, fetchStylesheets } from "./helpers"
+import {
+  assertCanonicalDocument,
+  elementDeclarations,
+  fetchPage,
+  fetchStylesheets,
+} from "./helpers"
 
 /**
- * Identity contract — the type half of ADR-0007 / the trame specification §6.
+ * Identity contract — both halves of ADR-0007 / the trame specification §6.
  *
  * The narrow contract asserts the decisions that have no other mechanical
- * guard. The header half (sticky solid bar, no backdrop-filter, 4.75rem)
- * lands with #136 and is deliberately not asserted here yet.
+ * guard: the type ceiling and the header's solid, sticky, 4.75 rem bar. The
+ * glass capsule replaced the ratified solid bar in `e946589` without a test
+ * turning red; the header half exists so that cannot happen again.
  *
- * Everything is read from the served stylesheet: the token values the browser
- * actually receives, never a class name or a source file.
+ * Everything is read from the served stylesheet: the token values and
+ * declarations the browser actually receives, never a class name or a source
+ * file.
  */
 
 /** The served CSS of the homepage, as one document. */
@@ -102,5 +109,67 @@ describe("identity contract — type (ADR-0007, trame §1/§6)", () => {
       "the display must not go below −0.01em tracking"
     ).toBeGreaterThanOrEqual(-0.01)
     expect(tracking, "the display tracking is −0.01em").toBe(-0.01)
+  })
+})
+
+describe("identity contract — header (ADR-0007, trame §2/§6)", () => {
+  it("keeps the header sticky on a solid surface with no backdrop-filter", async () => {
+    const page = await fetchPage("/")
+    const { header } = assertCanonicalDocument(page)
+    const css = (
+      await fetchStylesheets(page)
+    )
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const declarations = elementDeclarations(css, header)
+
+    // ADR-0007 / trame §2: solid surface, sticky, edge to edge; the capsule's
+    // translucency, backdrop blur, rim, sheen and lens shadow are deleted.
+    expect(
+      declarations.get("position"),
+      "the bar is sticky, never an absolute homepage overlay"
+    ).toBe("sticky")
+    expect(
+      declarations.get("background-color"),
+      "the bar is the opaque --color-surface, never a translucent tint"
+    ).toBe("var(--color-surface)")
+    expect(
+      declarations.get("background-image"),
+      "no gradient or sheen may come back on the bar"
+    ).toBeUndefined()
+    expect(
+      declarations.has("backdrop-filter"),
+      "no backdrop-filter may come back on the bar"
+    ).toBe(false)
+    expect(
+      declarations.has("-webkit-backdrop-filter"),
+      "no prefixed backdrop-filter may come back on the bar"
+    ).toBe(false)
+
+    // A translucent class anywhere in the header subtree reopens the drift;
+    // no descendant of the banner may carry a filter.
+    for (const element of header.querySelectorAll("*")) {
+      const child = elementDeclarations(css, element)
+      expect(
+        child.has("backdrop-filter") || child.has("-webkit-backdrop-filter"),
+        "no header descendant may carry a backdrop-filter"
+      ).toBe(false)
+    }
+
+    expect(css, "the glass pane class is deleted").not.toContain(
+      "site-header-glass"
+    )
+    expect(css, "the scroll scrim class is deleted").not.toContain(
+      "site-header-scrim"
+    )
+  })
+
+  it("keeps the header 4.75rem tall", async () => {
+    const css = await servedCss()
+
+    // ADR-0007 / trame §2: --header-height is 4.75rem (76 px), set by the
+    // 52 px badge plus air; changing the token changes the bar, so it is the
+    // contract.
+    expect(cssVariable(css, "--header-height")).toBe("4.75rem")
   })
 })

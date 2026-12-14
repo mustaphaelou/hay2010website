@@ -7,11 +7,10 @@ import { cn } from "cn"
  * `primary`, `secondary`, `ghost` and `link` — at two sizes, `md` (44 px) and
  * `sm` (36 px). Colour context is the `tone` prop, not a variant: `default`
  * (paper), `inverse` (ink and navy bands), `on-accent` (orange band), plus the
- * two context-specific treatments the current pages still need — `hero` (the
+ * one context-specific treatment the current pages still need — `hero` (the
  * Accueil hero's lifted primary pill, with its semibold navy label, wide
- * shadow and former `lg` geometry) and the header's temporary `glass` /
- * `glass-inverse`. `square` is the 44 px square icon control the header's two
- * triggers use; it is a shape treatment, not a third size. The set is
+ * shadow and former `lg` geometry). `square` is the 44 px square icon control
+ * the header's two triggers use; it is a shape treatment, not a third size. The set is
  * shadcn's `Button` primitive retuned to the brand rather than a parallel
  * component, so every CTA on the site shares one focus ring, one press
  * response and one set of heights.
@@ -52,14 +51,12 @@ const buttonVariants = cva(
         link: "underline underline-offset-4 active:opacity-70",
       },
       // The surface the control sits on. A tone never adds a variant; it only
-      // supplies the colour context (and the two pre-#136 exceptions).
+      // supplies the colour context (plus the Accueil hero's `hero` tone).
       tone: {
         default: "",
         inverse: "",
         "on-accent": "",
         hero: "",
-        glass: "",
-        "glass-inverse": "",
       },
       size: {
         md: "min-h-11 gap-2 px-6",
@@ -129,15 +126,13 @@ const buttonVariants = cva(
           "border-primary text-primary-foreground hover:border-card hover:text-card-foreground focus-visible:outline-primary",
       },
 
-      // GHOST — transparent control, no rim on paper; the two glass tones are
-      // the pre-#136 header controls drawn on its capsule
-      // (docs/build/glass-header.md), a hairline rim and, over the hero, a
-      // translucent fill that thickens on hover. `glass` reads in ink on the
-      // paper routes; `glass-inverse` reads in surface over the navy hero.
+      // GHOST — transparent control, no rim on paper. The header trigger uses
+      // this default tone on the solid bar; its press opacity override keeps
+      // the header contract's 0.8.
       {
         variant: "ghost",
         tone: "default",
-        class: "hover:bg-muted hover:text-foreground active:opacity-70",
+        class: "hover:bg-muted hover:text-foreground active:opacity-80",
       },
       {
         variant: "ghost",
@@ -151,19 +146,6 @@ const buttonVariants = cva(
         class:
           "text-primary-foreground hover:bg-primary/10 hover:text-primary-foreground active:opacity-70",
       },
-      {
-        variant: "ghost",
-        tone: "glass",
-        class:
-          "border-ink/10 text-ink hover:border-ink/25 hover:bg-ink/5 focus-visible:outline-ink active:opacity-80 motion-safe:active:scale-[0.97]",
-      },
-      {
-        variant: "ghost",
-        tone: "glass-inverse",
-        class:
-          "border-surface/15 bg-surface/10 text-surface hover:border-surface/35 hover:bg-surface/20 focus-visible:outline-surface active:opacity-80 motion-safe:active:scale-[0.97]",
-      },
-
       // LINK — underlined text link with an arrow (§2.4), and its ink-band
       // counterpart where a paper label and rule read.
       {
