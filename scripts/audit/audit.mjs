@@ -2267,63 +2267,78 @@ const CLS_INIT_SCRIPT = () => {
   }).observe({ type: "layout-shift", buffered: true })
 }
 
+const CLS_WIDTHS = [390, 1280, 1440]
+
 async function stabilityPass(browser, publishedRoutes) {
   log(
-    "CLS pass (PerformanceObserver on every published route) + same-origin requests"
+    "CLS pass (PerformanceObserver at 390/1280/1440 on every published route) + same-origin requests"
   )
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-  })
   const cls = {}
   const network = {}
   const failures = []
   const externalFailures = []
   const failedRequests = []
 
-  try {
-    for (const route of publishedRoutes) {
-      const page = await context.newPage()
-      /** @type {string[]} */
-      const requested = []
-      /** @type {string[]} */
-      const failed = []
-      page.on("request", (request) => requested.push(request.url()))
-      page.on("requestfailed", (request) =>
-        failed.push(`${request.url()} (${request.failure()?.errorText ?? "?"})`)
-      )
-      await page.addInitScript(CLS_INIT_SCRIPT)
-      try {
-        await page.goto(`${baseUrl}${route}`, { waitUntil: "load" })
-        await waitForFonts(page)
-        // Cover late font/image shifts beyond the 500 ms input window.
-        await page.waitForTimeout(2_500)
-        const measured = await page.evaluate(() => ({
-          cls: Number(window.__cls.toFixed(4)),
-          shifts: window.__shifts,
-        }))
-        cls[route] = measured
-        if (measured.cls >= 0.1) {
-          failures.push({ route, cls: measured.cls, shifts: measured.shifts })
-        }
-        const external = requested.filter(
-          (url) => !url.startsWith(baseUrl) && !url.startsWith("data:")
+  for (const width of CLS_WIDTHS) {
+    const context = await browser.newContext({
+      viewport: { width, height: width < 768 ? 844 : 900 },
+    })
+    cls[width] = {}
+    try {
+      for (const route of publishedRoutes) {
+        const page = await context.newPage()
+        /** @type {string[]} */
+        const requested = []
+        /** @type {string[]} */
+        const failed = []
+        page.on("request", (request) => requested.push(request.url()))
+        page.on("requestfailed", (request) =>
+          failed.push(`${request.url()} (${request.failure()?.errorText ?? "?"})`)
         )
-        network[route] = {
-          requests: requested.length,
-          external,
-          failed,
+        await page.addInitScript(CLS_INIT_SCRIPT)
+        try {
+          await page.goto(`${baseUrl}${route}`, { waitUntil: "load" })
+          await waitForFonts(page)
+          // Cover late font/image shifts beyond the 500 ms input window.
+          await page.waitForTimeout(2_500)
+          const measured = await page.evaluate(() => ({
+            cls: Number(window.__cls.toFixed(4)),
+            shifts: window.__shifts,
+          }))
+          cls[width][route] = measured
+          if (measured.cls >= 0.1) {
+            failures.push({
+              width,
+              route,
+              cls: measured.cls,
+              shifts: measured.shifts,
+            })
+          }
+          if (width === 390) {
+            const external = requested.filter(
+              (url) => !url.startsWith(baseUrl) && !url.startsWith("data:")
+            )
+            network[route] = {
+              requests: requested.length,
+              external,
+              failed,
+            }
+            externalFailures.push(...external.map((url) => ({ route, url })))
+            failedRequests.push(...failed.map((url) => ({ route, url })))
+          }
+        } finally {
+          await page.close()
         }
-        externalFailures.push(...external.map((url) => ({ route, url })))
-        failedRequests.push(...failed.map((url) => ({ route, url })))
-      } finally {
-        await page.close()
       }
+    } finally {
+      await context.close()
     }
-  } finally {
-    await context.close()
   }
 
-  record("CLS under 0.1 on every published route", failures)
+  record(
+    "CLS under 0.1 at 390/1280/1440 px on every published route",
+    failures
+  )
   record("no third-party request on any published route", externalFailures)
   record("no failed request on any published route", failedRequests)
   results.a11y.cls = cls
@@ -2331,15 +2346,15 @@ async function stabilityPass(browser, publishedRoutes) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Breakpoints 360 / 768 / 1024 / 1440
+// 5. Breakpoints 360 / 390 / 768 / 1024 / 1280 / 1440
 // ---------------------------------------------------------------------------
 
-const BREAKPOINT_WIDTHS = [360, 768, 1024, 1440]
+const BREAKPOINT_WIDTHS = [360, 390, 768, 1024, 1280, 1440]
 const SCREENSHOT_ROUTES = ["/", "/realisations"]
 
 async function breakpointsPass(browser, publishedRoutes) {
   log(
-    "breakpoint pass (360/768/1024/1440: no horizontal overflow, screenshots)"
+    "breakpoint pass (360/390/768/1024/1280/1440: no horizontal overflow, screenshots)"
   )
   const overflow = {}
   const failures = []
@@ -2391,13 +2406,80 @@ async function breakpointsPass(browser, publishedRoutes) {
     }
   }
 
-  record("no horizontal overflow at 360/768/1024/1440 px", failures)
+  record("no horizontal overflow at 360/390/768/1024/1280/1440 px", failures)
   results.a11y.breakpoints = {
     widths: BREAKPOINT_WIDTHS,
     screenshotRoutes: SCREENSHOT_ROUTES,
     overflow,
     findings: failures,
   }
+}
+
+// ---------------------------------------------------------------------------
+// 5b. Claim line caps — trame §4 (two lines at 1440, three at 390)
+// ---------------------------------------------------------------------------
+
+const CLAIM_VIEWPORTS = [
+  { width: 390, maxLines: 3 },
+  { width: 1440, maxLines: 2 },
+]
+
+async function claimCapPass(browser, publishedRoutes) {
+  log(
+    "claim cap pass (3 lines at 390, 2 lines at 1440: every section-band claim and the homepage h1)"
+  )
+  const measured = {}
+  const failures = []
+
+  for (const { width, maxLines } of CLAIM_VIEWPORTS) {
+    const context = await browser.newContext({
+      viewport: { width, height: width < 768 ? 844 : 900 },
+      reducedMotion: "reduce",
+    })
+    try {
+      for (const route of publishedRoutes) {
+        const page = await context.newPage()
+        try {
+          await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" })
+          await waitForFonts(page)
+          const claims = await page.evaluate(
+            (selector) =>
+              [...document.querySelectorAll(selector)].map((element) => {
+                const style = getComputedStyle(element)
+                const lineHeight = Number.parseFloat(style.lineHeight)
+                const blockSize = element.getBoundingClientRect().height
+                return {
+                  text: (element.textContent ?? "")
+                    .trim()
+                    .replace(/\s+/gu, " ")
+                    .slice(0, 96),
+                  lines:
+                    lineHeight > 0 ? Math.round(blockSize / lineHeight) : 0,
+                  lineHeight: Number(lineHeight.toFixed(2)),
+                  lineClamp: style.webkitLineClamp,
+                }
+              }),
+            route === "/"
+              ? '[data-slot="section-band-claim"], main h1'
+              : '[data-slot="section-band-claim"]'
+          )
+          measured[`${route}@${width}`] = claims
+          for (const claim of claims) {
+            if (claim.lines > maxLines) {
+              failures.push({ route, width, maxLines, ...claim })
+            }
+          }
+        } finally {
+          await page.close()
+        }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+
+  record("claims cap at 2 lines (1440) and 3 lines (390)", failures)
+  results.a11y.claimCaps = measured
 }
 
 // ---------------------------------------------------------------------------
@@ -2541,6 +2623,7 @@ try {
   await notFoundRecoveryPass(browser)
   await stabilityPass(browser, publishedRoutes)
   await breakpointsPass(browser, publishedRoutes)
+  await claimCapPass(browser, publishedRoutes)
   await axePass(browser, publishedRoutes)
 
   results.pass = checks.every((check) => check.findings.length === 0)

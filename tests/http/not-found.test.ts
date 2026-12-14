@@ -328,7 +328,9 @@ describe(`404 — recovery links and fluid document (#67)`, () => {
     const title = typeRoleOf(heading, css)
     expect(title.token).toBe("--text-title")
     expect(title.min, "the approved H2 floor").toBe(30)
-    expect(title.max, "the approved H2 ceiling").toBe(54)
+    // ADR-0007 / trame §1: --text-title's ceiling moves 54 → 44 px; its
+    // 30 px floor is unchanged.
+    expect(title.max, "the approved H2 ceiling").toBe(44)
 
     const message = canonical.main
       .querySelectorAll("p")

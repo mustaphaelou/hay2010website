@@ -102,25 +102,25 @@
  * The two ends are the §2.3 values at 390 px and 1440 px.
  */
 @theme {
-  --text-display: clamp(2.625rem, 1.4643rem + 4.7619vw, 5.75rem);
-  --text-display--line-height: 0.94;
-  --text-display--letter-spacing: -0.035em;
-  --text-display--font-weight: 300;
+  --text-display: clamp(2.5rem, 1.9429rem + 2.2857vw, 4rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.01em;
+  --text-display--font-weight: 400;
 
-  --text-title: clamp(1.875rem, 1.3179rem + 2.2857vw, 3.375rem);
-  --text-title--line-height: 1.02;
-  --text-title--letter-spacing: -0.03em;
-  --text-title--font-weight: 300;
+  --text-title: clamp(1.875rem, 1.55rem + 1.3333vw, 2.75rem);
+  --text-title--line-height: 1.06;
+  --text-title--letter-spacing: -0.015em;
+  --text-title--font-weight: 400;
 
-  --text-title-sm: clamp(1.75rem, 1.3321rem + 1.7143vw, 2.875rem);
-  --text-title-sm--line-height: 1.05;
-  --text-title-sm--letter-spacing: -0.03em;
-  --text-title-sm--font-weight: 300;
+  --text-title-sm: clamp(1.75rem, 1.5643rem + 0.7619vw, 2.25rem);
+  --text-title-sm--line-height: 1.08;
+  --text-title-sm--letter-spacing: -0.015em;
+  --text-title-sm--font-weight: 400;
 
-  --text-lead: clamp(1.25rem, 0.9714rem + 1.1429vw, 2rem);
-  --text-lead--line-height: 1.3;
-  --text-lead--letter-spacing: -0.02em;
-  --text-lead--font-weight: 300;
+  --text-lead: clamp(1.25rem, 1.1571rem + 0.381vw, 1.5rem);
+  --text-lead--line-height: 1.4;
+  --text-lead--letter-spacing: -0.01em;
+  --text-lead--font-weight: 400;
 
   --text-copy: clamp(0.9375rem, 0.8911rem + 0.1905vw, 1.0625rem);
   --text-copy--line-height: 1.6;
@@ -143,7 +143,7 @@
   /* Layout rhythm — brand direction §2.4 (1440 px page, 20/40 px gutters). */
   --spacing-gutter: clamp(1.25rem, 0.4807rem + 3.1546vw, 2.5rem);
   --spacing-section: clamp(4rem, 2.7143rem + 4.7619vw, 7rem);
-  --spacing-hero: clamp(35rem, 28.85rem + 25.24vw, 45rem);
+  --spacing-hero: max(35rem, 100svh);
   --container-page: 90rem;
   --header-height: 4.75rem;
 
