@@ -3,10 +3,7 @@
 The index of every document. Read the task table first; the full table below
 lists every file, what question it answers and its status.
 
-**Status:** `current` — authoritative, edit it · `record` — dated evidence, append only · `superseded` — kept for history, do not implement it.
-
-A *proposed* document (for example the Tesla redesign record) is `current` while
-it is the active text; its own header records that it still awaits a decision.
+**Status:** `current` — authoritative, edit it (a proposed document is current while it is the active text; its header records the pending decision) · `record` — dated evidence, append only · `superseded` — kept for history, do not implement it.
 
 ## I need to…
 

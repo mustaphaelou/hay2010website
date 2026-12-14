@@ -906,7 +906,12 @@ describe("documentation integrity (#46/#55)", () => {
   /** Every index path must be exactly one repo-relative code span. */
   function docsIndexPathProblems(root = ROOT): string[] {
     return docsIndexRows(readFileSync(path.join(root, DOCS_INDEX), "utf8"))
-      .filter((row) => row.rawPath !== "`" + row.path + "`")
+      .filter(
+        (row) =>
+          row.rawPath !== "`" + row.path + "`" ||
+          path.posix.isAbsolute(row.path) ||
+          row.path.split("/").includes("..")
+      )
       .map((row) => row.rawPath)
   }
 
@@ -1135,6 +1140,24 @@ describe("documentation integrity (#46/#55)", () => {
         readFileSync(index, "utf8").replace("| current |", "| curent |")
       )
       expect(docsIndexStatusProblems(root)).toEqual(["docs/guide.md: curent"])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("fails the path check when one docs index path loses its code span", () => {
+    const root = docsFixture()
+    try {
+      expect(docsIndexPathProblems(root), "the fixture starts valid").toEqual([])
+      const index = path.join(root, DOCS_INDEX)
+      writeFileSync(
+        index,
+        readFileSync(index, "utf8").replace(
+          "| `docs/guide.md` |",
+          "| docs/guide.md |"
+        )
+      )
+      expect(docsIndexPathProblems(root)).toEqual(["docs/guide.md"])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
