@@ -12,7 +12,7 @@ import {
 import os from "node:os"
 import path from "node:path"
 
-import yaml from "js-yaml"
+import * as yaml from "js-yaml"
 import { describe, expect, it } from "vitest"
 
 import siteFixture from "../content/fixtures/site"

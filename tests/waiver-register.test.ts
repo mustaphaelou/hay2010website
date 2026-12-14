@@ -277,8 +277,9 @@ describe("waiver register — entry schema", () => {
   })
 
   it("fails on a wrong field type", () => {
-    // Unquoted YAML dates parse as Date objects; the contract wants strings.
-    const result = validateOneEntry({ opened: "2026-01-01" })
+    // js-yaml 5's core schema resolves dates to strings, so use a value that
+    // is unambiguously not a string to exercise the type check.
+    const result = validateOneEntry({ opened: "42" })
 
     expect(result.ok).toBe(false)
     expect(codes(result)).toEqual(["invalid_type"])
