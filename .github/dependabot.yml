@@ -33,6 +33,23 @@ updates:
     labels:
       - "dependencies"
       - "merge-or-waive-7d"
+    # Majors held until the toolchain catches up. Without these, the weekly
+    # run re-proposes the same incompatible bumps.
+    ignore:
+      # typescript-eslint 8.76 refuses TypeScript 7.0; eslint-config-next
+      # also declares typescript <6.1.0 as its peer range.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # eslint-config-next's plugins (import, jsx-a11y, react) still cap
+      # their eslint peer range at 9.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      # The runtime is Node 22 (.nvmrc, engines); types must track that major.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # @payloadcms/next 3.96.0 declares graphql ^16.8.1.
+      - dependency-name: "graphql"
+        update-types: ["version-update:semver-major"]
     groups:
       # order matters: the first matching group wins
       payload:
