@@ -5,6 +5,9 @@ lists every file, what question it answers and its status.
 
 **Status:** `current` — authoritative, edit it · `record` — dated evidence, append only · `superseded` — kept for history, do not implement it.
 
+A *proposed* document (for example the Tesla redesign record) is `current` while
+it is the active text; its own header records that it still awaits a decision.
+
 ## I need to…
 
 | I need to… | Read |

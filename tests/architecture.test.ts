@@ -883,7 +883,7 @@ describe("documentation integrity (#46/#55)", () => {
       rows.push({
         rawPath: first,
         path: code ? code[1] : first,
-        status: cells[cells.length - 1],
+        status: cells[2],
       })
     }
     return rows
