@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest"
 import { scenario, UNKNOWN_ROUTE } from "./scenarios"
 
 import {
+  assertBandOpensMain,
   assertCanonicalDocument,
   assertNotFoundDocument,
+  assertSingleSectionBand,
   fetchPage,
   fetchStylesheets,
   elementDeclarations,
@@ -956,6 +958,99 @@ describe("legal pages — interaction and typography (#67)", () => {
           resolveCssVars(css, numeric ?? "", declarations),
           `numbered headings keep their figures on one grid: ${textOf(heading)}`
         ).toContain("tabular-nums")
+      }
+    }
+  })
+})
+
+/**
+ * The trame header band on both legal pages — ticket #161 (trame §4,
+ * ADR-0007, #156). The band adds the grammar only: the approved title is the
+ * claim, the existing review date is the proof line, "Informations légales"
+ * the eyebrow. The numbered prose underneath, the identity block, the law
+ * 09-08 copy and the focusable table region are untouched; no call to action
+ * is invented.
+ */
+describe("legal pages — trame header band (#161)", () => {
+  const pages = [
+    { path: MENTIONS_PATH, title: "Mentions légales", sectionCount: 7 },
+    {
+      path: POLICY_PATH,
+      title: "Politique de confidentialité",
+      sectionCount: 10,
+    },
+  ] as const
+
+  it("opens both legal pages with one SectionBand and no invented action", async () => {
+    for (const page of pages) {
+      const canonical = assertCanonicalDocument(await fetchPage(page.path))
+      const band = assertSingleSectionBand(canonical.main)
+      assertBandOpensMain(canonical.main, band)
+
+      expect(textOf(band.eyebrow)).toBe("Informations légales")
+      expect(textOf(band.claim)).toBe(page.title)
+      expect(
+        band.proof,
+        "the existing review date is the one proof line"
+      ).not.toBeNull()
+      expect(textOf(band.proof as HTMLElement)).toMatch(
+        /^Dernière mise à jour\s*:\s*9 novembre 2026$/
+      )
+      expect(band.action, "a legal page carries no call to action").toBeNull()
+      // (The approved mentions copy repeats the date in its last section;
+      // this band line is the same approved string, not new wording.)
+    }
+  })
+
+  it("keeps the numbered sections and the focusable table region after the band", async () => {
+    for (const page of pages) {
+      const canonical = assertCanonicalDocument(await fetchPage(page.path))
+      const css = (await fetchStylesheets(canonical.page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
+
+      const headings = canonical.main.querySelectorAll("h2").map(textOf)
+      expect(
+        headings,
+        "the approved sections stay after the band"
+      ).toHaveLength(page.sectionCount)
+      headings.forEach((heading, index) => {
+        expect(
+          heading,
+          `section ${index + 1} keeps its derived number`
+        ).toMatch(new RegExp(`^${index + 1}\\.\\s`))
+      })
+
+      // #156: the legal prose column keeps the 52–62 ch trame copy measure.
+      const column = canonical.main.querySelector("article > div")
+      if (!column) throw new Error("the legal copy sits in one column")
+      const columnBlock = declarationsForClasses(css, classTokens(column))
+      expect(
+        declarations(columnBlock, "max-width")[0],
+        "the legal prose stays within the trame copy measure"
+      ).toBe("62ch")
+
+      // #156: the legal pages stay prose only — no tile and no spec list.
+      expect(
+        canonical.main.querySelectorAll(
+          '[data-slot="tile"], [data-slot="tile-grid"], [data-slot="spec-list"]'
+        )
+      ).toHaveLength(0)
+
+      // The policy's tables keep the named, keyboard-reachable scroll region
+      // the decision requires (WCAG 2.1.1, axe `scrollable-region-focusable`).
+      if (page.path === POLICY_PATH) {
+        const regions = canonical.main.querySelectorAll(
+          '[role="region"][tabindex="0"]'
+        )
+        expect(
+          regions.length,
+          "the cookie table keeps its focusable scroll region"
+        ).toBeGreaterThan(0)
+        for (const region of regions) {
+          expect(region.getAttribute("aria-label")).toBeTruthy()
+          expect(region.querySelector("table")).not.toBeNull()
+        }
       }
     }
   })
