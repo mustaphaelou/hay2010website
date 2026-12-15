@@ -509,6 +509,99 @@ export function textOf(element: HTMLElement): string {
 }
 
 /**
+ * One rendered header band — trame §4 / ADR-0007: one eyebrow, one claim, at
+ * most one proof line and at most one call to action. Read from the served
+ * document through the `data-slot` contract the SectionBand primitive exposes;
+ * the copy itself stays with the page suites.
+ */
+export interface SectionBandView {
+  readonly element: HTMLElement
+  readonly eyebrow: HTMLElement
+  readonly claim: HTMLElement
+  readonly proof: HTMLElement | null
+  readonly action: HTMLElement | null
+}
+
+/**
+ * Assert a template opens with exactly one section band and return its parts.
+ * "One band" is the per-template grammar (trame §4, ADR-0007): a second band
+ * would be an invented module, an empty slot would be a missing claim.
+ */
+export function assertSingleSectionBand(main: HTMLElement): SectionBandView {
+  const bands = main.querySelectorAll('[data-slot="section-band"]')
+  expect(
+    bands,
+    "the template must open with exactly one section band"
+  ).toHaveLength(1)
+  const element = bands[0]
+
+  const eyebrows = element.querySelectorAll(
+    '[data-slot="section-band-eyebrow"]'
+  )
+  expect(eyebrows, "a band carries one eyebrow").toHaveLength(1)
+  expect(
+    textOf(eyebrows[0]).length,
+    "the eyebrow is not empty"
+  ).toBeGreaterThan(0)
+
+  const claims = element.querySelectorAll('[data-slot="section-band-claim"]')
+  expect(claims, "a band carries exactly one claim").toHaveLength(1)
+  expect(claims[0].tagName).toMatch(/^H[123]$/u)
+
+  const proofs = element.querySelectorAll('[data-slot="section-band-proof"]')
+  expect(
+    proofs.length,
+    "a band carries at most one proof line"
+  ).toBeLessThanOrEqual(1)
+
+  const actions = element.querySelectorAll('[data-slot="section-band-action"]')
+  expect(
+    actions.length,
+    "a band carries at most one call to action"
+  ).toBeLessThanOrEqual(1)
+  if (actions[0]) {
+    expect(
+      actions[0].querySelectorAll("a[href], button"),
+      "the action slot carries one control"
+    ).toHaveLength(1)
+  }
+
+  return {
+    element,
+    eyebrow: eyebrows[0],
+    claim: claims[0],
+    proof: proofs[0] ?? null,
+    action: actions[0] ?? null,
+  }
+}
+
+/**
+ * Assert the header band is where the grammar puts it: its claim is the
+ * page's h1 and first heading-level content, and the section around the band
+ * is named by that claim (trame §4, ADR-0007). Everything after is the page's
+ * existing content.
+ */
+export function assertBandOpensMain(
+  main: HTMLElement,
+  band: SectionBandView
+): void {
+  expect(band.claim.tagName, "the band's claim is the page's single h1").toBe(
+    "H1"
+  )
+  expect(
+    main.querySelectorAll("h1, h2, h3")[0],
+    "the band claim opens the page's heading outline"
+  ).toBe(band.claim)
+
+  const section = band.element.closest("section")
+  expect(section, "a band sits inside a labelled section").not.toBeNull()
+  expect(
+    section?.getAttribute("aria-labelledby"),
+    "the section is named by its band's claim"
+  ).toBe(band.claim.getAttribute("id"))
+}
+
+/**
  * Visible text of a document region, excluding non-rendered content: script
  * text (including the JSON-LD graph) and style/template contents are data, not
  * page copy, so claim scans must look at what a visitor can read.

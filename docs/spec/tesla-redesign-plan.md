@@ -319,7 +319,7 @@ The ink/paper alternation stays (trame §4), but chapters use the label rail + p
 
 | Route | Target |
 |---|---|
-| `/contact` | Header band + a large `mailto:` as the primary action (the email address at `text-title-sm`, not a card) + `SpecList` for address/legal identity + the law 09-08 notice. No form, no map, no social. |
+| `/contact` | Header band + a large `mailto:` as the primary action (the email address at `text-title-sm`, not a card) + `SpecList` for the cleared contact details (Siège social, Base, Courriel — facts register §3.1) + the law 09-08 notice. No form, no map, no social. |
 | `/carrières` | Header band + openings as `RowList` (title, contract, place, date) + application section per the F-113 gate. No cards, no `Postuler` button while the gate is closed. |
 | Mentions légales / Politique | Header band + numbered prose in a 62 ch column; the identity block stays a `dl`; no tiles. |
 | 404 | Header band + one sentence + `RowList` of published rubriques. No illustration. |
