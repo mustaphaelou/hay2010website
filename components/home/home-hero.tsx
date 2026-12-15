@@ -23,8 +23,8 @@ import { COMPANY } from "@/lib/site/company"
  *   typographic stage — no stock video, no generated imagery, no placeholder.
  *
  * Every layer shares one CSS grid cell (`col-start-1 row-start-1`), so no
- * `z-index` ladder is needed inside the hero and `.accueil-hero-copy` sizes the
- * minimum block height cleanly on small screens.
+ * `z-index` ladder is needed inside the hero; the copy is the `hero-copy` slot
+ * and the stage carries the minimum block height on small screens.
  */
 
 /** A media record good enough to render as the hero photograph. */
@@ -68,7 +68,7 @@ export function HomeHero({
       >
         {image ? (
           <>
-            <div className="accueil-hero-media pointer-events-none col-start-1 row-start-1">
+            <div data-slot="hero-media" className="pointer-events-none col-start-1 row-start-1">
               {/*
                 `unoptimized` is a rights control, not a performance choice
                 (ADR-0004): the Next image optimizer keeps derived bytes in
@@ -104,7 +104,7 @@ export function HomeHero({
 
         {/* The sticky header now sits above the hero in flow, so the copy's top
             padding no longer adds --header-height to clear an overlay. */}
-        <div className="accueil-hero-copy relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-14 pbe-16 text-center lg:pbs-18 lg:pbe-24">
+        <div data-slot="hero-copy" className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-14 pbe-16 text-center lg:pbs-18 lg:pbe-24">
           <p className="inline-flex items-center gap-2.5 rounded-full border border-surface/15 bg-surface/6 px-4 py-1.5 text-label text-surface/85 uppercase backdrop-blur-xs">
             <span
               aria-hidden="true"

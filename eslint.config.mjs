@@ -26,20 +26,6 @@ const eslintConfig = defineConfig([
         "error",
         {
           allow: ["layout"],
-          contracts: [
-            {
-              // The vendored Magic UI marquee is configured through CSS custom
-              // properties in `className` — that is its documented API, not a
-              // restyle — and the client band is deliberately edge to edge.
-              pattern: "^Marquee$",
-              allow: [
-                "layout",
-                "p-0",
-                "[--duration:60s]",
-                "[--gap:3rem]",
-              ],
-            },
-          ],
         },
       ],
       "shadcn/no-raw-colors": "error",

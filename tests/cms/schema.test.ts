@@ -364,7 +364,8 @@ describe("Logo client admin form (#72)", () => {
     expect(scss).toMatch(/height:\s*2\.5rem/u)
     expect(scss).toMatch(/max-width:\s*140px/u)
     expect(scss).toMatch(/object-fit:\s*contain/u)
-    expect(scss).toMatch(/filter:\s*brightness\(0\)\s*invert\(1\)/u)
+    expect(scss).toMatch(/filter:\s*brightness\(0\)/u)
+    expect(scss).not.toMatch(/invert\(1\)/u)
     expect(scss).toMatch(/opacity:\s*0\.7/u)
     expect(scss).toContain(".hay-logo-preview__mark--hover")
     // The reference token string stays documented in the source.
@@ -385,7 +386,6 @@ describe("Logo client admin form (#72)", () => {
       "object-contain",
       "opacity-70",
       "brightness-0",
-      "invert",
     ]) {
       expect(mark, `ClientLogoMark must keep ${token}`).toContain(token)
     }
@@ -398,7 +398,7 @@ describe("Logo client admin form (#72)", () => {
     for (const constraint of [
       "max-width: 140px",
       "object-fit: contain",
-      "brightness(0) invert(1)",
+      "brightness(0)",
       "0.7",
       "2rem",
       "2.5rem",
@@ -407,6 +407,10 @@ describe("Logo client admin form (#72)", () => {
         constraint
       )
     }
+    // #156: the paper band no longer inverts the mark to white.
+    expect(mark).not.toMatch(/\binvert\b/u)
+    expect(scss).not.toContain("brightness(0) invert(1)")
+    expect(scss).not.toMatch(/\binvert\(1\)/u)
 
     // The mirrored rules are only real if the preview renders them: the two
     // <img> marks (default and hover) carry the class names.

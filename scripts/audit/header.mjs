@@ -558,7 +558,7 @@ async function solidBarPass(browser) {
               const after = getComputedStyle(header, "::after")
               const box = header.getBoundingClientRect()
               const hero = document.querySelector('[data-slot="hero-stage"]')
-              const heroCopy = document.querySelector(".accueil-hero-copy")
+              const heroCopy = document.querySelector('[data-slot="hero-copy"]')
               const firstCopy = heroCopy?.firstElementChild ?? null
               return {
                 scrollY: window.scrollY,
@@ -596,6 +596,11 @@ async function solidBarPass(browser) {
                   .getPropertyValue("--header-height")
                   .trim(),
                 viewportHeight: window.innerHeight,
+                heroMinHeight: Math.max(
+                  35 * 16,
+                  (window.innerWidth >= 768 ? 0.85 : 0.9) *
+                    window.innerHeight
+                ),
                 cls: Number((window.__headerAuditCls ?? 0).toFixed(4)),
               }
             })
@@ -645,9 +650,12 @@ async function solidBarPass(browser) {
                   hero: rest.hero,
                   headerBottom: rest.bottom,
                 })
-              if (rest.hero.height < rest.viewportHeight - 1)
-                fail("hero-under-100svh", {
+              // #156: the hero floor is 35rem; 90svh below 768 px and
+              // 85svh from 768 px.
+              if (rest.hero.height < rest.heroMinHeight - 1)
+                fail("hero-under-85-90svh", {
                   hero: rest.hero,
+                  heroMinHeight: rest.heroMinHeight,
                   viewportHeight: rest.viewportHeight,
                 })
             }

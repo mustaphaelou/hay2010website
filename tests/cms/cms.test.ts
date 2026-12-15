@@ -415,8 +415,6 @@ interface RestClientLogo {
   mimeType?: string | null
 }
 
-/** The heading of the Accueil trust strip (code-owned French copy). */
-const CLIENT_LOGOS_HEADING = "Ils nous font confiance"
 
 /**
  * Real, tiny uploads — no binary fixtures are checked in. The bytes are valid
@@ -516,17 +514,19 @@ function sectionsOf(html: string): HTMLElement[] {
   )
 }
 
-function sectionByHeading(html: string, heading: string): HTMLElement {
-  const section = sectionsOf(html).find(
-    (candidate) => candidate.querySelector("h2")?.text.trim() === heading
-  )
-  if (!section) throw new Error(`the homepage must render « ${heading} »`)
-  return section
+/**
+ * The Accueil logo band (#157): a top-level section with no visible heading,
+ * named by an aria-label and found through its data-slot.
+ */
+function clientLogosBand(html: string): HTMLElement {
+  const band = parse(html).querySelector('[data-slot="client-logos-band"]')
+  if (!band) throw new Error("the homepage must render the client-logos band")
+  return band as HTMLElement
 }
 
-/** The `<img alt>` values of the trust strip, in document order. */
+/** The `<img alt>` values of the logo band, in document order. */
 function logoAlts(html: string): string[] {
-  return sectionByHeading(html, CLIENT_LOGOS_HEADING)
+  return clientLogosBand(html)
     .querySelectorAll("img")
     .map((image) => image.getAttribute("alt") ?? "")
 }
@@ -2235,8 +2235,6 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       ).toContain("Logos client")
     }
 
-    // access.admin is owner+developer: Payload does not render the collection
-    // for the editor at all (the list view interrupts in notFound()).
     const denied = await fetch(`${BASE_URL}/admin/collections/client-logos`, {
       headers: headers(editor),
     })
@@ -2246,10 +2244,14 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     ).toBe(404)
   })
 
-  it("uploads a PNG and renders the navy band directly beneath the hero immediately", async () => {
+  it("uploads a PNG and renders the paper band directly beneath the hero immediately", async () => {
     // Fail closed: the seeded corpus has no Logo client at all.
     expect(await listClientLogos(null)).toEqual([])
-    expect((await page("/")).html).not.toContain(CLIENT_LOGOS_HEADING)
+    expect(
+      parse((await page("/")).html).querySelector(
+        '[data-slot="client-logos-band"]'
+      )
+    ).toBeNull()
 
     const created = await uploadClientLogo(owner, {
       name: ALPHA,
@@ -2280,32 +2282,31 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     // No rebuild happened between the POST and this GET: the afterChange hook
     // invalidated `/`, and the band must be there within the bounded poll.
     const home = await waitForPage("/", (result) =>
-      result.html.includes(CLIENT_LOGOS_HEADING)
+      result.html.includes('data-slot="client-logos-band"')
     )
     expect(home.status).toBe(200)
 
-    // Directly beneath the hero (index 1, before Qui sommes-nous).
-    const headings = sectionsOf(home.html).map(
-      (section) => section.querySelector("h2")?.text.trim() ?? ""
-    )
-    const intro = headings.indexOf("Qui sommes-nous")
-    const clients = headings.indexOf(CLIENT_LOGOS_HEADING)
-    expect(clients, "the band must be a top-level section").toBe(1)
-    expect(clients, "the band sits directly before Qui sommes-nous").toBe(
-      intro - 1
-    )
+    // Directly beneath the hero (index 1, before « Qui sommes-nous »).
+    const sections = sectionsOf(home.html)
+    expect(sections[0].querySelector("h1"), "the hero is index 0").not.toBeNull()
+    const section = sections[1]
+    expect(
+      section.getAttribute("data-slot"),
+      "the logo band sits directly beneath the hero (#156)"
+    ).toBe("client-logos-band")
+    expect(
+      sections[2]
+        .querySelector('[data-slot="section-band-eyebrow"]')
+        ?.text.trim(),
+      "the intro follows the band"
+    ).toBe("Qui sommes-nous")
 
-    const section = sectionByHeading(home.html, CLIENT_LOGOS_HEADING)
-    // Deep navy surface directly under the hero.
-    const sectionClasses = section.getAttribute("class") ?? ""
-    expect(sectionClasses).toContain("bg-navy-deep")
-    expect(sectionClasses).toContain("border-t")
-    // The eyebrow heading names the section for assistive technology.
-    const labelledBy = section.getAttribute("aria-labelledby") ?? ""
-    expect(labelledBy).toBeTruthy()
-    expect(section.querySelector(`#${labelledBy}`)?.text.trim()).toBe(
-      CLIENT_LOGOS_HEADING
-    )
+    // #156: the band is on paper, has no visible heading, and is named for
+    // assistive technology by aria-label alone.
+    expect(section.getAttribute("class") ?? "").toContain("bg-paper")
+    expect(section.getAttribute("class") ?? "").not.toContain("bg-navy-deep")
+    expect(section.getAttribute("aria-label")).toBe("Logos client")
+    expect(section.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(0)
 
     // One non-clickable mark, exact company name as alt, uniform box.
     expect(section.querySelectorAll("a")).toHaveLength(0)
@@ -2321,7 +2322,6 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       "max-w-[140px]",
       "object-contain",
       "brightness-0",
-      "invert",
       "opacity-70",
       "hover:opacity-100",
     ]) {
@@ -2330,6 +2330,8 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
         `the mark must carry the shared sizing/style token ${token}`
       ).toContain(token)
     }
+    // #156: the paper band no longer inverts the mark to white.
+    expect(imageClasses).not.toContain("invert")
 
     // The uploaded file is publicly served (the mark is active).
     const src = image.getAttribute("src") ?? ""
@@ -2408,20 +2410,16 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     createdIds.push(gamma.id)
     expect(gamma.mimeType).toBe("image/svg+xml")
 
-    // The static row renders every active mark once, in display order, with no
-    // duplicated DOM entry (#71 owns the marquee; #69 renders the plain row).
+    // One static list renders every active mark once, in display order (#157).
     const home = await waitForPage("/", (result) => result.html.includes(GAMMA))
     expect(logoAlts(home.html)).toEqual([ALPHA, BETA, GAMMA])
-    const section = sectionByHeading(home.html, CLIENT_LOGOS_HEADING)
+    const section = clientLogosBand(home.html)
     expect(section.querySelectorAll('[data-slot="client-logo"]')).toHaveLength(
       3
     )
     expect(section.querySelectorAll("img")).toHaveLength(3)
 
     // The allow-list is SVG/PNG/WebP: a real JPG is refused by the collection.
-    // Payload sniffs image content, so the bytes must really be a JPEG: a PNG
-    // renamed to .jpg is detected as PNG and accepted (#70 owns stricter
-    // magic-byte enforcement).
     const jpg = await uploadClientLogo(owner, {
       name: "Photo JPG",
       filename: "client-logo.jpg",
@@ -2455,7 +2453,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     expect(replace.status).toBe(200)
     const replaced = await waitForPage("/", (result) =>
       (
-        sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
+        clientLogosBand(result.html)
           .querySelector("img")
           ?.getAttribute("src") ?? ""
       ).includes("client-logo-alpha.svg")
@@ -2477,7 +2475,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       BETA,
     ])
     const reordered = await waitForPage("/", (result) => {
-      const alts = sectionByHeading(result.html, CLIENT_LOGOS_HEADING)
+      const alts = clientLogosBand(result.html)
         .querySelectorAll("img")
         .map((image) => image.getAttribute("alt") ?? "")
       return alts[0] === GAMMA
@@ -2500,7 +2498,6 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       GAMMA,
       ALPHA_RENAMED,
     ])
-    // Staff still see the hidden record (active and hidden are both staff-visible).
     expect(
       (await listClientLogos(developer)).map((logo) => logo.name)
     ).toContain(BETA)
@@ -2516,8 +2513,6 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
   })
 
   it("deletes permanently (owner and developer) and hides the band when the last mark is gone", async () => {
-    // ADR-0003: the Administrateur may delete a Logo client permanently — the
-    // one deliberate exception to the developer-only deletion rule.
     expect(
       (
         await rest(developer, `/api/client-logos/${gamma.id}`, {
@@ -2540,43 +2535,45 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
 
     expect(await listClientLogos(null)).toEqual([])
 
-    // The band is omitted completely: no heading, no section, no orphan mark.
-    const home = await waitForPage(
-      "/",
-      (result) => !result.html.includes(CLIENT_LOGOS_HEADING)
+    // The band is omitted completely: no section, no orphan mark, no label.
+    const home = await waitForPage("/", (result) =>
+      result.html.includes('data-slot="client-logos-band"') === false
     )
     expect(home.status).toBe(200)
-    expect(home.html).not.toContain(CLIENT_LOGOS_HEADING)
-    const headings = sectionsOf(home.html).map(
-      (section) => section.querySelector("h2")?.text.trim() ?? ""
-    )
-    expect(headings).not.toContain(CLIENT_LOGOS_HEADING)
-    // The rest of the trame is untouched: Réalisations is directly followed by
-    // Nos engagements again.
-    expect(headings.indexOf("Nos engagements")).toBe(
-      headings.indexOf("Réalisations") + 1
-    )
+    expect(
+      parse(home.html).querySelector('[data-slot="client-logos-band"]')
+    ).toBeNull()
+    expect(home.html).not.toContain("Ils nous font confiance")
+
+    // The hero now runs straight into the state-A intro band (#157).
+    const sections = sectionsOf(home.html)
+    expect(sections[0].querySelector("h1")).not.toBeNull()
+    expect(
+      sections[1]
+        .querySelector('[data-slot="section-band-eyebrow"]')
+        ?.text.trim()
+    ).toBe("Qui sommes-nous")
   })
 })
 
 /**
- * Accueil marquee for four or more Logos client (#68/#71).
+ * Accueil logo band, static wrap (#156/#157, superseding #71's marquee).
  *
- * The band is a centered, clone-free static row for 1–3 marks; from four it
- * upgrades to Magic UI's CSS-only marquee (local source under
- * `components/ui/marquee.tsx`, no runtime package). Both shapes are rendered on
- * the server and revalidated by the collection hooks, so every assertion below
- * reads the served `/` document — no rebuild, no client JavaScript.
- *
- * This describe owns the four marks it uploads and removes them in `afterAll`,
- * so it stays independent of the #69 state machine above and re-runnable on one
- * seed.
+ * At most eight marks, no heading, no duplicated track, no animation. The band
+ * follows the back-office order and visibility like every other seam read.
  */
-describe("the Accueil band becomes a marquee at four Logos client (#71)", () => {
-  const DELTA = "Delta Éclairage"
-  const EPSILON = "Epsilon Réseaux"
-  const ZETA = "Zeta Infrastructures"
-  const ETA = "Êta Signalisation"
+describe("the Accueil logo band is a heading-free static wrap of at most eight marks (#157)", () => {
+  const MARKS = [
+    "Alpha Deux Éclairage",
+    "Bêta Deux Réseaux",
+    "Gamma Deux Travaux",
+    "Delta Éclairage",
+    "Epsilon Réseaux",
+    "Zeta Infrastructures",
+    "Êta Signalisation",
+    "Theta Électricité",
+    "Iota Énergie",
+  ] as const
 
   const createdIds: number[] = []
 
@@ -2586,44 +2583,12 @@ describe("the Accueil band becomes a marquee at four Logos client (#71)", () => 
     }
   })
 
-  /** Element-only children of an element (`node-html-parser` exposes text nodes). */
-  function elementChildren(element: HTMLElement): HTMLElement[] {
-    return element.childNodes.filter(
-      (node): node is HTMLElement => node.nodeType === 1
-    )
-  }
-
-  /** The band container of the served document (static row or marquee wrapper). */
-  function bandOf(html: string): HTMLElement {
-    const band = sectionByHeading(html, CLIENT_LOGOS_HEADING).querySelector(
-      '[data-slot="client-logos"]'
-    )
-    if (!band) throw new Error("the band must expose data-slot=client-logos")
-    return band
-  }
-
-  function classTokens(element: HTMLElement): string[] {
-    return (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean)
-  }
-
-  function altsOf(element: HTMLElement): string[] {
-    return element
-      .querySelectorAll("img")
-      .map((image) => image.getAttribute("alt") ?? "")
-  }
-
-  /** Upload one mark, remember it for cleanup, and return its REST record. */
-  async function upload(
-    name: string,
-    filename: string,
-    bytes: Uint8Array | string,
-    mimeType: string
-  ): Promise<RestClientLogo> {
+  async function upload(name: string, index: number): Promise<RestClientLogo> {
     const response = await uploadClientLogo(owner, {
       name,
-      filename,
-      bytes,
-      mimeType,
+      filename: `client-logo-static-${index}.png`,
+      bytes: PNG_BYTES,
+      mimeType: "image/png",
     })
     expect([200, 201], `uploading ${name}`).toContain(response.status)
     const { doc } = await restJson<{ doc: RestClientLogo }>(response)
@@ -2631,227 +2596,108 @@ describe("the Accueil band becomes a marquee at four Logos client (#71)", () => 
     return doc
   }
 
-  it("keeps three marks in a clone-free static row and starts the marquee at four", async () => {
-    // 1–3 active marks: the #69 static row, no marquee markup at all.
-    await upload(DELTA, "client-logo-delta.png", PNG_BYTES, "image/png")
-    await upload(EPSILON, "client-logo-epsilon.png", PNG_BYTES, "image/png")
-    await upload(ZETA, "client-logo-zeta.png", PNG_BYTES, "image/png")
+  it("renders eight marks in one static list and never a ninth", async () => {
+    for (const [index, name] of MARKS.entries()) {
+      await upload(name, index)
+    }
 
-    const staticPage = await waitForPage("/", (result) =>
-      result.html.includes(ZETA)
+    const home = await waitForPage("/", (result) =>
+      result.html.includes(MARKS[7])
     )
-    expect(staticPage.status).toBe(200)
-    const staticBand = bandOf(staticPage.html)
-    expect(staticBand.tagName, "1–3 marks are a static list").toBe("UL")
-    expect(staticBand.querySelectorAll("[data-marquee-track]")).toHaveLength(0)
-    expect(staticBand.querySelectorAll("img")).toHaveLength(3)
-    expect(
-      staticBand.querySelectorAll('[data-slot="client-logo"]')
-    ).toHaveLength(3)
-    expect(
-      staticBand.querySelectorAll('[data-slot="client-logos-fade"]')
-    ).toHaveLength(0)
-    expect(altsOf(staticBand)).toEqual([DELTA, EPSILON, ZETA])
+    expect(home.status).toBe(200)
+    const band = clientLogosBand(home.html)
 
-    // The fourth mark upgrades the same band to the infinite marquee.
-    await upload(ETA, "client-logo-eta.svg", SVG_TEXT, "image/svg+xml")
+    expect(band.querySelectorAll('[data-slot="client-logo"]')).toHaveLength(8)
+    expect(logoAlts(home.html)).toEqual([...MARKS.slice(0, 8)])
+    expect(logoAlts(home.html)).not.toContain(MARKS[8])
 
-    const marqueePage = await waitForPage(
-      "/",
-      (result) =>
-        result.html.includes(ETA) &&
-        result.html.includes('data-marquee-track="clone"')
+    // The wrap is a single static <ul>: no marquee track, cloned DOM entry,
+    // edge fade, animation class or heading.
+    expect(band.querySelectorAll("[data-marquee-track]")).toHaveLength(0)
+    expect(band.querySelectorAll('[data-slot="client-logos-fade"]')).toHaveLength(
+      0
     )
-    expect(marqueePage.status).toBe(200)
-    const band = bandOf(marqueePage.html)
-    expect(band.tagName).toBe("DIV")
-
-    // The root is the Magic UI marquee: one clipped, hover-pausing flex row.
-    const root = elementChildren(band)[0]
-    expect(root, "the band must wrap the marquee root").toBeTruthy()
-    const rootClasses = classTokens(root)
-    for (const token of [
-      "group",
-      "flex",
-      "overflow-hidden",
-      "p-0",
-      "[--gap:3rem]",
-      "[--duration:60s]",
-    ]) {
-      expect(rootClasses, `the marquee root must carry ${token}`).toContain(
-        token
-      )
-    }
-
-    // The first track is the real one; every duplicate is decorative and hidden
-    // from assistive technology, so each client is announced exactly once.
-    const tracks = band.querySelectorAll("[data-marquee-track]")
-    expect(tracks, "one real track plus one decorative copy").toHaveLength(2)
-    const primary = band.querySelector('[data-marquee-track="primary"]')
-    expect(primary, "the marquee needs a real first track").not.toBeNull()
-    expect(primary?.getAttribute("aria-hidden")).toBeUndefined()
-    const clones = band.querySelectorAll('[data-marquee-track="clone"]')
-    expect(
-      clones,
-      "one clone is enough once the track fills the band"
-    ).toHaveLength(1)
-    for (const clone of clones) {
-      expect(
-        clone.getAttribute("aria-hidden"),
-        "every duplicated track must be aria-hidden"
-      ).toBe("true")
-    }
-
-    const primaryClasses = classTokens(primary as HTMLElement)
-    for (const token of [
-      "shrink-0",
-      "animate-marquee",
-      "flex-row",
-      "group-hover:[animation-play-state:paused]",
-    ]) {
-      expect(
-        primaryClasses,
-        `the animated track must carry ${token}`
-      ).toContain(token)
-    }
-
-    // Each unique client appears once in the real track, in display order; the
-    // clones repeat the same marks without adding an accessible name.
-    expect(altsOf(primary as HTMLElement)).toEqual([DELTA, EPSILON, ZETA, ETA])
-    for (const clone of clones) {
-      expect(altsOf(clone)).toEqual([DELTA, EPSILON, ZETA, ETA])
-    }
-    expect(band.querySelectorAll("img")).toHaveLength(4 * tracks.length)
-    expect(band.querySelectorAll("a")).toHaveLength(0)
-    expect(band.querySelectorAll("svg")).toHaveLength(0)
-
-    // Soft edge fades on the deep-navy surface, never intercepting the pointer
-    // (otherwise they would swallow the hover pause at the edges).
-    const fades = band.querySelectorAll('[data-slot="client-logos-fade"]')
-    expect(fades).toHaveLength(2)
-    const fadeClasses = fades.map((fade) => classTokens(fade))
-    for (const tokens of fadeClasses) {
-      for (const token of [
-        "pointer-events-none",
-        "absolute",
-        "inset-y-0",
-        "w-16",
-        "to-transparent",
-      ]) {
-        expect(tokens, `an edge fade must carry ${token}`).toContain(token)
-      }
-    }
-    expect(fadeClasses[0]).toEqual(
-      expect.arrayContaining(["start-0", "bg-linear-to-r", "from-navy-deep"])
-    )
-    expect(fadeClasses[1]).toEqual(
-      expect.arrayContaining(["end-0", "bg-linear-to-l", "from-navy-deep"])
-    )
+    expect(band.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(0)
+    const list = band.querySelector('[data-slot="client-logos"]')
+    expect(list?.tagName).toBe("UL")
+    expect(list?.getAttribute("class") ?? "").toContain("flex-wrap")
+    expect(band.querySelectorAll("a, svg")).toHaveLength(0)
+    expect(band.getAttribute("aria-label")).toBe("Logos client")
   })
 
-  it("reorders and hides marks without a rebuild, falling back to the static row below four", async () => {
-    const [delta, epsilon, zeta, eta] = await listClientLogos(developer)
-    // `listClientLogos` returns display order: Delta, Epsilon, Zeta, Eta.
-    expect([delta, epsilon, zeta, eta].map((logo) => logo.name)).toEqual([
-      DELTA,
-      EPSILON,
-      ZETA,
-      ETA,
-    ])
+  it("follows the back-office order and visibility, still at most eight, without a rebuild", async () => {
+    const all = await listClientLogos(developer)
+    expect(all).toHaveLength(9)
+    const first = all.find((logo) => logo.name === MARKS[0]) as RestClientLogo
+    const ninth = all.find((logo) => logo.name === MARKS[8]) as RestClientLogo
 
-    // Payload's native drag-and-drop: Êta moves before Delta.
     const order = await reorderClientLogos(owner, {
       collectionSlug: "client-logos",
-      docsToMove: [eta.id],
+      docsToMove: [ninth.id],
       newKeyWillBe: "less",
       orderableFieldName: "_order",
-      target: { id: delta.id, key: delta._order },
+      target: { id: first.id, key: first._order },
     })
-    expect(order.status, "the owner must reorder the marquee").toBe(200)
+    expect(order.status, "the owner must reorder the logo band").toBe(200)
 
     const reordered = await waitForPage("/", (result) => {
-      const primary = bandOf(result.html).querySelector(
-        '[data-marquee-track="primary"]'
-      )
-      return (
-        primary !== null &&
-        (primary.querySelector("img")?.getAttribute("alt") ?? "") === ETA
-      )
+      const alts = clientLogosBand(result.html)
+        .querySelectorAll("img")
+        .map((image) => image.getAttribute("alt") ?? "")
+      return alts[0] === MARKS[8]
     })
-    expect(
-      altsOf(
-        bandOf(reordered.html).querySelector(
-          '[data-marquee-track="primary"]'
-        ) as HTMLElement
-      ),
-      "the marquee follows the back-office order"
-    ).toEqual([ETA, DELTA, EPSILON, ZETA])
+    expect(logoAlts(reordered.html)).toEqual([
+      MARKS[8],
+      MARKS[0],
+      MARKS[1],
+      MARKS[2],
+      MARKS[3],
+      MARKS[4],
+      MARKS[5],
+      MARKS[6],
+    ])
 
-    // Hide one mark: 3 remain, so the band drops back to the static row and the
-    // cloned tracks disappear with the animation.
-    const hide = await rest(developer, `/api/client-logos/${zeta.id}`, {
+    const second = (await listClientLogos(developer)).find(
+      (logo) => logo.name === MARKS[1]
+    ) as RestClientLogo
+    const hide = await rest(developer, `/api/client-logos/${second.id}`, {
       method: "PATCH",
       body: { isActive: false },
     })
     expect(hide.status).toBe(200)
-    const staticPage = await waitForPage(
+    const hidden = await waitForPage(
       "/",
-      (result) => !result.html.includes(ZETA)
+      (result) => !result.html.includes(MARKS[1])
     )
-    const staticBand = bandOf(staticPage.html)
-    expect(staticBand.tagName).toBe("UL")
-    expect(staticBand.querySelectorAll("[data-marquee-track]")).toHaveLength(0)
+    expect(logoAlts(hidden.html)).toEqual([
+      MARKS[8],
+      MARKS[0],
+      MARKS[2],
+      MARKS[3],
+      MARKS[4],
+      MARKS[5],
+      MARKS[6],
+      MARKS[7],
+    ])
     expect(
-      staticBand.querySelectorAll('[data-slot="client-logos-fade"]')
-    ).toHaveLength(0)
-    expect(staticBand.querySelectorAll("img")).toHaveLength(3)
-    expect(altsOf(staticBand)).toEqual([ETA, DELTA, EPSILON])
+      clientLogosBand(hidden.html).querySelectorAll('[data-slot="client-logo"]')
+    ).toHaveLength(8)
 
-    // Show it again: the marquee returns immediately, still clone-safe.
-    const show = await rest(owner, `/api/client-logos/${zeta.id}`, {
+    const show = await rest(owner, `/api/client-logos/${second.id}`, {
       method: "PATCH",
       body: { isActive: true },
     })
     expect(show.status).toBe(200)
-    const marqueeAgain = await waitForPage("/", (result) =>
-      result.html.includes(ZETA)
+    const shown = await waitForPage("/", (result) =>
+      result.html.includes(MARKS[1])
     )
-    const primaryAgain = bandOf(marqueeAgain.html).querySelector(
-      '[data-marquee-track="primary"]'
-    ) as HTMLElement
-    expect(altsOf(primaryAgain)).toEqual([ETA, DELTA, EPSILON, ZETA])
+    expect(logoAlts(shown.html)).toContain(MARKS[1])
     expect(
-      bandOf(marqueeAgain.html).querySelectorAll(
-        '[data-marquee-track="clone"][aria-hidden="true"]'
-      ).length
-    ).toBeGreaterThan(0)
+      clientLogosBand(shown.html).querySelectorAll('[data-slot="client-logo"]')
+    ).toHaveLength(8)
   })
 
-  it("deletes marks down to the static row and finally hides the whole section", async () => {
-    // Deleting one of four falls back to the static row…
-    const zeta = (await listClientLogos(developer)).find(
-      (logo) => logo.name === ZETA
-    )
-    expect(zeta, "the hidden-then-shown mark must still exist").toBeTruthy()
-    expect(
-      (
-        await rest(owner, `/api/client-logos/${(zeta as RestClientLogo).id}`, {
-          method: "DELETE",
-        })
-      ).status
-    ).toBe(200)
-    createdIds.splice(createdIds.indexOf((zeta as RestClientLogo).id), 1)
-
-    const staticPage = await waitForPage(
-      "/",
-      (result) => !result.html.includes('data-marquee-track="clone"')
-    )
-    const staticBand = bandOf(staticPage.html)
-    expect(staticBand.tagName).toBe("UL")
-    expect(staticBand.querySelectorAll("img")).toHaveLength(3)
-    expect(altsOf(staticBand)).toEqual([ETA, DELTA, EPSILON])
-
-    // …and deleting the last three removes the section entirely.
+  it("deletes marks and finally hides the whole band", async () => {
     for (const logo of await listClientLogos(owner)) {
       expect(
         (
@@ -2863,19 +2709,13 @@ describe("the Accueil band becomes a marquee at four Logos client (#71)", () => 
     }
     createdIds.length = 0
 
-    const home = await waitForPage(
-      "/",
-      (result) => !result.html.includes(CLIENT_LOGOS_HEADING)
+    const home = await waitForPage("/", (result) =>
+      result.html.includes('data-slot="client-logos-band"') === false
     )
     expect(home.status).toBe(200)
-    expect(home.html).not.toContain(CLIENT_LOGOS_HEADING)
-    const headings = sectionsOf(home.html).map(
-      (section) => section.querySelector("h2")?.text.trim() ?? ""
-    )
-    expect(headings).not.toContain(CLIENT_LOGOS_HEADING)
-    expect(headings.indexOf("Nos engagements")).toBe(
-      headings.indexOf("Réalisations") + 1
-    )
+    expect(
+      parse(home.html).querySelector('[data-slot="client-logos-band"]')
+    ).toBeNull()
   })
 })
 
@@ -2920,8 +2760,8 @@ async function linkedStyles(html: string): Promise<string> {
  * Everything is observed on the server-rendered admin document, the same seam
  * the rest of this suite uses: the guidelines copy must be in the HTML for the
  * language Payload resolved, the preview must render the stored mark on the
- * exact `#0f203f` Accueil navy surface with its default/hover references, and the
- * editor must never reach the form.
+ * exact `#f7f6f1` paper band surface (#157) with its default/hover references,
+ * and the editor must never reach the form.
  */
 describe("the Logo client admin form guides and previews the mark (#72)", () => {
   const CREATE_ROUTE = "/admin/collections/client-logos/create"
@@ -3054,7 +2894,7 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
     expect(box!.text).toContain("Sélectionnez un fichier")
   })
 
-  it("previews the stored mark on the exact #0f203f Accueil navy tone, default and hover", async () => {
+  it("previews the stored mark on the exact #f7f6f1 Accueil paper tone, default and hover", async () => {
     const upload = await uploadClientLogo(owner, {
       name: PREVIEW_NAME,
       filename: PREVIEW_FILENAME,
@@ -3087,14 +2927,14 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
       expect(box!.getAttribute("data-state")).toBe("ready")
       expect(box!.querySelectorAll("svg")).toHaveLength(0)
 
-      // The exact Accueil navy tone, not an admin theme colour.
+      // The exact Accueil paper tone (#157), not an admin theme colour.
       const surface = box!.querySelector("[data-hay-logo-preview-surface]")
       expect(surface, "the preview needs the Accueil surface").toBeTruthy()
       expect(
         (surface!.getAttribute("style") ?? "")
           .replace(/\s+/gu, "")
           .toLowerCase()
-      ).toContain("background:#0f203f")
+      ).toContain("background:#f7f6f1")
 
       // Both references: default 70 % opacity and the full-opacity hover.
       const defaultState = box!.querySelector(

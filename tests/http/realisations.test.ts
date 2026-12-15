@@ -501,12 +501,17 @@ describe(`réalisations page: credentials-led (${scenario.name})`, () => {
     }
   })
 
-  it("keeps the case-study family out of navigation, footer and sitemap", async () => {
+  it("keeps the case-study family out of navigation/footer and lists only published fiches in the sitemap", async () => {
     const paths = await fetchSitemapPaths()
+    // #156/#156/#157: p1-portfolio publishes three sample Réalisations, so its fiches
+    // are legitimately in the sitemap; every other scenario has none.
+    const expectedFiches = scenario.sitemapPaths
+      .filter((path) => path.startsWith("/realisations/"))
+      .sort()
     expect(
-      paths.filter((path) => path.startsWith("/realisations/")),
-      "no case-study URL may be in the sitemap"
-    ).toEqual([])
+      paths.filter((path) => path.startsWith("/realisations/")).sort(),
+      "the sitemap lists exactly the published case-study routes"
+    ).toEqual(expectedFiches)
 
     // Every published page of the matrix: no header/footer link may point into
     // the gated family (the page itself never links one either, above).

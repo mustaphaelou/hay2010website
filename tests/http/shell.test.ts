@@ -172,6 +172,10 @@ describe(`root shell over HTTP (${scenario.name})`, () => {
       ...scenario.utilities.map((item) => item.href),
       // The homepage domain blocks link the published domain children (#23).
       ...scenario.publishedDomains.map((slug) => `/domaines-activite/${slug}`),
+      // #156/#157 state B: the homepage tile grid links its published fiches.
+      ...scenario.openRoutes.filter((route) =>
+        route.startsWith("/realisations/")
+      ),
     ])
     const hrefs = page.document
       .querySelectorAll("a[href]")

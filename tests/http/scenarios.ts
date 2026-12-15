@@ -24,6 +24,7 @@ export type ScenarioName =
   | "p1-gates-closed"
   | "p1-recrutement"
   | "p1-hero-image"
+  | "p1-portfolio"
 
 export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1",
@@ -32,6 +33,7 @@ export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1-gates-closed",
   "p1-recrutement",
   "p1-hero-image",
+  "p1-portfolio",
 ]
 
 export const SCENARIO: ScenarioName = (() => {
@@ -100,6 +102,12 @@ export interface ScenarioExpectation {
    * (the launch state — no licensed photograph exists yet, #23).
    */
   readonly heroImage: boolean
+  /**
+   * True when the scenario publishes at least one completed Réalisation: the
+   * homepage then takes state B (tiles first). The launch p1 corpus publishes
+   * none (state A); p1-portfolio is the fixture state with three projects.
+   */
+  readonly hasPublishedRealisations: boolean
 }
 
 /** The five P1 rubriques — CDC order, Accueil first. */
@@ -280,6 +288,13 @@ export const GATED_CASE_STUDY_ROUTES = [
   "/realisations/projet-non-publie",
 ] as const
 
+/** The three published sample Réalisations of the p1-portfolio corpus. */
+export const P1_PORTFOLIO_PROJECT_ROUTES = [
+  "/realisations/eclairage-public-rabat-sale-2024",
+  "/realisations/postes-transformation-kenitra-2023",
+  "/realisations/cfo-cfa-casablanca-2024",
+] as const
+
 /** Sitemap: published rubriques with a page document + published domains. */
 function sitemapPathsFor(
   pageRoutes: readonly string[],
@@ -325,6 +340,46 @@ const BASE_EXPECTATIONS: Readonly<
     ),
     careers: CAREERS_PENDING,
     heroImage: false,
+    hasPublishedRealisations: false,
+  },
+
+  /*
+   * Homepage state B (#157): the P1 launch plus the three published sample
+   * Réalisations of content/fixtures/scenarios/p1-portfolio.ts. The homepage
+   * switches to its projects-first order and the fiche family is open.
+   */
+  "p1-portfolio": {
+    name: "p1-portfolio",
+    navigation: P1_NAVIGATION,
+    utilities: UTILITIES,
+    publishedDomains: [...P1_DOMAINS],
+    gatedDomains: [...GATED_DOMAINS],
+    openRoutes: [
+      ...P1_ROUTES,
+      ...LEGAL_ROUTES,
+      CAREERS_ROUTE,
+      ...P1_DOMAINS.map(domainPath),
+      ...P1_PORTFOLIO_PROJECT_ROUTES,
+    ],
+    gatedRoutes: [
+      ...GATED_DOMAINS.map(domainPath),
+      "/moyens-et-competences",
+      "/references-et-partenaires",
+      "/actualites",
+      ...GATED_CASE_STUDY_ROUTES,
+    ],
+    sitemapPaths: sitemapPathsFor(
+      [
+        ...P1_ROUTES,
+        ...LEGAL_ROUTES,
+        CAREERS_ROUTE,
+        ...P1_PORTFOLIO_PROJECT_ROUTES,
+      ],
+      [...P1_DOMAINS]
+    ),
+    careers: CAREERS_PENDING,
+    heroImage: false,
+    hasPublishedRealisations: true,
   },
 
   /*
@@ -353,6 +408,7 @@ const BASE_EXPECTATIONS: Readonly<
     ),
     careers: CAREERS_PENDING_WITH_OPENINGS,
     heroImage: false,
+    hasPublishedRealisations: false,
   },
 
   /*
@@ -379,6 +435,7 @@ const BASE_EXPECTATIONS: Readonly<
     ),
     careers: CAREERS_PENDING_WITH_OPENINGS,
     heroImage: false,
+    hasPublishedRealisations: false,
   },
 
   /*
@@ -422,6 +479,7 @@ const BASE_EXPECTATIONS: Readonly<
     ),
     careers: CAREERS_PENDING,
     heroImage: false,
+    hasPublishedRealisations: false,
   },
 
   /*
@@ -456,6 +514,7 @@ const BASE_EXPECTATIONS: Readonly<
     ),
     careers: CAREERS_LIVE,
     heroImage: false,
+    hasPublishedRealisations: false,
   },
 }
 

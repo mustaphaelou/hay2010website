@@ -2,47 +2,63 @@ import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
-import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
+import { Band } from "@/components/site/band"
+import { InfoCardGroup } from "@/components/site/info-card-group"
+import { RowList } from "@/components/site/row-list"
 import { SectionBand } from "@/components/site/section-band"
+import { SpecList, type SpecListItem } from "@/components/site/spec-list"
+import { Tile, TileGrid } from "@/components/site/tile"
+import { Button } from "@/components/ui/button"
 import type {
-  ContactCtaBlock,
+  CaseStudyDocument,
   ContentLink,
+  ContactCtaBlock,
   CredentialsBlock,
   DomainDocument,
   DomainesBlock,
   EngagementsBlock,
   FactItem,
   IntroBlock,
+  MediaRecord,
 } from "@/lib/content/types"
+import { getProjectPath } from "@/lib/site/projects"
 
 /**
- * The non-hero sections of the Accueil trame (ticket #23), in CDC order:
+ * The Accueil bands (#157), assembled by `home-page.tsx` in its two
+ * content-driven orders. Every band uses the shared `BandSurface`,
+ * `SectionBand` grammar and one of the reusable content primitives
+ * (`RowList`, `SpecList`, `InfoCardGroup`, `Tile`/`TileGrid`).
  *
- *   intro → domain blocks → repères → réalisations teaser → engagements
- *   → contact CTA
- *
- * Prose, domain facts and links come from the content source; the section
- * labels of the fixed CDC trame are code-owned interface copy (like the domain
- * page trame labels) and never CMS-editable. Absent blocks are simply not
- * rendered (DEV-006): there is no placeholder frame and no empty section.
- *
- * Every section shares one shell (`max-w-page` + `px-gutter` + `py-section`) and
- * one type scale (`text-label`, `text-title`, `text-copy`…), so the rhythm and
- * the sizes are set once in `globals.css` instead of per component.
+ * Section labels stay code-owned interface copy; all claim and body text
+ * comes from the content source. An absent block is omitted, never rendered
+ * empty (spec #156 "Fixed sequences").
  */
+
 const LABELS = {
   intro: "Qui sommes-nous",
-  domainesFallback: "Nos domaines d’activité",
+  introClaim: "Études et travaux",
+  domaines: "Domaines d’activité",
+  domainesClaim: "Nos domaines d’activité",
   reperes: "Repères",
   realisations: "Réalisations",
-  engagements: "Nos engagements",
+  realisationsClaim: "Réalisations choisies",
+  allRealisations: "Toutes les réalisations",
+  engagements: "Engagements",
+  guarantee: "Ce que nous garantissons",
+  contact: "Contact",
 } as const
 
-/** Section shell: the 1440 px page, the fluid gutter and the section rhythm. */
-const SHELL = "mx-auto max-w-page px-gutter"
+function Arrow() {
+  return (
+    <HugeiconsIcon
+      icon={ArrowRight02Icon}
+      strokeWidth={1.4}
+      data-icon="inline-end"
+    />
+  )
+}
 
-/** Short company introduction with the link to the published À propos page. */
+/** Intro: the page's short company statement and the gated À propos link. */
 export function HomeIntro({
   block,
   link,
@@ -52,64 +68,45 @@ export function HomeIntro({
   readonly link: ContentLink | null
 }) {
   const [lead, ...body] = block.paragraphs
+  if (!lead) return null
 
   return (
-    <section aria-labelledby="accueil-intro" className="bg-surface">
-      <div
-        className={`${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`}
-      >
-        <div className="md:col-span-3">
-          <h2 id="accueil-intro" className="text-label text-copper uppercase">
-            {LABELS.intro}
-          </h2>
-          {/* The rule is a fixed 40 px tick, not a column-wide divider: the
-              separator fills whatever box it is given. */}
-          <div className="mbs-4 w-10">
-            <Separator aria-hidden="true" variant="ink" />
-          </div>
-        </div>
-
-        <div className="md:col-span-8 md:col-start-5">
-          {lead ? <p className="text-lead text-ink">{lead}</p> : null}
-
-          {body.length > 0 ? (
-            <div className="mbs-6 flex flex-col gap-5 text-copy text-body">
-              {body.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
-              ))}
-            </div>
-          ) : null}
-
-          {link ? (
+    <Band tone="surface" labelledBy="accueil-intro">
+      <SectionBand
+        id="accueil-intro"
+        eyebrow={LABELS.intro}
+        claim={LABELS.introClaim}
+        action={
+          link ? (
             <Button
               render={<Link href={link.href} />}
               nativeButton={false}
               variant="link"
-              className="mbs-8"
             >
               {link.label}
-              <HugeiconsIcon
-                icon={ArrowRight02Icon}
-                strokeWidth={1.4}
-                data-icon="inline-end"
-              />
+              <Arrow />
             </Button>
-          ) : null}
-        </div>
+          ) : undefined
+        }
+      />
+
+      <div className="mbs-8 grid gap-6 md:grid-cols-12">
+        <p className="text-lead text-ink md:col-span-8 md:col-start-5">
+          {lead}
+        </p>
+        {body.length > 0 ? (
+          <div className="flex flex-col gap-5 text-copy text-body md:col-span-8 md:col-start-5">
+            {body.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
+        ) : null}
       </div>
-    </section>
+    </Band>
   )
 }
 
-/**
- * The published domain blocks. The list is whatever the seam publishes, so a
- * gated domain is absent by construction — the homepage links no gated route.
- *
- * Each row is one link: the heading carries it and an overlay extends the target
- * to the whole row (`interaction.md` "Whole card clickable from one link"), so a
- * screen reader announces the domain name instead of the name followed by its
- * summary, and the focus ring is drawn on the row rather than inside it.
- */
+/** Domaines d'activité: numbered whole-row links on paper. */
 export function HomeDomaines({
   block,
   domains,
@@ -120,241 +117,221 @@ export function HomeDomaines({
   if (domains.length === 0) return null
 
   return (
-    <section aria-labelledby="accueil-domaines" className="bg-ink text-surface">
-      <div className={`${SHELL} py-section`}>
-        <h2
-          id="accueil-domaines"
-          className="max-w-[18ch] text-title text-balance"
-        >
-          {block.title ?? LABELS.domainesFallback}
-        </h2>
-
-        <ul className="mbs-10 border-bs border-surface/15">
-          {domains.map((domain, index) => (
-            <li
-              key={domain.slug}
-              data-slot="domain-row"
-              className="relative border-be border-surface/15 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-surface"
-            >
-              <div className="flex items-baseline justify-between gap-6 py-6">
-                <div className="flex items-baseline gap-5">
-                  <span
-                    aria-hidden="true"
-                    className="text-meta text-orange tabular-nums"
-                  >
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <div>
-                    <h3 className="text-heading text-surface">
-                      <Link
-                        href={`/domaines-activite/${domain.slug}`}
-                        className="after:absolute after:inset-0 focus-visible:outline-transparent"
-                      >
-                        {domain.title}
-                      </Link>
-                    </h3>
-                    {domain.summary ? (
-                      <p className="mbs-2 max-w-[56ch] text-copy text-surface/60">
-                        {domain.summary}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-                {/* The row's hover/press response (arrow brightens and nudges,
-                    row tints) is declared in globals.css on
-                    `[data-slot="domain-row"]`, so the transform stays behind
-                    the fine-pointer and reduced-motion queries. */}
-                <HugeiconsIcon
-                  icon={ArrowRight02Icon}
-                  strokeWidth={1.4}
-                  aria-hidden="true"
-                  data-icon="inline-end"
-                  className="shrink-0 text-surface/40"
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+    <Band tone="paper" labelledBy="accueil-domaines">
+      <SectionBand
+        id="accueil-domaines"
+        eyebrow={LABELS.domaines}
+        claim={block.title ?? LABELS.domainesClaim}
+      />
+      <RowList
+        className="mbs-10"
+        items={domains.map((domain) => ({
+          href: `/domaines-activite/${domain.slug}`,
+          title: domain.title,
+          summary: domain.summary,
+        }))}
+      />
+    </Band>
   )
 }
 
 /**
- * Repères band — only the facts the facts register clears. The band renders
- * what the content supplies and nothing else: no counter, no invented figure.
+ * The one ink proof band: repères as a definition-list spec list and the
+ * engagements as the info-card group. This replaces the separate repères and
+ * engagements sections (#156 "one ink proof band").
  */
-export function HomeReperes({
-  items,
+export function HomeProof({
+  reperes,
+  engagements,
 }: {
-  readonly items: readonly FactItem[]
+  readonly reperes: readonly FactItem[]
+  readonly engagements: EngagementsBlock["items"]
 }) {
-  if (items.length === 0) return null
+  if (reperes.length === 0 && engagements.length === 0) return null
 
-  // The band header uses two of the cleared facts themselves: the experience
-  // line is the claim, the base is the proof line, and the remaining (Métier)
-  // facts stay the spec list. No word is invented; the content is reused.
-  const experienceIndex = items.findIndex((item) => item.label === "Expérience")
-  const baseIndex = items.findIndex((item) => item.label === "Base")
-  const claimIndex = experienceIndex >= 0 ? experienceIndex : 0
-  const proofIndex = baseIndex >= 0 && baseIndex !== claimIndex ? baseIndex : -1
-  const rest = items.filter(
+  const experienceIndex = reperes.findIndex(
+    (item) => item.label === "Expérience"
+  )
+  const claimIndex = experienceIndex >= 0 ? experienceIndex : -1
+  const baseIndex = reperes.findIndex((item) => item.label === "Base")
+  const proofIndex =
+    baseIndex >= 0 && baseIndex !== claimIndex ? baseIndex : -1
+  const claim =
+    claimIndex >= 0 ? reperes[claimIndex].value : LABELS.guarantee
+  const proof = proofIndex >= 0 ? reperes[proofIndex].value : undefined
+  const rest = reperes.filter(
     (_, index) => index !== claimIndex && index !== proofIndex
   )
 
-  return (
-    <section
-      aria-labelledby="accueil-reperes"
-      className="border-y border-line bg-surface"
-    >
-      <div className={`${SHELL} py-12`}>
-        <SectionBand
-          id="accueil-reperes"
-          eyebrow={LABELS.reperes}
-          claim={items[claimIndex].value}
-          proof={proofIndex >= 0 ? items[proofIndex].value : undefined}
-        />
+  const specItems: readonly SpecListItem[] = rest.map((item) => ({
+    label: item.label,
+    value: item.value,
+  }))
 
-        {rest.length > 0 ? (
-          <dl className="mbs-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-            {rest.map((item, index) => (
-              <div
-                key={`${item.label}-${index}`}
-                className="border-bs border-line pbs-3"
-              >
-                <dt className="text-meta text-body uppercase">{item.label}</dt>
-                <dd className="mbs-2 text-copy font-medium text-ink tabular-nums">
-                  {item.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-      </div>
-    </section>
+  return (
+    <Band tone="ink" labelledBy="accueil-preuve">
+      <SectionBand
+        id="accueil-preuve"
+        eyebrow={reperes.length > 0 ? LABELS.reperes : LABELS.engagements}
+        claim={claim}
+        proof={proof}
+        tone="dark"
+      />
+
+      {specItems.length > 0 ? (
+        <SpecList
+          className="mbs-10"
+          items={specItems}
+          tone="ink"
+        />
+      ) : null}
+
+      {engagements.length > 0 ? (
+        <InfoCardGroup
+          className="mbs-12"
+          items={engagements}
+          tone="ink"
+        />
+      ) : null}
+    </Band>
   )
 }
 
 /**
- * Réalisations teaser — credentials-led, not a portfolio. Until three approved
- * case studies exist, the block is the `Références sur demande` fallback with a
- * link to the published /realisations page: no cards, no project photography,
- * no detail route (docs/content/realisations-strategy.md §3).
+ * Réalisations: the completed-project tile grid, or the approved
+ * « Références sur demande » fallback when no completed project is published.
+ * A tile with no rights-cleared cover takes the navy typographic state.
  */
 export function HomeRealisations({
-  block,
+  projects,
+  covers,
+  fallback,
 }: {
-  readonly block: CredentialsBlock
+  readonly projects: readonly CaseStudyDocument[]
+  /** One resolved cover per project, in the same order. */
+  readonly covers: readonly (MediaRecord | null)[]
+  readonly fallback: CredentialsBlock | null
 }) {
-  return (
-    <section aria-labelledby="accueil-realisations" className="bg-background">
-      <div className={`${SHELL} py-section`}>
+  if (projects.length > 0) {
+    return (
+      <Band tone="surface" labelledBy="accueil-realisations">
         <SectionBand
           id="accueil-realisations"
           eyebrow={LABELS.realisations}
-          claim={block.statement}
-          proof={block.body}
+          claim={LABELS.realisationsClaim}
           action={
-            block.link ? (
-              <Button
-                render={<Link href={block.link.href} />}
-                nativeButton={false}
-                variant="secondary"
-              >
-                {block.link.label}
-                <HugeiconsIcon
-                  icon={ArrowRight02Icon}
-                  strokeWidth={1.4}
-                  data-icon="inline-end"
-                />
-              </Button>
-            ) : undefined
+            <Button
+              render={<Link href="/realisations" />}
+              nativeButton={false}
+              variant="secondary"
+              className="w-fit"
+            >
+              {LABELS.allRealisations}
+              <Arrow />
+            </Button>
           }
         />
-      </div>
-    </section>
-  )
-}
 
-/**
- * Text-only engagements: qualité, sécurité, délais. No equipment, fleet or
- * certification claim — the facts register clears none of them.
- */
-export function HomeEngagements({
-  items,
-}: {
-  readonly items: EngagementsBlock["items"]
-}) {
-  if (items.length === 0) return null
+        <TileGrid className="mbs-10">
+          {projects.map((project, index) => {
+            const cover = covers[index] ?? null
+            const meta = [
+              project.clientName,
+              project.location,
+              String(project.year),
+            ]
+              .filter(Boolean)
+              .join(" · ")
+
+            return (
+              <li key={project.slug} className="bg-surface">
+                <Tile
+                  href={getProjectPath(project.slug)}
+                  title={project.title}
+                  meta={meta}
+                  description={project.scope}
+                  cover={
+                    cover?.src
+                      ? {
+                          src: cover.src,
+                          srcLarge: cover.srcLarge,
+                          alt: cover.alt,
+                          width: cover.width,
+                          height: cover.height,
+                        }
+                      : null
+                  }
+                  fallback={
+                    <>
+                      <span className="text-label text-surface/60 uppercase">
+                        {project.service}
+                      </span>
+                      <span className="text-title-sm text-surface/90">
+                        {project.year}
+                      </span>
+                    </>
+                  }
+                  priority={index === 0}
+                />
+              </li>
+            )
+          })}
+        </TileGrid>
+      </Band>
+    )
+  }
+
+  if (!fallback) return null
 
   return (
-    <section
-      aria-labelledby="accueil-engagements"
-      className="bg-ink text-surface"
-    >
-      <div className={`${SHELL} py-section`}>
-        <h2
-          id="accueil-engagements"
-          className="max-w-[18ch] text-title text-balance"
-        >
-          {LABELS.engagements}
-        </h2>
-
-        <ul className="mbs-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
-          {items.map((item, index) => (
-            <li key={item.title} className="border-bs border-surface/20 pbs-5">
-              <p
-                aria-hidden="true"
-                className="text-meta text-orange tabular-nums"
-              >
-                {String(index + 1).padStart(2, "0")}
-              </p>
-              <h3 className="mbs-3 text-heading text-surface">{item.title}</h3>
-              {item.body ? (
-                <p className="mbs-3 max-w-[40ch] text-copy text-surface/70">
-                  {item.body}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+    <Band tone="surface" labelledBy="accueil-realisations">
+      <SectionBand
+        id="accueil-realisations"
+        eyebrow={LABELS.realisations}
+        claim={fallback.statement}
+        proof={fallback.body}
+        action={
+          fallback.link ? (
+            <Button
+              render={<Link href={fallback.link.href} />}
+              nativeButton={false}
+              variant="secondary"
+            >
+              {fallback.link.label}
+              <Arrow />
+            </Button>
+          ) : undefined
+        }
+      />
+    </Band>
   )
 }
 
-/** The orange closing band: ink text on orange, the only large accent surface. */
+/** The closing orange contact band: ink text on orange. */
 export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
-    <section aria-labelledby="accueil-contact" className="bg-orange text-ink">
-      <div className={`${SHELL} py-section`}>
-        <SectionBand
-          id="accueil-contact"
-          eyebrow="Contact"
-          tone="accent"
-          size="title-sm"
-          claim={block.title}
-          proof={block.body}
-          action={
-            block.link ? (
-              <Button
-                render={<Link href={block.link.href} />}
-                nativeButton={false}
-                variant="primary"
-                tone="on-accent"
-                className="w-fit"
-              >
-                {block.link.label}
-                <HugeiconsIcon
-                  icon={ArrowRight02Icon}
-                  strokeWidth={1.4}
-                  data-icon="inline-end"
-                />
-              </Button>
-            ) : undefined
-          }
-        />
-      </div>
-    </section>
+    <Band tone="accent" labelledBy="accueil-contact">
+      <SectionBand
+        id="accueil-contact"
+        eyebrow={LABELS.contact}
+        tone="accent"
+        claim={block.title}
+        proof={block.body}
+        action={
+          block.link ? (
+            <Button
+              render={<Link href={block.link.href} />}
+              nativeButton={false}
+              variant="primary"
+              tone="on-accent"
+              className="w-fit"
+            >
+              {block.link.label}
+              <Arrow />
+            </Button>
+          ) : undefined
+        }
+      />
+    </Band>
   )
 }

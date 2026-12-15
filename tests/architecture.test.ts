@@ -2122,10 +2122,12 @@ describe("conditioned-element architecture (#97)", () => {
       realisationsRoute,
       "the institutional page must receive the selected values"
     ).toMatch(/<RealisationsPage\b[^>]*\bqualifications=\{qualifications\}/)
+    // #156/#157: the portfolio index branch and its flag are retired. The
+    // route keeps the institutional renderer; #158 restyles it on the Trame.
     expect(
       realisationsRoute,
-      "the portfolio index must receive the selected values"
-    ).toMatch(/<ProjectIndex\b[^>]*\bqualifications=\{qualifications\}/)
+      "the retired portfolio index branch must not come back to the route"
+    ).not.toMatch(/<ProjectIndex\b/)
 
     for (const file of [
       DOMAINE_PAGE,
@@ -5988,5 +5990,76 @@ describe("shared Button API (#135, trame §3)", () => {
       keysOf(size!),
       "trame §3: the Button size union is closed at md and sm"
     ).toEqual(["md", "sm"])
+  })
+})
+
+describe("homepage Bloc Trame architecture (#156/#157)", () => {
+  const read = (file: string): string =>
+    readFileSync(path.join(ROOT, file), "utf8")
+
+  it("retires the portfolio switch, its reader, the losing renderer and the marquee", () => {
+    for (const file of [
+      "lib/site/homepage-variant.ts",
+      "components/home/portfolio-home-page.tsx",
+      "components/ui/marquee.tsx",
+    ]) {
+      expect(existsSync(path.join(ROOT, file)), `${file} is deleted`).toBe(
+        false
+      )
+    }
+
+    const offenders = allSourceFiles().filter((file) =>
+      /PORTFOLIO_HOMEPAGE|isPortfolioHomepageEnabled|homepage-variant|portfolio-home-page|data-marquee-track|animate-marquee|components\/ui\/marquee/.test(
+        read(file)
+      )
+    )
+    expect(
+      offenders,
+      "no source file may reference the retired portfolio switch or marquee"
+    ).toEqual([])
+  })
+
+  it("keeps one homepage renderer and the shared Trame primitives", () => {
+    const page = read("app/(frontend)/page.tsx")
+    expect(page, "the homepage is rendered by HomePage").toContain(
+      "from \"@/components/home/home-page\""
+    )
+    expect(page).not.toMatch(/PortfolioHomePage|portfolioHomePage/)
+
+    for (const file of [
+      "components/site/band.tsx",
+      "components/site/tile.tsx",
+      "components/site/spec-list.tsx",
+      "components/site/info-card-group.tsx",
+      "components/site/row-list.tsx",
+      "components/site/section-band.tsx",
+    ]) {
+      expect(existsSync(path.join(ROOT, file)), `${file} exists`).toBe(true)
+    }
+
+    // The route keeps its institutional branch while #158 restyles it; the
+    // switch import and the project-index branch are gone.
+    const realisations = read("app/(frontend)/realisations/page.tsx")
+    expect(realisations).toContain("RealisationsPage")
+    expect(realisations).not.toMatch(
+      /ProjectIndex|isPortfolioHomepageEnabled|getPublishedCaseStudies/
+    )
+  })
+
+  it("keeps the content-block inventory unchanged: the nine Blocs add no block kind", () => {
+    expect([...CONTENT_BLOCK_KINDS]).toEqual([
+      "hero",
+      "intro",
+      "presentation",
+      "prestations",
+      "methods",
+      "domaines",
+      "reperes",
+      "engagements",
+      "credentials",
+      "contact-cta",
+      "sections",
+      "steps",
+    ])
   })
 })

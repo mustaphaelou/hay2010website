@@ -143,7 +143,7 @@
   /* Layout rhythm — brand direction §2.4 (1440 px page, 20/40 px gutters). */
   --spacing-gutter: clamp(1.25rem, 0.4807rem + 3.1546vw, 2.5rem);
   --spacing-section: clamp(4rem, 2.7143rem + 4.7619vw, 7rem);
-  --spacing-hero: max(35rem, 100svh);
+  --spacing-hero: max(35rem, 90svh);
   --container-page: 90rem;
   --header-height: 4.75rem;
 
@@ -191,32 +191,7 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /*
-   * Marquee (Magic UI, added through the shadcn registry as local source).
-   * The animation is pure CSS: the component keeps the `animate-marquee`
-   * literal, so Tailwind emits these keyframes in every build that compiles
-   * that file — including the fixture build, which renders no logo.
-   */
-  --animate-marquee: marquee var(--duration) infinite linear;
-  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
 
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(calc(-100% - var(--gap)));
-    }
-  }
-
-  @keyframes marquee-vertical {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(calc(-100% - var(--gap)));
-    }
-  }
 }
 
 @layer base {
@@ -611,78 +586,6 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Homepage hero motion (brand direction §2.7): one Ken Burns pass on the hero
- * photograph (22 s) and a staggered rise of the hero copy lines (#61). Motion
- * is opt-in: the animations are only declared inside `prefers-reduced-motion:
- * no-preference`, and the reduce query switches them off, so the content is
- * visible immediately for visitors who ask for reduced motion. There is no
- * global "set every duration to 0.01 ms" rule: that strips the transitions
- * components declare on purpose.
- */
-@keyframes accueil-ken-burns {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.08);
-  }
-}
-
-@keyframes accueil-rise {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .accueil-hero-media img {
-    animation: accueil-ken-burns 22s var(--ease-out) 1 both;
-  }
-
-  /*
-   * The copy rises line by line, not as one slab: the eyebrow leads, then the
-   * headline, the tagline and the action bar follow 50 ms apart. Three steps
-   * plus the 500 ms rise finish at 650 ms, inside the 700 ms hero budget. Only
-   * `transform` and `opacity` animate, so the entrance cannot move layout and
-   * the links stay clickable and focusable from the first frame.
-   */
-  .accueil-hero-copy > * {
-    animation: accueil-rise 500ms var(--ease-out) 1 both;
-  }
-
-  .accueil-hero-copy > :nth-child(2) {
-    animation-delay: 50ms;
-  }
-
-  .accueil-hero-copy > :nth-child(3) {
-    animation-delay: 100ms;
-  }
-
-  .accueil-hero-copy > :nth-child(4) {
-    animation-delay: 150ms;
-  }
-}
-
-/*
- * Reduced motion: the photograph keeps still and every copy line is visible
- * immediately. The animations are opt-in above, so this is the explicit
- * statement of the contract; with no animation running, no fill mode can hold
- * a line at `opacity: 0`.
- */
-@media (prefers-reduced-motion: reduce) {
-  .accueil-hero-media img,
-  .accueil-hero-copy,
-  .accueil-hero-copy > * {
-    animation: none;
-  }
-}
-
-/*
  * Accueil hero veils and fallback lighting.
  *
  * When a cleared photograph is published, `.accueil-hero-veil` layers a top
@@ -752,32 +655,32 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Accueil domaine rows (components/home/home-sections.tsx).
- *
- * Each row is one link: the heading carries it and its `::after` overlay makes
- * the whole row the target, so the hover and press feedback belong to the row.
- * The arrow brightens from 40 % to full surface and slides 2 px forward on a
- * fine pointer; colour and transform share one 150 ms brand ease-out
- * transition, and the transform is opt-in motion. The row's keyboard ring is
- * drawn by its `has-[a:focus-visible]` utilities and is never touched here.
- *
- * The hooks are `data-slot="domain-row"` and `data-icon="inline-end"` so the
- * contract is observable in the served stylesheet without class-name lists.
+ * Shared row-list (#157). Every row is one link: the title anchor's `::after`
+ * overlay makes the whole row the target, so the hover and press feedback
+ * belong to the row. The arrow brightens and slides 2 px on a fine pointer;
+ * colour and transform share one 150 ms brand ease-out transition, and the
+ * transform is opt-in motion. The keyboard ring is drawn by the caller's
+ * `has-[a:focus-visible]` utilities.
  */
+[data-slot="domain-row"] a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 @media (hover: hover) and (pointer: fine) {
   [data-slot="domain-row"]:hover {
-    background-color: color-mix(in oklch, var(--color-surface) 4%, transparent);
+    background-color: color-mix(in oklch, var(--color-ink) 3%, transparent);
   }
 
   [data-slot="domain-row"]:hover [data-icon="inline-end"] {
-    color: var(--color-surface);
+    color: var(--color-copper);
     transform: translateX(2px);
   }
 }
 
-/* Press: the overlay link is being pressed, so the row answers in place. */
 [data-slot="domain-row"]:has(a:active) {
-  background-color: color-mix(in oklch, var(--color-surface) 8%, transparent);
+  background-color: color-mix(in oklch, var(--color-ink) 6%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -794,6 +697,29 @@ dialog.site-drawer .site-drawer-logo:active {
 
 @media (prefers-reduced-motion: reduce) {
   [data-slot="domain-row"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
+}
+
+/*
+ * Shared Tile arrow nudge (#157). The only hover motion is the arrow: no
+ * image zoom, no lift, no border or shadow. It is declared behind the
+ * fine-pointer query and reset under reduced motion.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="tile"]:hover [data-icon="inline-end"] {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="tile"] [data-icon="inline-end"] {
+    transition: transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="tile"]:hover [data-icon="inline-end"] {
     transform: none;
   }
 }
@@ -906,65 +832,9 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 }
 
-/*
- * The loop must never show a gap. Two copies of the track are enough once each
- * track fills the band: with few or narrow marks the free space is distributed
- * evenly by the track's `justify-around` instead of leaving a hole mid-loop,
- * and with many or wide marks the content itself is wider than the band.
- */
-[data-slot="client-logos"] [data-marquee-track] {
-  min-inline-size: 100%;
-}
-
-/*
- * Motion is opt-in (#68/F5): a track stays still unless the user has expressed
- * no preference for reduced motion. These rules are deliberately unlayered so
- * they win over Tailwind's layered `.animate-marquee` utility; the component
- * still carries that class literal and the keyframes stay in `@theme`, which
- * is what keeps Tailwind from tree-shaking them away.
- */
-[data-marquee-track] {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-marquee-track] {
-    animation: marquee var(--duration) infinite linear;
-  }
-}
-
-/*
- * Accueil client logos (#68/#71). The marquee is pure CSS, and every track
- * after the first repeats the same client names. Under reduced motion the
- * scroll stops, the decorative clones and edge fades are removed, and the
- * single unique set is centred and allowed to wrap, so no mark is clipped and
- * every client name is painted (and announced) exactly once.
- *
- * The keyframes live in the `@theme` block above because Tailwind tree-shakes
- * them unless a scanned source keeps the `animate-marquee` utility literal.
- */
-@media (prefers-reduced-motion: reduce) {
-  [data-marquee-track] {
-    animation: none;
-  }
-
-  [data-marquee-track="clone"] {
-    display: none;
-  }
-
-  [data-slot="client-logos-fade"] {
-    display: none;
-  }
-
-  /* One centred, wrapping row of the unique marks (the root is the marquee). */
-  [data-slot="client-logos"] > div {
-    justify-content: center;
-  }
-
-  [data-slot="client-logos"] > div > [data-marquee-track="primary"] {
-    flex: 0 1 auto;
-    flex-wrap: wrap;
-    inline-size: 100%;
-    justify-content: center;
+/* Trame #156: the hero floor is 35rem; 90svh below 768 px, 85svh from 768 px. */
+@media (min-width: 48rem) {
+  :root {
+    --spacing-hero: max(35rem, 85svh);
   }
 }

@@ -2,39 +2,26 @@ import type { Metadata } from "next"
 
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { HomePage } from "@/components/home/home-page"
-import { PortfolioHomePage } from "@/components/home/portfolio-home-page"
 import { getContentSource } from "@/lib/content"
-import type {
-  CaseStudyDocument,
-  ContentLink,
-  HeroBlock,
-} from "@/lib/content/types"
+import type { ContentLink, HeroBlock } from "@/lib/content/types"
 import { getClientLogos } from "@/lib/site/client-logos"
 import { getPublishedDomains } from "@/lib/site/domaines"
-import { isPortfolioHomepageEnabled } from "@/lib/site/homepage-variant"
+import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
+import { getPublishedRubriques } from "@/lib/site/rubriques"
 import {
   getFeaturedCaseStudies,
   resolveCaseStudyMedia,
 } from "@/lib/site/projects"
-import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
-import { getPublishedRubriques } from "@/lib/site/rubriques"
 import { pageMetadata } from "@/lib/seo"
 
 /**
- * Accueil — the homepage (ticket #23).
+ * Accueil — the single homepage renderer (#156/#157).
  *
- * Composition per the cahier des charges, decided as variant A
- * (docs/homepage/README.md): hero (licensed documentary image when the content
- * carries one, typographic ink fallback otherwise) → intro → domain blocks →
- * repères → réalisations teaser → text-only engagements → contact CTA. No
- * careers teaser, no news teaser, no video, no selected-project cards.
- *
- * Everything content-like comes through the one content seam: the page document
- * (copy and blocks), the published domain set (domain blocks), the media
- * record (hero photograph, only when rights-cleared) and the active Logo client
- * set of the trust strip (#68/#69; empty at launch, so the band is omitted). The
- * published set also decides whether the intro links À propos, so a closed gate
- * can never leak from the homepage.
+ * The homepage's two orders are content-driven: the hero, the optional logo
+ * band, the intro, Domaines d'activité and the one ink proof band are fixed;
+ * the completed Réalisation tile grid moves ahead of the intro from the first
+ * published completed project, replacing the « Références sur demande »
+ * fallback in place. Everything content-like comes through the content seam.
  */
 
 const KEY = "accueil" as const
@@ -53,14 +40,11 @@ export default async function Page() {
   const { page: homepage, seo } = await getPublishedRubriquePage(KEY)
 
   const source = await getContentSource()
-  const portfolio = isPortfolioHomepageEnabled()
   const [domains, rubriques, clientLogos, projects] = await Promise.all([
     getPublishedDomains(),
     getPublishedRubriques(),
     getClientLogos(),
-    portfolio
-      ? getFeaturedCaseStudies(3)
-      : Promise.resolve<readonly CaseStudyDocument[]>([]),
+    getFeaturedCaseStudies(3),
   ])
 
   const heroBlock =
@@ -81,27 +65,11 @@ export default async function Page() {
     ? { label: aPropos.navLabel, href: aPropos.href }
     : null
 
-  if (portfolio) {
-    // Only cleared covers leave the seam; a project without one renders the
-    // typographic card panel instead of a placeholder image.
-    const covers = await Promise.all(
-      projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
-    )
-    return (
-      <>
-        <PageJsonLd seo={seo} />
-        <PortfolioHomePage
-          page={homepage}
-          domains={domains}
-          heroMedia={heroMedia}
-          aProposLink={aProposLink}
-          clientLogos={clientLogos}
-          projects={projects}
-          covers={covers}
-        />
-      </>
-    )
-  }
+  // Only cleared covers leave the seam; a project without one renders the navy
+  // typographic tile field instead of a placeholder image.
+  const covers = await Promise.all(
+    projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
+  )
 
   return (
     <>
@@ -112,6 +80,8 @@ export default async function Page() {
         heroMedia={heroMedia}
         aProposLink={aProposLink}
         clientLogos={clientLogos}
+        projects={projects}
+        covers={covers}
       />
     </>
   )
