@@ -53,10 +53,20 @@ export async function getFeaturedCaseStudies(
   return projects.slice(0, limit)
 }
 
+/**
+ * One gallery image after the seam read: the cleared media record plus the
+ * project's French alt text and optional caption (falling back to the media
+ * record's own caption, which the CMS carries too).
+ */
+export interface ResolvedCaseStudyGalleryImage extends MediaRecord {
+  readonly alt: string
+  readonly caption?: string
+}
+
 /** Rights-cleared media of one project, already filtered by the seam. */
 export interface ResolvedCaseStudyMedia {
   readonly cover: MediaRecord | null
-  readonly gallery: readonly MediaRecord[]
+  readonly gallery: readonly ResolvedCaseStudyGalleryImage[]
 }
 
 /**
@@ -70,13 +80,29 @@ export async function resolveCaseStudyMedia(
   const source = await getContentSource()
   const gallery = project.gallery ?? []
   const [cover, resolvedGallery] = await Promise.all([
-    project.cover ? source.getMedia(project.cover.mediaId) : null,
-    Promise.all(gallery.map((image) => source.getMedia(image.mediaId))),
+    project.cover
+      ? source.getMedia(project.cover.mediaId).then((media) =>
+          media
+            ? { ...media, alt: project.cover?.alt.trim() || media.alt }
+            : null
+        )
+      : Promise.resolve(null),
+    Promise.all(
+      gallery.map(async (image): Promise<ResolvedCaseStudyGalleryImage | null> => {
+        const media = await source.getMedia(image.mediaId)
+        if (!media) return null
+        return {
+          ...media,
+          alt: image.alt.trim() || media.alt,
+          caption: image.caption ?? media.caption,
+        }
+      })
+    ),
   ])
   return {
     cover,
     gallery: resolvedGallery.filter(
-      (media): media is MediaRecord => media !== null
+      (image): image is ResolvedCaseStudyGalleryImage => image !== null
     ),
   }
 }

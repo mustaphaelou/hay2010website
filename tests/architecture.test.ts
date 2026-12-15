@@ -1981,20 +1981,15 @@ describe("build-vs-runtime seam (#80)", () => {
 describe("conditioned-element architecture (#97)", () => {
   const MODULE = path.join("lib", "content", "conditioned.ts")
   const DOMAINE_PAGE = path.join("components", "domaines", "domaine-page.tsx")
-  const REALISATIONS_PAGE = path.join(
-    "components",
-    "realisations",
-    "realisations-page.tsx"
-  )
   const PROJECT_INDEX = path.join(
     "components",
     "realisations",
     "project-index.tsx"
   )
-  const QUALIFICATIONS_SECTION = path.join(
+  const PROJECT_FICHE = path.join(
     "components",
     "realisations",
-    "qualifications-section.tsx"
+    "project-fiche.tsx"
   )
   const CMS_PROVIDER = path.join("lib", "content", "providers", "cms.ts")
   const FIXTURE_CORPUS = path.join("content", "fixtures", "site.ts")
@@ -2116,24 +2111,21 @@ describe("conditioned-element architecture (#97)", () => {
     const realisationsRoute = read(REALISATIONS_ROUTE)
     expect(
       realisationsRoute,
-      "the Réalisations route must select the qualifications values"
-    ).toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']rubrique["']/)
+      "the single Réalisations index renderer must receive the page (#158)"
+    ).toMatch(/<ProjectIndex\b/)
     expect(
       realisationsRoute,
-      "the institutional page must receive the selected values"
-    ).toMatch(/<RealisationsPage\b[^>]*\bqualifications=\{qualifications\}/)
-    // #156/#157: the portfolio index branch and its flag are retired. The
-    // route keeps the institutional renderer; #158 restyles it on the Trame.
+      "the retired institutional renderer must not come back (#156/#158)"
+    ).not.toMatch(/<RealisationsPage\b/)
     expect(
       realisationsRoute,
-      "the retired portfolio index branch must not come back to the route"
-    ).not.toMatch(/<ProjectIndex\b/)
+      "the #156 index Trame has no conditioned qualifications band (#158)"
+    ).not.toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']rubrique["']/)
 
     for (const file of [
       DOMAINE_PAGE,
-      REALISATIONS_PAGE,
       PROJECT_INDEX,
-      QUALIFICATIONS_SECTION,
+      PROJECT_FICHE,
     ]) {
       expect(
         code(file),
@@ -2164,48 +2156,52 @@ describe("conditioned-element architecture (#97)", () => {
     ).not.toMatch(/ApprovedClaims|claims/)
   })
 
-  it("renders the qualifications section outside every block case, in both variants", () => {
-    const realisations = read(REALISATIONS_PAGE)
+  it("retires the institutional Réalisations renderer and its qualifications band (#156/#158)", () => {
+    // #156 fixes the Réalisations index Trame at header band → completed grid
+    // (or the approved fallback) → closing CTA. #158 deletes the retired
+    // institutional renderer, its qualifications band, its Trame helpers and
+    // the old ProjectCard; the index is the one composition.
+    for (const file of [
+      "realisations-page.tsx",
+      "qualifications-section.tsx",
+      "trame.tsx",
+      "project-card.tsx",
+    ]) {
+      expect(
+        existsSync(path.join("components", "realisations", file)),
+        `${file} is deleted (#156/#158)`
+      ).toBe(false)
+    }
 
-    expect(
-      bracedBody(realisations, "switch (block.kind)"),
-      "no content block may decide whether the qualifications section exists"
-    ).not.toMatch(/qualifications/i)
-    expect(
-      realisations,
-      "the institutional page must import the section from its own module"
-    ).toMatch(
-      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
+    const offenders = allSourceFiles().filter((file) =>
+      /\b(?:RealisationsPage|RealisationsQualifications|ProjectCard)\b/.test(
+        code(file)
+      )
     )
     expect(
-      realisations,
-      "the institutional page must render the section outside the switch"
-    ).toMatch(/<RealisationsQualifications\b/)
-    expect(
-      realisations,
-      "the page module is not the section's home (no page-to-page component)"
-    ).not.toMatch(/export function RealisationsQualifications\b/)
+      offenders,
+      "no source file may reach for the retired institutional renderer or card"
+    ).toEqual([])
 
-    const section = read(QUALIFICATIONS_SECTION)
+    const index = read(PROJECT_INDEX)
     expect(
-      section,
-      "the qualifications section must have exactly one module"
-    ).toMatch(/export function RealisationsQualifications\b/)
+      index,
+      "the #156 index is a fixed Trame, not a content-block switch"
+    ).not.toMatch(/switch\s*\(\s*block\.kind\s*\)/)
+    expect(
+      index,
+      "the index composes the shared Bloc primitives, not its own card"
+    ).toMatch(/from\s+["']@\/components\/site\/tile["']/)
+    expect(index).toMatch(/<TabSwitch\b/)
+    expect(index).toMatch(/<SpecList\b/)
 
-    const portfolio = read(PROJECT_INDEX)
+    const fiche = read(PROJECT_FICHE)
     expect(
-      portfolio,
-      "the portfolio index must import the section from its own module"
-    ).toMatch(
-      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
-    )
-    expect(portfolio).toMatch(/<RealisationsQualifications\b/)
-    expect(
-      portfolio,
-      "the portfolio index must not reach into the institutional page module"
-    ).not.toMatch(
-      /from\s+["']@\/components\/realisations\/realisations-page["']/
-    )
+      fiche,
+      "the fiche body renders as text_with_media Blocs (#156)"
+    ).toMatch(/<TextWithMedia\b/)
+    expect(fiche).toMatch(/<SpecList\b/)
+    expect(fiche).toMatch(/<TileGrid\b/)
   })
 
   it("retires the qualifications marker block everywhere", () => {
@@ -2240,8 +2236,8 @@ describe("conditioned-element architecture (#97)", () => {
       "the block union must lose the marker kind"
     ).not.toMatch(/QualificationsBlock/)
     expect(
-      read(REALISATIONS_PAGE),
-      "the renderer must lose the marker case"
+      read(PROJECT_INDEX),
+      "the single index renderer must lose the marker case"
     ).not.toMatch(/case\s+["']qualifications["']/)
   })
 
@@ -6037,12 +6033,15 @@ describe("homepage Bloc Trame architecture (#156/#157)", () => {
       expect(existsSync(path.join(ROOT, file)), `${file} exists`).toBe(true)
     }
 
-    // The route keeps its institutional branch while #158 restyles it; the
-    // switch import and the project-index branch are gone.
+    // #156/#158: the one index renderer is ProjectIndex; the institutional
+    // renderer and the portfolio switch are retired.
     const realisations = read("app/(frontend)/realisations/page.tsx")
-    expect(realisations).toContain("RealisationsPage")
+    expect(realisations).toContain("ProjectIndex")
     expect(realisations).not.toMatch(
-      /ProjectIndex|isPortfolioHomepageEnabled|getPublishedCaseStudies/
+      /RealisationsPage|isPortfolioHomepageEnabled/
+    )
+    expect(realisations, "server-side ?domaine= is the only filter").toMatch(
+      /searchParams/
     )
   })
 

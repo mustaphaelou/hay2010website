@@ -66,8 +66,8 @@ The hero becomes `min-block-size: max(35rem, 90svh)` below 768 px and `max(35rem
 | `/contact` | `components/site/contact-page.tsx` | Header band + form; CNDP notice untouched |
 | `/domaines-activite` | `components/domaines/domaine-index.tsx` | Header band + full-width rows |
 | `/domaines-activite/[slug]` | `components/domaines/domaine-page.tsx` | Header band + sections + orange CTA band |
-| `/realisations` | `components/realisations/realisations-page.tsx` | One renderer; progressive states (§5) |
-| `/realisations/[slug]` | `components/realisations/project-fiche.tsx` | Breadcrumb → hero → récit → galerie (only when rights cleared) → CTA |
+| `/realisations` | `components/realisations/project-index.tsx` | Header band → completed `tile_grid` with `tab_switch` at two Domaines (or the approved fallback) → closing CTA (#158) |
+| `/realisations/[slug]` | `components/realisations/project-fiche.tsx` | Breadcrumb → header band + meta `specs` → cleared cover → Contexte / Solution / Résultats as `text_with_media` → `gallery` → related fiches → closing CTA (#158) |
 | `/mentions-legales`, `/politique-de-confidentialite` | `components/site/legal-document.tsx` | Header band + numbered prose; no tiles |
 | not-found | `components/site/not-found-content.tsx` | Band + recovery links |
 
@@ -83,6 +83,20 @@ Governed by [the strategy](../content/realisations-strategy.md) re-baselined und
 - **1+ published:** typographic cards and fiches; the card carries domaine, maître d'ouvrage (Mode permitting) and year.
 - **Images** appear only when the media right is cleared; the tile is a text card until then.
 - **Filter tabs** appear at two Domaines with published Réalisations, never before.
+- **Index (#158):** one renderer, in the code-owned order header band → completed
+  `tile_grid` (3-up ≥1024, 2-up ≥640, 1-up below, hairline gaps, whole-tile link
+  named by the title) → closing CTA. The `tab_switch` is real `?domaine=` links
+  with `aria-current`, an ink underline, 44 px targets and a full-width stacked
+  list below 640 px; it exists only at two Domaines with published
+  Réalisations. With zero published records the approved
+  « Références sur demande. » fallback replaces the grid; no empty grid or
+  placeholder tile.
+- **Fiche (#158):** breadcrumb → header band → meta `specs` (maître d'ouvrage,
+  lieu, année, domaines) → cleared cover → the three body sections as
+  `text_with_media` → `gallery` (2-up ≥768, 1-up below, captions and credits,
+  no lightbox; omitted when empty) → related published fiches → closing CTA. An
+  image renders only through the media-rights seam; an uncleared cover never
+  reaches the server HTML.
 
 ---
 

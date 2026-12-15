@@ -23,8 +23,11 @@ export type ScenarioName =
   | "p3"
   | "p1-gates-closed"
   | "p1-recrutement"
-  | "p1-hero-image"
   | "p1-portfolio"
+  | "p1-hero-image"
+  | "p1-realisations-one"
+  | "p1-realisations-same-domaine"
+  | "p1-realisations-media"
 
 export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1",
@@ -34,6 +37,9 @@ export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1-recrutement",
   "p1-hero-image",
   "p1-portfolio",
+  "p1-realisations-one",
+  "p1-realisations-same-domaine",
+  "p1-realisations-media",
 ]
 
 export const SCENARIO: ScenarioName = (() => {
@@ -108,6 +114,38 @@ export interface ScenarioExpectation {
    * none (state A); p1-portfolio is the fixture state with three projects.
    */
   readonly hasPublishedRealisations: boolean
+  /** The published Réalisation state the index and fiches must render (#158). */
+  readonly realisations: ScenarioRealisations
+}
+
+/** One expected published Réalisation card (fixture corpus, trame §5). */
+export interface ExpectedRealisation {
+  readonly slug: string
+  readonly title: string
+  /** Domain slug and its full Domaine d'activité title. */
+  readonly domaine: string
+  readonly domaineTitre: string
+  /** Maître d'ouvrage name, shown when the record carries one. */
+  readonly maitreOuvrage: string
+  readonly lieu: string
+  readonly annee: number
+  readonly scope: string
+  /** Whether a rights-cleared cover renders for this record in this scenario. */
+  readonly media: boolean
+  /** Number of rights-cleared gallery images the fiche renders (0 = omitted). */
+  readonly gallery: number
+  /** The three existing body fields, under the display labels of #156. */
+  readonly contexte: string
+  readonly solution: string
+  readonly resultats: string
+}
+
+/** The Réalisations part of the scenario state matrix (#158). */
+export interface ScenarioRealisations {
+  /** Published Réalisations, featured first then newest (the seam order). */
+  readonly published: readonly ExpectedRealisation[]
+  /** Domain slugs that receive a filter tab: only at two Domaines or more. */
+  readonly tabs: readonly string[]
 }
 
 /** The five P1 rubriques — CDC order, Accueil first. */
@@ -295,6 +333,116 @@ export const P1_PORTFOLIO_PROJECT_ROUTES = [
   "/realisations/cfo-cfa-casablanca-2024",
 ] as const
 
+/**
+ * The four fixture Réalisations (content/fixtures/site.ts) and the facts the
+ * served index and fiches must show (#156 "Réalisations index / Fiche").
+ */
+const REALISATION_ECLAIRAGE: ExpectedRealisation = {
+  slug: "eclairage-public-rabat-sale-2024",
+  title: "Rénovation de l’éclairage public",
+  domaine: "eclairage-public",
+  domaineTitre: "Éclairage public",
+  maitreOuvrage: "Maître d’ouvrage public",
+  lieu: "Rabat-Salé-Kénitra",
+  annee: 2024,
+  scope:
+    "Remplacement de 320 luminaires et mise en service de 12 armoires de commande.",
+  media: false,
+  gallery: 0,
+  contexte:
+    "Le réseau d’éclairage présentait des pannes récurrentes et une consommation élevée.",
+  solution:
+    "Étude photométrique, remplacement des luminaires par des LED et reprise des armoires de commande.",
+  resultats:
+    "Un éclairage homogène, une maintenance simplifiée et une consommation maîtrisée.",
+}
+
+const REALISATION_TEMARA: ExpectedRealisation = {
+  slug: "eclairage-public-temara-2022",
+  title: "Rénovation de l’éclairage public à Témara",
+  domaine: "eclairage-public",
+  domaineTitre: "Éclairage public",
+  maitreOuvrage: "Collectivité locale",
+  lieu: "Témara",
+  annee: 2022,
+  scope: "Remplacement de 180 luminaires et reprise des armoires de commande.",
+  media: false,
+  gallery: 0,
+  contexte:
+    "Le réseau d’éclairage de plusieurs quartiers présentait des pannes récurrentes.",
+  solution:
+    "Diagnostic du réseau, remplacement des luminaires et reprise des armoires de commande.",
+  resultats:
+    "Un réseau homogène et une maintenance simplifiée pour la collectivité.",
+}
+
+const REALISATION_POSTES: ExpectedRealisation = {
+  slug: "postes-transformation-kenitra-2023",
+  title: "Deux postes de transformation à Kénitra",
+  domaine: "infrastructures-reseaux-electriques",
+  domaineTitre: "Infrastructures et réseaux électriques",
+  maitreOuvrage: "Collectivité locale",
+  lieu: "Kénitra",
+  annee: 2023,
+  scope:
+    "Fourniture, pose et raccordement de deux postes MT/BT pour un nouveau quartier.",
+  media: false,
+  gallery: 0,
+  contexte:
+    "Le quartier ne disposait pas du raccordement nécessaire à sa mise en service.",
+  solution:
+    "Génie civil, pose des postes, raccordement HTA et essais de mise en service.",
+  resultats:
+    "Deux postes livrés et raccordés, prêts pour le raccordement des abonnés.",
+}
+
+const REALISATION_CFO_CFA: ExpectedRealisation = {
+  slug: "cfo-cfa-casablanca-2024",
+  title: "Distribution CFO/CFA d’un bâtiment tertiaire",
+  domaine: "installations-electriques",
+  domaineTitre: "Installations électriques",
+  maitreOuvrage: "Client privé",
+  lieu: "Casablanca",
+  annee: 2024,
+  scope:
+    "Tableaux, câblage et mise en service de la distribution électrique d’un immeuble de bureaux.",
+  media: false,
+  gallery: 0,
+  contexte:
+    "Une distribution à reprendre sans interrompre l’exploitation du bâtiment.",
+  solution:
+    "Phasage des coupures, pose des tableaux et reprise des câblages CFO/CFA.",
+  resultats:
+    "Une installation conforme, documentée et réceptionnée par le maître d’ouvrage.",
+}
+
+/** The three p1-portfolio titles, featured first then newest. */
+const PORTFOLIO_REALISATIONS: readonly ExpectedRealisation[] = [
+  REALISATION_ECLAIRAGE,
+  REALISATION_POSTES,
+  REALISATION_CFO_CFA,
+]
+
+/**
+ * Tab order follows the Domaine registry order
+ * (eclairage-public → installations-electriques → infrastructures-reseaux-electriques).
+ */
+const PORTFOLIO_TABS = [
+  "eclairage-public",
+  "installations-electriques",
+  "infrastructures-reseaux-electriques",
+] as const
+
+/** No published Réalisation: the launch state and every non-project scenario. */
+const NO_PUBLISHED_REALISATIONS: ScenarioRealisations = {
+  published: [],
+  tabs: [],
+}
+
+/** The fiche path of one expected published Réalisation. */
+const fichePath = (realisation: ExpectedRealisation) =>
+  `/realisations/${realisation.slug}`
+
 /** Sitemap: published rubriques with a page document + published domains. */
 function sitemapPathsFor(
   pageRoutes: readonly string[],
@@ -306,8 +454,16 @@ function sitemapPathsFor(
   ]
 }
 
+type BaseScenarioName =
+  | "p1"
+  | "p2"
+  | "p3"
+  | "p1-gates-closed"
+  | "p1-recrutement"
+  | "p1-portfolio"
+
 const BASE_EXPECTATIONS: Readonly<
-  Record<Exclude<ScenarioName, "p1-hero-image">, ScenarioExpectation>
+  Record<BaseScenarioName, ScenarioExpectation>
 > = {
   /*
    * P1 launch state: five nav items, three domains, the Carrières utility page
@@ -341,6 +497,7 @@ const BASE_EXPECTATIONS: Readonly<
     careers: CAREERS_PENDING,
     heroImage: false,
     hasPublishedRealisations: false,
+    realisations: NO_PUBLISHED_REALISATIONS,
   },
 
   /*
@@ -380,6 +537,10 @@ const BASE_EXPECTATIONS: Readonly<
     careers: CAREERS_PENDING,
     heroImage: false,
     hasPublishedRealisations: true,
+    realisations: {
+      published: PORTFOLIO_REALISATIONS,
+      tabs: [...PORTFOLIO_TABS],
+    },
   },
 
   /*
@@ -409,6 +570,7 @@ const BASE_EXPECTATIONS: Readonly<
     careers: CAREERS_PENDING_WITH_OPENINGS,
     heroImage: false,
     hasPublishedRealisations: false,
+    realisations: NO_PUBLISHED_REALISATIONS,
   },
 
   /*
@@ -436,6 +598,7 @@ const BASE_EXPECTATIONS: Readonly<
     careers: CAREERS_PENDING_WITH_OPENINGS,
     heroImage: false,
     hasPublishedRealisations: false,
+    realisations: NO_PUBLISHED_REALISATIONS,
   },
 
   /*
@@ -480,6 +643,7 @@ const BASE_EXPECTATIONS: Readonly<
     careers: CAREERS_PENDING,
     heroImage: false,
     hasPublishedRealisations: false,
+    realisations: NO_PUBLISHED_REALISATIONS,
   },
 
   /*
@@ -515,6 +679,7 @@ const BASE_EXPECTATIONS: Readonly<
     careers: CAREERS_LIVE,
     heroImage: false,
     hasPublishedRealisations: false,
+    realisations: NO_PUBLISHED_REALISATIONS,
   },
 }
 
@@ -533,6 +698,84 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
       ...BASE_EXPECTATIONS.p1,
       name: "p1-hero-image",
       heroImage: true,
+    },
+
+    /*
+     * #158 one-published state: one typographic fiche, one Domaine only, so
+     * the filter tabs must not render.
+     */
+    "p1-realisations-one": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-realisations-one",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        fichePath(REALISATION_ECLAIRAGE),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        fichePath(REALISATION_ECLAIRAGE),
+      ],
+      hasPublishedRealisations: true,
+      realisations: {
+        published: [REALISATION_ECLAIRAGE],
+        tabs: [],
+      },
+    },
+
+    /*
+     * #158 one-Domaine state with two published records: the tabs key on two
+     * Domaines, not two records (none here), and each fiche has one related
+     * published fiche in the same Domaine.
+     */
+    "p1-realisations-same-domaine": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-realisations-same-domaine",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_TEMARA),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_TEMARA),
+      ],
+      hasPublishedRealisations: true,
+      realisations: {
+        published: [REALISATION_ECLAIRAGE, REALISATION_TEMARA],
+        tabs: [],
+      },
+    },
+
+    /*
+     * #158 cleared-media state: two Domaines so the tabs render; one record
+     * carries a rights-cleared cover and two cleared gallery images, the other
+     * carries a cover whose right is still pending (it must stay unseen).
+     */
+    "p1-realisations-media": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-realisations-media",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        fichePath(REALISATION_POSTES),
+        fichePath(REALISATION_CFO_CFA),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        fichePath(REALISATION_POSTES),
+        fichePath(REALISATION_CFO_CFA),
+      ],
+      hasPublishedRealisations: true,
+      realisations: {
+        published: [
+          REALISATION_POSTES,
+          { ...REALISATION_CFO_CFA, media: true, gallery: 2 },
+        ],
+        tabs: [
+          "installations-electriques",
+          "infrastructures-reseaux-electriques",
+        ],
+      },
     },
   }
 

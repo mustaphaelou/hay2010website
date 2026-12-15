@@ -375,6 +375,10 @@ export interface MediaRecord {
    */
   readonly srcLarge?: string
   readonly alt: string
+  /** Optional French caption, shown with the photo when it is itself evidence. */
+  readonly caption?: string
+  /** Photographer or source credit, shown with the photo. */
+  readonly credit?: string
   readonly width?: number
   readonly height?: number
   readonly rights: MediaRights

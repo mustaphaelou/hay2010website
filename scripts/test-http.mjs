@@ -77,6 +77,11 @@ const SCENARIOS = [
   "p1-hero-image",
   // #157 homepage state B: three sample Réalisations published, no image.
   "p1-portfolio",
+  // #158 Réalisations states: one Domaine only, two records in one Domaine,
+  // and a two-Domaine corpus with cleared + pending media.
+  "p1-realisations-one",
+  "p1-realisations-same-domaine",
+  "p1-realisations-media",
 ]
 
 /**
