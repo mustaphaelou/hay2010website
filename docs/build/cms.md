@@ -250,10 +250,11 @@ content seam (`getClientLogos()` → `HomeClientLogos`).
 - **Revalidation:** `afterChange`/`afterDelete` invalidate `/` and the
   `homepage` + `clientLogos` tags, so creating, renaming, reordering, toggling
   or deleting a mark shows on the live Accueil without a rebuild.
-- **Display:** zero active marks → no section at all; any non-zero count → the
-  centered static row between **Réalisations** and **Nos engagements** under
-  the code-owned heading « Ils nous font confiance ». The marquee is #71's
-  scope; the row stays the fallback for small sets and reduced motion.
+- **Display:** zero active marks → no section at all; any non-zero count → a
+  static wrap of at most eight marks on paper with no visible heading (an
+  `aria-label` names the band), directly below the hero (#156/#157). There is
+  no marquee and no duplicated track; the back-office order and visibility are
+  followed without a rebuild.
 
 ### 4.3 Code-owned, never CMS-editable
 

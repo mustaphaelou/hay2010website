@@ -75,6 +75,8 @@ const SCENARIOS = [
   "p1-recrutement",
   // #23 hero image path: the launch state plus one cleared documentary image.
   "p1-hero-image",
+  // #157 homepage state B: three sample Réalisations published, no image.
+  "p1-portfolio",
 ]
 
 /**

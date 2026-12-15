@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { assertCanonicalDocument, fetchPage, SITEMAP_ORIGIN } from "./helpers"
-import { GATED_CASE_STUDY_ROUTES, scenario } from "./scenarios"
+import { scenario } from "./scenarios"
 
 /**
  * `sitemap.xml` — ticket #32, SEO doc §6.2:
@@ -93,11 +93,9 @@ describe(`sitemap.xml (${scenario.name})`, () => {
     const { paths } = await sitemapPaths()
 
     const gatedRoutes = new Set(scenario.gatedRoutes)
-    const gatedPrefixes = [
-      // Gated named-case-study family: any one-level child of /realisations.
-      ...GATED_CASE_STUDY_ROUTES.map(() => "/realisations/"),
-      ...scenario.gatedDomains.map((slug) => `/domaines-activite/${slug}`),
-    ]
+    const gatedPrefixes = scenario.gatedDomains.map(
+      (slug) => `/domaines-activite/${slug}`
+    )
 
     for (const path of paths) {
       expect(gatedRoutes.has(path), `gated route ${path} in sitemap`).toBe(false)
@@ -107,8 +105,12 @@ describe(`sitemap.xml (${scenario.name})`, () => {
           `gated family URL ${path} in sitemap`
         ).toBe(false)
       }
-      // The gated family check must be real even when no fixture record exists.
-      expect(path, "no case-study detail URL").not.toMatch(/^\/realisations\/.+/)
+      // #156/#156/#157: p1-portfolio publishes three fiches, so those are the only
+      // case-study detail URLs allowed in its sitemap; every other state has
+      // none because the family gate is closed.
+      if (!scenario.hasPublishedRealisations) {
+        expect(path, "no case-study detail URL").not.toMatch(/^\/realisations\/.+/)
+      }
       for (const forbidden of [
         "/en",
         "/admin",

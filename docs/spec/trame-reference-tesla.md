@@ -1,6 +1,6 @@
 # The Tesla-reference trame — tokens, page grammar, gates
 
-**Status:** accepted, 2026-12-14 — the implementation record for [ADR-0007](../adr/0007-tesla-reference-trame.md). The file-by-file execution order is the [redesign build plan](tesla-redesign-plan.md).
+**Status:** accepted, 2026-12-14; amended by spec #156 (2026-12-14) and implemented per template — the implementation record for [ADR-0007](../adr/0007-tesla-reference-trame.md). The file-by-file execution order is the [redesign build plan](tesla-redesign-plan.md).
 **Authority:** the palette, photography and "Poppins" stay owned by [Référentiel éditorial §8](referentiel-editorial.md); the numbers below amend [brand direction](../brand/brand-direction.md) §2.3 (type) and §2.4 (layout and components: header geometry and button API), each in the pull request that makes the claim true. [ADR-0007](../adr/0007-tesla-reference-trame.md) amends [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md)'s identity clauses for the web trame only; it does not supersede ADR-0002.
 **Non-goal:** copying Tesla. No Universal Sans, no `#3e6ae1`, no mega-menu, no one-product funnel, no 14 px body, no image-led composition before a photograph is cleared.
 
@@ -21,7 +21,7 @@ Five tokens change — the four text tokens in the table below and the hero meas
 | `--text-label` | `0.65625rem`, 1.2, 600, 0.2em | unchanged | 10.5 px |
 | `--text-meta` | `0.65625rem`, 1.4, 500, 0.18em | unchanged | 10.5 px |
 
-The fifth changed token is the hero measure. `--spacing-hero` goes from `clamp(35rem, 28.85rem + 25.24vw, 45rem)` — 35 → 45 rem (560 → 720 px) at 390 → 1440 px — to `max(35rem, 100svh)`: the 35 rem floor survives and the ceiling becomes the viewport height (§4).
+The fifth changed token is the hero measure. `--spacing-hero` goes from `clamp(35rem, 28.85rem + 25.24vw, 45rem)` — 35 → 45 rem (560 → 720 px) at 390 → 1440 px — to `max(35rem, 90svh)` below 768 px and `max(35rem, 85svh)` from 768 px: the 35 rem floor survives and the ceiling is the viewport height (§4, amended by #156).
 
 Why weight 400 and not Tesla's 500: Poppins is a geometric face with circular bowls; at 64 px its 500 reads friendly and round, which is the one register an institutional contractor cannot afford. Poppins 400 at 64 px sits optically where a narrow grotesque at 500 does, and it keeps the family the contract fixes.
 
@@ -53,12 +53,14 @@ The API is `variant: primary | secondary | ghost | link` × `tone: default | inv
 
 Every template opens with **one header band**: eyebrow, one claim, one proof line, optionally one call to action — then bands. Claims cap at two lines at 1440 px and three at 390 px. Section padding keeps `--spacing-section` (`64 → 112 px`). A hairline appears only where a band changes surface; no band gets a shadow or a card wrapper around its content.
 
-The hero becomes `min-block-size: max(35rem, 100svh)`, expressed through `--spacing-hero` so components keep reading one token.
+**Bloc vocabulary (#156).** A Bloc is a renderer-level composition of existing content kinds, not a CMS block kind. The nine Blocs are `hero`, `section_header_group` (the shared `SectionBand` primitive), `basic_section`, `text_with_media`, `info_card_group`, `tab_switch`, `specs`, `gallery` and `tile_grid`. The band surface, the numbered row list and the closing call-to-action are shared supporting primitives, not extra Blocs. No new content-block kind is introduced.
+
+The hero becomes `min-block-size: max(35rem, 90svh)` below 768 px and `max(35rem, 85svh)` from 768 px, expressed through `--spacing-hero` so components keep reading one token. This supersedes #142's 100svh. The hero is single and static: no carousel, no image zoom, no entrance animation.
 
 | Route | Template | Composition after |
 |---|---|---|
-| `/` | `components/home/home-page.tsx` | Merged: hero (100 svh typographic) → client logos (conditional) → intro → domaines as full-width rows → repères as one proof band → réalisations → engagements → contact (full-bleed orange) |
-| `/` (portfolio) | `components/home/portfolio-home-page.tsx` | **Retired** with `PORTFOLIO_HOMEPAGE` and `lib/site/homepage-variant.ts` |
+| `/` | `components/home/home-page.tsx` | One renderer, two content-driven orders. **A (zero completed Réalisation):** hero → client logos (conditional) → intro → domaines rows → one ink proof band (repères specs + engagements info cards) → « Références sur demande » fallback → contact CTA. **B (first completed Réalisation):** hero → client logos → réalisations tile grid → intro → domaines rows → proof band → contact CTA. Same band count; logo band omitted when empty |
+| `/` (portfolio) | — | **Retired** — `PORTFOLIO_HOMEPAGE`, `lib/site/homepage-variant.ts` and `components/home/portfolio-home-page.tsx` are deleted (#157); there is one homepage renderer |
 | `/a-propos` | `app/(frontend)/a-propos/sections.tsx` | Header band + existing chapters; ink/paper alternation kept |
 | `/carrieres` | `components/careers/careers-page.tsx` | Header band + sections; openings stay a typographic list |
 | `/contact` | `components/site/contact-page.tsx` | Header band + form; CNDP notice untouched |
@@ -69,7 +71,7 @@ The hero becomes `min-block-size: max(35rem, 100svh)`, expressed through `--spac
 | `/mentions-legales`, `/politique-de-confidentialite` | `components/site/legal-document.tsx` | Header band + numbered prose; no tiles |
 | not-found | `components/site/not-found-content.tsx` | Band + recovery links |
 
-**Homepage order is content-driven:** with zero published Réalisations the order is hero → domaines → preuves → réalisations (« Références sur demande ») → engagements → contact; from the first published Fiche it becomes hero → réalisations → domaines → … Both orders are asserted, and the band count does not change.
+**Homepage order is content-driven (#156):** with zero published completed Réalisation (state A) hero → client logos when present → intro → domaines rows → one ink proof band (repères as specs + engagements as an info-card group) → « Références sur demande » fallback → contact CTA. From the first published completed Réalisation (state B) hero → client logos → réalisations tile grid → intro → domaines rows → proof band → contact CTA. The logo band is the only conditional addition; the fixed band count is the same in both orders. Both orders are asserted from the served page in `tests/http/homepage.test.ts` (state A: `p1`; state B: `p1-portfolio`).
 
 ---
 
@@ -86,9 +88,9 @@ Governed by [the strategy](../content/realisations-strategy.md) re-baselined und
 
 ## 6. Gates
 
-Every PR in the sequence: `npm run typecheck` and `npm run lint` green; `npm test` green; axe 0 violations; CLS below 0.1; no horizontal overflow at 1280 and 1440; measured on every template the PR touches.
+Every PR in the sequence: `npm run typecheck` and `npm run lint` green; `npm test` green; axe 0 violations; CLS below 0.1; no horizontal overflow at 390, 1280 and 1440; measured on every template the PR touches.
 
-The identity contract test (`tests/http/identity-contract.test.ts`) asserts, from the served stylesheet: header `position: sticky` with a solid surface background and **no** `backdrop-filter`; header height `4.75rem`; display ceiling `4rem` at weight 400; no display-level tracking below −0.01em. Any existing assertion that contradicts a decision here is rewritten to the new contract **and cites the ADR clause**; none is deleted to make a page pass.
+The identity contract test (`tests/http/identity-contract.test.ts`) asserts, from the served stylesheet: header `position: sticky` with a solid surface background and **no** `backdrop-filter`; header height `4.75rem`; display ceiling `4rem` at weight 400; no display-level tracking below −0.01em; and the hero measure `max(35rem, 90svh)` below 768 px / `max(35rem, 85svh)` from 768 px. Any existing assertion that contradicts a decision here is rewritten to the new contract **and cites the ADR clause**; none is deleted to make a page pass.
 
 Doc updates ride with their code: §2.3 with the token PR, §2.4 with the header and button PR, `docs/build/header-css-audit.md` with the header PR.
 

@@ -65,7 +65,7 @@ export function ProjectFiche({
         </div>
       </nav>
 
-      <header className="bg-surface">
+      <div className="bg-surface">
         <div
           className={`${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`}
         >
@@ -110,7 +110,7 @@ export function ProjectFiche({
             ) : null}
           </dl>
         </div>
-      </header>
+      </div>
 
       {cover?.src ? (
         <div className="bg-surface">

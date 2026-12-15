@@ -1,5 +1,8 @@
 # Portfolio homepage — prototype review
 
+> **Superseded — 2026-12-15.** The portfolio prototype switch, its reader and its renderer are retired by [ADR-0007](../adr/0007-tesla-reference-trame.md), spec #156 and ticket #157. This file stays as a historical record.
+
+
 **Date:** 2026-12-07 · **Spec:** [`portfolio-homepage-spec.md`](portfolio-homepage-spec.md)
 **Switch:** `PORTFOLIO_HOMEPAGE=1` · **Corpus:** `CONTENT_SOURCE=fixture CONTENT_SCENARIO=p1-portfolio`
 

@@ -1,4 +1,5 @@
 import type {
+  CaseStudyDocument,
   ClientLogo,
   ContactCtaBlock,
   ContentLink,
@@ -18,25 +19,25 @@ import { HomeHero } from "@/components/home/home-hero"
 import {
   HomeContactCta,
   HomeDomaines,
-  HomeEngagements,
   HomeIntro,
+  HomeProof,
   HomeRealisations,
-  HomeReperes,
 } from "@/components/home/home-sections"
 
 /**
- * The Accueil composition (ticket #23, updated for the tea-sarl hero + marquee
- * stage).
+ * The single Accueil renderer (#156/#157).
  *
- * The sections are assembled in the decided order:
- * hero → client logos band (when ≥ 1 active mark exists) → intro → domain
- * blocks → repères → réalisations teaser → engagements → contact CTA. Any block
- * absent from the document is omitted rather than replaced by a placeholder
- * (DEV-006).
+ * Two content-driven orders, one component tree and the same non-logo band
+ * count:
  *
- * Domain blocks are rendered from the published domain set the page passes in,
- * so a gated domain never appears; the À propos link is derived from the
- * published set too, never from raw content.
+ * - state A, zero published completed Réalisation:
+ *   hero → logos → intro → domaines → proof → fallback → contact;
+ * - state B, one or more published completed Réalisation:
+ *   hero → logos → tiles → intro → domaines → proof → contact.
+ *
+ * The switch reads the published completed set only; a `Chantier en cours`
+ * band (spec #162) never promotes the page to the projects-first order. The
+ * logo band is the only conditional band and is omitted when it is empty.
  */
 export function HomePage({
   page,
@@ -44,6 +45,8 @@ export function HomePage({
   heroMedia,
   aProposLink,
   clientLogos,
+  projects,
+  covers,
 }: {
   readonly page: PageDocument
   readonly domains: readonly DomainDocument[]
@@ -53,6 +56,10 @@ export function HomePage({
   readonly aProposLink: ContentLink | null
   /** Active Logos client in display order; `[]` omits the band (#68/#69). */
   readonly clientLogos: readonly ClientLogo[]
+  /** Published completed Réalisations, at most three, in seam order. */
+  readonly projects: readonly CaseStudyDocument[]
+  /** One resolved cover per project, in the same order. */
+  readonly covers: readonly (MediaRecord | null)[]
 }) {
   const hero =
     page.blocks.find((block): block is HeroBlock => block.kind === "hero") ??
@@ -68,7 +75,7 @@ export function HomePage({
     page.blocks.find(
       (block): block is ReperesBlock => block.kind === "reperes"
     ) ?? null
-  const realisations =
+  const credentials =
     page.blocks.find(
       (block): block is CredentialsBlock => block.kind === "credentials"
     ) ?? null
@@ -81,26 +88,41 @@ export function HomePage({
       (block): block is ContactCtaBlock => block.kind === "contact-cta"
     ) ?? null
 
+  const hasProjects = projects.length > 0
+  const proof =
+    reperes || engagements ? (
+      <HomeProof
+        reperes={reperes?.items ?? []}
+        engagements={engagements?.items ?? []}
+      />
+    ) : null
+
   return (
     <>
       <HomeHero block={hero} media={heroMedia} title={page.title ?? ""} />
 
-      {/* Logo client trust strip — deep navy marquee band directly beneath the
-          hero (tea-sarl layout). Omitted completely when no active mark exists. */}
       <HomeClientLogos logos={clientLogos} />
+
+      {hasProjects ? (
+        <HomeRealisations
+          projects={projects}
+          covers={covers}
+          fallback={credentials}
+        />
+      ) : null}
 
       {intro ? <HomeIntro block={intro} link={aProposLink} /> : null}
 
       {domaines ? <HomeDomaines block={domaines} domains={domains} /> : null}
 
-      {reperes && reperes.items.length > 0 ? (
-        <HomeReperes items={reperes.items} />
-      ) : null}
+      {proof}
 
-      {realisations ? <HomeRealisations block={realisations} /> : null}
-
-      {engagements && engagements.items.length > 0 ? (
-        <HomeEngagements items={engagements.items} />
+      {!hasProjects ? (
+        <HomeRealisations
+          projects={[]}
+          covers={[]}
+          fallback={credentials}
+        />
       ) : null}
 
       {contactCta ? <HomeContactCta block={contactCta} /> : null}

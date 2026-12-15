@@ -2,12 +2,13 @@
  * Pre-render gate resolution for proxy.ts — pure routing data, no
  * `next/navigation` import, so the proxy bundle stays minimal.
  */
-import { getContentProviderName, getContentSource } from "@/lib/content"
+import { getContentProviderName } from "@/lib/content"
 import {
   DOMAIN_KEYS,
   domainGateOpen,
 } from "@/lib/payload/content-map"
 import { getPublishedDomain, DOMAINES_ROUTE } from "@/lib/site/domaines"
+import { getPublishedCaseStudy, REALISATIONS_ROUTE } from "@/lib/site/projects"
 import { normalisePathname } from "@/lib/site/paths"
 import { getPublishState, RUBRIQUES } from "@/lib/site/rubriques"
 
@@ -24,10 +25,6 @@ function isDomainChild(pathname: string): boolean {
 function domainSlugFromPath(pathname: string): string {
   return pathname.slice(DOMAINES_ROUTE.length + 1)
 }
-
-/** The `/realisations` rubrique route, read from the registry (one source). */
-const REALISATIONS_ROUTE =
-  RUBRIQUES.find((entry) => entry.key === "realisations")?.href ?? "/realisations"
 
 /** One-level child of a route, e.g. `/realisations/{slug}` but not a deeper path. */
 function isChildOf(pathname: string, route: string): boolean {
@@ -105,12 +102,12 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
   }
 
   if (isChildOf(path, REALISATIONS_ROUTE)) {
-    // The family opens on the first published project; per-record publication
-    // is then a page-level decision (return `unknown` and let the route guard
-    // resolve the record).
-    const source = await getContentSource()
-    const projects = await source.listPublishedCaseStudies()
-    return projects.length > 0 ? "unknown" : "closed"
+    // The family opens on the first published project. Resolve the record in
+    // the gate too: a page-level `notFound()` after streaming would render
+    // Next's error document instead of the branded server-rendered 404.
+    const slug = path.slice(REALISATIONS_ROUTE.length + 1)
+    const project = await getPublishedCaseStudy(slug)
+    return project === null ? "closed" : "open"
   }
 
   return "unknown"

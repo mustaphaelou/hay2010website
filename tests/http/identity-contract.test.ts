@@ -5,6 +5,7 @@ import {
   elementDeclarations,
   fetchPage,
   fetchStylesheets,
+  mediaBlockBodies,
 } from "./helpers"
 
 /**
@@ -171,5 +172,33 @@ describe("identity contract — header (ADR-0007, trame §2/§6)", () => {
     // 52 px badge plus air; changing the token changes the bar, so it is the
     // contract.
     expect(cssVariable(css, "--header-height")).toBe("4.75rem")
+  })
+})
+
+describe("identity contract — hero measure (#156, trame §4/§6)", () => {
+  it("keeps the 35rem floor at 90svh below 768 px and 85svh from 768 px", async () => {
+    const css = await servedCss()
+    const compact = css.replace(/\s+/gu, "")
+
+    // #156 "Hero height" supersedes #142's 100svh: max(35rem, 90svh) below
+    // 768 px and max(35rem, 85svh) from 768 px. The token stays the one the
+    // hero stage reads, so the measure cannot drift behind a utility.
+    expect(compact).toContain("--spacing-hero:max(35rem,90svh)")
+
+    const wide = mediaBlockBodies(css, /min-width:\s*48rem/u)
+      .join("\n")
+      .replace(/\s+/gu, "")
+    expect(wide).toContain("--spacing-hero:max(35rem,85svh)")
+
+    const values = [...css.matchAll(/--spacing-hero\s*:\s*([^;}]+)/gu)].map(
+      (match) => match[1].replace(/\s+/gu, "")
+    )
+    expect(values).toContain("max(35rem,90svh)")
+    expect(values).toContain("max(35rem,85svh)")
+    for (const value of values) {
+      expect(value, "the retired 100svh hero may not come back").not.toContain(
+        "100svh"
+      )
+    }
   })
 })

@@ -722,7 +722,7 @@ export default {
     },
     {
       slug: "postes-transformation-kenitra-2023",
-      title: "Deux postes de transformation",
+      title: "Deux postes de transformation à Kénitra",
       service: "Postes de transformation",
       domains: ["infrastructures-reseaux-electriques"],
       location: "Kénitra",

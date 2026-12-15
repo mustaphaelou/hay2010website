@@ -628,7 +628,7 @@ async function keyboardPass(browser) {
 // ---------------------------------------------------------------------------
 
 async function motionPass(browser) {
-  log("reduced-motion pass (hero cascade, press scale, domain arrow, control)")
+  log("reduced-motion pass (static hero, press scale, domain arrow, control)")
   const motion = {}
 
   const readMotion = async (reducedMotion) => {
@@ -642,9 +642,11 @@ async function motionPass(browser) {
       await waitForFonts(page)
 
       const data = await page.evaluate(() => {
-        const copy = document.querySelector(".accueil-hero-copy")
+        const copy = document.querySelector('[data-slot="hero-copy"]')
         const lines = copy ? [...copy.children] : []
-        const image = document.querySelector(".accueil-hero-media img")
+        const image = document.querySelector(
+          '[data-slot="hero-media"] img, [data-slot="hero-stage"] img'
+        )
         const describe = (element) => {
           const style = getComputedStyle(element)
           const rect = element.getBoundingClientRect()
@@ -770,58 +772,33 @@ async function motionPass(browser) {
     `matchMedia must follow the emulated preference, got reduce=${reduced.reduceMatches} no-preference=${normal.reduceMatches}`
   )
 
-  // #61 moved the rise from the copy block to its children: every line is its
-  // own animation, visible immediately and clickable under reduce.
-  const reducedLines =
-    reduced.lines.length > 0 &&
-    reduced.lines.every(
+  // #156 "Motion and hover" supersedes #61: the hero is a single static band.
+  // It must have no entrance animation and no image zoom in either motion
+  // preference, while the copy stays visible and clickable from the first frame.
+  const heroIsStatic = (data) =>
+    data.heroCopyAnimations === 0 &&
+    data.lines.length > 0 &&
+    data.lines.every(
       (line) =>
         line.animationName === "none" &&
         line.animations === 0 &&
         Number(line.opacity) >= 0.99
-    )
-  const reducedImage =
-    !reduced.image ||
-    (reduced.image.animationName === "none" && reduced.image.animations === 0)
-  const reducedCta =
-    Boolean(reduced.cta) &&
-    reduced.cta.pointerEvents !== "none" &&
-    reduced.cta.clickable === true
-  expectThat(
-    reduced.heroCopyAnimationName === "none" &&
-      reducedLines &&
-      reducedImage &&
-      reducedCta,
-    "reduced-motion-disables-hero",
-    `reduced motion must neutralise every hero line/image and keep the copy clickable, got ${JSON.stringify(reduced)}`
-  )
+    ) &&
+    (!data.image ||
+      (data.image.animationName === "none" && data.image.animations === 0)) &&
+    Boolean(data.cta) &&
+    data.cta.pointerEvents !== "none" &&
+    data.cta.clickable === true
 
-  const lineDelays = normal.lines.map(
-    (line) => timesMs(line.animationDelay)[0] ?? 0
-  )
-  const lineDurations = normal.lines.map(
-    (line) => timesMs(line.animationDuration)[0] ?? 0
-  )
-  const rising =
-    normal.lines.length >= 4 &&
-    normal.lines.every(
-      (line) => /accueil-rise/u.test(line.animationName) && line.animations >= 1
-    )
-  const staggered =
-    lineDelays.length >= 4 &&
-    lineDelays[0] <= 1 &&
-    lineDelays
-      .slice(1, 4)
-      .every((delay, index) => Math.abs(delay - (index + 1) * 50) <= 2)
-  const heroBudget = Math.max(
-    ...lineDelays.map((delay, index) => delay + lineDurations[index])
-  )
-  const normalImage =
-    !normal.image || /accueil-ken-burns/u.test(normal.image.animationName)
   expectThat(
-    rising && staggered && heroBudget <= 700 && normalImage,
-    "no-preference-keeps-motion",
-    `the no-preference control must keep the staggered hero rise inside the 700 ms budget (otherwise the reduce assertion is vacuous), got ${JSON.stringify({ rising, staggered, heroBudget, normalImage, lines: normal.lines })}`
+    heroIsStatic(reduced),
+    "reduced-motion-disables-hero",
+    `the static hero must stay visible and clickable under reduced motion, got ${JSON.stringify(reduced)}`
+  )
+  expectThat(
+    heroIsStatic(normal),
+    "no-preference-keeps-hero-static",
+    `the #156 single static hero must have no entrance animation or image zoom under no-preference, got ${JSON.stringify(normal)}`
   )
 
   const pressNeutralised =
