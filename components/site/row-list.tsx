@@ -20,12 +20,21 @@ export interface RowListItem {
 export function RowList({
   items,
   label,
+  headingLevel = 3,
   className,
 }: {
   readonly items: readonly RowListItem[]
   readonly label?: string
+  /**
+   * Heading level of a row title. The homepage rows sit under a band h2 and
+   * use h3; the domain index has no intermediate band heading and asks for
+   * h2 so the outline stays h1 → h2.
+   */
+  readonly headingLevel?: 2 | 3
   readonly className?: string
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3"
+
   return (
     <ol
       data-slot="row-list"
@@ -42,19 +51,20 @@ export function RowList({
             <div className="flex items-baseline gap-5">
               <span
                 aria-hidden="true"
+                data-slot="domain-row-numeral"
                 className="text-meta text-copper tabular-nums"
               >
                 {String(index + 1).padStart(2, "0")}
               </span>
               <div>
-                <h3 className="text-heading text-ink">
+                <Heading className="text-heading text-ink">
                   <Link
                     href={item.href}
                     className="after:absolute after:inset-0 focus-visible:outline-transparent"
                   >
                     {item.title}
                   </Link>
-                </h3>
+                </Heading>
                 {item.summary ? (
                   <p className="mbs-2 max-w-[56ch] text-copy text-body">
                     {item.summary}

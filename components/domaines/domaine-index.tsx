@@ -1,18 +1,21 @@
 import type { DomainDocument, PageDocument } from "@/lib/content/types"
 
 import { DomaineList } from "@/components/domaines/domaine-list"
+import { Band } from "@/components/site/band"
+import { SectionBand } from "@/components/site/section-band"
 
 /**
  * The `/domaines-activite` index body.
  *
- * Short presentation from the page document, then the published-domain list.
- * The index deliberately carries no card grid, no calls to action that the
- * content does not define, and no mention of a gated domain: the list is
- * whatever the seam publishes (docs/build/content-seam.md §5).
+ * #156 "Domaine d’activité index" / ADR-0007: one band, opened by the shared
+ * section header grammar — eyebrow, the page's h1 claim, its approved proof
+ * line — followed by the numbered rows on paper. The band carries one content
+ * type, the shared RowList; there is no card grid, no icon set and no invented
+ * call to action.
  *
- * The page uses the shared shell (`max-w-page` + `px-gutter` + `py-section`)
- * and the shared type roles, so moving between Accueil and this index never
- * shifts a margin or rescales a paragraph (#57).
+ * The list is whatever the seam publishes (docs/build/content-seam.md §5): a
+ * gated domain never reaches this component. A page with no published domain
+ * renders no empty list and no placeholder.
  */
 export function DomaineIndex({
   page,
@@ -24,30 +27,31 @@ export function DomaineIndex({
   const paragraphs = page.blocks.flatMap((block) =>
     block.kind === "intro" ? block.paragraphs : []
   )
+  const [lead, ...rest] = paragraphs
   const showsDomainList = page.blocks.some((block) => block.kind === "domaines")
 
   return (
-    <article className="mx-auto max-w-page px-gutter py-section">
-      <div className="max-w-[46rem]">
-        <h1 className="text-display text-balance">{page.title}</h1>
+    <Band tone="paper" labelledBy="domaines-activite-titre">
+      <SectionBand
+        id="domaines-activite-titre"
+        eyebrow="Domaines d’activité"
+        claim={page.title}
+        proof={lead}
+        level={1}
+        size="display"
+      />
 
-        {paragraphs.length > 0 ? (
-          <div className="mbs-8 flex flex-col gap-5">
-            {paragraphs.map((paragraph, index) => (
-              <p
-                key={paragraph}
-                className={
-                  index === 0 ? "text-lead text-ink" : "text-copy text-body"
-                }
-              >
-                {paragraph}
-              </p>
-            ))}
-          </div>
-        ) : null}
-      </div>
+      {rest.length > 0 ? (
+        <div className="mbs-8 flex max-w-[62ch] flex-col gap-5">
+          {rest.map((paragraph) => (
+            <p key={paragraph} className="text-copy text-body">
+              {paragraph}
+            </p>
+          ))}
+        </div>
+      ) : null}
 
       {showsDomainList ? <DomaineList domains={domains} /> : null}
-    </article>
+    </Band>
   )
 }

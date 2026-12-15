@@ -223,12 +223,15 @@ the CDC trame in render order (#22):
 3. `methods` — titled items: methods, means and competences;
 4. `contact-cta` — title, body and the link to the cleared contact route.
 
-The CDC trame's optional photo and associated-réalisations blocks are **not
-modelled** by the current content model: they are not block kinds, there is no
-data for them, and the renderer has nothing to omit. Re-adding either in Phase
-2 is a deliberate model change — a new union member plus its inventory entry —
-not a fixture-only edit; the renderer still never fills a placeholder
-(DEV-006).
+The CDC trame's optional photo block is **not modelled** by the content model:
+it is not a block kind, there is no data for it, and the renderer has nothing
+to omit. The associated-réalisations band is **not a content block either**:
+since #156/#159 the domain route computes it from the published case studies'
+`domains` relation (`selectRelatedCaseStudies`, at most three published
+completed Réalisations) and omits the band when the selection is empty.
+Re-adding the photo in Phase 2 is a deliberate model change — a new union
+member plus its inventory entry — not a fixture-only edit; the renderer still
+never fills a placeholder (DEV-006).
 
 Approved conditioned wording (for example the ONEE agréments) is **code-owned**
 in `lib/content/conditioned.ts`, not content (ADR-0005). Each entry declares the

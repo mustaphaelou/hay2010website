@@ -38,7 +38,7 @@ runtime environment:
 2. refuses to start if the port already answers HTTP (never test an unknown
    server);
 3. for each fixture scenario (`p1`, `p2`, `p3`, `p1-gates-closed`,
-   `p1-recrutement`, `p1-hero-image`), starts **that same build** with
+   `p1-recrutement`, `p1-hero-image`, `p1-portfolio`), starts **that same build** with
    `next start` on `127.0.0.1:$TEST_HTTP_PORT`, setting
    `CONTENT_SOURCE=fixture CONTENT_SCENARIO=<scenario>`;
 4. polls `/` until the server answers (60 s cap) and fails with the captured
@@ -107,6 +107,7 @@ silently.
 | `p1-gates-closed` | P1 minus À propos and Éclairage public | closing a gate removes it from every surface and makes its existing route 404; Carrières stays open with its empty state |
 | `p1-recrutement` | P1 plus the F-113 channel live | the careers mailbox is published, CVs are invited by e-mail and the approved notice renders with a (fictitious) CNDP reference; never a production corpus |
 | `p1-hero-image` | P1 launch state plus a cleared hero photograph in the corpus | the homepage image path (#23): the hero renders the supplied documentary image with explicit dimensions and alt, while `p1` proves the typographic fallback because no licensed photograph exists at launch |
+| `p1-portfolio` | P1 plus three sample published Réalisations (#157/#159) | homepage state B (projects-first order); each P1 Domaine detail shows its one related Réalisation tile; `p1` proves the related band is omitted without a match |
 
 The same test bodies run in every scenario, so a gate is always observed from
 both sides: `p1` asserts `/a-propos` 200 and present; `p1-gates-closed` asserts
@@ -222,10 +223,13 @@ browser measurements and the red run on the old code.
 
 - the index serves a canonical document and links exactly the published domains
   in CDC order; a gated domain is absent from the list, the links and the copy;
-- each published domain page renders the CDC trame in order (presentation and
-  needs → prestations → methods/means/competences → contact CTA), with named
-  prestations and CFO/CFA / postes de transformation in their own domain;
-- the photo and associated-réalisations blocks are absent, not placeholders;
+- each published domain page renders the Trame in order (header band →
+  presentation and needs → prestations → methods/means/competences → related
+  Réalisations when a published completed match exists → contact CTA), with
+  named prestations and CFO/CFA / postes de transformation in their own domain;
+- the related « Réalisations dans ce domaine » band is present (up to three
+  shared tiles) in `p1-portfolio` and omitted in `p1` — never an empty grid;
+  the CDC photo block stays absent, not a placeholder;
 - no ONEE agrément wording on any published page while the certificate gate is
   closed, and no Solaire vocabulary while the P2 domains are gated;
 - the index and the three domain pages each carry a unique title, description
