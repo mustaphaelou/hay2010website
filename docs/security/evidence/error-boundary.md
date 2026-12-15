@@ -71,7 +71,8 @@ error boundary was allowed to hydrate and render.
   - copy: `Le site n’a pas pu afficher cette page. Réessayez dans un instant ou
     revenez à l’accueil.`
   - controls: `Réessayer` (`<button>`) and `Retour à l’accueil` (link rendered as
-    a button, same `Button` primitive as the 404 recovery links)
+    a button, same `Button` primitive as the site's call-to-action links; the
+    404 recovery links are the shared RowList since #156)
   - header and footer remain: the page error was caught by
     `app/(frontend)/error.tsx`, so the site layout is preserved
   - sensitive strings in the rendered DOM: **none**

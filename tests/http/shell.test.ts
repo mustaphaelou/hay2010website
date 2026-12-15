@@ -14,7 +14,7 @@ import {
   mediaBlocks,
   textOf,
 } from "./helpers"
-import { scenario } from "./scenarios"
+import { scenario, UNKNOWN_ROUTE } from "./scenarios"
 import { mobileDrawer } from "./surfaces"
 
 /** Assert a regex against a large served artifact without dumping it on failure. */
@@ -682,5 +682,82 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
       /scrollbar-gutter:\s*stable/,
       "the page must reserve the scrollbar while the drawer locks scroll"
     )
+  })
+})
+
+/**
+ * Trame utility pages (#161): the header band adds no focusable control in
+ * front of the page's existing content. The skip link stays the first tab
+ * stop and the main landmark keeps its id/tabindex (trame §4, ADR-0007), so
+ * the focus order the content already had is unchanged.
+ */
+describe("trame utility pages: skip link and focus order (#161)", () => {
+  const routes = [
+    "/contact",
+    "/mentions-legales",
+    "/politique-de-confidentialite",
+    UNKNOWN_ROUTE,
+  ]
+
+  it("keeps the skip link the first focusable element on all four utility pages", async () => {
+    for (const route of routes) {
+      const page = await fetchPage(route)
+      const canonical = assertCanonicalDocument(page)
+
+      expect(canonical.skipLink.getAttribute("data-skip-link")).not.toBeNull()
+      expect(
+        canonical.skipLink.getAttribute("href"),
+        `${route}: the skip link targets the main landmark`
+      ).toBe("#contenu")
+      expect(textOf(canonical.skipLink)).toBe("Aller au contenu")
+      expect(canonical.main.getAttribute("id")).toBe("contenu")
+      expect(canonical.main.getAttribute("tabindex")).toBe("-1")
+    }
+  })
+
+  it("keeps the header band free of focusable controls so the tab order after it is unchanged", async () => {
+    for (const route of routes) {
+      const page = await fetchPage(route)
+      const canonical = assertCanonicalDocument(page)
+      const band = canonical.main.querySelector('[data-slot="section-band"]')
+
+      expect(band, `${route}: the band renders`).not.toBeNull()
+      expect(
+        band?.querySelectorAll(
+          "a[href], button, input, select, textarea, [tabindex]"
+        ),
+        `${route}: the band adds no tab stop`
+      ).toHaveLength(0)
+    }
+  })
+
+  it("keeps the first tab stop inside the existing content of each page", async () => {
+    const expectations = [
+      { route: "/contact", selector: 'a[href="mailto:contact@hay2010.ma"]' },
+      {
+        route: "/mentions-legales",
+        selector: "a[href]",
+      },
+      {
+        route: "/politique-de-confidentialite",
+        selector: "a[href]",
+      },
+      {
+        route: UNKNOWN_ROUTE,
+        selector: 'nav[aria-label="Retour aux rubriques"] a[href]',
+      },
+    ]
+
+    for (const { route, selector } of expectations) {
+      const page = await fetchPage(route)
+      const canonical = assertCanonicalDocument(page)
+      const focusables = canonical.main
+        .querySelectorAll("a[href], button, [tabindex]")
+        .filter((element) => element.getAttribute("tabindex") !== "-1")
+      expect(
+        focusables[0],
+        `${route}: the first tab stop is the one the page already had`
+      ).toBe(canonical.main.querySelector(selector))
+    }
   })
 })
