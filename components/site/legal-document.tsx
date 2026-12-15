@@ -1,5 +1,6 @@
 import { LegalIdentityBlock } from "@/components/site/legal-identity"
 import { LegalParagraphText } from "@/components/site/legal-text"
+import { SectionBand } from "@/components/site/section-band"
 import { LAST_REVIEWED_LABEL } from "@/lib/legal/identity"
 import { frenchTypography } from "@/lib/legal/typography"
 import type {
@@ -12,7 +13,11 @@ import type {
  * The legal-notice renderer (ticket #28): one narrow printed-document column in
  * the site shell, sections numbered in code so the approved copy carries no
  * fragile section numbers, and no component of its own outside the brand
- * palette (ink / paper / body / line / orange / copper).
+ * palette (ink / paper / body / line / orange / copper). Since ticket #161 the
+ * page opens with the shared SectionBand header band (trame §4, ADR-0007,
+ * #156): eyebrow, the approved title as the claim, the existing review date as
+ * its one proof line; the numbered prose and the focusable table region follow
+ * untouched inside the 62 ch trame measure.
  *
  * It renders `LegalDocument` data only. The data is code-owned (`lib/legal/`),
  * never fetched from the content source, which is what makes the identity
@@ -167,16 +172,24 @@ function SectionBlocks({
 export function LegalPage({ document }: { readonly document: LegalDocument }) {
   return (
     <article className="mx-auto w-full max-w-page px-gutter py-section">
-      <div className="max-w-[70ch]">
-        <p className="text-label text-copper uppercase">Informations légales</p>
-
-        <h1 className="mbs-4 text-title text-ink">
-          {frenchTypography(document.title)}
-        </h1>
-
-        <p className="mbs-5 text-copy text-body">
-          {frenchTypography("Dernière mise à jour :")} {LAST_REVIEWED_LABEL}
-        </p>
+      <div className="max-w-[62ch]">
+        {/* Trame §4 / ADR-0007 / #156: one header band — eyebrow, the approved
+            title as the claim, the existing review date as the one proof line
+            — then the numbered prose the page already had. No CTA, no tile. */}
+        <section aria-labelledby="legal-document-title">
+          <SectionBand
+            id="legal-document-title"
+            level={1}
+            eyebrow="Informations légales"
+            claim={frenchTypography(document.title)}
+            proof={
+              <>
+                {frenchTypography("Dernière mise à jour :")}{" "}
+                {LAST_REVIEWED_LABEL}
+              </>
+            }
+          />
+        </section>
 
         {document.intro ? (
           <div className="mbs-8 flex flex-col gap-4">
