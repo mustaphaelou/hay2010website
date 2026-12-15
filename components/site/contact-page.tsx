@@ -1,6 +1,8 @@
 import Link from "next/link"
 
 import { ContactCopyButton } from "@/components/site/contact-copy-button"
+import { SectionBand } from "@/components/site/section-band"
+import { SpecList } from "@/components/site/spec-list"
 import { Button } from "@/components/ui/button"
 import { eligibleCndpReceipt } from "@/lib/content/conditioned"
 import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
@@ -32,13 +34,16 @@ import type {
  * change (a block kind plus its inventory entry), not a data edit.
  *
  * Composition follows the decided trame (docs/forms/contact-careers-forms.md
- * §3.1): hero title + intro, the email card, what to write, what happens next,
- * the registered address, then the privacy notice. Every band reads the shared
- * fluid shell (`max-w-page` + `px-gutter` + `py-section`) and the `--text-*`
- * role tokens (docs/build/homepage-css-audit.md §F6/F7), so the page never
- * carries its own breakpoint ladders or `vw` clamps. Headings that contain the
- * French compound « e-mail » keep the global `text-wrap: pretty`: balancing
- * them would break at the hyphen.
+ * §3.1; trame §4; #156): one shared SectionBand header band — eyebrow, the
+ * page claim and the intro lede as its one proof line — then the content the
+ * page already had: the email band (its only call to action), what to write,
+ * what happens next, the cleared contact details as a shared SpecList, then
+ * the privacy notice. Every band reads the shared fluid shell (`max-w-page` +
+ * `px-gutter` + `py-section`) and the `--text-*` role tokens
+ * (docs/build/homepage-css-audit.md §F6/F7), so the page never carries its own
+ * breakpoint ladders or `vw` clamps. Headings that contain the French
+ * compound « e-mail » keep the global `text-wrap: pretty`: balancing them
+ * would break at the hyphen.
  */
 
 /** Section shell: the 1440 px page, the fluid gutter and the section rhythm. */
@@ -92,17 +97,23 @@ function ContactHero({
   const [lede, ...paragraphs] = intro?.paragraphs ?? []
 
   return (
-    <section className="border-be border-line bg-paper">
+    <section
+      aria-labelledby="contact-title"
+      className="border-be border-line bg-paper"
+    >
       <div className={SHELL}>
-        <p className="text-label text-copper uppercase">{COMPANY.brand}</p>
-        <h1 className="mbs-4 max-w-[20ch] text-display text-ink">
-          {page.title}
-        </h1>
-        {lede ? (
-          <p className="mbs-6 max-w-[58ch] text-lead text-ink">{lede}</p>
-        ) : null}
+        {/* Trame §4 / ADR-0007 / #156: every template opens with one header
+            band — eyebrow, one claim, one proof line. The email band below is
+            the page's one call to action, so this band carries no action. */}
+        <SectionBand
+          id="contact-title"
+          level={1}
+          eyebrow={COMPANY.brand}
+          claim={page.title}
+          proof={lede}
+        />
         {paragraphs.length > 0 ? (
-          <div className="mbs-6 flex max-w-[58ch] flex-col gap-4 text-copy text-body">
+          <div className="mbs-8 flex max-w-[58ch] flex-col gap-4 text-copy text-body">
             {paragraphs.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
@@ -257,22 +268,40 @@ function ContactSteps({
   )
 }
 
-/** The cleared registered address (code-owned, facts register §2.1). */
+/**
+ * The cleared contact details (code-owned, facts register §3.1): the registered
+ * address, the Rabat base and the public mailbox, as the shared specs Bloc
+ * (#156). The facts register §3.1 confines the legal name, legal form, RC, ICE
+ * and capital to the Mentions légales page — nothing from that block is
+ * repeated here. The address stays postal `<address>` markup inside its value;
+ * the mailbox is plain text because the email band above is the page's one
+ * mailto action.
+ */
 function ContactAddress() {
   return (
     <section
       aria-labelledby="contact-address-title"
       className="border-be border-line"
     >
-      <div
-        className={`${SHELL} grid gap-6 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10`}
-      >
+      <div className={SHELL}>
         <h2 id="contact-address-title" className="text-title-sm text-ink">
           Siège social
         </h2>
-        <address className="max-w-[34ch] text-copy text-ink not-italic">
-          {COMPANY.registeredAddress}
-        </address>
+        <SpecList
+          className="mbs-8"
+          items={[
+            {
+              label: "Adresse",
+              value: (
+                <address className="not-italic">
+                  {COMPANY.registeredAddress}
+                </address>
+              ),
+            },
+            { label: "Base", value: COMPANY.base },
+            { label: "Courriel", value: COMPANY.email },
+          ]}
+        />
       </div>
     </section>
   )

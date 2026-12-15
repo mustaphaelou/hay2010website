@@ -2134,7 +2134,9 @@ async function gutterCohesionPass(browser, publishedRoutes) {
 // ---------------------------------------------------------------------------
 
 async function notFoundRecoveryPass(browser) {
-  log("404 recovery pass (44 px anchors with trailing arrows, no buttons)")
+  log(
+    "404 recovery pass (RowList rows: whole-row links, 44 px rows, arrows, no buttons)"
+  )
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     reducedMotion: "reduce",
@@ -2154,20 +2156,42 @@ async function notFoundRecoveryPass(browser) {
       const main = document.querySelector("main")
       const nav = main?.querySelector('nav[aria-label="Retour aux rubriques"]')
       const links = [...(nav?.querySelectorAll("a[href]") ?? [])]
+      const rows = [
+        ...(nav?.querySelectorAll('[data-slot="domain-row"]') ?? []),
+      ]
       return {
         mainFound: Boolean(main),
         mainButtons: main ? main.querySelectorAll("button").length : null,
         navFound: Boolean(nav),
+        rowCount: rows.length,
         links: links.map((link) => {
-          const rect = link.getBoundingClientRect()
+          // #156: the recovery list is the shared RowList. A row is one
+          // whole-row link: the title anchor stretches its ::after over the
+          // row, so the row — not the 25 px inline text box — is the target.
+          const row =
+            link.closest('[data-slot="domain-row"]') ?? link.closest("li")
+          const rect = (row ?? link).getBoundingClientRect()
+          const heading = row?.querySelector("h2, h3")
+          const hit = row
+            ? document.elementFromPoint(
+                rect.right - 4,
+                rect.top + rect.height / 2
+              )
+            : null
           return {
             tag: link.tagName.toLowerCase(),
             href: link.getAttribute("href"),
             text: (link.textContent ?? "").trim().replace(/\s+/gu, " "),
-            height: Number(rect.height.toFixed(1)),
-            width: Number(rect.width.toFixed(1)),
+            rowHeight: Number(rect.height.toFixed(1)),
+            rowWidth: Number(rect.width.toFixed(1)),
+            linkCount: row ? row.querySelectorAll("a[href]").length : null,
+            headingText: (heading?.textContent ?? "")
+              .trim()
+              .replace(/\s+/gu, " "),
+            farRightHitsLink:
+              Boolean(link) && (hit === link || Boolean(link.contains(hit))),
             trailingArrow: Boolean(
-              link.querySelector('[data-icon="inline-end"]')
+              (row ?? link).querySelector('[data-icon="inline-end"]')
             ),
           }
         }),
@@ -2199,11 +2223,28 @@ async function notFoundRecoveryPass(browser) {
         'no recovery links found in main nav[aria-label="Retour aux rubriques"]',
     })
   }
+  if (measured.page?.rowCount !== measured.page?.links.length) {
+    findings.push({
+      key: "rows",
+      detail: `${measured.page?.rowCount} RowList rows for ${measured.page?.links.length} recovery links`,
+    })
+  }
   for (const link of measured.page?.links ?? []) {
     const problems = []
     if (link.tag !== "a") problems.push(`<${link.tag}> is not an anchor`)
-    if (link.height < 43.5) {
-      problems.push(`rendered height ${link.height}px < 44px`)
+    if (link.rowHeight < 43.5) {
+      problems.push(`rendered row height ${link.rowHeight}px < 44px`)
+    }
+    if (link.linkCount !== 1) {
+      problems.push(`${link.linkCount} links in the row, expected one`)
+    }
+    if (link.text !== link.headingText) {
+      problems.push(
+        `link name « ${link.text} » != row title « ${link.headingText} »`
+      )
+    }
+    if (!link.farRightHitsLink) {
+      problems.push("the far-right point of the row is not the link")
     }
     if (!link.trailingArrow) {
       problems.push("no data-icon=inline-end trailing arrow")
@@ -2219,7 +2260,7 @@ async function notFoundRecoveryPass(browser) {
   }
 
   record(
-    "404 recovery links are 44 px anchors with trailing arrows and no buttons",
+    "404 recovery rows are 44 px whole-row links with trailing arrows and no buttons",
     findings
   )
   results.a11y.notFound = measured
