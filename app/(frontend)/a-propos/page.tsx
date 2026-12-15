@@ -1,22 +1,35 @@
 import type { Metadata } from "next"
 
-import { AProposChapter, AProposContactCta, AProposIdentity } from "./sections"
+import {
+  AProposChapter,
+  AProposContactCta,
+  AProposIdentity,
+  AProposProof,
+} from "./sections"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { getContentSource } from "@/lib/content"
-import type { ContentLink, PageDocument, SectionsBlock } from "@/lib/content/types"
+import type {
+  ContactCtaBlock,
+  ContentLink,
+  IntroBlock,
+  PageDocument,
+  SectionsBlock,
+} from "@/lib/content/types"
 import { pageMetadata } from "@/lib/seo"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getRubrique } from "@/lib/site/rubriques"
 
 /**
- * À propos — the institutional page (ticket #25).
+ * À propos — the institutional page (ticket #25), on the Bloc Trame (#156, #160).
  *
- * Trame (spec §"Static rubriques"): identity and positioning, activity and
- * perimeter, mission/vision/values, then the qualité/sécurité/conformité block.
- * Copy is content-owned (`content/fixtures/site.ts` today, CMS from #29/#30);
- * the cleared claims (experience line, gérant line) stay code-owned in
- * `lib/site/company.ts`. No history claim, no team block, no photograph and no
- * certification claim is rendered while the facts register gates them.
+ * The Trame order is code-owned: one section header band (identity and
+ * positioning) → the three chapters, ink/paper alternating → the cleared proof
+ * spec list → the closing contact band. Copy is content-owned
+ * (`content/fixtures/site.ts` today, CMS from #29/#30); the cleared claims
+ * (experience line, base, gérant line) stay code-owned in
+ * `lib/site/company.ts` / `lib/site/facts.ts`. No history claim, no team block,
+ * no photograph and no certification claim is rendered while the facts register
+ * gates them.
  */
 
 const KEY = "a-propos" as const
@@ -74,60 +87,57 @@ function isRenderableChapter(
   )
 }
 
+function isIntro(block: PageDocument["blocks"][number]): block is IntroBlock {
+  return block.kind === "intro"
+}
+
+function isContactCta(
+  block: PageDocument["blocks"][number]
+): block is ContactCtaBlock {
+  return block.kind === "contact-cta"
+}
+
 export default async function Page() {
   const [{ page, seo }, certificationsLink] = await Promise.all([
     getPublishedRubriquePage(KEY),
     getCertificationsLink(),
   ])
+  const intro = page.blocks.find(isIntro)
   const chapters = page.blocks.filter(isRenderableChapter)
+  const contactCta = page.blocks.find(isContactCta)
 
   return (
     <>
       <PageJsonLd seo={seo} />
-      {page.blocks.map((block, blockIndex) => {
-        if (block.kind === "intro") {
-          return (
-            <AProposIdentity
-              key={`intro-${blockIndex}`}
-              title={page.title}
-              block={block}
-            />
-          )
-        }
+      {intro ? <AProposIdentity title={page.title} block={intro} /> : null}
 
-        if (isRenderableChapter(block)) {
-          // Trame order (spec §"Static rubriques"): activity/perimeter first,
-          // then mission/vision/values, then qualité/sécurité/conformité.
-          const chapterIndex = chapters.indexOf(block)
-          const isActivity = chapterIndex === 0
-          // Design-owned trame rhythm: ink activity band, paper values, ink
-          // compliance band. The content source never carries design decisions.
-          const tone = chapterIndex % 2 === 0 ? "ink" : "paper"
+      {chapters.map((block, chapterIndex) => {
+        // Trame order (spec §"Static rubriques"): activity/perimeter first,
+        // then mission/vision/values, then qualité/sécurité/conformité.
+        // Design-owned trame rhythm: ink activity band, paper values, ink
+        // compliance band. The content source never carries design decisions.
+        const tone = chapterIndex % 2 === 0 ? "ink" : "paper"
 
-          return (
-            <AProposChapter
-              key={`sections-${chapterIndex}`}
-              title={block.title}
-              items={block.items}
-              index={chapterIndex}
-              tone={tone}
-              columns={isActivity ? 2 : 1}
-              // The trame's third chapter is the qualité/sécurité/conformité
-              // block, where IA §Références places the canonical certifications
-              // link once that P2 page is live.
-              certifications={
-                chapterIndex === 2 ? (certificationsLink ?? undefined) : undefined
-              }
-            />
-          )
-        }
-
-        if (block.kind === "contact-cta") {
-          return <AProposContactCta key={`cta-${blockIndex}`} block={block} />
-        }
-
-        return null
+        return (
+          <AProposChapter
+            key={`sections-${chapterIndex}`}
+            title={block.title}
+            items={block.items}
+            index={chapterIndex}
+            tone={tone}
+            // The trame's third chapter is the qualité/sécurité/conformité
+            // block, where IA §Références places the canonical certifications
+            // link once that P2 page is live.
+            certifications={
+              chapterIndex === 2 ? (certificationsLink ?? undefined) : undefined
+            }
+          />
+        )
       })}
+
+      <AProposProof />
+
+      {contactCta ? <AProposContactCta block={contactCta} /> : null}
     </>
   )
 }

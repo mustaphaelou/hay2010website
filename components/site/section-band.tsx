@@ -12,6 +12,11 @@ import type { ReactNode } from "react"
  * their own `<section>`, tone background and shell padding in the order the
  * page composition decides. Copy always comes from the content source or the
  * code-owned trame labels; this primitive invents no claim.
+ *
+ * The claim measure is capped at `20ch` but never beyond the band's own width,
+ * and its words may break anywhere: the trame §4 line cap and the no-horizontal-
+ * overflow gate must hold for an unbreakable claim too (a 64 px display claim
+ * at 390 px is wider than the viewport if only the `ch` cap applies).
  */
 const TONES = {
   light: {
@@ -89,7 +94,7 @@ export function SectionBand({
     >
       <p
         data-slot="section-band-eyebrow"
-        className={`text-label uppercase ${colors.eyebrow}`}
+        className={`text-label uppercase tabular-nums ${colors.eyebrow}`}
       >
         {eyebrow}
       </p>
@@ -97,7 +102,7 @@ export function SectionBand({
       <Heading
         id={id}
         data-slot="section-band-claim"
-        className={`mbs-4 line-clamp-3 max-w-[20ch] text-balance md:line-clamp-2 ${CLAIM_SIZES[size]} ${colors.claim}`}
+        className={`mbs-4 line-clamp-3 max-w-[min(20ch,100%)] text-balance wrap-anywhere md:line-clamp-2 ${CLAIM_SIZES[size]} ${colors.claim}`}
       >
         {claim}
       </Heading>

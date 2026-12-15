@@ -193,7 +193,7 @@ export interface JobOpening {
   readonly location: string
   readonly department?: string
   readonly experience?: string
-  /** Two-to-three-line summary shown on the card. */
+  /** Two-to-three-line summary shown on the opening row. */
   readonly summary: string
   /** ISO date (`YYYY-MM-DD`); rendered as a date, never as a countdown. */
   readonly postedAt?: string
