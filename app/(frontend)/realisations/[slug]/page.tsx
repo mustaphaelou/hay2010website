@@ -6,6 +6,7 @@ import { pageMetadata } from "@/lib/seo"
 import { getPublishedDomains } from "@/lib/site/domaines"
 import { requirePublishedCaseStudy } from "@/lib/site/gates"
 import {
+  getPublishedCaseStudies,
   getPublishedCaseStudy,
   projectPageSeo,
   resolveCaseStudyMedia,
@@ -47,12 +48,29 @@ export default async function Page({
 }) {
   const { slug } = await params
   const project = await requirePublishedCaseStudy(slug)
-  const [{ cover, gallery }, domains] = await Promise.all([
+  const [{ cover, gallery }, domains, allProjects] = await Promise.all([
     resolveCaseStudyMedia(project),
     getPublishedDomains(),
+    getPublishedCaseStudies(),
   ])
-  const domainTitles: Record<string, string> = Object.fromEntries(
-    domains.map((domain) => [domain.slug, domain.title])
+
+  // Related fiches are content-computed: other published records sharing a
+  // Domaine d'activité with this one, at most three (#156 "Fiche Réalisation").
+  // A slug that is unpublished or unknown never appears because the seam only
+  // returns the published set.
+  const related = allProjects
+    .filter(
+      (other) =>
+        other.slug !== project.slug &&
+        (other.domains ?? []).some((domain) =>
+          project.domains?.includes(domain)
+        )
+    )
+    .slice(0, 3)
+  const relatedCovers = await Promise.all(
+    related.map(
+      async (other) => (await resolveCaseStudyMedia(other)).cover
+    )
   )
 
   return (
@@ -62,7 +80,9 @@ export default async function Page({
         project={project}
         cover={cover}
         gallery={gallery}
-        domainTitles={domainTitles}
+        domains={domains}
+        related={related}
+        relatedCovers={relatedCovers}
       />
     </>
   )

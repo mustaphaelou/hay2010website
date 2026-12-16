@@ -5,7 +5,6 @@ import {
   assertCanonicalDocument,
   assertNotFoundDocument,
   elementChildren,
-  elementDeclarations,
   fetchPage,
   fetchSitemapPaths,
   fetchStylesheets,
@@ -14,105 +13,83 @@ import {
   findTrackingCookies,
   isFrench,
   mediaBlockBodies,
-  resolveCssVars,
   textOf,
   type CanonicalDocument,
 } from "./helpers"
-import { GATED_CASE_STUDY_ROUTES, scenario } from "./scenarios"
+import {
+  GATED_CASE_STUDY_ROUTES,
+  scenario,
+  type ExpectedRealisation,
+} from "./scenarios"
 
 /**
- * /realisations over HTTP — ticket #24 acceptance.
+ * Réalisations index and fiche on the Bloc Trame (#156/#158).
  *
- * The page is credentials-led: it states what is verifiable — the
- * `Références sur demande` fallback, the verified qualification position, what
- * a reference request covers, the permission rules that document a project,
- * the method and the contact CTA — instead of a portfolio the company cannot
- * evidence. The suite proves the negative side too: no project cards, no
- * filter/pagination surface, no client name, logo, quote, amount or project
- * photograph, no gated claim wording, and no named-case-study route/link while
- * the family is gated.
+ * One renderer serves both publication states from the seam: the zero-published
+ * index renders the approved « Références sur demande. » fallback, from the
+ * first published fiche the tile grid appears, and the server-side tab switch
+ * exists only once two Domaines d'activité carry published Réalisations. The
+ * fiche is the fixed #156 order: breadcrumb → header band with the meta spec
+ * list → cleared cover → Contexte / Solution / Résultats as text-with-media →
+ * cleared gallery → related published fiches → closing CTA.
  *
- * Decision sources:
- * - docs/content/realisations-strategy.md §2 (page spec, copy, method,
- *   explicitly-not-on-page) and §4 (detail pages gated at three records);
- * - docs/spec/p1-website-build.md §"Réalisations" (three service rows,
- *   verified qualification position, no catalogue/grid/filters/detail route);
- * - docs/company/facts-register.md §2.2 (approved reference wording; ONEE
- *   wording only behind the certificate gate), §2.3 and §6 (permissions);
- * - docs/seo/seo-metadata.md §3.3 (title/description, gated variant) and §9
- *   (indexable, canonical, no ItemList/CreativeWork/Review until 3 projects).
- *
- * The suite is scenario-agnostic: /realisations is a published P1 rubrique in
- * every fixture state, and the service rows must follow the scenario's
- * published-domain set (a closed domain is absent from the page).
+ * The suite reads only the served document and stylesheet. Expectations come
+ * from `tests/http/scenarios.ts`, the independent fixture state matrix, never
+ * from the renderer source.
  */
 
 const REALISATIONS = "/realisations"
 
-/** A second member of the gated named-case-study family, never built. */
+/** A member of the fiche family no scenario publishes. */
 const UNKNOWN_CASE_STUDY = "/realisations/un-autre-projet"
 
-/**
- * Fixed page metadata (docs/seo/seo-metadata.md §3.3, closed-claim variant):
- * the page is indexable at launch and must not carry gated wording.
- */
+/** Every fixture Réalisation slug (content/fixtures/site.ts). */
+const ALL_PROJECT_SLUGS = [
+  "eclairage-public-rabat-sale-2024",
+  "postes-transformation-kenitra-2023",
+  "cfo-cfa-casablanca-2024",
+  "eclairage-public-temara-2022",
+] as const
+
+/** Fixed page metadata (docs/seo/seo-metadata.md §3.3). */
 const TITLE = "Réalisations et références — HAY2010"
 const DESCRIPTION =
   "Références de HAY2010 en éclairage public et électrification\u00a0: méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience."
 
 /** Approved reference wording (facts register §2.2, strategy §2.1). */
 const REFERENCES_STATEMENT = "Références sur demande."
-const REFERENCES_SENTENCE =
+const REFERENCES_BODY =
   "Nos références sont transmises sur demande, après accord des maîtres d’ouvrage."
 
-/**
- * The reference CTA decided in strategy §2.1: the cleared mailbox with the
- * filtre subject, so the request lands in the right inbox thread.
- */
+/** The reference CTA: the cleared mailbox with the decided subject. */
 const REFERENCES_MAILTO =
   "mailto:contact@hay2010.ma?subject=Demande%20de%20r%C3%A9f%C3%A9rences"
 
-/** Method block, verbatim from strategy §2.5. */
-const METHOD_TITLE = "De l’étude à la réception"
-const METHOD_STEPS = [
-  [
-    "Étude et dimensionnement",
-    "Études techniques et photométriques, plans d’exécution.",
-  ],
-  [
-    "Chiffrage et approvisionnement",
-    "Chiffrage, achats et logistique du matériel.",
-  ],
-  [
-    "Exécution et coordination",
-    "Travaux, coordination de chantier et contrôle de conformité.",
-  ],
-  ["Réception et mise en service", "Essais, réception et mise en service."],
-] as const
+/** The closing band's approved claim; whitespace is collapsed by `textOf`. */
+const CLOSING_TITLE =
+  "Un projet d’éclairage public ou d’électrification ?"
 
-/** Section headings, in the order the strategy fixes for the page. */
-const SECTION_HEADINGS = [
-  "Ce que nous réalisons",
-  "Nos qualifications",
-  "Références",
-  "Comment un projet est documenté",
-  METHOD_TITLE,
-  "Un projet d’éclairage public ou d’électrification ?",
-] as const
+const BODY_LABELS = ["Contexte", "Solution", "Résultats"] as const
 
-/**
- * Gated claim wording that may never render while the certificate gate is
- * closed (facts register §2.2, §3; strategy §2.6; SEO §3.3).
- */
+/** Full Domaine titles of the P1 registry (IA §Domaines d’activité). */
+const DOMAIN_TITLES: Readonly<Record<string, string>> = {
+  "eclairage-public": "Éclairage public",
+  "installations-electriques": "Installations électriques",
+  "infrastructures-reseaux-electriques":
+    "Infrastructures et réseaux électriques",
+}
+
+/** Gated claim wording that may never render while the gate is closed. */
 const GATED_CLAIM =
-  /ONEE|agrément|agréée|certifi|homologu|qualification ONEE|MHVP|HTA-BT0/i
+  /ONEE|agrément|agrée|certifi|homologu|qualification ONEE|MHVP|HTA-BT0/i
 
-/** Client names, buyers and figures that the evidence check leaves gated. */
+/** Client names and figures that the evidence check leaves gated. */
 const GATED_REFERENCE_EVIDENCE =
   /Al Omrane|CHU Mohammed|Bank Al-Maghrib|AMEE|Aïn Taoujdate|Khemisset|Sania|Ribat Al Fath|187\s?607|78[,.]66|14 marchés|attributaire|admissible|non retenu|marché remporté|losing bid/i
 
-/** Route/doc links that belong to the gated case-study family. */
-const CASE_STUDY_HREF = /^\/realisations\/.+/
+const PUBLISHED: readonly ExpectedRealisation[] = scenario.realisations.published
+const TABS: readonly string[] = scenario.realisations.tabs
+const STATE_B = scenario.hasPublishedRealisations
 
 /** Fetch /realisations and assert the shared shell; returns the observable parts. */
 async function fetchOpen(): Promise<CanonicalDocument> {
@@ -122,18 +99,11 @@ async function fetchOpen(): Promise<CanonicalDocument> {
   return assertCanonicalDocument(page)
 }
 
-/** The `<section>` labelled by an h2 with this exact text. */
-function sectionFor(main: HTMLElement, heading: string): HTMLElement {
-  const match = main
-    .querySelectorAll("h2")
-    .find((candidate) => textOf(candidate) === heading)
-  expect(match, `section « ${heading} » must render`).toBeDefined()
-  const section = match?.closest("section") ?? null
-  expect(
-    section,
-    `section « ${heading} » must be a <section> landmark`
-  ).not.toBeNull()
-  return section as HTMLElement
+/** Top-level sections of `<main>` in document order (the trame is flat). */
+function sectionsOf(main: HTMLElement): HTMLElement[] {
+  return elementChildren(main).filter(
+    (element) => element.tagName === "SECTION"
+  )
 }
 
 /** Anchors of a region, as raw href strings. */
@@ -148,13 +118,45 @@ function tokensOf(element: HTMLElement): string[] {
   return (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean)
 }
 
-/**
- * Escape a utility class into the regular expression a compiled selector needs.
- *
- * Tailwind writes every character outside `[A-Za-z0-9_-]` as a CSS escape —
- * `md:text-base` is served as `.md\:text-base` — so the pattern must match a
- * literal backslash and then the character, regex-quoted in turn.
- */
+function hasToken(element: HTMLElement, token: string): boolean {
+  return tokensOf(element).includes(token)
+}
+
+/** The `p` or `dd` elements whose role is body copy. */
+function bodyCopy(main: HTMLElement): HTMLElement[] {
+  const candidates = [...main.querySelectorAll("p"), ...main.querySelectorAll("dd")]
+  return candidates.filter((element) => {
+    const tokens = tokensOf(element)
+    return (
+      tokens.includes("text-copy") ||
+      tokens.includes("text-lead") ||
+      element.getAttribute("data-slot") === "tile-description"
+    )
+  })
+}
+
+/** Expected related fiches from the same Domaine (at most three). */
+function relatedTo(expected: ExpectedRealisation): ExpectedRealisation[] {
+  return PUBLISHED.filter(
+    (other) =>
+      other.slug !== expected.slug && other.domaine === expected.domaine
+  ).slice(0, 3)
+}
+
+/** The tile whose whole-tile link points at this fiche. */
+function tileFor(main: HTMLElement, slug: string): HTMLElement | null {
+  return (
+    main
+      .querySelectorAll('[data-slot="tile"]')
+      .find(
+        (tile) =>
+          tile.querySelector("a[href]")?.getAttribute("href") ===
+          `${REALISATIONS}/${slug}`
+      ) ?? null
+  )
+}
+
+/** Escape a utility class into the regular expression a compiled selector needs. */
 function escapeClassToken(token: string): string {
   return [...token]
     .map((character) => {
@@ -165,15 +167,7 @@ function escapeClassToken(token: string): string {
     .join("")
 }
 
-/**
- * The declaration blocks of one utility class in the served stylesheet.
- *
- * A relatively simple lookup rather than a CSS parser: the production
- * stylesheet is minified, and a token is observable only through what it
- * compiles to. `state` reads a state selector (`:hover`, `:active`). The
- * returned declarations are the contract — font sizes, paddings, colours — not
- * the class name.
- */
+/** The declaration blocks of one utility class in the served stylesheet. */
 function declarationsFor(css: string, token: string, state = ""): string[] {
   const pattern = new RegExp(
     `\\.${escapeClassToken(token)}${state}\\{([^{}]*)\\}`,
@@ -191,11 +185,7 @@ function cssVariables(css: string): Map<string, string> {
   return variables
 }
 
-/**
- * The lower bound of a font-size declaration in pixels, following `var()`
- * references and `clamp()` bounds. `null` when the value cannot be resolved —
- * which is itself a failure for body copy: the size is then not observable.
- */
+/** The lower bound of a font-size declaration in pixels. */
 function fontSizePx(
   value: string,
   variables: ReadonlyMap<string, string>
@@ -214,7 +204,6 @@ function fontSizePx(
   return null
 }
 
-/** The font sizes an element declares through its own utilities, in px. */
 function fontSizesOf(
   element: HTMLElement,
   css: string,
@@ -229,10 +218,7 @@ function fontSizesOf(
   )
 }
 
-/**
- * Tokens every element of a set carries. The shared shell is whatever all the
- * bands agree on, so the test never lists the utilities it expects.
- */
+/** Shared tokens: what every band's inner shell agrees on. */
 function commonTokens(elements: readonly HTMLElement[]): Set<string> {
   const [first, ...rest] = elements.map(tokensOf)
   if (!first) return new Set()
@@ -241,15 +227,26 @@ function commonTokens(elements: readonly HTMLElement[]): Set<string> {
   )
 }
 
-/** The inner shell of every band: each `<section>` renders one wrapper first. */
-function sectionShells(main: HTMLElement): HTMLElement[] {
-  return main
-    .querySelectorAll("section")
+function bandShells(sections: readonly HTMLElement[]): HTMLElement[] {
+  return sections
     .map((section) => elementChildren(section)[0])
     .filter((child): child is HTMLElement => Boolean(child))
 }
 
-describe(`réalisations page: credentials-led (${scenario.name})`, () => {
+/** The `<section>` labelled by an h2/h1 with this exact id. */
+function sectionByLabel(main: HTMLElement, id: string): HTMLElement | null {
+  return main.querySelector(`section[aria-labelledby="${id}"]`)
+}
+
+/** Index of an element in the document order of `<main>` (0-based). */
+function orderIn(main: HTMLElement, selector: string): number {
+  const all = main.querySelectorAll("*")
+  const element = main.querySelector(selector)
+  expect(element, `${selector} must render`).not.toBeNull()
+  return all.indexOf(element as HTMLElement)
+}
+
+describe(`réalisations index — composition (${scenario.name})`, () => {
   it("serves one canonical French document with a single page heading", async () => {
     const canonical = await fetchOpen()
 
@@ -257,292 +254,852 @@ describe(`réalisations page: credentials-led (${scenario.name})`, () => {
     expect(canonical.main.querySelectorAll("h1")).toHaveLength(1)
     const heading = canonical.main.querySelector("h1")
     expect(heading, "the page must carry a heading").not.toBeNull()
-    expect(textOf(heading as NonNullable<typeof heading>)).toBe("Réalisations")
-
-    // A credentials-led page, not an empty shell: substantive honest copy.
+    expect(textOf(heading as HTMLElement)).toBe("Réalisations")
     expect(
       textOf(canonical.main).length,
-      "the page must carry substantive credentials copy"
+      "the page must carry substantive copy"
     ).toBeGreaterThan(800)
   })
 
-  it("states « Références sur demande » with the approved fallback wording", async () => {
-    const canonical = await fetchOpen()
-    const mainText = textOf(canonical.main)
+  it("opens on the section-band grammar: eyebrow, one h1 claim, proof line, at most one action", async () => {
+    const { main } = await fetchOpen()
+    const header = sectionsOf(main)[0]
+    expect(header.getAttribute("data-tone")).toBe("surface")
+    expect(header.getAttribute("aria-labelledby")).toBe("realisations-titre")
 
-    // Both the hero statement and the references block carry the approved
-    // wording (strategy §2.1); the exact sentence is the settled fallback.
-    expect(mainText).toContain(REFERENCES_STATEMENT)
-    expect(mainText).toContain(REFERENCES_SENTENCE)
+    const band = header.querySelector('[data-slot="section-band"]')
+    expect(band, "the header band composes SectionBand").not.toBeNull()
+    expect(
+      textOf(
+        band!.querySelector('[data-slot="section-band-eyebrow"]') as HTMLElement
+      )
+    ).toBe("Réalisations")
+
+    const claim = band!.querySelector('[data-slot="section-band-claim"]')
+    expect(claim?.tagName).toBe("H1")
+    expect(textOf(claim as HTMLElement)).toBe("Réalisations")
+
+    const proof = band!.querySelector('[data-slot="section-band-proof"]')
+    expect(proof, "the header band carries one proof line").not.toBeNull()
+    expect(textOf(proof as HTMLElement)).toContain("Depuis plus de 10 ans")
+
+    expect(
+      band!.querySelectorAll('[data-slot="section-band-action"]')
+    ).toHaveLength(1)
   })
 
-  it("states the qualification position honestly, with no gated claim", async () => {
-    const canonical = await fetchOpen()
-    const mainText = textOf(canonical.main)
+  it("keeps the fixed three-band Trame and drops the retired credentials-led bands", async () => {
+    const { main } = await fetchOpen()
+    const sections = sectionsOf(main)
 
-    // The block renders (its title is content-owned) and explains the policy.
-    expect(sectionFor(canonical.main, "Nos qualifications")).toBeDefined()
-    expect(mainText).toContain("qualifications vérifiables")
-    expect(mainText).toContain(
-      "Aucune qualification ne figure sur cette page à ce jour"
+    // #156 "Réalisations index": header band → completed grid or fallback →
+    // closing call to action. No Chantiers en cours band before #162.
+    expect(sections).toHaveLength(3)
+    expect(sections[0].getAttribute("aria-labelledby")).toBe(
+      "realisations-titre"
     )
-    expect(mainText).toContain(
-      "L’état à jour des qualifications est communiqué sur demande"
+    expect(sections[1].getAttribute("aria-labelledby")).toBe(
+      STATE_B ? "realisations-liste" : "realisations-references"
     )
+    expect(sections[2].getAttribute("data-tone")).toBe("accent")
+    expect(sections[2].getAttribute("aria-labelledby")).toBe("accueil-contact")
 
-    // The ONEE wording is a conditioned element (`lib/content/conditioned.ts`)
-    // with no recorded Preuve at Phase 1: no part of it may reach the page.
-    expect(mainText).not.toMatch(GATED_CLAIM)
-    expect(canonical.main.querySelectorAll("blockquote")).toHaveLength(0)
-  })
-
-  it("renders one service row per published domain, linking only live domain pages", async () => {
-    const canonical = await fetchOpen()
-    const section = sectionFor(canonical.main, "Ce que nous réalisons")
-    const rows = section.querySelectorAll("li")
-
-    // The rows are derived from the published set, never hardcoded: closing a
-    // domain gate removes its row (proved by the p1-gates-closed scenario).
-    expect(rows, "one service row per published domain").toHaveLength(
-      scenario.publishedDomains.length
+    const h2s = main.querySelectorAll("h2").map((heading) => textOf(heading))
+    expect(h2s).toEqual(
+      STATE_B
+        ? ["Réalisations livrées", CLOSING_TITLE]
+        : [REFERENCES_STATEMENT, CLOSING_TITLE]
     )
 
-    const hrefs = rows.map(
-      (row) => row.querySelector("a")?.getAttribute("href") ?? ""
-    )
-    expect(hrefs, "each row links its published domain page").toEqual(
-      scenario.publishedDomains.map((slug) => `/domaines-activite/${slug}`)
-    )
-
-    for (const slug of scenario.gatedDomains) {
+    for (const heading of main.querySelectorAll("h1, h2")) {
+      const id = heading.getAttribute("id")
+      expect(id, "every heading must carry an id").toBeTruthy()
       expect(
-        textOf(section),
-        `gated domain « ${slug} » must not appear among the service rows`
-      ).not.toContain(slug)
-      expect(hrefs).not.toContain(`/domaines-activite/${slug}`)
+        heading.closest("section")?.getAttribute("aria-labelledby")
+      ).toBe(id)
     }
+
+    // #156 "Réalisations index": the retired institutional bands do not
+    // survive in the single Trame; the page document's old blocks are not a
+    // second composition.
+    const text = textOf(main)
+    for (const retired of [
+      "Ce que nous réalisons",
+      "Nos qualifications",
+      "Comment un projet est documenté",
+      "De l’étude à la réception",
+      "qualifications vérifiables",
+    ]) {
+      expect(text, `retired band « ${retired} » must not render`).not.toContain(
+        retired
+      )
+    }
+
+    // The closing band links only the published contact page.
+    expect(hrefsIn(sections[2])).toEqual(["/contact"])
+    expect(textOf(sections[2])).toContain("Nous contacter")
   })
 
-  it("provides no catalogue surface: no grid, filters or pagination", async () => {
-    const canonical = await fetchOpen()
-    const mainText = textOf(canonical.main)
-
-    // No interactive catalogue control in the page content (the shell keeps
-    // its own drawer buttons; a filter/pagination surface would live in main).
+  it("is anchor-only and form-free: no button control reaches <main>", async () => {
+    const { main } = await fetchOpen()
     for (const selector of ["form", "input", "select", "textarea", "button"]) {
       expect(
-        canonical.main.querySelectorAll(selector),
+        main.querySelectorAll(selector),
         `unexpected <${selector}>`
       ).toHaveLength(0)
     }
-
-    // No filter/pagination vocabulary and no paginated URL.
-    expect(mainText).not.toMatch(
-      /filtrer|filtres?\b|pagination|page suivante|page précédente|résultats? de recherche|trier par/i
-    )
-    const hrefs = hrefsIn(canonical.main)
-    expect(
-      hrefs.filter((href) => /[?&](?:page|filtre|tri)=/.test(href))
-    ).toEqual([])
-
-    // No card wall: the page wrapper is the only <article>; a project-card
-    // list would nest articles and carry dates.
-    expect(
-      canonical.main.querySelectorAll("article article"),
-      "a project-card list would nest article elements"
-    ).toHaveLength(0)
-    expect(canonical.main.querySelectorAll("time")).toHaveLength(0)
+    expect(main.querySelectorAll("dialog, [role='dialog']")).toHaveLength(0)
+    expect(hrefsIn(main).length).toBeGreaterThan(2)
   })
 
-  it("renders no client name, logo, quote, amount or project photograph", async () => {
-    const canonical = await fetchOpen()
-    const main = canonical.main
-    const mainText = textOf(main)
+  it("stays free of analytics, consent banners and tracking cookies", async () => {
+    const { page } = await fetchOpen()
 
-    // No image or media element: no project photograph, no logo, no badge.
-    expect(
-      main.querySelectorAll("img, picture, figure, video, iframe, source"),
-      "no project photograph or client logo may render"
-    ).toHaveLength(0)
-    expect(main.querySelectorAll('[role="img"]')).toHaveLength(0)
+    expect(findAnalyticsSignals(page)).toEqual([])
+    expect(findConsentBanners(page)).toEqual([])
+    expect(findTrackingCookies(page.headers)).toEqual([])
+    expect(page.document.querySelectorAll("form")).toHaveLength(0)
+  })
 
-    // No client name, buyer record, amount or procurement claim.
-    expect(mainText).not.toMatch(GATED_REFERENCE_EVIDENCE)
-    expect(mainText).not.toMatch(/\b(?:DH|MAD|dirhams?)\b|\bmontant\b/i)
+  it("renders no placeholder, coming-soon copy or project-count threshold", async () => {
+    const { main } = await fetchOpen()
+    const text = textOf(main)
 
-    // No testimonial or "ils nous font confiance" band. The word
-    // « témoignages » may appear in the permission rules (tasted text, not a
-    // rendered quote); a quote element may not.
-    expect(mainText).not.toMatch(
+    expect(text).not.toMatch(
+      /lorem ipsum|à venir|coming soon|bientôt disponible|placeholder|TODO|en construction/i
+    )
+    // #156 retired the earlier publication threshold: the grid or fallback is
+    // content-driven, never a count announcement.
+    expect(text).not.toMatch(/\b\d+\s+(?:réalisations?|projets?|fiches?)\b/i)
+  })
+
+  it("renders no gated client evidence, testimonial or financial figure", async () => {
+    const { main } = await fetchOpen()
+    const text = textOf(main)
+
+    expect(text).not.toMatch(GATED_REFERENCE_EVIDENCE)
+    expect(text).not.toMatch(/\b(?:DH|MAD|dirhams?)\b|\bmontant\b/i)
+    expect(text).not.toMatch(
       /ils nous font confiance|nos clients|portfolio|portefeuille de projets/i
     )
-    expect(
-      main.querySelectorAll("blockquote, q"),
-      "no quote or testimonial element may render"
-    ).toHaveLength(0)
+    expect(main.querySelectorAll("blockquote, q")).toHaveLength(0)
   })
 
-  it("explains what a reference request covers and what backs it", async () => {
-    const canonical = await fetchOpen()
-    const references = sectionFor(canonical.main, "Références")
-    const text = textOf(references)
-
-    // What the request can cover (strategy §2.3/§5.1): object, service, place,
-    // year and scope, with the owner's contract/réception as evidence.
-    for (const expected of [
-      "Objet et service",
-      "Lieu et année",
-      "Périmètre",
-      "Pièces du dossier",
-      "contrat ou procès-verbal de réception",
-    ]) {
-      expect(text, `the references block must state: ${expected}`).toContain(
-        expected
-      )
-    }
-  })
-
-  it("explains how a project would be documented once permissions exist", async () => {
-    const canonical = await fetchOpen()
-    const section = sectionFor(
-      canonical.main,
-      "Comment un projet est documenté"
-    )
-    const text = textOf(section)
-
-    // The permission rules are the decided ones (facts register §6,
-    // strategy §7): name, photography and testimonial each need a written
-    // authorisation; a detail page only exists once they are assembled.
-    expect(text).toMatch(/nom d’un client/i)
-    expect(text).toMatch(/autorisation écrite/i)
-    expect(text).toMatch(/photographie/i)
-    expect(text).toMatch(/témoignage/i)
-    expect(text).toMatch(/fiche détaillée/i)
-  })
-
-  it("renders the method block as ordered delivery steps", async () => {
-    const canonical = await fetchOpen()
-    const section = sectionFor(canonical.main, METHOD_TITLE)
-    const lists = section.querySelectorAll("ol")
-    expect(lists, "the method must render as an ordered list").toHaveLength(1)
-
-    const steps = lists[0].querySelectorAll("li")
-    expect(steps).toHaveLength(METHOD_STEPS.length)
-    METHOD_STEPS.forEach(([title, body], index) => {
-      expect(textOf(steps[index]), `step ${index + 1} title`).toContain(title)
-      expect(textOf(steps[index]), `step ${index + 1} body`).toContain(body)
-    })
-  })
-
-  it("renders the contact call to action and the reference mailto", async () => {
-    const canonical = await fetchOpen()
-    const cta = sectionFor(
-      canonical.main,
-      "Un projet d’éclairage public ou d’électrification ?"
-    )
-    const ctaLinks = hrefsIn(cta)
-    expect(ctaLinks).toContain("/contact")
-    expect(textOf(cta)).toContain("Nous contacter")
-
-    // The reference CTA is a mailto to the cleared mailbox with the decided
-    // subject — no form, no second mailbox (strategy §2.1, §7).
-    const mailtos = hrefsIn(canonical.main).filter((href) =>
-      href.startsWith("mailto:")
-    )
-    expect(
-      mailtos.length,
-      "the reference CTA must be a mailto"
-    ).toBeGreaterThan(0)
-    for (const href of mailtos) {
-      expect(href).toBe(REFERENCES_MAILTO)
-    }
-  })
-
-  it("labels every section heading and keeps the decided section order", async () => {
-    const canonical = await fetchOpen()
-    const headings = canonical.main
-      .querySelectorAll("h2")
-      .map((heading) => textOf(heading))
-
-    expect(headings).toEqual([...SECTION_HEADINGS])
-
-    for (const heading of canonical.main.querySelectorAll("h2")) {
-      const id = heading.getAttribute("id")
-      expect(id, "every h2 must carry an id").toBeTruthy()
-      expect(heading.closest("section")?.getAttribute("aria-labelledby")).toBe(
-        id
-      )
-    }
-  })
-
-  it("links no gated route and no named-case-study URL", async () => {
-    const canonical = await fetchOpen()
-    const hrefs = hrefsIn(canonical.main)
-
-    const gated = new Set(scenario.gatedRoutes)
-    expect(
-      hrefs.filter((href) => gated.has(href)),
-      "no gated route may be linked"
-    ).toEqual([])
-    expect(
-      hrefs.filter((href) => CASE_STUDY_HREF.test(href)),
-      "the gated case-study family must never be linked"
-    ).toEqual([])
-  })
-
-  it("serves the branded 404 for the gated named-case-study family", async () => {
-    for (const route of [...GATED_CASE_STUDY_ROUTES, UNKNOWN_CASE_STUDY]) {
-      const page = await fetchPage(route)
-      const signature = assertNotFoundDocument(page)
-      expect(page.status, `${route} must be a 404`).toBe(404)
-      expect(signature.heading, `${route} must serve the branded 404`).toMatch(
-        /introuvable/i
-      )
-    }
-  })
-
-  it("keeps the case-study family out of navigation/footer and lists only published fiches in the sitemap", async () => {
-    const paths = await fetchSitemapPaths()
-    // #156/#156/#157: p1-portfolio publishes three sample Réalisations, so its fiches
-    // are legitimately in the sitemap; every other scenario has none.
-    const expectedFiches = scenario.sitemapPaths
-      .filter((path) => path.startsWith("/realisations/"))
-      .sort()
-    expect(
-      paths.filter((path) => path.startsWith("/realisations/")).sort(),
-      "the sitemap lists exactly the published case-study routes"
-    ).toEqual(expectedFiches)
-
-    // Every published page of the matrix: no header/footer link may point into
-    // the gated family (the page itself never links one either, above).
+  it("carries no ONEE or agrément wording on any page of the scenario", async () => {
     for (const route of scenario.openRoutes) {
       const page = await fetchPage(route)
       expect(page.status, `${route} must be served`).toBe(200)
-      const { header, footer } = assertCanonicalDocument(page)
-      for (const surface of [header, footer]) {
-        expect(
-          hrefsIn(surface).filter((href) => CASE_STUDY_HREF.test(href)),
-          `no case-study link from ${route}`
-        ).toEqual([])
-      }
+      const mainText = textOf(assertCanonicalDocument(page).main)
+      expect(mainText, `${route} leaks gated claim wording`).not.toMatch(
+        /ONEE|agrément|entreprise agréée/i
+      )
     }
   })
+})
 
-  it("exposes unique, honest, indexable metadata and no excluded structured data", async () => {
+describe(`réalisations index — publication states (${scenario.name})`, () => {
+  it.runIf(!STATE_B)(
+    "zero published: the approved « Références sur demande » fallback, no empty grid, no placeholder tile",
+    async () => {
+      const { main } = await fetchOpen()
+      const text = textOf(main)
+
+      expect(text).toContain(REFERENCES_STATEMENT)
+      expect(text).toContain(REFERENCES_BODY)
+
+      const content = sectionsOf(main)[1]
+      expect(content.querySelector('[data-slot="tile-grid"]')).toBeNull()
+      expect(content.querySelectorAll('[data-slot="tile"], article')).toHaveLength(0)
+      expect(
+        main.querySelectorAll(
+          "img, picture, figure, video, [data-slot='tile-grid'], [data-slot='tab-switch']"
+        ),
+        "the fallback renders no cards, photography, grid or tab switch"
+      ).toHaveLength(0)
+
+      // The approved reference-request detail stays in the SpecList fallback.
+      const specs = content.querySelector('[data-slot="spec-list"]')
+      expect(specs, "the fallback renders its approved items").not.toBeNull()
+      for (const label of [
+        "Objet et service",
+        "Lieu et année",
+        "Périmètre",
+        "Pièces du dossier",
+      ]) {
+        expect(textOf(specs as HTMLElement)).toContain(label)
+      }
+      expect(textOf(specs as HTMLElement)).toContain(
+        "contrat ou procès-verbal de réception"
+      )
+
+      const mailtos = hrefsIn(main).filter((href) => href.startsWith("mailto:"))
+      expect(mailtos.length).toBeGreaterThan(0)
+      for (const href of mailtos) {
+        expect(href).toBe(REFERENCES_MAILTO)
+      }
+    }
+  )
+
+  it.runIf(STATE_B)(
+    "from the first published fiche: one typographic/no-photo tile per record, in seam order",
+    async () => {
+      const { main } = await fetchOpen()
+      const tiles = main.querySelectorAll('[data-slot="tile"]')
+      expect(tiles).toHaveLength(PUBLISHED.length)
+      for (const expected of PUBLISHED) {
+        expect(tileFor(main, expected.slug), `${expected.slug} has a tile`).not.toBeNull()
+      }
+
+      expect(
+        tiles.map((tile) => textOf(tile.querySelector("h3 a") as HTMLElement)),
+        "titles follow the seam order (featured first, then newest)"
+      ).toEqual(PUBLISHED.map((realisation) => realisation.title))
+
+      const grid = main.querySelector('[data-slot="tile-grid"]')
+      expect(grid, "the shared TileGrid renders the hairline grid").not.toBeNull()
+      for (const token of [
+        "grid",
+        "grid-cols-1",
+        "sm:grid-cols-2",
+        "lg:grid-cols-3",
+        "gap-px",
+        "bg-line",
+      ]) {
+        expect(hasToken(grid as HTMLElement, token), `grid carries ${token}`).toBe(true)
+      }
+
+      tiles.forEach((tile, index) => {
+        const expected = PUBLISHED[index]
+        expect(tile.getAttribute("data-slot")).toBe("tile")
+        expect(tile.querySelector("h3"), "a tile has a title").not.toBeNull()
+        expect(tile.querySelector('[data-slot="tile-meta"]')).not.toBeNull()
+        const meta = textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)
+        expect(meta).toContain(expected.domaineTitre)
+        expect(meta).toContain(expected.maitreOuvrage)
+        expect(meta).toContain(String(expected.annee))
+
+        const description = tile.querySelector(
+          '[data-slot="tile-description"]'
+        ) as HTMLElement | null
+        expect(description, "a tile has a short description").not.toBeNull()
+        expect(textOf(description as HTMLElement)).toBe(expected.scope)
+        expect(hasToken(description as HTMLElement, "line-clamp-3")).toBe(true)
+
+        const arrow = tile.querySelector('[data-icon="inline-end"]')
+        expect(arrow, "a tile carries its arrow").not.toBeNull()
+        expect(arrow?.getAttribute("aria-hidden")).toBe("true")
+
+        const field = tile.querySelector('[data-slot="tile-media"]')
+        expect(field, "the 3:2 field exists").not.toBeNull()
+        expect(hasToken(field as HTMLElement, "aspect-[3/2]")).toBe(true)
+
+        const images = field?.querySelectorAll("img") ?? []
+        if (expected.media) {
+          expect(images, "a cleared cover renders in the 3:2 field").toHaveLength(1)
+        } else {
+          expect(images, "no cleared cover → no image").toHaveLength(0)
+          expect(
+            field?.querySelector('[data-slot="tile-fallback"]'),
+            "the no-photo state is the navy typographic field"
+          ).not.toBeNull()
+        }
+      })
+
+      // #162 is a later change: no En cours state may render yet.
+      expect(textOf(main)).not.toMatch(/\bEn cours\b/)
+    }
+  )
+
+  it.runIf(STATE_B)(
+    "makes each tile one whole-tile link named by its title with one focus ring",
+    async () => {
+      const { main } = await fetchOpen()
+      const tiles = main.querySelectorAll('[data-slot="tile"]')
+      expect(tiles.length).toBeGreaterThan(0)
+
+      tiles.forEach((tile, index) => {
+        const expected = PUBLISHED[index]
+        const anchors = tile.querySelectorAll("a[href]")
+        expect(anchors, "a tile exposes exactly one link").toHaveLength(1)
+        expect(textOf(anchors[0]), "the link is named by the title").toBe(
+          expected.title
+        )
+        expect(anchors[0].getAttribute("href")).toBe(
+          `${REALISATIONS}/${expected.slug}`
+        )
+        expect(
+          tile.querySelectorAll("a, button, input, select, textarea"),
+          "the whole tile is the one target"
+        ).toHaveLength(1)
+
+        // The anchor's inset overlay makes the whole tile clickable; the
+        // focus ring is drawn once on the article through :has().
+        const anchorTokens = tokensOf(anchors[0])
+        expect(anchorTokens).toContain("after:absolute")
+        expect(anchorTokens).toContain("after:inset-0")
+        expect(anchorTokens).toContain("focus-visible:outline-transparent")
+        const articleTokens = tokensOf(tile)
+        expect(articleTokens).toContain("relative")
+        expect(articleTokens).toContain("has-[a:focus-visible]:outline-2")
+        expect(articleTokens).toContain("has-[a:focus-visible]:outline-offset-2")
+        expect(articleTokens).toContain("has-[a:focus-visible]:outline-ink")
+
+        // No border, no shadow, no lift: the hairline grid is the separation.
+        expect(articleTokens.some((token) => /^border(?:-|$)/u.test(token))).toBe(false)
+        expect(articleTokens.some((token) => /^shadow(?:-|$)/u.test(token))).toBe(false)
+        expect(articleTokens.some((token) => /^hover:.*(?:translate|scale)/u.test(token))).toBe(false)
+      })
+    }
+  )
+
+  it.runIf(STATE_B)(
+    "links only published fiches from the index, never a gated or unpublished route",
+    async () => {
+      const { main } = await fetchOpen()
+      const publishedRoutes = new Set(
+        PUBLISHED.map((realisation) => `${REALISATIONS}/${realisation.slug}`)
+      )
+      const ficheLinks = hrefsIn(main).filter((href) =>
+        /^\/realisations\/.+/.test(href)
+      )
+      expect(new Set(ficheLinks)).toEqual(publishedRoutes)
+
+      const gated = new Set(scenario.gatedRoutes)
+      expect(hrefsIn(main).filter((href) => gated.has(href))).toEqual([])
+    }
+  )
+})
+
+describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
+  it.runIf(TABS.length < 2)(
+    "appears only at two Domaines: no tab switch at zero or one Domaine",
+    async () => {
+      const { main } = await fetchOpen()
+      expect(
+        main.querySelector('nav[aria-label="Filtrer par domaine"]'),
+        "no filter tab at zero or one Domaine"
+      ).toBeNull()
+      expect(main.querySelector('[data-slot="tab-switch"]')).toBeNull()
+      expect(
+        hrefsIn(main).filter((href) => /[?&]domaine=/.test(href))
+      ).toEqual([])
+
+      // `?domaine=` is not a filter while the tab switch does not exist.
+      const slug = PUBLISHED[0]?.domaine ?? "eclairage-public"
+      const queried = await fetchPage(`${REALISATIONS}?domaine=${slug}`)
+      expect(queried.status).toBe(200)
+      const queriedMain = assertCanonicalDocument(queried).main
+      expect(
+        queriedMain.querySelectorAll('[data-slot="tile"]').length,
+        "the query must not filter without tabs"
+      ).toBe(PUBLISHED.length)
+      expect(
+        queriedMain.querySelector('[data-slot="tab-switch"]')
+      ).toBeNull()
+    }
+  )
+
+  it.runIf(TABS.length >= 2)(
+    "renders real server-side links: Tous + each Domaine, one aria-current, ?domaine= filtering",
+    async () => {
+      const { main } = await fetchOpen()
+      const nav = main.querySelector('nav[aria-label="Filtrer par domaine"]')
+      expect(nav, "tabs must render at two Domaines").not.toBeNull()
+      expect(nav!.getAttribute("data-slot")).toBe("tab-switch")
+
+      const links = nav!.querySelectorAll("a[href]")
+      expect(links.map((link) => textOf(link))).toEqual([
+        "Tous",
+        ...TABS.map((slug) => DOMAIN_TITLES[slug]),
+      ])
+      expect(links.map((link) => link.getAttribute("href"))).toEqual([
+        REALISATIONS,
+        ...TABS.map((slug) => `${REALISATIONS}?domaine=${slug}`),
+      ])
+
+      // Exactly the current tab carries aria-current=page; the default is Tous.
+      const current = links.filter(
+        (link) => link.getAttribute("aria-current") === "page"
+      )
+      expect(current).toHaveLength(1)
+      expect(textOf(current[0])).toBe("Tous")
+
+      // The tab set is exactly the Domaines carrying a published Réalisation,
+      // never a published Domaine without one and never a closed one.
+      expect([...TABS].sort()).toEqual(
+        [...new Set(PUBLISHED.map((realisation) => realisation.domaine))].sort()
+      )
+      expect(TABS.length).toBeLessThan(scenario.publishedDomains.length + 1)
+
+      for (const slug of TABS) {
+        const filtered = await fetchPage(`${REALISATIONS}?domaine=${slug}`)
+        expect(filtered.status, `filter ${slug}`).toBe(200)
+        const filteredMain = assertCanonicalDocument(filtered).main
+
+        const filteredNav = filteredMain.querySelector(
+          'nav[aria-label="Filtrer par domaine"]'
+        )
+        expect(filteredNav, "the tab switch survives filtering").not.toBeNull()
+        expect(filteredNav!.querySelectorAll("a[href]")).toHaveLength(
+          TABS.length + 1
+        )
+
+        const currentLinks = filteredNav!.querySelectorAll(
+          'a[aria-current="page"]'
+        )
+        expect(currentLinks).toHaveLength(1)
+        expect(currentLinks[0].getAttribute("href")).toBe(
+          `${REALISATIONS}?domaine=${slug}`
+        )
+
+        const expected = PUBLISHED.filter(
+          (realisation) => realisation.domaine === slug
+        )
+        expect(expected.length).toBeGreaterThan(0)
+        const filteredTiles = filteredMain.querySelectorAll(
+          '[data-slot="tile"]'
+        )
+        expect(filteredTiles).toHaveLength(expected.length)
+        expect(
+          filteredTiles.map((tile) =>
+            textOf(tile.querySelector("h3 a") as HTMLElement)
+          )
+        ).toEqual(expected.map((realisation) => realisation.title))
+      }
+
+      // An unknown domaine is not a filter: the full set renders, Tous is current.
+      const unknown = await fetchPage(`${REALISATIONS}?domaine=inconnu`)
+      expect(unknown.status).toBe(200)
+      const unknownMain = assertCanonicalDocument(unknown).main
+      expect(unknownMain.querySelectorAll('[data-slot="tile"]')).toHaveLength(
+        PUBLISHED.length
+      )
+      expect(
+        textOf(
+          unknownMain.querySelector(
+            'nav[aria-label="Filtrer par domaine"] a[aria-current="page"]'
+          ) as HTMLElement
+        )
+      ).toBe("Tous")
+    }
+  )
+
+  it.runIf(TABS.length >= 2)(
+    "styles the tab switch: 44 px targets, ink underline on aria-current, stacked full width below 640 px",
+    async () => {
+      const page = await fetchPage(REALISATIONS)
+      const canonical = assertCanonicalDocument(page)
+      const css = (await fetchStylesheets(page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
+      const nav = canonical.main.querySelector('[data-slot="tab-switch"]')
+      expect(nav).not.toBeNull()
+
+      const list = nav!.querySelector("ul") as HTMLElement
+      expect(tokensOf(list)).toEqual(
+        expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:flex-wrap"])
+      )
+      for (const link of nav!.querySelectorAll("a")) {
+        const tokens = tokensOf(link)
+        expect(link.getAttribute("data-slot")).not.toBe("button")
+        expect(tokens).toContain("min-h-11")
+        expect(tokens).toContain("min-w-11")
+        expect(tokens).toContain("w-full")
+        expect(tokens).toContain("sm:w-auto")
+        expect(tokens).toContain("border-be-2")
+        expect(tokens).toContain("aria-[current=page]:border-ink")
+        expect(tokens).toContain("aria-[current=page]:text-ink")
+      }
+
+      // Served CSS, not just class names: the base list is a column and each
+      // link fills the width; from 40rem (640 px) the row turns horizontal.
+      expect(declarationsFor(css, "flex-col").join(";")).toMatch(
+        /flex-direction:\s*column/
+      )
+      expect(declarationsFor(css, "w-full").join(";")).toMatch(
+        /width:\s*100%/
+      )
+      const sm = mediaBlockBodies(css, /min-width:\s*40rem/).join("\n")
+      expect(sm).toMatch(/\.sm\\:flex-row\{[^}]*flex-direction:\s*row/)
+      expect(sm).toMatch(/\.sm\\:w-auto\{[^}]*width:\s*auto/)
+
+      // The active ink underline is driven by aria-current in the stylesheet.
+      expect(css).toMatch(
+        /\.aria-\\\[current\\=page\\\]\\:border-ink\[aria-current=page\]\{[^}]*border-color:\s*var\(--color-ink\)/
+      )
+      expect(css).toMatch(
+        /\.aria-\\\[current\\=page\\\]\\:text-ink\[aria-current=page\]\{[^}]*color:\s*var\(--color-ink\)/
+      )
+      // 44 px is 2.75rem: the min-height utility resolves to 11 × 0.25rem.
+      expect(declarationsFor(css, "min-h-11").join(";")).toMatch(
+        /min-height:\s*calc\(var\(--spacing\)\s*\*\s*11\)/
+      )
+    }
+  )
+})
+
+describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
+  it.runIf(PUBLISHED.length > 0)(
+    "renders breadcrumb → header band → meta spec list → three text-with-media bodies for every published fiche",
+    async () => {
+      for (const expected of PUBLISHED) {
+        const page = await fetchPage(`${REALISATIONS}/${expected.slug}`)
+        expect(page.status, `${expected.slug} must be served`).toBe(200)
+        const canonical = assertCanonicalDocument(page)
+        const main = canonical.main
+
+        expect(main.querySelectorAll("h1")).toHaveLength(1)
+        expect(textOf(main.querySelector("h1") as HTMLElement)).toBe(
+          expected.title
+        )
+
+        const breadcrumb = main.querySelector(
+          '[data-slot="breadcrumb"]'
+        ) as HTMLElement | null
+        expect(breadcrumb, "the fiche opens on its breadcrumb").not.toBeNull()
+        const crumbs = breadcrumb!
+          .querySelectorAll("li")
+          .filter((item) => item.getAttribute("aria-hidden") !== "true")
+        expect(crumbs).toHaveLength(3)
+        expect(
+          crumbs[0].querySelector("a")?.getAttribute("href")
+        ).toBe("/")
+        expect(textOf(crumbs[0])).toBe("Accueil")
+        expect(
+          crumbs[1].querySelector("a")?.getAttribute("href")
+        ).toBe("/realisations")
+        expect(textOf(crumbs[1])).toBe("Réalisations")
+        expect(crumbs[2].getAttribute("aria-current")).toBe("page")
+        expect(textOf(crumbs[2])).toBe(expected.title)
+
+        const header = sectionByLabel(main, "fiche-titre")
+        expect(header, "the fiche carries the section-band header").not.toBeNull()
+        const band = header!.querySelector('[data-slot="section-band"]')
+        expect(textOf(band!.querySelector('[data-slot="section-band-eyebrow"]') as HTMLElement)).toBe(
+          expected.domaineTitre
+        )
+        expect(textOf(header!.querySelector("h1") as HTMLElement)).toBe(
+          expected.title
+        )
+
+        // Meta spec list: maître d'ouvrage, lieu, année, domaines.
+        const specs = header!.querySelector('[data-slot="spec-list"]')
+        expect(specs, "the header band carries the meta spec list").not.toBeNull()
+        const specItems = specs!.querySelectorAll('[data-slot="spec-item"]')
+        expect(specItems).toHaveLength(4)
+        expect(
+          specItems.map((item) => textOf(item.querySelector("dt") as HTMLElement))
+        ).toEqual(["Maître d’ouvrage", "Lieu", "Année", "Domaines"])
+        const specText = textOf(specs as HTMLElement)
+        expect(specText).toContain(expected.maitreOuvrage)
+        expect(specText).toContain(expected.lieu)
+        expect(specText).toContain(String(expected.annee))
+        expect(specText).toContain(expected.domaineTitre)
+
+        const bodies = main.querySelectorAll('[data-slot="text-with-media"]')
+        expect(bodies).toHaveLength(3)
+        expect(
+          bodies.map((body) => textOf(body.querySelector("h2") as HTMLElement))
+        ).toEqual([...BODY_LABELS])
+        expect(textOf(bodies[0])).toContain(expected.contexte)
+        expect(textOf(bodies[1])).toContain(expected.solution)
+        expect(textOf(bodies[2])).toContain(expected.resultats)
+        for (const body of bodies) {
+          const heading = body.querySelector("h2") as HTMLElement
+          expect(heading.getAttribute("id")).toBeTruthy()
+          expect(
+            heading.closest("section")?.getAttribute("aria-labelledby")
+          ).toBe(heading.getAttribute("id"))
+        }
+
+        // #162 is later: no En cours status word yet.
+        expect(textOf(main)).not.toMatch(/\bEn cours\b/)
+      }
+    }
+  )
+
+  it.runIf(PUBLISHED.length > 0)(
+    "keeps the fixed order: breadcrumb → header/meta → cover → bodies → gallery → related → closing CTA",
+    async () => {
+      for (const expected of PUBLISHED) {
+        const canonical = assertCanonicalDocument(
+          await fetchPage(`${REALISATIONS}/${expected.slug}`)
+        )
+        const main = canonical.main
+        const related = relatedTo(expected)
+        // The fiche wraps its bands in the page `<article>`, so read every
+        // `<section>` of `<main>` rather than the direct children only.
+        const sections = main.querySelectorAll("section")
+
+        expect(sections[0].getAttribute("aria-labelledby")).toBe("fiche-titre")
+        expect(sections[sections.length - 1].getAttribute("data-tone")).toBe(
+          "accent"
+        )
+
+        expect(orderIn(main, '[data-slot="breadcrumb"]')).toBeLessThan(
+          orderIn(main, "#fiche-titre")
+        )
+        expect(orderIn(main, "#fiche-titre")).toBeLessThan(
+          orderIn(main, '[data-slot="spec-list"]')
+        )
+        if (expected.media) {
+          expect(orderIn(main, '[data-slot="spec-list"]')).toBeLessThan(
+            orderIn(main, '[data-slot="fiche-cover"]')
+          )
+          expect(orderIn(main, '[data-slot="fiche-cover"]')).toBeLessThan(
+            orderIn(main, '[data-slot="text-with-media"]')
+          )
+        } else {
+          expect(main.querySelector('[data-slot="fiche-cover"]')).toBeNull()
+        }
+        expect(
+          orderIn(main, '[data-slot="text-with-media"]')
+        ).toBeLessThan(orderIn(main, "#accueil-contact"))
+
+        if (expected.gallery > 0) {
+          expect(orderIn(main, '[data-slot="text-with-media"]')).toBeLessThan(
+            orderIn(main, '[data-slot="gallery"]')
+          )
+          expect(orderIn(main, '[data-slot="gallery"]')).toBeLessThan(
+            orderIn(main, "#accueil-contact")
+          )
+        } else {
+          expect(main.querySelector('[data-slot="gallery"]')).toBeNull()
+          expect(main.querySelector("#fiche-galerie")).toBeNull()
+        }
+
+        if (related.length > 0) {
+          if (expected.gallery > 0) {
+            expect(orderIn(main, '[data-slot="gallery"]')).toBeLessThan(
+              orderIn(main, "#fiche-liees")
+            )
+          }
+          expect(orderIn(main, "#fiche-liees")).toBeLessThan(
+            orderIn(main, "#accueil-contact")
+          )
+        } else {
+          expect(main.querySelector("#fiche-liees")).toBeNull()
+          expect(main.querySelector('[data-slot="tile-grid"]')).toBeNull()
+        }
+      }
+    }
+  )
+
+  it.runIf(PUBLISHED.length > 0 && PUBLISHED.every((r) => r.gallery === 0))(
+    "omits the gallery band when there is no rights-cleared gallery image",
+    async () => {
+      const first = PUBLISHED[0]
+      const canonical = assertCanonicalDocument(
+        await fetchPage(`${REALISATIONS}/${first.slug}`)
+      )
+      expect(canonical.main.querySelector("#fiche-galerie")).toBeNull()
+      expect(canonical.main.querySelector('[data-slot="gallery"]')).toBeNull()
+    }
+  )
+
+  it.runIf(PUBLISHED.length > 0)(
+    "renders cleared gallery photos only, 2-up at md, with captions, credits and no lightbox",
+    async () => {
+      for (const expected of PUBLISHED.filter((item) => item.gallery > 0)) {
+        const page = await fetchPage(`${REALISATIONS}/${expected.slug}`)
+        const canonical = assertCanonicalDocument(page)
+        const main = canonical.main
+        const gallery = main.querySelector('[data-slot="gallery"]')
+        expect(gallery, "the cleared gallery renders").not.toBeNull()
+        expect(
+          tokensOf(gallery as HTMLElement),
+          "gallery is one-up below 768 px and two-up from md"
+        ).toEqual(
+          expect.arrayContaining(["grid", "grid-cols-1", "md:grid-cols-2"])
+        )
+
+        const figures = gallery!.querySelectorAll("figure")
+        expect(figures).toHaveLength(expected.gallery)
+        for (const figure of figures) {
+          const image = figure.querySelector("img") as HTMLElement | null
+          expect(image, "a gallery item carries an image").not.toBeNull()
+          expect(image!.getAttribute("alt")?.length ?? 0).toBeGreaterThan(0)
+          expect(image!.getAttribute("width")).toBeTruthy()
+          expect(image!.getAttribute("height")).toBeTruthy()
+          expect(
+            figure.querySelector('[data-slot="gallery-caption"]'),
+            "every gallery image has a caption"
+          ).not.toBeNull()
+          expect(
+            textOf(
+              figure.querySelector('[data-slot="gallery-credit"]') as HTMLElement
+            ).length
+          ).toBeGreaterThan(0)
+          expect(
+            image!.closest("a"),
+            "the gallery is not a lightbox link"
+          ).toBeNull()
+        }
+
+        // No lightbox surface exists (and no script-driven modal in <main>).
+        expect(main.querySelectorAll("dialog, [role='dialog']")).toHaveLength(0)
+
+        // 2-up at ≥768 px is a real served-CSS breakpoint rule.
+        const css = (await fetchStylesheets(page))
+          .map((stylesheet) => stylesheet.text)
+          .join("\n")
+        const md = mediaBlockBodies(css, /min-width:\s*48rem/).join("\n")
+        expect(md).toMatch(/\.md\\:grid-cols-2\{[^}]*grid-template-columns:\s*repeat\(2/)
+      }
+    }
+  )
+
+  it.runIf(PUBLISHED.length > 0)(
+    "renders a cleared cover only where the media right is cleared; an uncleared cover stays unseen",
+    async () => {
+      for (const expected of PUBLISHED) {
+        const canonical = assertCanonicalDocument(
+          await fetchPage(`${REALISATIONS}/${expected.slug}`)
+        )
+        const main = canonical.main
+        const cover = main.querySelector('[data-slot="fiche-cover"]')
+        if (expected.media) {
+          expect(cover, "cleared cover renders").not.toBeNull()
+          expect(cover!.querySelectorAll("img")).toHaveLength(1)
+          expect(cover!.querySelector("img")?.getAttribute("alt")).toBeTruthy()
+        } else {
+          expect(cover, "no cleared cover → no cover band").toBeNull()
+        }
+        expect(
+          main.querySelectorAll("img").length,
+          "no image renders except a cleared cover and the cleared gallery"
+        ).toBe((expected.media ? 1 : 0) + expected.gallery)
+      }
+
+      // The media scenario's other fiche carries a pending-right cover id; the
+      // seam must withhold it everywhere (its alt text and src never render).
+      if (scenario.name === "p1-realisations-media") {
+        const pending = assertCanonicalDocument(
+          await fetchPage(
+            `${REALISATIONS}/postes-transformation-kenitra-2023`
+          )
+        )
+        expect(pending.main.querySelectorAll("img")).toHaveLength(0)
+        for (const forbidden of [
+          "chantier-droits-en-attente-test",
+          "Deux postes de transformation installés sur un chantier.",
+        ]) {
+          expect(pending.main.outerHTML).not.toContain(forbidden)
+        }
+      }
+    }
+  )
+
+  it.runIf(PUBLISHED.length > 0 && PUBLISHED.every((r) => !r.media))(
+    "stays text-only without a cleared cover (no placeholder image)",
+    async () => {
+      for (const expected of PUBLISHED) {
+        const canonical = assertCanonicalDocument(
+          await fetchPage(`${REALISATIONS}/${expected.slug}`)
+        )
+        expect(
+          canonical.main.querySelectorAll("img, picture, figure"),
+          "no photograph renders without a cleared right"
+        ).toHaveLength(0)
+        expect(canonical.main.querySelector('[data-slot="fiche-cover"]')).toBeNull()
+      }
+    }
+  )
+
+  it.runIf(PUBLISHED.length > 0)(
+    "shows related fiches only from the published set of the same Domaine, never a placeholder",
+    async () => {
+      for (const expected of PUBLISHED) {
+        const canonical = assertCanonicalDocument(
+          await fetchPage(`${REALISATIONS}/${expected.slug}`)
+        )
+        const main = canonical.main
+        const related = relatedTo(expected)
+        const relatedBand = main.querySelector(
+          'section[aria-labelledby="fiche-liees"]'
+        )
+
+        if (related.length === 0) {
+          expect(relatedBand, "no related band without a match").toBeNull()
+          expect(main.querySelector('[data-slot="tile-grid"]')).toBeNull()
+          continue
+        }
+
+        expect(relatedBand).not.toBeNull()
+        expect(textOf(relatedBand as HTMLElement)).toContain(
+          "Réalisations dans ce domaine"
+        )
+        const tiles = relatedBand!.querySelectorAll('[data-slot="tile"]')
+        expect(tiles).toHaveLength(related.length)
+        expect(
+          tiles.map((tile) =>
+            textOf(tile.querySelector("h3 a") as HTMLElement)
+          )
+        ).toEqual(related.map((item) => item.title))
+        expect(
+          tiles.map(
+            (tile) => tile.querySelector("a[href]")?.getAttribute("href")
+          )
+        ).toEqual(related.map((item) => `${REALISATIONS}/${item.slug}`))
+
+        // Every related link points at a published fiche of this scenario.
+        for (const href of hrefsIn(main).filter((link) =>
+          /^\/realisations\/.+/.test(link)
+        )) {
+          expect(
+            scenario.sitemapPaths.includes(href) ||
+              scenario.openRoutes.includes(href),
+            `${href} must be a published fiche`
+          ).toBe(true)
+        }
+        for (const slug of ALL_PROJECT_SLUGS) {
+          if (!PUBLISHED.some((item) => item.slug === slug)) {
+            expect(
+              hrefsIn(main).includes(`${REALISATIONS}/${slug}`),
+              `unpublished fiche ${slug} must not be linked`
+            ).toBe(false)
+          }
+        }
+      }
+    }
+  )
+
+  it.runIf(PUBLISHED.length > 0)(
+    "serves the branded 404 for every unpublished or unknown fiche",
+    async () => {
+      const unpublished = ALL_PROJECT_SLUGS.filter(
+        (slug) => !PUBLISHED.some((item) => item.slug === slug)
+      )
+      const routes = [
+        ...new Set([
+          ...GATED_CASE_STUDY_ROUTES,
+          UNKNOWN_CASE_STUDY,
+          ...unpublished.map((slug) => `${REALISATIONS}/${slug}`),
+        ]),
+      ]
+      for (const route of routes) {
+        const page = await fetchPage(route)
+        const signature = assertNotFoundDocument(page)
+        expect(page.status, `${route} must be a 404`).toBe(404)
+        expect(signature.heading, `${route} must serve the branded 404`).toMatch(
+          /introuvable/i
+        )
+      }
+    }
+  )
+})
+
+describe(`réalisations — metadata, sitemap and data (${scenario.name})`, () => {
+  it("exposes the decided index metadata, one canonical URL and no excluded structured data", async () => {
     const canonical = await fetchOpen()
     const page = canonical.page
 
     expect(canonical.title).toBe(TITLE)
     expect(canonical.description).toBe(DESCRIPTION)
     expect(page.document.querySelectorAll("title")).toHaveLength(1)
-
-    // SEO §3.4: 120–160 target, hard 100–170; the page is indexable (§9).
     expect(canonical.description.length).toBeGreaterThanOrEqual(120)
     expect(canonical.description.length).toBeLessThanOrEqual(170)
-    expect(
-      isFrench(canonical.title),
-      `title is not French: ${canonical.title}`
-    ).toBe(true)
+    expect(isFrench(canonical.title)).toBe(true)
     expect(isFrench(canonical.description)).toBe(true)
     expect(canonical.title).not.toMatch(/HAY2010 — HAY2010/)
     expect(canonical.description).not.toMatch(GATED_CLAIM)
@@ -553,43 +1110,36 @@ describe(`réalisations page: credentials-led (${scenario.name})`, () => {
         ?.getAttribute("content") ?? ""
     expect(robots.toLowerCase()).not.toContain("noindex")
 
-    // No canonical regression: one absolute apex canonical without a slash.
     const canonicalHref = page.document
       .querySelector('link[rel="canonical"]')
       ?.getAttribute("href")
-    expect(canonicalHref, "the page must declare its canonical URL").toBe(
+    expect(canonicalHref, "the index declares its canonical URL").toBe(
       "https://hay2010.ma/realisations"
     )
 
-    // JSON-LD is #32's; this ticket adds no structured-data type (SEO §9: no
-    // ItemList/CreativeWork/Review until three published projects).
-    // #24 shipped no structured data of its own; #32 adds the site-wide
-    // Organization/WebPage graph. This page must still never publish a
-    // catalogue/creative-work type it cannot evidence.
     const graphs = page.document.querySelectorAll(
       'script[type="application/ld+json"]'
     )
     expect(graphs, "exactly one @graph block").toHaveLength(1)
+    // #158 adds no structured-data type (SEO §9: no ItemList/CreativeWork/
+    // Review without evidenced catalogue data).
     expect(graphs[0].text).not.toMatch(
       /"@type"\s*:\s*"(?:ItemList|CreativeWork|Review|AggregateRating|LocalBusiness|JobPosting|BreadcrumbList)"/
     )
 
-    // Unique against every other published page of the scenario.
     for (const route of scenario.openRoutes) {
       if (route === REALISATIONS) continue
       const other = await fetchPage(route)
       expect(other.status, `${route} must be served`).toBe(200)
-      const otherTitle =
-        other.document.querySelector("title")?.text.trim() ?? ""
+      const otherTitle = other.document.querySelector("title")?.text.trim() ?? ""
       const otherDescription =
         other.document
           .querySelector('meta[name="description"]')
           ?.getAttribute("content")
           ?.trim() ?? ""
-      expect(
-        otherTitle,
-        `title of ${route} collides with Réalisations`
-      ).not.toBe(canonical.title)
+      expect(otherTitle, `title of ${route} collides with Réalisations`).not.toBe(
+        canonical.title
+      )
       expect(
         otherDescription,
         `description of ${route} collides with Réalisations`
@@ -597,233 +1147,71 @@ describe(`réalisations page: credentials-led (${scenario.name})`, () => {
     }
   })
 
-  it("carries no ONEE or agrément wording on any P1 scenario page", async () => {
-    // The certificate gate is closed in every fixture scenario: the gated
-    // claim wording must not leak into any published page of the matrix.
+  it("lists only the published fiches in the sitemap and never links a gated one from the shell", async () => {
+    const paths = await fetchSitemapPaths()
+    const expectedFiches = scenario.sitemapPaths
+      .filter((path) => path.startsWith("/realisations/"))
+      .sort()
+    expect(
+      paths.filter((path) => path.startsWith("/realisations/")).sort(),
+      "the sitemap lists exactly the published fiche routes"
+    ).toEqual(expectedFiches)
+    expect(expectedFiches).toEqual(
+      PUBLISHED.map((item) => `${REALISATIONS}/${item.slug}`).sort()
+    )
+
     for (const route of scenario.openRoutes) {
       const page = await fetchPage(route)
       expect(page.status, `${route} must be served`).toBe(200)
-      const mainText = textOf(assertCanonicalDocument(page).main)
-      expect(mainText, `${route} leaks gated claim wording`).not.toMatch(
-        /ONEE|agrément|entreprise agréée/i
-      )
+      const { header, footer } = assertCanonicalDocument(page)
+      for (const surface of [header, footer]) {
+        expect(
+          hrefsIn(surface).filter((href) => /^\/realisations\/.+/u.test(href)),
+          `no fiche link from the shell of ${route}`
+        ).toEqual([])
+      }
     }
   })
 
-  it("stays free of forms, analytics, consent banners and tracking cookies", async () => {
-    const { page } = await fetchOpen()
-
-    expect(findAnalyticsSignals(page)).toEqual([])
-    expect(findConsentBanners(page)).toEqual([])
-    expect(findTrackingCookies(page.headers)).toEqual([])
-    expect(page.document.querySelectorAll("form")).toHaveLength(0)
-  })
-
-  it("renders no placeholder or coming-soon copy", async () => {
-    const canonical = await fetchOpen()
-    expect(textOf(canonical.main)).not.toMatch(
-      /lorem ipsum|à venir|coming soon|bientôt disponible|placeholder|TODO|en construction/i
-    )
+  it("keeps the case-study family out of the shell navigation/footer in every scenario", async () => {
+    const page = await fetchPage("/")
+    const { header, footer } = assertCanonicalDocument(page)
+    for (const surface of [header, footer]) {
+      expect(
+        hrefsIn(surface).filter((href) => /^\/realisations\/.+/u.test(href))
+      ).toEqual([])
+    }
   })
 })
 
 describe(`réalisations — call to action primitive (${scenario.name})`, () => {
-  it("renders every call to action as an anchor Button with a stroke-matched arrow", async () => {
-    const canonical = await fetchOpen()
-    const main = canonical.main
-    const ctas = main.querySelectorAll("a[href]")
-
-    // The page is anchor-only: every action is a semantic link, and no button
-    // control may appear in a credentials-led, form-free <main>.
-    expect(
-      ctas.length,
-      "the page must keep its calls to action"
-    ).toBeGreaterThan(3)
-    expect(
-      main.querySelectorAll("button"),
-      "zero <button> elements may render inside <main>"
-    ).toHaveLength(0)
+  it("renders its actions as anchor Buttons with the 1.4 px trailing arrow", async () => {
+    const { main } = await fetchOpen()
+    const ctas = main.querySelectorAll("a[data-slot='button']")
+    expect(ctas.length, "the Trame must keep its calls to action").toBeGreaterThan(0)
 
     for (const cta of ctas) {
       const label = textOf(cta)
-      expect(
-        cta.getAttribute("data-slot"),
-        `« ${label} » must be the shared Button primitive`
-      ).toBe("button")
-      expect(label, "a call to action needs a visible label").not.toBe("")
-
-      // §2.6: one vector arrow at the brand 1.4 px stroke, owned by the pill.
+      expect(label.length).toBeGreaterThan(0)
       const arrow = cta.querySelector('svg[data-icon="inline-end"]')
-      expect(
-        arrow,
-        `« ${label} » must carry the trailing vector arrow`
-      ).not.toBeNull()
-      expect(
-        arrow?.getAttribute("stroke-width"),
-        `« ${label} » arrow must match the brand stroke`
-      ).toBe("1.4")
+      expect(arrow, `« ${label} » must carry the trailing vector arrow`).not.toBeNull()
+      expect(arrow?.getAttribute("stroke-width")).toBe("1.4")
+    }
+
+    // The tab switch is typographic: those links never take the Button chrome.
+    for (const tab of main.querySelectorAll('[data-slot="tab-switch"] a')) {
+      expect(tab.getAttribute("data-slot")).not.toBe("button")
     }
   })
 
-  it("picks the brand variant for the hero, text links and the accent band", async () => {
-    const canonical = await fetchOpen()
-    const main = canonical.main
-
-    // Trame order: hero primary and secondary pills, then the intro text link.
-    // ADR-0007 / trame §3 (Buttons): the four variants are primary, secondary,
-    // ghost and link; colour context is the separate `tone`.
-    const hero = main.querySelector("h1")?.closest("section") ?? null
-    expect(hero, "the page must keep its hero band").not.toBeNull()
-    const heroVariants = (hero as HTMLElement)
-      .querySelectorAll('a[data-slot="button"]')
-      .map((cta) => cta.getAttribute("data-variant"))
-    expect(
-      heroVariants,
-      "hero primary, secondary and the intro link, in trame order"
-    ).toEqual(["primary", "secondary", "link"])
-    const heroTones = (hero as HTMLElement)
-      .querySelectorAll('a[data-slot="button"]')
-      .map((cta) => cta.getAttribute("data-tone"))
-    expect(heroTones, "the hero pills keep the default tone").toEqual([
-      "default",
-      "default",
-      "default",
-    ])
-
-    // One row per published domain; each action is the underlined text link.
-    const services = sectionFor(main, "Ce que nous réalisons")
-    for (const row of services.querySelectorAll("li")) {
-      expect(
-        row
-          .querySelector('a[data-slot="button"]')
-          ?.getAttribute("data-variant"),
-        "the domain-row action must be the shared text link"
-      ).toBe("link")
-    }
-
-    // The reference request keeps the decided mailbox and the primary pill.
-    const references = sectionFor(main, "Références")
-    const request = hrefsIn(references).includes(REFERENCES_MAILTO)
-    expect(request, "the references band keeps the decided mailto").toBe(true)
-    const requestCta = references
-      .querySelectorAll("a[href]")
-      .find((anchor) => anchor.getAttribute("href") === REFERENCES_MAILTO)
-    expect(
-      requestCta?.getAttribute("data-variant"),
-      "the reference request is the primary pill"
-    ).toBe("primary")
-
-    // On the orange band the primary pill must take the on-accent tone, which
-    // flips to a white field with ink text on a fine pointer instead of an
-    // orange hover that would melt into the band (ADR-0007 / trame §3).
-    const closing = sectionFor(
-      main,
-      "Un projet d’éclairage public ou d’électrification ?"
-    )
-    const closingCta = closing.querySelector('a[data-slot="button"]')
+  it("puts the on-accent primary pill on the orange closing band", async () => {
+    const { main } = await fetchOpen()
+    const closing = sectionsOf(main)[sectionsOf(main).length - 1]
+    const closingCta = closing.querySelector("a[data-slot='button']")
+    expect(closingCta, "the closing CTA renders").not.toBeNull()
     expect(closingCta?.getAttribute("href")).toBe("/contact")
-    expect(
-      closingCta?.getAttribute("data-variant"),
-      "the orange band needs the primary pill"
-    ).toBe("primary")
-    expect(
-      closingCta?.getAttribute("data-tone"),
-      "the orange band needs the on-accent tone"
-    ).toBe("on-accent")
-  })
-
-  it("compiles the hover contrast and press feedback of every variant it uses", async () => {
-    const page = await fetchPage(REALISATIONS)
-    const canonical = assertCanonicalDocument(page)
-    const css = (await fetchStylesheets(page))
-      .map((stylesheet) => stylesheet.text)
-      .join("\n")
-
-    // Hover is a pointer capability (#57/F4): only the fine-pointer query may
-    // carry the contrast change. Press feedback is motion, so the pills scale
-    // inside the no-preference query and stay still under reduced motion.
-    const fineHover = mediaBlockBodies(
-      css,
-      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
-    ).join("\n")
-    const motionSafe = mediaBlockBodies(
-      css,
-      /\(prefers-reduced-motion:\s*no-preference\)/
-    ).join("\n")
-
-    const hovered = (cta: HTMLElement) =>
-      tokensOf(cta)
-        .flatMap((token) => declarationsFor(fineHover, token, ":hover"))
-        .join(";")
-    const pressedIn = (cta: HTMLElement, source: string) =>
-      tokensOf(cta)
-        .flatMap((token) => declarationsFor(source, token, ":active"))
-        .join(";")
-
-    const hero = canonical.main.querySelector("h1")?.closest("section") ?? null
-    const heroCtas = (hero as HTMLElement).querySelectorAll(
-      'a[data-slot="button"]'
-    )
-    expect(
-      heroCtas,
-      "the hero must render the primary pill, the secondary pill and the intro link"
-    ).toHaveLength(3)
-    const [primaryCta, secondaryCta, introLink] = heroCtas
-
-    // Primary ink pill: orange field, ink label (never white on orange).
-    expect(hovered(primaryCta), "primary pill hover field").toMatch(
-      /background-color:\s*var\(--accent\)/
-    )
-    expect(hovered(primaryCta), "primary pill hover label").toMatch(
-      /color:\s*var\(--accent-foreground\)/
-    )
-
-    // Outline pill: the 1 px border crisps to the foreground colour.
-    expect(hovered(secondaryCta), "outline pill hover border").toMatch(
-      /border-color:\s*var\(--foreground\)/
-    )
-
-    // Inline link: underline at rest, ink rule on a fine pointer.
-    const linkDeclarations = tokensOf(introLink)
-      .flatMap((token) => declarationsFor(css, token))
-      .join(";")
-    expect(linkDeclarations, "text link must be underlined").toMatch(
-      /text-decoration-line:\s*underline/
-    )
-    expect(hovered(introLink), "text link hover rule").toMatch(
-      /text-decoration-color:\s*var\(--foreground\)/
-    )
-
-    // Pills press on the brand scale, inside the motion-safe query.
-    for (const cta of [primaryCta, secondaryCta]) {
-      expect(
-        pressedIn(cta, motionSafe),
-        "pill press must scale, motion-safe"
-      ).toMatch(/\bscale\s*:\s*\.97/)
-    }
-    expect(pressedIn(introLink, css), "text link press").toMatch(
-      /opacity\s*:\s*\.7/
-    )
-
-    // Closing band: ink field flips to a white surface with ink text.
-    const closing = sectionFor(
-      canonical.main,
-      "Un projet d’éclairage public ou d’électrification ?"
-    )
-    const closingCta = closing.querySelector(
-      'a[data-slot="button"]'
-    ) as HTMLElement | null
-    expect(closingCta, "the closing CTA must render").not.toBeNull()
-    expect(hovered(closingCta as HTMLElement), "on-accent hover field").toMatch(
-      /background-color:\s*var\(--card\)/
-    )
-    expect(hovered(closingCta as HTMLElement), "on-accent hover label").toMatch(
-      /color:\s*var\(--card-foreground\)/
-    )
-    expect(
-      pressedIn(closingCta as HTMLElement, motionSafe),
-      "the accent pill presses on the brand scale"
-    ).toMatch(/\bscale\s*:\s*\.97/)
+    expect(closingCta?.getAttribute("data-variant")).toBe("primary")
+    expect(closingCta?.getAttribute("data-tone")).toBe("on-accent")
   })
 })
 
@@ -834,15 +1222,14 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
+    const sections = sectionsOf(canonical.main)
+    const shells = bandShells(sections)
 
-    const sections = canonical.main.querySelectorAll("section")
-    const shells = sectionShells(canonical.main)
-    expect(sections, "the trame keeps its seven bands").toHaveLength(7)
+    expect(sections, "the Trame keeps its three bands").toHaveLength(3)
     expect(shells, "every band renders one inner shell").toHaveLength(
       sections.length
     )
 
-    // The shell is what every band agrees on; the test never lists utilities.
     const common = commonTokens(shells)
     const declarationsOf = (token: string) =>
       declarationsFor(css, token).join(";")
@@ -852,34 +1239,25 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
         declarationsOf(token)
       )
     )
-    expect(
-      container,
-      "every band must be capped by the shared 1440 px page width"
-    ).toBeDefined()
+    expect(container, "every band is capped by the 1440 px page width").toBeDefined()
 
     const gutter = [...common].find((token) =>
       /padding-inline\s*:\s*var\(--spacing-gutter\)/.test(declarationsOf(token))
     )
-    expect(
-      gutter,
-      "every band must use the fluid horizontal gutter"
-    ).toBeDefined()
+    expect(gutter, "every band uses the fluid horizontal gutter").toBeDefined()
 
     const rhythm = [...common].find((token) =>
       /padding-block\s*:\s*var\(--spacing-section\)/.test(declarationsOf(token))
     )
-    expect(
-      rhythm,
-      "every band must use the shared section rhythm"
-    ).toBeDefined()
+    expect(rhythm, "every band uses the shared section rhythm").toBeDefined()
 
     const centered = [...common].find((token) =>
       /margin-inline\s*:\s*auto/.test(declarationsOf(token))
     )
-    expect(centered, "the shell must be centred on the page").toBeDefined()
+    expect(centered, "the shell is centred on the page").toBeDefined()
 
     // Accueil is the reference: the same container and gutter utilities are in
-    // use there, so the two pages align horizontally at every viewport.
+    // use there, so the pages align horizontally at every viewport.
     const homePage = await fetchPage("/")
     const homeMain = assertCanonicalDocument(homePage).main
     const homeShells = homeMain
@@ -889,14 +1267,11 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
       .filter((child): child is HTMLElement => Boolean(child))
     const homeCommon = commonTokens(homeShells)
     for (const token of [container, gutter, centered] as string[]) {
-      expect(
-        homeCommon.has(token),
-        `Accueil must share the « ${token} » shell`
-      ).toBe(true)
+      expect(homeCommon.has(token), `Accueil must share the « ${token} » shell`).toBe(
+        true
+      )
     }
 
-    // Band separators sit on the block axis; a physical rule would break the
-    // rhythm when the writing direction changes.
     for (const token of sections.flatMap((section) => tokensOf(section))) {
       expect(token, "a band must use a logical block-axis rule").not.toMatch(
         /^border-(?:t|b|l|r)(?:-|$)/
@@ -904,38 +1279,24 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
     }
   })
 
-  it("sets body copy from the fluid type scale, never below the 15 px floor", async () => {
+  it("keeps body copy on the fluid type scale, never below the 15 px floor", async () => {
     const page = await fetchPage(REALISATIONS)
     const canonical = assertCanonicalDocument(page)
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
     const variables = cssVariables(css)
+    const prose = bodyCopy(canonical.main)
 
-    const prose = [
-      ...canonical.main
-        .querySelectorAll("p")
-        .filter(
-          (paragraph) => paragraph.getAttribute("aria-hidden") !== "true"
-        ),
-      ...canonical.main.querySelectorAll("dd, dt"),
-    ]
-    expect(prose.length, "the page must keep its prose").toBeGreaterThan(10)
-
+    expect(prose.length, "the page must keep its prose").toBeGreaterThanOrEqual(3)
     for (const element of prose) {
       const sizes = fontSizesOf(element, css, variables)
-      expect(
-        sizes.length,
-        `a <${element.tagName}> must declare its type role`
-      ).toBeGreaterThan(0)
+      expect(sizes.length, "body copy must declare its size role").toBeGreaterThan(0)
       for (const size of sizes) {
+        expect(size, "a body font size must resolve to a length").not.toBeNull()
         expect(
           size,
-          `a <${element.tagName}> font size must resolve to a length`
-        ).not.toBeNull()
-        expect(
-          size,
-          `a <${element.tagName}> renders body copy below the 15 px floor`
+          `${element.tagName} body copy renders below the 15 px floor`
         ).toBeGreaterThanOrEqual(15)
       }
     }
@@ -961,35 +1322,18 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
       const parts = /^clamp\(\s*([^,]+),\s*([^,]+),\s*([^)]+)\)$/.exec(
         value ?? ""
       )
-      expect(
-        parts,
-        `${name} must interpolate instead of stepping`
-      ).not.toBeNull()
-      expect(parts?.[1].trim(), `${name} lower bound must be rem`).toMatch(
-        /rem$/
-      )
-      expect(parts?.[3].trim(), `${name} upper bound must be rem`).toMatch(
-        /rem$/
-      )
+      expect(parts, `${name} must interpolate`).not.toBeNull()
+      expect(parts?.[1].trim(), `${name} lower bound must be rem`).toMatch(/rem$/)
+      expect(parts?.[3].trim(), `${name} upper bound must be rem`).toMatch(/rem$/)
       expect(
         parts?.[2].trim(),
-        `${name} preferred value must mix rem with vw, never a bare vw`
+        `${name} preferred value must mix rem with vw`
       ).toMatch(/rem/)
     }
-
-    // The 15 px body floor is the token's lower bound (§2.3).
-    expect(
-      fontSizePx(variables.get("--text-copy") ?? "", variables)
-    ).toBeGreaterThanOrEqual(15)
   })
 
-  it("table-aligns every numbered index and delivery step", async () => {
-    const page = await fetchPage(REALISATIONS)
-    const canonical = assertCanonicalDocument(page)
-    const css = (await fetchStylesheets(page))
-      .map((stylesheet) => stylesheet.text)
-      .join("\n")
-
+  it("does not bring back the retired decorative section indexes", async () => {
+    const canonical = await fetchOpen()
     const numbers = canonical.main
       .querySelectorAll("[aria-hidden]")
       .filter(
@@ -998,21 +1342,8 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
           /^\d{2}$/.test(textOf(element))
       )
     expect(
-      numbers.length,
-      "the trame numbers its bands, service rows and steps"
-    ).toBeGreaterThanOrEqual(9)
-
-    for (const index of numbers) {
-      const declarations = elementDeclarations(css, index)
-      const numeric = declarations.get("font-variant-numeric")
-      expect(
-        numeric,
-        `the « ${textOf(index)} » numeral must declare a numeric variant`
-      ).toBeDefined()
-      expect(
-        resolveCssVars(css, numeric ?? "", declarations),
-        `the « ${textOf(index)} » numeral must use tabular figures`
-      ).toContain("tabular-nums")
-    }
+      numbers,
+      "#156 replaces the numbered credentials bands with the fixed Trame"
+    ).toHaveLength(0)
   })
 })

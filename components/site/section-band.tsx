@@ -97,7 +97,7 @@ export function SectionBand({
       <Heading
         id={id}
         data-slot="section-band-claim"
-        className={`mbs-4 line-clamp-3 w-full max-w-[20ch] text-balance md:line-clamp-2 ${CLAIM_SIZES[size]} ${colors.claim}`}
+        className={`mbs-4 line-clamp-3 w-full max-w-[20ch] text-balance wrap-anywhere md:line-clamp-2 ${CLAIM_SIZES[size]} ${colors.claim}`}
       >
         {claim}
       </Heading>

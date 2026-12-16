@@ -762,6 +762,27 @@ export default {
       featured: false,
       publishedAt: "2024-03-01",
     },
+    {
+      slug: "eclairage-public-temara-2022",
+      title: "Rénovation de l’éclairage public à Témara",
+      service: "Éclairage public",
+      domains: ["eclairage-public"],
+      location: "Témara",
+      year: 2022,
+      clientName: "Collectivité locale",
+      scope:
+        "Remplacement de 180 luminaires et reprise des armoires de commande.",
+      body: {
+        challenge:
+          "Le réseau d’éclairage de plusieurs quartiers présentait des pannes récurrentes.",
+        solution:
+          "Diagnostic du réseau, remplacement des luminaires et reprise des armoires de commande.",
+        results:
+          "Un réseau homogène et une maintenance simplifiée pour la collectivité.",
+      },
+      featured: false,
+      publishedAt: "2022-09-01",
+    },
   ],
   media: [],
 } satisfies FixtureCorpus

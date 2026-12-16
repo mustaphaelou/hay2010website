@@ -60,12 +60,9 @@ const DOMAIN_TITLES: Readonly<Record<string, string>> = {
   "fourniture-equipements": "Fourniture d’équipements et de matériel",
 }
 
-/** The tile order the p1-portfolio seam serves (featured first, then newest). */
-const TILE_TITLES = [
-  "Rénovation de l’éclairage public",
-  "Deux postes de transformation à Kénitra",
-  "Distribution CFO/CFA d’un bâtiment tertiaire",
-] as const
+/** The tile order this scenario's published seam serves (#157/#158). */
+const TILES = scenario.realisations.published
+const TILE_TITLES = TILES.map((realisation) => realisation.title)
 
 /** The fixed non-hero band count, identical in state A and state B (#156). */
 const FIXED_BAND_COUNT = 5
@@ -990,7 +987,7 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
       }
 
       const tiles = section.querySelectorAll('[data-slot="tile"]')
-      expect(tiles).toHaveLength(3)
+      expect(tiles).toHaveLength(TILE_TITLES.length)
       expect(
         tiles.map((tile) =>
           textOf(tile.querySelector("h3 a, h3") as HTMLElement)
@@ -1019,14 +1016,21 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
         const field = tile.querySelector('[data-slot="tile-media"]')
         expect(field, "the 3:2 field exists").not.toBeNull()
         expect(classTokens(field as HTMLElement)).toContain("aspect-[3/2]")
-        expect(
-          field?.querySelectorAll("img"),
-          "the fixture has no cleared cover → no image"
-        ).toHaveLength(0)
-        expect(
-          field?.querySelector('[data-slot="tile-fallback"]'),
-          "the no-photo state is the navy typographic field"
-        ).not.toBeNull()
+        if (TILES[index].media) {
+          expect(
+            field?.querySelectorAll("img"),
+            "a cleared cover renders in the 3:2 field"
+          ).toHaveLength(1)
+        } else {
+          expect(
+            field?.querySelectorAll("img"),
+            "no cleared cover → no image"
+          ).toHaveLength(0)
+          expect(
+            field?.querySelector('[data-slot="tile-fallback"]'),
+            "the no-photo state is the navy typographic field"
+          ).not.toBeNull()
+        }
 
         expect(tile.querySelector("h3"), "a tile has a title").not.toBeNull()
         expect(
@@ -1108,7 +1112,7 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     if (STATE_B) {
       // Only the Réalisation tiles are articles in state B (#157); no other
       // selected-project or portfolio surface exists on the page.
-      expect(main.querySelectorAll("article")).toHaveLength(3)
+      expect(main.querySelectorAll("article")).toHaveLength(TILE_TITLES.length)
     } else {
       expect(
         main.querySelectorAll("article"),

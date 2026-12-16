@@ -158,6 +158,8 @@ function toMediaRecord(media: {
   id: number | string
   url?: string | null
   alt: string
+  caption?: string | null
+  credit?: string | null
   width?: number | null
   height?: number | null
   sizes?: Record<string, { url?: string | null } | null> | null
@@ -206,6 +208,8 @@ function toMediaRecord(media: {
     // falls back to the original when the upload was smaller than the size.
     srcLarge: normalizeMediaUrl(media.sizes?.hero?.url, serverUrl),
     alt: media.alt,
+    caption: media.caption?.trim() || undefined,
+    credit: media.credit?.trim() || undefined,
     width: media.width ?? undefined,
     height: media.height ?? undefined,
     rights,
