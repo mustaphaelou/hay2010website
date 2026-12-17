@@ -940,8 +940,12 @@ describe(`carrieres — Bloc Trame (#160) (${scenario.name})`, () => {
       )
     }
     if (rows.length > 0) {
+      // #156 / ADR-0007: the shared row ring is a 2 px outline. Tailwind 4
+      // compiles `has-[a:focus-visible]:` to `:has(:is(a:focus-visible))`, so
+      // match the `:has()` condition without pinning its inner `:is()` spelling
+      // (the domaines test reads the same compiled rule the same way).
       expect(css, "the row focus ring compiles").toMatch(
-        /:has\(a:focus-visible\)\{[^}]*outline[^}]*2px/u
+        /:has\([^{]*focus-visible[^{]*\{[^}]*outline-width:\s*2px/u
       )
     }
   })
