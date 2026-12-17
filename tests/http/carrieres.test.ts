@@ -4,8 +4,10 @@ import type { HTMLElement } from "node-html-parser"
 import {
   assertCanonicalDocument,
   assertNotFoundDocument,
+  elementChildren,
   fetchPage,
   fetchStylesheets,
+  mediaBlockBodies,
   textOf,
   type CanonicalDocument,
 } from "./helpers"
@@ -97,20 +99,37 @@ describe(`carrieres (${scenario.name})`, () => {
     expect(page.html).not.toMatch(/entreprise agréée/i)
   })
 
-  it("lists the open roles inline, in the decided order", async () => {
+  it("lists the open roles inline, in the decided order, as the shared numbered row list", async () => {
     const { page, main } = await fetchCareers()
     const mainText = textOf(main)
-    const cards = main
-      .querySelectorAll("article h3")
-      .map((heading) => textOf(heading))
+    const openings = scenario.careers.openings
 
-    expect(
-      cards,
-      "opening cards must equal the expected open roles, in order"
-    ).toEqual(scenario.careers.openings.map((opening) => opening.title))
+    // #156 "Supporting primitives": the openings are the shared numbered row
+    // list (RowList), never cards.
+    const list = main.querySelector('[data-slot="row-list"]')
+    let rows: HTMLElement[] = []
+    if (openings.length === 0) {
+      expect(list, "no opening means no row list").toBeNull()
+    } else {
+      expect(list, "the openings render as the shared row list").not.toBeNull()
+      rows = elementChildren(list as HTMLElement).filter(
+        (row) => row.tagName === "LI"
+      )
+      expect(rows, "one row per open role").toHaveLength(openings.length)
+      expect(
+        rows.map((row) => textOf(row.querySelector("h3") as HTMLElement)),
+        "opening rows must equal the expected open roles, in order"
+      ).toEqual(openings.map((opening) => opening.title))
+      rows.forEach((row, index) => {
+        expect(
+          textOf(row.querySelector('[data-slot="row-index"]') as HTMLElement),
+          "every opening row carries its number"
+        ).toBe(String(index + 1).padStart(2, "0"))
+      })
+    }
 
-    for (const opening of scenario.careers.openings) {
-      expect(mainText, `card title ${opening.title}`).toContain(opening.title)
+    for (const opening of openings) {
+      expect(mainText, `row title ${opening.title}`).toContain(opening.title)
       expect(mainText, `contract type of ${opening.title}`).toContain(
         opening.contractType
       )
@@ -130,25 +149,24 @@ describe(`carrieres (${scenario.name})`, () => {
       )
     }
 
-    // No detail route exists: no card may link into `/carrieres/…`.
+    // No detail route exists: no row may link into `/carrieres/…`.
     const detailLinks = internalHrefs(page).filter((href) =>
       href.startsWith("/carrieres/")
     )
     expect(detailLinks, "no link may point at a job detail route").toEqual([])
 
-    // An opening card carries an application/question CTA for the current gate.
-    if (scenario.careers.openings.length > 0) {
+    // An opening row carries an application/question CTA for the current gate.
+    if (openings.length > 0) {
       const expectedMailto = scenario.careers.mailboxLive
         ? 'a[href^="mailto:recrutement@hay2010.ma"]'
         : 'a[href="mailto:contact@hay2010.ma"]'
-      const cardArticles = main.querySelectorAll("ul li article")
-      expect(cardArticles, "each open role renders one card").toHaveLength(
-        scenario.careers.openings.length
+      expect(rows, "each open role renders one row").toHaveLength(
+        openings.length
       )
-      for (const card of cardArticles) {
+      for (const row of rows) {
         expect(
-          card.querySelector(expectedMailto),
-          "every card must carry the CTA of the current gate state"
+          row.querySelector(expectedMailto),
+          "every row must carry the CTA of the current gate state"
         ).not.toBeNull()
       }
     }
@@ -161,11 +179,19 @@ describe(`carrieres (${scenario.name})`, () => {
     if (scenario.careers.openings.length === 0) {
       expect(mainText).toContain(CAREERS_EMPTY_STATE)
       expect(
-        main.querySelectorAll("article h3"),
-        "the empty state must not render a card"
+        main.querySelector('[data-slot="row-list"]'),
+        "the empty state must not render a row"
+      ).toBeNull()
+      expect(
+        main.querySelectorAll('[data-slot="opening-row"]'),
+        "the empty state must not render an opening row"
       ).toHaveLength(0)
     } else {
       expect(mainText).not.toContain(CAREERS_EMPTY_STATE)
+      expect(
+        main.querySelectorAll('[data-slot="opening-row"]'),
+        "each opening is one shared row"
+      ).toHaveLength(scenario.careers.openings.length)
     }
   })
 
@@ -546,8 +572,9 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     const { main } = canonical
 
     if (scenario.careers.mailboxLive) {
+      // ADR-0007 / trame §3 (Buttons): the shared pill is the primary variant.
       const pill = main.querySelector(
-        'a[data-slot="button"][data-variant="default"]'
+        'a[data-slot="button"][data-variant="primary"]'
       )
       expect(
         pill,
@@ -603,7 +630,7 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     } else {
       // Strict F-113 gating: no primary application pill while the gate is shut.
       expect(
-        main.querySelectorAll('[data-slot="button"][data-variant="default"]'),
+        main.querySelectorAll('[data-slot="button"][data-variant="primary"]'),
         "no primary CTA may render before F-113 opens"
       ).toHaveLength(0)
       expect(textOf(main)).not.toContain(CAREERS_LIVE_CTA)
@@ -660,7 +687,9 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
         `the action link "${label}" must use the brand ease-out curve`
       ).toMatch(/^cubic-bezier\(\s*0?\.23\s*,\s*1\s*,\s*0?\.32\s*,\s*1\s*\)$/u)
 
-      if (link.getAttribute("data-variant") !== "default") {
+      // ADR-0007 / trame §3 (Buttons): primary and link are the two variants
+      // a Carrières action may use.
+      if (link.getAttribute("data-variant") !== "primary") {
         expect(
           link.getAttribute("data-variant"),
           `the action link "${label}" must use the shared link variant`
@@ -669,52 +698,40 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     }
   })
 
-  it("aligns the page on the shared fluid container, gutters and section rhythm", async () => {
+  it("lays every band on the shared band surface: 1440 container, gutter and section rhythm", async () => {
     const { canonical, css } = await fetchCareersDocument()
     const { main } = canonical
-    const shell = main.querySelector("article")
     expect(
-      shell,
+      main.querySelector("article"),
       "the Carrières document must open on its page article"
     ).not.toBeNull()
 
-    const maxWidths = declaredValues(shell as HTMLElement, css, "max-width")
-    expect(
-      maxWidths.some((value) => /var\(--container-page\)/u.test(value)),
-      "the page must cap on the shared --container-page width"
-    ).toBe(true)
+    const bands = main.querySelectorAll('[data-slot="band"]')
+    expect(bands.length, "the page must keep its bands").toBeGreaterThan(0)
 
-    const paddingsInline = declaredValues(
-      shell as HTMLElement,
-      css,
-      "padding-inline"
-    )
-    expect(
-      paddingsInline.some((value) => /var\(--spacing-gutter\)/u.test(value)),
-      "the page must take the fluid --spacing-gutter"
-    ).toBe(true)
-
-    const paddingsBlock = declaredValues(
-      shell as HTMLElement,
-      css,
-      "padding-block"
-    )
-    expect(
-      paddingsBlock.some((value) => /var\(--spacing-section\)/u.test(value)),
-      "the page must take the --spacing-section vertical rhythm"
-    ).toBe(true)
-
-    const sections = main.querySelectorAll("section")
-    expect(sections.length, "the page must keep its sections").toBeGreaterThan(
-      0
-    )
-    for (const section of sections) {
+    // #156 "Surface" / trame §4: the band surface is shared. Every band takes
+    // the 1440 px page, the fluid gutter and the section rhythm from the one
+    // Band primitive; the old page-level article shell is gone.
+    for (const band of bands) {
+      const shell = [...band.querySelectorAll("*")].find((element) => {
+        const maxWidths = declaredValues(element, css, "max-width")
+        const paddingsInline = declaredValues(element, css, "padding-inline")
+        const paddingsBlock = declaredValues(element, css, "padding-block")
+        return (
+          maxWidths.some((value) => /var\(--container-page\)/u.test(value)) &&
+          paddingsInline.some((value) =>
+            /var\(--spacing-gutter\)/u.test(value)
+          ) &&
+          paddingsBlock.some((value) => /var\(--spacing-section\)/u.test(value))
+        )
+      })
+      const claim = band.querySelector('[data-slot="section-band-claim"]')
       expect(
-        declaredValues(section, css, "margin-block-start").some((value) =>
-          /var\(--spacing-section\)/u.test(value)
-        ),
-        "every section must take its vertical rhythm from --spacing-section"
-      ).toBe(true)
+        shell,
+        `the band « ${
+          claim ? textOf(claim) : "sans titre"
+        } » must use the shared band shell`
+      ).toBeDefined()
     }
   })
 
@@ -722,7 +739,13 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     const { canonical, css } = await fetchCareersDocument()
     const { main } = canonical
 
-    const prose = ownTextElements(main, "p")
+    // ADR-0007 / trame §1/#156: the section-band eyebrow is the uppercase
+    // --text-label token (10.5 px), a label — not body copy — so it is not
+    // subject to the 15 px floor.
+    const prose = ownTextElements(main, "p").filter(
+      (paragraph) =>
+        paragraph.getAttribute("data-slot") !== "section-band-eyebrow"
+    )
     expect(prose.length, "the page must render its body prose").toBeGreaterThan(
       0
     )
@@ -782,5 +805,169 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
       declaredValues(section as HTMLElement, css, "border-top-width"),
       "hairlines must use logical, writing-mode-aware properties"
     ).toEqual([])
+  })
+})
+
+describe(`carrieres — Bloc Trame (#160) (${scenario.name})`, () => {
+  it("opens on one shared section header band inside the page article", async () => {
+    const { canonical } = await fetchCareersDocument()
+    const article = canonical.main.querySelector("article")
+    expect(
+      article,
+      "the Carrières document must open on its page article"
+    ).not.toBeNull()
+
+    const first = elementChildren(article as HTMLElement)[0]
+    expect(
+      first.getAttribute("data-slot"),
+      "the header band is the first content of the page article"
+    ).toBe("band")
+    expect(first.getAttribute("data-tone")).toBe("surface")
+
+    // #156 "Fixed sequences": every template opens with one section header
+    // band — eyebrow, one claim, one proof line, at most one action.
+    const bands = first.querySelectorAll('[data-slot="section-band"]')
+    expect(bands, "the opener is one section header band").toHaveLength(1)
+    const band = bands[0]
+
+    const eyebrow = band.querySelector('[data-slot="section-band-eyebrow"]')
+    expect(eyebrow, "the band needs its eyebrow").not.toBeNull()
+    expect(textOf(eyebrow as HTMLElement)).toBe("Carrières")
+
+    const claims = band.querySelectorAll('[data-slot="section-band-claim"]')
+    expect(claims, "one claim per band").toHaveLength(1)
+    expect(claims[0].tagName).toBe("H1")
+    expect(textOf(claims[0])).toBe("Carrières")
+    expect(claims[0].getAttribute("id")).toBe("carrieres-titre")
+    expect(first.getAttribute("aria-labelledby")).toBe("carrieres-titre")
+
+    const proof = band.querySelector('[data-slot="section-band-proof"]')
+    expect(proof, "the header band carries its one proof line").not.toBeNull()
+    expect(textOf(proof as HTMLElement)).toContain(
+      "Les métiers de l’éclairage public"
+    )
+
+    expect(
+      band.querySelectorAll('[data-slot="section-band-action"]').length,
+      "at most one call to action"
+    ).toBeLessThanOrEqual(1)
+
+    // #156 "Section header alignment": start-aligned, never the centred hero.
+    expect(classNamesOf(band)).toContain("items-start")
+    expect(classNamesOf(band)).not.toContain("items-center")
+
+    // The claim can break an unbreakable word: no horizontal overflow at 390.
+    expect(classNamesOf(claims[0])).toContain("wrap-anywhere")
+  })
+
+  it("renders the openings band on paper with one section-band header and no detail link", async () => {
+    const { canonical } = await fetchCareersDocument()
+    const { main } = canonical
+    const list = main.querySelector('[data-slot="row-list"]')
+    if (!list) return
+
+    const section = list.closest('[data-slot="band"]')
+    expect(section, "the row list sits on a shared band").not.toBeNull()
+    expect(section?.getAttribute("data-tone")).toBe("paper")
+
+    const claim = section?.querySelector('[data-slot="section-band-claim"]')
+    expect(claim?.tagName).toBe("H2")
+    expect(textOf(claim as HTMLElement)).toBe("Offres d’emploi")
+    expect(section?.getAttribute("aria-labelledby")).toBe(
+      claim?.getAttribute("id")
+    )
+
+    // Openings have no detail route: the shared row list stays a list, not a
+    // card grid, and nothing links to /carrieres/<slug>.
+    expect(list.tagName).toBe("OL")
+    expect(list.querySelectorAll('[data-slot="domain-row"]')).toHaveLength(0)
+  })
+
+  it("caps every section-band claim at three lines below 48rem and two from 48rem", async () => {
+    const { canonical, css } = await fetchCareersDocument()
+    const claims = canonical.main.querySelectorAll(
+      '[data-slot="section-band-claim"]'
+    )
+    expect(claims.length).toBeGreaterThanOrEqual(2)
+
+    const responsive = mediaBlockBodies(css, /min-width:\s*48rem/u).join("\n")
+    expect(
+      responsive,
+      "the two-line clamp sits in the 48rem media query"
+    ).toContain("line-clamp-2")
+
+    for (const claim of claims) {
+      expect(classNamesOf(claim)).toContain("line-clamp-3")
+      expect(classNamesOf(claim)).toContain("md:line-clamp-2")
+      expect(
+        declaredValues(claim, css, "-webkit-line-clamp"),
+        "the claim element carries the served three-line clamp"
+      ).toContain("3")
+      expect(
+        declaredValues(claim, css, "-webkit-line-clamp"),
+        "the claim element carries the served two-line clamp"
+      ).toContain("2")
+      expect(
+        declaredValues(claim, css, "display"),
+        "the clamp needs its -webkit-box display"
+      ).toContain("-webkit-box")
+    }
+  })
+
+  it("keeps the shared focus ring on every control and draws the row ring", async () => {
+    const { canonical, css } = await fetchCareersDocument()
+    const { main } = canonical
+
+    // ADR-0007 / trame §3: one 2 px ring at a 2 px offset, in currentColor.
+    expect(css, "the site focus ring is the brand 2 px ring").toMatch(
+      /:focus-visible\{[^}]*outline:\s*2px solid\b/u
+    )
+    expect(css).toMatch(/:focus-visible\{[^}]*outline-offset:\s*2px/u)
+
+    const controls = main.querySelectorAll("a[href], button")
+    expect(controls.length).toBeGreaterThan(0)
+    for (const control of controls) {
+      expect(control.getAttribute("data-slot")).toBe("button")
+    }
+
+    // #156 focus: an opening row draws the ring around the row when its
+    // focusable action takes focus (`has(a:focus-visible)`).
+    const rows = main.querySelectorAll('[data-slot="opening-row"]')
+    for (const row of rows) {
+      expect(classNamesOf(row)).toContain("has-[a:focus-visible]:outline-2")
+      expect(classNamesOf(row)).toContain(
+        "has-[a:focus-visible]:outline-offset-2"
+      )
+    }
+    if (rows.length > 0) {
+      // #156 / ADR-0007: the shared row ring is a 2 px outline. Tailwind 4
+      // compiles `has-[a:focus-visible]:` to `:has(:is(a:focus-visible))`, so
+      // match the `:has()` condition without pinning its inner `:is()` spelling
+      // (the domaines test reads the same compiled rule the same way).
+      expect(css, "the row focus ring compiles").toMatch(
+        /:has\([^{]*focus-visible[^{]*\{[^}]*outline-width:\s*2px/u
+      )
+    }
+  })
+
+  it("offers no Postuler control while the F-113 gate is closed", async () => {
+    const { canonical } = await fetchCareersDocument()
+    const { main } = canonical
+    const postuler = [...main.querySelectorAll("a, button")].filter((control) =>
+      /\bpostuler\b/iu.test(textOf(control))
+    )
+
+    if (scenario.careers.mailboxLive) {
+      expect(
+        postuler.length,
+        "the live gate offers the approved application action"
+      ).toBeGreaterThan(0)
+    } else {
+      expect(
+        postuler,
+        "no Postuler button may render while the F-113 gate is closed"
+      ).toHaveLength(0)
+      expect(textOf(main)).not.toMatch(/\bpostuler\b/iu)
+    }
   })
 })

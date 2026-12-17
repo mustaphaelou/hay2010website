@@ -628,7 +628,7 @@ async function keyboardPass(browser) {
 // ---------------------------------------------------------------------------
 
 async function motionPass(browser) {
-  log("reduced-motion pass (hero cascade, press scale, domain arrow, control)")
+  log("reduced-motion pass (static hero, press scale, domain arrow, control)")
   const motion = {}
 
   const readMotion = async (reducedMotion) => {
@@ -642,9 +642,11 @@ async function motionPass(browser) {
       await waitForFonts(page)
 
       const data = await page.evaluate(() => {
-        const copy = document.querySelector(".accueil-hero-copy")
+        const copy = document.querySelector('[data-slot="hero-copy"]')
         const lines = copy ? [...copy.children] : []
-        const image = document.querySelector(".accueil-hero-media img")
+        const image = document.querySelector(
+          '[data-slot="hero-media"] img, [data-slot="hero-stage"] img'
+        )
         const describe = (element) => {
           const style = getComputedStyle(element)
           const rect = element.getBoundingClientRect()
@@ -692,7 +694,9 @@ async function motionPass(browser) {
 
       // Press feedback: hold `:active` with CDP so the pointer never clicks
       // through and navigates away mid-measurement.
-      const pressSelector = '[data-variant="on-accent"]'
+      // ADR-0007 / trame §3: the orange band's CTA is the primary variant in
+      // its on-accent tone.
+      const pressSelector = '[data-variant="primary"][data-tone="on-accent"]'
       let press = null
       try {
         press = await withForcedPseudoState(
@@ -768,58 +772,33 @@ async function motionPass(browser) {
     `matchMedia must follow the emulated preference, got reduce=${reduced.reduceMatches} no-preference=${normal.reduceMatches}`
   )
 
-  // #61 moved the rise from the copy block to its children: every line is its
-  // own animation, visible immediately and clickable under reduce.
-  const reducedLines =
-    reduced.lines.length > 0 &&
-    reduced.lines.every(
+  // #156 "Motion and hover" supersedes #61: the hero is a single static band.
+  // It must have no entrance animation and no image zoom in either motion
+  // preference, while the copy stays visible and clickable from the first frame.
+  const heroIsStatic = (data) =>
+    data.heroCopyAnimations === 0 &&
+    data.lines.length > 0 &&
+    data.lines.every(
       (line) =>
         line.animationName === "none" &&
         line.animations === 0 &&
         Number(line.opacity) >= 0.99
-    )
-  const reducedImage =
-    !reduced.image ||
-    (reduced.image.animationName === "none" && reduced.image.animations === 0)
-  const reducedCta =
-    Boolean(reduced.cta) &&
-    reduced.cta.pointerEvents !== "none" &&
-    reduced.cta.clickable === true
-  expectThat(
-    reduced.heroCopyAnimationName === "none" &&
-      reducedLines &&
-      reducedImage &&
-      reducedCta,
-    "reduced-motion-disables-hero",
-    `reduced motion must neutralise every hero line/image and keep the copy clickable, got ${JSON.stringify(reduced)}`
-  )
+    ) &&
+    (!data.image ||
+      (data.image.animationName === "none" && data.image.animations === 0)) &&
+    Boolean(data.cta) &&
+    data.cta.pointerEvents !== "none" &&
+    data.cta.clickable === true
 
-  const lineDelays = normal.lines.map(
-    (line) => timesMs(line.animationDelay)[0] ?? 0
-  )
-  const lineDurations = normal.lines.map(
-    (line) => timesMs(line.animationDuration)[0] ?? 0
-  )
-  const rising =
-    normal.lines.length >= 4 &&
-    normal.lines.every(
-      (line) => /accueil-rise/u.test(line.animationName) && line.animations >= 1
-    )
-  const staggered =
-    lineDelays.length >= 4 &&
-    lineDelays[0] <= 1 &&
-    lineDelays
-      .slice(1, 4)
-      .every((delay, index) => Math.abs(delay - (index + 1) * 50) <= 2)
-  const heroBudget = Math.max(
-    ...lineDelays.map((delay, index) => delay + lineDurations[index])
-  )
-  const normalImage =
-    !normal.image || /accueil-ken-burns/u.test(normal.image.animationName)
   expectThat(
-    rising && staggered && heroBudget <= 700 && normalImage,
-    "no-preference-keeps-motion",
-    `the no-preference control must keep the staggered hero rise inside the 700 ms budget (otherwise the reduce assertion is vacuous), got ${JSON.stringify({ rising, staggered, heroBudget, normalImage, lines: normal.lines })}`
+    heroIsStatic(reduced),
+    "reduced-motion-disables-hero",
+    `the static hero must stay visible and clickable under reduced motion, got ${JSON.stringify(reduced)}`
+  )
+  expectThat(
+    heroIsStatic(normal),
+    "no-preference-keeps-hero-static",
+    `the #156 single static hero must have no entrance animation or image zoom under no-preference, got ${JSON.stringify(normal)}`
   )
 
   const pressNeutralised =
@@ -1024,7 +1003,9 @@ async function ctaContrastPass(browser, publishedRoutes) {
 
   const readCta = () => {
     const elements = [
-      ...document.querySelectorAll('[data-variant="on-accent"]'),
+      ...document.querySelectorAll(
+        '[data-variant="primary"][data-tone="on-accent"]'
+      ),
     ]
     const element = elements.find((candidate) => {
       const rect = candidate.getBoundingClientRect()
@@ -1088,13 +1069,15 @@ async function ctaContrastPass(browser, publishedRoutes) {
           route,
           key: "missing-pill",
           detail:
-            'no visible [data-variant="on-accent"] pill on the accent band',
+            'no visible [data-variant="primary"][data-tone="on-accent"] pill on the accent band',
         })
         byRoute[route] = { rest }
         continue
       }
 
-      const locator = page.locator('[data-variant="on-accent"]').first()
+      const locator = page
+        .locator('[data-variant="primary"][data-tone="on-accent"]')
+        .first()
       await locator.hover()
       await page.waitForTimeout(400)
       const hover = await page.evaluate(readCta)
@@ -1152,7 +1135,9 @@ async function arrowMotionPass(browser) {
   log("trailing arrow pass (2 px / 150 ms on fine pointer, still under reduce)")
 
   const readArrow = () => {
-    const button = document.querySelector('[data-variant="on-accent"]')
+    const button = document.querySelector(
+      '[data-variant="primary"][data-tone="on-accent"]'
+    )
     const arrow = button?.querySelector('[data-icon="inline-end"]')
     if (!button || !arrow) return { found: false }
     const arrowStyle = getComputedStyle(arrow)
@@ -1186,7 +1171,10 @@ async function arrowMotionPass(browser) {
       await waitForFonts(page)
       const rest = await page.evaluate(readArrow)
       if (!rest.found) return { rest, hover: null }
-      await page.locator('[data-variant="on-accent"]').first().hover()
+      await page
+        .locator('[data-variant="primary"][data-tone="on-accent"]')
+        .first()
+        .hover()
       await page.waitForTimeout(400)
       const hover = await page.evaluate(readArrow)
       await page.mouse.move(0, 0)
@@ -2146,7 +2134,9 @@ async function gutterCohesionPass(browser, publishedRoutes) {
 // ---------------------------------------------------------------------------
 
 async function notFoundRecoveryPass(browser) {
-  log("404 recovery pass (44 px anchors with trailing arrows, no buttons)")
+  log(
+    "404 recovery pass (RowList rows: whole-row links, 44 px rows, arrows, no buttons)"
+  )
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     reducedMotion: "reduce",
@@ -2166,20 +2156,42 @@ async function notFoundRecoveryPass(browser) {
       const main = document.querySelector("main")
       const nav = main?.querySelector('nav[aria-label="Retour aux rubriques"]')
       const links = [...(nav?.querySelectorAll("a[href]") ?? [])]
+      const rows = [
+        ...(nav?.querySelectorAll('[data-slot="domain-row"]') ?? []),
+      ]
       return {
         mainFound: Boolean(main),
         mainButtons: main ? main.querySelectorAll("button").length : null,
         navFound: Boolean(nav),
+        rowCount: rows.length,
         links: links.map((link) => {
-          const rect = link.getBoundingClientRect()
+          // #156: the recovery list is the shared RowList. A row is one
+          // whole-row link: the title anchor stretches its ::after over the
+          // row, so the row — not the 25 px inline text box — is the target.
+          const row =
+            link.closest('[data-slot="domain-row"]') ?? link.closest("li")
+          const rect = (row ?? link).getBoundingClientRect()
+          const heading = row?.querySelector("h2, h3")
+          const hit = row
+            ? document.elementFromPoint(
+                rect.right - 4,
+                rect.top + rect.height / 2
+              )
+            : null
           return {
             tag: link.tagName.toLowerCase(),
             href: link.getAttribute("href"),
             text: (link.textContent ?? "").trim().replace(/\s+/gu, " "),
-            height: Number(rect.height.toFixed(1)),
-            width: Number(rect.width.toFixed(1)),
+            rowHeight: Number(rect.height.toFixed(1)),
+            rowWidth: Number(rect.width.toFixed(1)),
+            linkCount: row ? row.querySelectorAll("a[href]").length : null,
+            headingText: (heading?.textContent ?? "")
+              .trim()
+              .replace(/\s+/gu, " "),
+            farRightHitsLink:
+              Boolean(link) && (hit === link || Boolean(link.contains(hit))),
             trailingArrow: Boolean(
-              link.querySelector('[data-icon="inline-end"]')
+              (row ?? link).querySelector('[data-icon="inline-end"]')
             ),
           }
         }),
@@ -2211,11 +2223,28 @@ async function notFoundRecoveryPass(browser) {
         'no recovery links found in main nav[aria-label="Retour aux rubriques"]',
     })
   }
+  if (measured.page?.rowCount !== measured.page?.links.length) {
+    findings.push({
+      key: "rows",
+      detail: `${measured.page?.rowCount} RowList rows for ${measured.page?.links.length} recovery links`,
+    })
+  }
   for (const link of measured.page?.links ?? []) {
     const problems = []
     if (link.tag !== "a") problems.push(`<${link.tag}> is not an anchor`)
-    if (link.height < 43.5) {
-      problems.push(`rendered height ${link.height}px < 44px`)
+    if (link.rowHeight < 43.5) {
+      problems.push(`rendered row height ${link.rowHeight}px < 44px`)
+    }
+    if (link.linkCount !== 1) {
+      problems.push(`${link.linkCount} links in the row, expected one`)
+    }
+    if (link.text !== link.headingText) {
+      problems.push(
+        `link name « ${link.text} » != row title « ${link.headingText} »`
+      )
+    }
+    if (!link.farRightHitsLink) {
+      problems.push("the far-right point of the row is not the link")
     }
     if (!link.trailingArrow) {
       problems.push("no data-icon=inline-end trailing arrow")
@@ -2231,7 +2260,7 @@ async function notFoundRecoveryPass(browser) {
   }
 
   record(
-    "404 recovery links are 44 px anchors with trailing arrows and no buttons",
+    "404 recovery rows are 44 px whole-row links with trailing arrows and no buttons",
     findings
   )
   results.a11y.notFound = measured
@@ -2256,63 +2285,78 @@ const CLS_INIT_SCRIPT = () => {
   }).observe({ type: "layout-shift", buffered: true })
 }
 
+const CLS_WIDTHS = [390, 1280, 1440]
+
 async function stabilityPass(browser, publishedRoutes) {
   log(
-    "CLS pass (PerformanceObserver on every published route) + same-origin requests"
+    "CLS pass (PerformanceObserver at 390/1280/1440 on every published route) + same-origin requests"
   )
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-  })
   const cls = {}
   const network = {}
   const failures = []
   const externalFailures = []
   const failedRequests = []
 
-  try {
-    for (const route of publishedRoutes) {
-      const page = await context.newPage()
-      /** @type {string[]} */
-      const requested = []
-      /** @type {string[]} */
-      const failed = []
-      page.on("request", (request) => requested.push(request.url()))
-      page.on("requestfailed", (request) =>
-        failed.push(`${request.url()} (${request.failure()?.errorText ?? "?"})`)
-      )
-      await page.addInitScript(CLS_INIT_SCRIPT)
-      try {
-        await page.goto(`${baseUrl}${route}`, { waitUntil: "load" })
-        await waitForFonts(page)
-        // Cover late font/image shifts beyond the 500 ms input window.
-        await page.waitForTimeout(2_500)
-        const measured = await page.evaluate(() => ({
-          cls: Number(window.__cls.toFixed(4)),
-          shifts: window.__shifts,
-        }))
-        cls[route] = measured
-        if (measured.cls >= 0.1) {
-          failures.push({ route, cls: measured.cls, shifts: measured.shifts })
-        }
-        const external = requested.filter(
-          (url) => !url.startsWith(baseUrl) && !url.startsWith("data:")
+  for (const width of CLS_WIDTHS) {
+    const context = await browser.newContext({
+      viewport: { width, height: width < 768 ? 844 : 900 },
+    })
+    cls[width] = {}
+    try {
+      for (const route of publishedRoutes) {
+        const page = await context.newPage()
+        /** @type {string[]} */
+        const requested = []
+        /** @type {string[]} */
+        const failed = []
+        page.on("request", (request) => requested.push(request.url()))
+        page.on("requestfailed", (request) =>
+          failed.push(`${request.url()} (${request.failure()?.errorText ?? "?"})`)
         )
-        network[route] = {
-          requests: requested.length,
-          external,
-          failed,
+        await page.addInitScript(CLS_INIT_SCRIPT)
+        try {
+          await page.goto(`${baseUrl}${route}`, { waitUntil: "load" })
+          await waitForFonts(page)
+          // Cover late font/image shifts beyond the 500 ms input window.
+          await page.waitForTimeout(2_500)
+          const measured = await page.evaluate(() => ({
+            cls: Number(window.__cls.toFixed(4)),
+            shifts: window.__shifts,
+          }))
+          cls[width][route] = measured
+          if (measured.cls >= 0.1) {
+            failures.push({
+              width,
+              route,
+              cls: measured.cls,
+              shifts: measured.shifts,
+            })
+          }
+          if (width === 390) {
+            const external = requested.filter(
+              (url) => !url.startsWith(baseUrl) && !url.startsWith("data:")
+            )
+            network[route] = {
+              requests: requested.length,
+              external,
+              failed,
+            }
+            externalFailures.push(...external.map((url) => ({ route, url })))
+            failedRequests.push(...failed.map((url) => ({ route, url })))
+          }
+        } finally {
+          await page.close()
         }
-        externalFailures.push(...external.map((url) => ({ route, url })))
-        failedRequests.push(...failed.map((url) => ({ route, url })))
-      } finally {
-        await page.close()
       }
+    } finally {
+      await context.close()
     }
-  } finally {
-    await context.close()
   }
 
-  record("CLS under 0.1 on every published route", failures)
+  record(
+    "CLS under 0.1 at 390/1280/1440 px on every published route",
+    failures
+  )
   record("no third-party request on any published route", externalFailures)
   record("no failed request on any published route", failedRequests)
   results.a11y.cls = cls
@@ -2320,15 +2364,15 @@ async function stabilityPass(browser, publishedRoutes) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Breakpoints 360 / 768 / 1024 / 1440
+// 5. Breakpoints 360 / 390 / 768 / 1024 / 1280 / 1440
 // ---------------------------------------------------------------------------
 
-const BREAKPOINT_WIDTHS = [360, 768, 1024, 1440]
+const BREAKPOINT_WIDTHS = [360, 390, 768, 1024, 1280, 1440]
 const SCREENSHOT_ROUTES = ["/", "/realisations"]
 
 async function breakpointsPass(browser, publishedRoutes) {
   log(
-    "breakpoint pass (360/768/1024/1440: no horizontal overflow, screenshots)"
+    "breakpoint pass (360/390/768/1024/1280/1440: no horizontal overflow, screenshots)"
   )
   const overflow = {}
   const failures = []
@@ -2380,13 +2424,80 @@ async function breakpointsPass(browser, publishedRoutes) {
     }
   }
 
-  record("no horizontal overflow at 360/768/1024/1440 px", failures)
+  record("no horizontal overflow at 360/390/768/1024/1280/1440 px", failures)
   results.a11y.breakpoints = {
     widths: BREAKPOINT_WIDTHS,
     screenshotRoutes: SCREENSHOT_ROUTES,
     overflow,
     findings: failures,
   }
+}
+
+// ---------------------------------------------------------------------------
+// 5b. Claim line caps — trame §4 (two lines at 1440, three at 390)
+// ---------------------------------------------------------------------------
+
+const CLAIM_VIEWPORTS = [
+  { width: 390, maxLines: 3 },
+  { width: 1440, maxLines: 2 },
+]
+
+async function claimCapPass(browser, publishedRoutes) {
+  log(
+    "claim cap pass (3 lines at 390, 2 lines at 1440: every section-band claim and the homepage h1)"
+  )
+  const measured = {}
+  const failures = []
+
+  for (const { width, maxLines } of CLAIM_VIEWPORTS) {
+    const context = await browser.newContext({
+      viewport: { width, height: width < 768 ? 844 : 900 },
+      reducedMotion: "reduce",
+    })
+    try {
+      for (const route of publishedRoutes) {
+        const page = await context.newPage()
+        try {
+          await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" })
+          await waitForFonts(page)
+          const claims = await page.evaluate(
+            (selector) =>
+              [...document.querySelectorAll(selector)].map((element) => {
+                const style = getComputedStyle(element)
+                const lineHeight = Number.parseFloat(style.lineHeight)
+                const blockSize = element.getBoundingClientRect().height
+                return {
+                  text: (element.textContent ?? "")
+                    .trim()
+                    .replace(/\s+/gu, " ")
+                    .slice(0, 96),
+                  lines:
+                    lineHeight > 0 ? Math.round(blockSize / lineHeight) : 0,
+                  lineHeight: Number(lineHeight.toFixed(2)),
+                  lineClamp: style.webkitLineClamp,
+                }
+              }),
+            route === "/"
+              ? '[data-slot="section-band-claim"], main h1'
+              : '[data-slot="section-band-claim"]'
+          )
+          measured[`${route}@${width}`] = claims
+          for (const claim of claims) {
+            if (claim.lines > maxLines) {
+              failures.push({ route, width, maxLines, ...claim })
+            }
+          }
+        } finally {
+          await page.close()
+        }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+
+  record("claims cap at 2 lines (1440) and 3 lines (390)", failures)
+  results.a11y.claimCaps = measured
 }
 
 // ---------------------------------------------------------------------------
@@ -2530,6 +2641,7 @@ try {
   await notFoundRecoveryPass(browser)
   await stabilityPass(browser, publishedRoutes)
   await breakpointsPass(browser, publishedRoutes)
+  await claimCapPass(browser, publishedRoutes)
   await axePass(browser, publishedRoutes)
 
   results.pass = checks.every((check) => check.findings.length === 0)

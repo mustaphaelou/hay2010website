@@ -224,6 +224,142 @@ describe("Payload schema (#30)", () => {
     }
   })
 
+  /*
+   * `projectStatus` — the one content-model change of #156/#162. These static
+   * guards read the committed collection and migration files: no served
+   * document proves the select default/index, the SQL columns of both the
+   * collection table and its drafts version table, or the generated types.
+   */
+  it("declares projectStatus as a required indexed select defaulting to livre, with the optional year-only expectedCompletion", () => {
+    const collection = read("collections/Projects.ts")
+    const statusField = /name:\s*"projectStatus",[\s\S]*?\n    \},/.exec(
+      collection
+    )?.[0]
+    expect(
+      statusField,
+      "collections/Projects.ts must declare the projectStatus select"
+    ).toBeTruthy()
+    expect(statusField).toContain('type: "select"')
+    expect(statusField).toMatch(/\brequired:\s*true/)
+    expect(statusField).toMatch(/\bdefaultValue:\s*"livre"/)
+    expect(statusField).toMatch(/\bindex:\s*true/)
+    expect(statusField).toContain('label: "Statut"')
+    expect(statusField).toMatch(/value:\s*"livre"/)
+    expect(statusField).toMatch(/value:\s*"en-cours"/)
+    expect(statusField).toMatch(/label:\s*"Livré"/)
+    expect(statusField).toMatch(/label:\s*"En cours"/)
+
+    const expectedField = /name:\s*"expectedCompletion",[\s\S]*?\n    \},/.exec(
+      collection
+    )?.[0]
+    expect(
+      expectedField,
+      "collections/Projects.ts must declare the expectedCompletion number"
+    ).toBeTruthy()
+    expect(expectedField).toContain('type: "number"')
+    expect(expectedField).toContain('label: "Livraison prévue"')
+    expect(expectedField).toContain("Uniquement une échéance contractuelle attestée")
+    expect(expectedField, "expectedCompletion is optional").not.toMatch(
+      /\brequired:\s*true/
+    )
+    expect(
+      expectedField,
+      "the year shape is validated by the pure helper"
+    ).toContain("isValidExpectedCompletionYear")
+
+    // The anonymous-card admin note now names the engagement documents an
+    // en-cours record needs; a PV de réception cannot exist before delivery.
+    const evidence = /name:\s*"evidenceReference",[\s\S]*?\n    \},/.exec(
+      collection
+    )?.[0]
+    expect(evidence).toBeTruthy()
+    expect(evidence).toMatch(/bon de commande/i)
+    expect(evidence).toMatch(/ordre de service/i)
+    expect(evidence).toMatch(/contrat/i)
+  })
+
+  it("ships a migration adding project_status DEFAULT 'livre' NOT NULL and expected_completion to projects and its drafts table", () => {
+    const migrationsDir = path.join(ROOT, "migrations")
+    const migrationFiles = readdirSync(migrationsDir).filter((file) =>
+      file.endsWith(".ts")
+    )
+    const sql = migrationFiles
+      .map((file) => read(path.join("migrations", file)))
+      .join("\n")
+
+    // The two enums Payload generates for the select and its version column.
+    expect(sql).toContain(
+      `CREATE TYPE "public"."enum_projects_project_status" AS ENUM('livre', 'en-cours');`
+    )
+    expect(sql).toContain(
+      `CREATE TYPE "public"."enum__projects_v_version_project_status" AS ENUM('livre', 'en-cours');`
+    )
+
+    // The live table: existing rows take the default 'livre', never null.
+    expect(sql).toMatch(
+      /ALTER TABLE "projects" ADD COLUMN "project_status" "enum_projects_project_status" DEFAULT 'livre' NOT NULL;/
+    )
+    expect(sql).toMatch(
+      /ALTER TABLE "projects" ADD COLUMN "expected_completion" numeric;/
+    )
+    expect(sql).toContain(
+      `CREATE INDEX "projects_project_status_idx" ON "projects" USING btree ("project_status");`
+    )
+
+    // The drafts version table mirrors both fields (`version_*` columns).
+    expect(sql).toMatch(
+      /ALTER TABLE "_projects_v" ADD COLUMN "version_project_status" "enum__projects_v_version_project_status" DEFAULT 'livre' NOT NULL;/
+    )
+    expect(sql).toMatch(
+      /ALTER TABLE "_projects_v" ADD COLUMN "version_expected_completion" numeric;/
+    )
+    expect(sql).toContain(
+      `CREATE INDEX "_projects_v_version_version_project_status_idx" ON "_projects_v" USING btree ("version_project_status");`
+    )
+
+    // The new migration is registered, and its down reverses every change.
+    const index = read("migrations/index.ts")
+    const projectStatusMigration = migrationFiles.find(
+      (file) => file !== "index.ts" && read(path.join("migrations", file)).includes("enum_projects_project_status")
+    )
+    expect(
+      projectStatusMigration,
+      "a dedicated migration must add project_status"
+    ).toBeTruthy()
+    const name = projectStatusMigration!.replace(/\.ts$/u, "")
+    expect(index, "migrations/index.ts must import the new migration").toContain(
+      name
+    )
+    const migrationSql = read(path.join("migrations", projectStatusMigration!))
+    const down = migrationSql.slice(migrationSql.indexOf("export async function down"))
+    expect(down).toContain('DROP TYPE "public"."enum_projects_project_status"')
+    expect(down).toContain(
+      'DROP TYPE "public"."enum__projects_v_version_project_status"'
+    )
+    expect(down).toContain('DROP COLUMN "project_status"')
+    expect(down).toContain('DROP COLUMN "version_project_status"')
+    expect(down).toContain('DROP COLUMN "expected_completion"')
+    expect(down).toContain('DROP COLUMN "version_expected_completion"')
+    expect(down).toMatch(/DROP INDEX "projects_project_status_idx"/)
+    expect(down).toMatch(
+      /DROP INDEX "_projects_v_version_version_project_status_idx"/
+    )
+  })
+
+  it("regenerates payload-types.ts with projectStatus and expectedCompletion on Project and ProjectsSelect", () => {
+    const types = read("payload-types.ts")
+    expect(types).toMatch(/export interface Project \{[\s\S]*?projectStatus: 'livre' \| 'en-cours';/)
+    expect(types).toMatch(
+      /export interface Project \{[\s\S]*?expectedCompletion\?: number \| null;/
+    )
+    expect(types).toMatch(
+      /export interface ProjectsSelect<T extends boolean = true> \{[\s\S]*?projectStatus\?: T;/
+    )
+    expect(types).toMatch(
+      /export interface ProjectsSelect<T extends boolean = true> \{[\s\S]*?expectedCompletion\?: T;/
+    )
+  })
+
   it("seeds from the imported corpus modules, never from JSON or invented copy", () => {
     const seed = read("scripts/seed.ts")
     expect(seed, "the seed must import the shared corpus module").toMatch(
@@ -364,7 +500,8 @@ describe("Logo client admin form (#72)", () => {
     expect(scss).toMatch(/height:\s*2\.5rem/u)
     expect(scss).toMatch(/max-width:\s*140px/u)
     expect(scss).toMatch(/object-fit:\s*contain/u)
-    expect(scss).toMatch(/filter:\s*brightness\(0\)\s*invert\(1\)/u)
+    expect(scss).toMatch(/filter:\s*brightness\(0\)/u)
+    expect(scss).not.toMatch(/invert\(1\)/u)
     expect(scss).toMatch(/opacity:\s*0\.7/u)
     expect(scss).toContain(".hay-logo-preview__mark--hover")
     // The reference token string stays documented in the source.
@@ -385,7 +522,6 @@ describe("Logo client admin form (#72)", () => {
       "object-contain",
       "opacity-70",
       "brightness-0",
-      "invert",
     ]) {
       expect(mark, `ClientLogoMark must keep ${token}`).toContain(token)
     }
@@ -398,7 +534,7 @@ describe("Logo client admin form (#72)", () => {
     for (const constraint of [
       "max-width: 140px",
       "object-fit: contain",
-      "brightness(0) invert(1)",
+      "brightness(0)",
       "0.7",
       "2rem",
       "2.5rem",
@@ -407,6 +543,10 @@ describe("Logo client admin form (#72)", () => {
         constraint
       )
     }
+    // #156: the paper band no longer inverts the mark to white.
+    expect(mark).not.toMatch(/\binvert\b/u)
+    expect(scss).not.toContain("brightness(0) invert(1)")
+    expect(scss).not.toMatch(/\binvert\(1\)/u)
 
     // The mirrored rules are only real if the preview renders them: the two
     // <img> marks (default and hover) carry the class names.

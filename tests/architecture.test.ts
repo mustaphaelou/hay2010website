@@ -13,6 +13,7 @@ import os from "node:os"
 import path from "node:path"
 
 import * as yaml from "js-yaml"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import siteFixture from "../content/fixtures/site"
@@ -817,7 +818,9 @@ describe("documentation integrity (#46/#55)", () => {
     "Domaine d'activité",
     "Prestation",
     "Trame",
+    "Bloc",
     "Réalisation",
+    "Chantier en cours",
     "Qualification",
     "Référence client",
     "Partenaire",
@@ -1980,20 +1983,15 @@ describe("build-vs-runtime seam (#80)", () => {
 describe("conditioned-element architecture (#97)", () => {
   const MODULE = path.join("lib", "content", "conditioned.ts")
   const DOMAINE_PAGE = path.join("components", "domaines", "domaine-page.tsx")
-  const REALISATIONS_PAGE = path.join(
-    "components",
-    "realisations",
-    "realisations-page.tsx"
-  )
   const PROJECT_INDEX = path.join(
     "components",
     "realisations",
     "project-index.tsx"
   )
-  const QUALIFICATIONS_SECTION = path.join(
+  const PROJECT_FICHE = path.join(
     "components",
     "realisations",
-    "qualifications-section.tsx"
+    "project-fiche.tsx"
   )
   const CMS_PROVIDER = path.join("lib", "content", "providers", "cms.ts")
   const FIXTURE_CORPUS = path.join("content", "fixtures", "site.ts")
@@ -2115,22 +2113,21 @@ describe("conditioned-element architecture (#97)", () => {
     const realisationsRoute = read(REALISATIONS_ROUTE)
     expect(
       realisationsRoute,
-      "the Réalisations route must select the qualifications values"
-    ).toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']rubrique["']/)
+      "the single Réalisations index renderer must receive the page (#158)"
+    ).toMatch(/<ProjectIndex\b/)
     expect(
       realisationsRoute,
-      "the institutional page must receive the selected values"
-    ).toMatch(/<RealisationsPage\b[^>]*\bqualifications=\{qualifications\}/)
+      "the retired institutional renderer must not come back (#156/#158)"
+    ).not.toMatch(/<RealisationsPage\b/)
     expect(
       realisationsRoute,
-      "the portfolio index must receive the selected values"
-    ).toMatch(/<ProjectIndex\b[^>]*\bqualifications=\{qualifications\}/)
+      "the #156 index Trame has no conditioned qualifications band (#158)"
+    ).not.toMatch(/eligibleForPage\(\s*\{\s*kind:\s*["']rubrique["']/)
 
     for (const file of [
       DOMAINE_PAGE,
-      REALISATIONS_PAGE,
       PROJECT_INDEX,
-      QUALIFICATIONS_SECTION,
+      PROJECT_FICHE,
     ]) {
       expect(
         code(file),
@@ -2161,48 +2158,52 @@ describe("conditioned-element architecture (#97)", () => {
     ).not.toMatch(/ApprovedClaims|claims/)
   })
 
-  it("renders the qualifications section outside every block case, in both variants", () => {
-    const realisations = read(REALISATIONS_PAGE)
+  it("retires the institutional Réalisations renderer and its qualifications band (#156/#158)", () => {
+    // #156 fixes the Réalisations index Trame at header band → completed grid
+    // (or the approved fallback) → closing CTA. #158 deletes the retired
+    // institutional renderer, its qualifications band, its Trame helpers and
+    // the old ProjectCard; the index is the one composition.
+    for (const file of [
+      "realisations-page.tsx",
+      "qualifications-section.tsx",
+      "trame.tsx",
+      "project-card.tsx",
+    ]) {
+      expect(
+        existsSync(path.join("components", "realisations", file)),
+        `${file} is deleted (#156/#158)`
+      ).toBe(false)
+    }
 
-    expect(
-      bracedBody(realisations, "switch (block.kind)"),
-      "no content block may decide whether the qualifications section exists"
-    ).not.toMatch(/qualifications/i)
-    expect(
-      realisations,
-      "the institutional page must import the section from its own module"
-    ).toMatch(
-      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
+    const offenders = allSourceFiles().filter((file) =>
+      /\b(?:RealisationsPage|RealisationsQualifications|ProjectCard)\b/.test(
+        code(file)
+      )
     )
     expect(
-      realisations,
-      "the institutional page must render the section outside the switch"
-    ).toMatch(/<RealisationsQualifications\b/)
-    expect(
-      realisations,
-      "the page module is not the section's home (no page-to-page component)"
-    ).not.toMatch(/export function RealisationsQualifications\b/)
+      offenders,
+      "no source file may reach for the retired institutional renderer or card"
+    ).toEqual([])
 
-    const section = read(QUALIFICATIONS_SECTION)
+    const index = read(PROJECT_INDEX)
     expect(
-      section,
-      "the qualifications section must have exactly one module"
-    ).toMatch(/export function RealisationsQualifications\b/)
+      index,
+      "the #156 index is a fixed Trame, not a content-block switch"
+    ).not.toMatch(/switch\s*\(\s*block\.kind\s*\)/)
+    expect(
+      index,
+      "the index composes the shared Bloc primitives, not its own card"
+    ).toMatch(/from\s+["']@\/components\/site\/tile["']/)
+    expect(index).toMatch(/<TabSwitch\b/)
+    expect(index).toMatch(/<SpecList\b/)
 
-    const portfolio = read(PROJECT_INDEX)
+    const fiche = read(PROJECT_FICHE)
     expect(
-      portfolio,
-      "the portfolio index must import the section from its own module"
-    ).toMatch(
-      /import\s*\{\s*RealisationsQualifications\s*\}\s*from\s*["']@\/components\/realisations\/qualifications-section["']/
-    )
-    expect(portfolio).toMatch(/<RealisationsQualifications\b/)
-    expect(
-      portfolio,
-      "the portfolio index must not reach into the institutional page module"
-    ).not.toMatch(
-      /from\s+["']@\/components\/realisations\/realisations-page["']/
-    )
+      fiche,
+      "the fiche body renders as text_with_media Blocs (#156)"
+    ).toMatch(/<TextWithMedia\b/)
+    expect(fiche).toMatch(/<SpecList\b/)
+    expect(fiche).toMatch(/<TileGrid\b/)
   })
 
   it("retires the qualifications marker block everywhere", () => {
@@ -2237,8 +2238,8 @@ describe("conditioned-element architecture (#97)", () => {
       "the block union must lose the marker kind"
     ).not.toMatch(/QualificationsBlock/)
     expect(
-      read(REALISATIONS_PAGE),
-      "the renderer must lose the marker case"
+      read(PROJECT_INDEX),
+      "the single index renderer must lose the marker case"
     ).not.toMatch(/case\s+["']qualifications["']/)
   })
 
@@ -5902,5 +5903,164 @@ describe("registry retention (#126)", () => {
       retentionViolations(workflow, packageDelete).join("\n"),
       "a package-level delete must fail the guard"
     ).toMatch(/never the package/i)
+  })
+})
+
+/**
+ * Shared Button API (#135, trame §3).
+ *
+ * The served pages cannot show which variant or size values still exist in the
+ * component's API — a page only exercises the ones it uses. This guard reads
+ * the cva config and closes both unions: four variants (primary, secondary,
+ * ghost, link) and two sizes (md, sm), with the colour context living on the
+ * separate `tone` prop. A deleted value cannot quietly come back.
+ */
+describe("shared Button API (#135, trame §3)", () => {
+  const BUTTON_FILE = path.join(ROOT, "components", "ui", "button.tsx")
+
+  function propertyName(name: ts.PropertyName): string {
+    return ts.isIdentifier(name) || ts.isStringLiteral(name)
+      ? name.text
+      : name.getText()
+  }
+
+  function objectProperty(
+    object: ts.ObjectLiteralExpression,
+    name: string
+  ): ts.ObjectLiteralExpression | null {
+    const property = object.properties.find(
+      (candidate): candidate is ts.PropertyAssignment =>
+        ts.isPropertyAssignment(candidate) &&
+        propertyName(candidate.name) === name
+    )
+    return property && ts.isObjectLiteralExpression(property.initializer)
+      ? property.initializer
+      : null
+  }
+
+  function keysOf(object: ts.ObjectLiteralExpression): string[] {
+    return object.properties
+      .filter(ts.isPropertyAssignment)
+      .map((property) => propertyName(property.name))
+      .sort()
+  }
+
+  function buttonConfig(): ts.ObjectLiteralExpression | null {
+    const sourceFile = ts.createSourceFile(
+      "button.tsx",
+      readFileSync(BUTTON_FILE, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX
+    )
+    let found: ts.ObjectLiteralExpression | null = null
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "buttonVariants" &&
+        node.initializer &&
+        ts.isCallExpression(node.initializer) &&
+        ts.isObjectLiteralExpression(node.initializer.arguments[1])
+      ) {
+        found = node.initializer.arguments[1]
+      }
+      ts.forEachChild(node, visit)
+    }
+    ts.forEachChild(sourceFile, visit)
+    return found
+  }
+
+  it("offers exactly four variants and two sizes", () => {
+    const config = buttonConfig()
+    expect(config, "components/ui/button.tsx keeps a cva config").not.toBeNull()
+    const variants = objectProperty(config!, "variants")
+    expect(variants, "the cva config keeps its variants block").not.toBeNull()
+    const variant = objectProperty(variants!, "variant")
+    const size = objectProperty(variants!, "size")
+    expect(variant, "the Button has a variant dimension").not.toBeNull()
+    expect(size, "the Button has a size dimension").not.toBeNull()
+    expect(
+      keysOf(variant!),
+      "trame §3: the Button variant union is closed at four"
+    ).toEqual(["ghost", "link", "primary", "secondary"])
+    expect(
+      keysOf(size!),
+      "trame §3: the Button size union is closed at md and sm"
+    ).toEqual(["md", "sm"])
+  })
+})
+
+describe("homepage Bloc Trame architecture (#156/#157)", () => {
+  const read = (file: string): string =>
+    readFileSync(path.join(ROOT, file), "utf8")
+
+  it("retires the portfolio switch, its reader, the losing renderer and the marquee", () => {
+    for (const file of [
+      "lib/site/homepage-variant.ts",
+      "components/home/portfolio-home-page.tsx",
+      "components/ui/marquee.tsx",
+    ]) {
+      expect(existsSync(path.join(ROOT, file)), `${file} is deleted`).toBe(
+        false
+      )
+    }
+
+    const offenders = allSourceFiles().filter((file) =>
+      /PORTFOLIO_HOMEPAGE|isPortfolioHomepageEnabled|homepage-variant|portfolio-home-page|data-marquee-track|animate-marquee|components\/ui\/marquee/.test(
+        read(file)
+      )
+    )
+    expect(
+      offenders,
+      "no source file may reference the retired portfolio switch or marquee"
+    ).toEqual([])
+  })
+
+  it("keeps one homepage renderer and the shared Trame primitives", () => {
+    const page = read("app/(frontend)/page.tsx")
+    expect(page, "the homepage is rendered by HomePage").toContain(
+      "from \"@/components/home/home-page\""
+    )
+    expect(page).not.toMatch(/PortfolioHomePage|portfolioHomePage/)
+
+    for (const file of [
+      "components/site/band.tsx",
+      "components/site/tile.tsx",
+      "components/site/spec-list.tsx",
+      "components/site/info-card-group.tsx",
+      "components/site/row-list.tsx",
+      "components/site/section-band.tsx",
+    ]) {
+      expect(existsSync(path.join(ROOT, file)), `${file} exists`).toBe(true)
+    }
+
+    // #156/#158: the one index renderer is ProjectIndex; the institutional
+    // renderer and the portfolio switch are retired.
+    const realisations = read("app/(frontend)/realisations/page.tsx")
+    expect(realisations).toContain("ProjectIndex")
+    expect(realisations).not.toMatch(
+      /RealisationsPage|isPortfolioHomepageEnabled/
+    )
+    expect(realisations, "server-side ?domaine= is the only filter").toMatch(
+      /searchParams/
+    )
+  })
+
+  it("keeps the content-block inventory unchanged: the nine Blocs add no block kind", () => {
+    expect([...CONTENT_BLOCK_KINDS]).toEqual([
+      "hero",
+      "intro",
+      "presentation",
+      "prestations",
+      "methods",
+      "domaines",
+      "reperes",
+      "engagements",
+      "credentials",
+      "contact-cta",
+      "sections",
+      "steps",
+    ])
   })
 })

@@ -1,50 +1,115 @@
-import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import Image from "next/image"
 import Link from "next/link"
 
-import { Button } from "@/components/ui/button"
-import type { CaseStudyDocument, MediaRecord } from "@/lib/content/types"
+import { HomeContactCta } from "@/components/home/home-sections"
+import { ProjectTile } from "@/components/realisations/project-tile"
+import { Band } from "@/components/site/band"
+import { SectionBand } from "@/components/site/section-band"
+import { SpecList } from "@/components/site/spec-list"
+import { TextWithMedia } from "@/components/site/text-with-media"
+import { TileGrid } from "@/components/site/tile"
+import type {
+  CaseStudyDocument,
+  ContactCtaBlock,
+  DomainDocument,
+  MediaRecord,
+} from "@/lib/content/types"
+import {
+  isOngoingCaseStudy,
+  selectProjectBodySections,
+  type ResolvedCaseStudyGalleryImage,
+} from "@/lib/site/projects"
 
-const SHELL = "mx-auto max-w-page px-gutter"
+/** Display label and anchor id of each fiche body section (#156). */
+const BODY_SECTIONS = {
+  challenge: { label: "Contexte", id: "fiche-contexte" },
+  solution: { label: "Solution", id: "fiche-solution" },
+  results: { label: "Résultats", id: "fiche-resultats" },
+} as const
 
-/** The three body sections of a fiche, in the decided order. */
-const BODY_SECTIONS = [
-  ["challenge", "Contexte"],
-  ["solution", "Solution"],
-  ["results", "Résultats"],
-] as const
+const RELATED_TITLE = "Réalisations dans ce domaine"
+
+/** The fiche has no page document: its closing CTA is the approved fixed copy. */
+const FICHE_CONTACT_CTA: ContactCtaBlock = {
+  kind: "contact-cta",
+  title: "Un projet similaire\u00a0? Parlons-en.",
+  body: "Décrivez-nous votre besoin\u00a0: nous répondons sur le périmètre, la méthode et les délais.",
+  link: { label: "Nous contacter", href: "/contact" },
+}
 
 /**
- * One Réalisation fiche (portfolio prototype).
+ * One Réalisation fiche on the Bloc Trame (#156/#158), also serving an
+ * ongoing Chantier en cours (#162).
  *
- * The page is read top-to-bottom: breadcrumb, title block with the approved
- * facts, the cleared cover when one exists, the three body sections, the
- * gallery, then the contact CTA. Media is optional everywhere: without a
- * cleared cover the fiche is typographic, and without a gallery the section is
- * omitted rather than filled with an empty frame.
+ * The fixed code-owned order: breadcrumb → header band with the meta spec list
+ * → the cleared cover (absent without a cleared right) → Contexte / Solution /
+ * Résultats as `text_with_media` → the cleared gallery (omitted when empty) →
+ * related published fiches of the same Domaine → closing call to action. The
+ * fiche never renders an image the media seam did not clear and never shows a
+ * placeholder for an absent band.
+ *
+ * An ongoing record adds `Statut` → « En cours » to the header metadata, labels
+ * its start year `Année de démarrage`, and never renders a Résultats body even
+ * when the record carries result text. No progress figure or date is invented.
  */
 export function ProjectFiche({
   project,
   cover,
   gallery,
-  domainTitles,
+  domains,
+  related,
+  relatedCovers,
 }: {
   readonly project: CaseStudyDocument
+  /** The rights-cleared cover, or `null` (typographic fiche). */
   readonly cover: MediaRecord | null
-  readonly gallery: readonly MediaRecord[]
-  /** Domain slug → CDC title, for the tags (only published domains). */
-  readonly domainTitles: Readonly<Record<string, string>>
+  /** Rights-cleared gallery images, with their caption and credit. */
+  readonly gallery: readonly ResolvedCaseStudyGalleryImage[]
+  /** The published Domaines d'activité, for the metadata labels. */
+  readonly domains: readonly DomainDocument[]
+  /** Other published fiches of the same Domaine, at most three. */
+  readonly related: readonly CaseStudyDocument[]
+  /** One resolved cover per related fiche, in the same order. */
+  readonly relatedCovers: readonly (MediaRecord | null)[]
 }) {
-  const domains = (project.domains ?? [])
-    .map((slug) => domainTitles[slug])
+  const domainTitles = new Map(
+    domains.map((domain) => [domain.slug, domain.title])
+  )
+  const projectDomains = (project.domains ?? [])
+    .map((slug) => domainTitles.get(slug))
     .filter((title): title is string => Boolean(title))
-  const body = project.body ?? {}
+  const ongoing = isOngoingCaseStudy(project)
+  const bodySections = selectProjectBodySections(project).map((section) => ({
+    ...section,
+    ...BODY_SECTIONS[section.key],
+  }))
+  const clearedGallery = gallery.filter((image) => Boolean(image.src))
+
+  const metaItems = [
+    {
+      label: "Maître d’ouvrage",
+      value: project.clientName ?? "Communicable sur demande",
+    },
+    { label: "Lieu", value: project.location },
+    {
+      label: ongoing ? "Année de démarrage" : "Année",
+      value: String(project.year),
+    },
+    ...(ongoing ? [{ label: "Statut", value: "En cours" }] : []),
+    {
+      label: "Domaines",
+      value: projectDomains.length > 0 ? projectDomains.join(", ") : "Non précisé",
+    },
+  ]
 
   return (
     <article>
-      <nav aria-label="Fil d’Ariane" className="border-bs border-line bg-surface">
-        <div className={`${SHELL} py-4`}>
+      <nav
+        aria-label="Fil d’Ariane"
+        data-slot="breadcrumb"
+        className="border-be border-line bg-surface"
+      >
+        <div className="mx-auto max-w-page px-gutter py-4">
           <ol className="flex flex-wrap items-center gap-2 text-sm text-body">
             <li>
               <Link href="/" className="hover:text-ink">
@@ -65,171 +130,114 @@ export function ProjectFiche({
         </div>
       </nav>
 
-      <header className="bg-surface">
-        <div
-          className={`${SHELL} grid gap-10 py-section md:grid-cols-12 md:gap-8`}
-        >
-          <div className="md:col-span-7">
-            <p className="text-label text-copper uppercase">{project.service}</p>
-            <h1 className="mbs-4 max-w-[20ch] text-display text-balance text-ink">
-              {project.title}
-            </h1>
-            <p className="mbs-6 max-w-[52ch] text-lead text-body">
-              {project.scope}
-            </p>
-          </div>
-
-          <dl className="grid content-start gap-6 md:col-span-4 md:col-start-9">
-            <div className="border-bs border-line pbs-3">
-              <dt className="text-meta text-body uppercase">
-                Maître d’ouvrage
-              </dt>
-              <dd className="mbs-2 text-copy font-medium text-ink">
-                {project.clientName ?? "Communicable sur demande"}
-              </dd>
-            </div>
-            <div className="border-bs border-line pbs-3">
-              <dt className="text-meta text-body uppercase">Lieu</dt>
-              <dd className="mbs-2 text-copy font-medium text-ink">
-                {project.location}
-              </dd>
-            </div>
-            <div className="border-bs border-line pbs-3">
-              <dt className="text-meta text-body uppercase">Année</dt>
-              <dd className="mbs-2 text-copy font-medium text-ink tabular-nums">
-                {project.year}
-              </dd>
-            </div>
-            {domains.length > 0 ? (
-              <div className="border-bs border-line pbs-3">
-                <dt className="text-meta text-body uppercase">Domaines</dt>
-                <dd className="mbs-2 text-copy font-medium text-ink">
-                  {domains.join(", ")}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-        </div>
-      </header>
+      <Band tone="surface" labelledBy="fiche-titre">
+        <SectionBand
+          id="fiche-titre"
+          level={1}
+          size="display"
+          eyebrow={
+            projectDomains[0] ?? (ongoing ? "Chantier en cours" : "Réalisation")
+          }
+          claim={project.title}
+          proof={project.scope}
+        />
+        <SpecList className="mbs-10" items={metaItems} />
+      </Band>
 
       {cover?.src ? (
-        <div className="bg-surface">
-          <div className={`${SHELL} pbe-section`}>
+        <Band tone="surface">
+          <div data-slot="fiche-cover">
             <Image
-              src={cover.src}
+              src={cover.srcLarge ?? cover.src}
               alt={cover.alt}
-              width={cover.width ?? 1920}
-              height={cover.height ?? 1080}
+              width={cover.width ?? 1600}
+              height={cover.height ?? 900}
               sizes="(min-width: 1440px) 90rem, 100vw"
               priority
+              unoptimized
               className="w-full object-cover"
             />
           </div>
-        </div>
+        </Band>
       ) : null}
 
-      <section aria-labelledby="fiche-recit" className="bg-background">
-        <div className={`${SHELL} grid gap-10 py-section md:grid-cols-12`}>
-          <h2
-            id="fiche-recit"
-            className="text-label text-copper uppercase md:col-span-3"
-          >
-            Le projet
-          </h2>
-          <div className="flex flex-col gap-10 md:col-span-8 md:col-start-5">
-            {BODY_SECTIONS.map(([key, label]) => {
-              const text = body[key]
-              if (!text) return null
-              return (
-                <div key={key} className="border-bs border-line pbs-5">
-                  <h3 className="text-heading text-ink">{label}</h3>
-                  <p className="mbs-3 max-w-[58ch] text-copy text-body">
-                    {text}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </section>
+      {bodySections.map((section, index) => (
+        <TextWithMedia
+          key={section.key}
+          id={section.id}
+          eyebrow={String(index + 1).padStart(2, "0")}
+          claim={section.label}
+          tone={index % 2 === 0 ? "paper" : "surface"}
+          size="title-sm"
+        >
+          <p>{section.text}</p>
+        </TextWithMedia>
+      ))}
 
-      {gallery.length > 0 ? (
-        <section aria-labelledby="fiche-galerie" className="bg-surface">
-          <div className={`${SHELL} py-section`}>
-            <h2
-              id="fiche-galerie"
-              className="text-label text-copper uppercase"
-            >
-              Galerie
-            </h2>
-            <ul className="mbs-8 grid gap-6 md:grid-cols-2">
-              {gallery
-                .filter((image) => Boolean(image.src))
-                .map((image, index) => (
-                <li key={`${image.id}-${index}`}>
+      {clearedGallery.length > 0 ? (
+        <Band tone="surface" labelledBy="fiche-galerie">
+          <SectionBand
+            id="fiche-galerie"
+            size="title-sm"
+            eyebrow="Photographies"
+            claim="Galerie"
+          />
+          <ul
+            data-slot="gallery"
+            className="mbs-10 grid grid-cols-1 gap-8 md:grid-cols-2"
+          >
+            {clearedGallery.map((image, index) => (
+              <li key={`${image.id}-${index}`}>
+                <figure className="flex flex-col gap-3">
                   <Image
                     src={image.src as string}
                     alt={image.alt}
                     width={image.width ?? 1200}
                     height={image.height ?? 800}
                     sizes="(min-width: 768px) 50vw, 100vw"
+                    unoptimized
                     className="w-full object-cover"
                   />
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
+                  {image.caption || image.credit ? (
+                    <figcaption className="text-meta text-body uppercase">
+                      {image.caption ? (
+                        <span data-slot="gallery-caption">{image.caption}</span>
+                      ) : null}
+                      {image.caption && image.credit ? " · " : null}
+                      {image.credit ? (
+                        <span data-slot="gallery-credit">{image.credit}</span>
+                      ) : null}
+                    </figcaption>
+                  ) : null}
+                </figure>
+              </li>
+            ))}
+          </ul>
+        </Band>
       ) : null}
 
-      <section aria-labelledby="fiche-contact" className="bg-orange text-ink">
-        <div
-          className={`${SHELL} flex flex-col gap-8 py-section md:flex-row md:items-center md:justify-between`}
-        >
-          <div>
-            <h2
-              id="fiche-contact"
-              className="max-w-[24ch] text-title-sm text-balance"
-            >
-              Un projet similaire&nbsp;? Parlons-en.
-            </h2>
-            <p className="mbs-4 max-w-[48ch] text-copy">
-              Décrivez-nous votre besoin&nbsp;: nous répondons sur le périmètre,
-              la méthode et les délais.
-            </p>
-          </div>
-          <Button
-            render={<Link href="/contact" />}
-            nativeButton={false}
-            variant="on-accent"
-            className="w-fit"
-          >
-            Nous contacter
-            <HugeiconsIcon
-              icon={ArrowRight02Icon}
-              strokeWidth={1.4}
-              data-icon="inline-end"
-            />
-          </Button>
-        </div>
-      </section>
+      {related.length > 0 ? (
+        <Band tone="paper" labelledBy="fiche-liees">
+          <SectionBand
+            id="fiche-liees"
+            eyebrow="Réalisations"
+            claim={RELATED_TITLE}
+          />
+          <TileGrid className="mbs-10">
+            {related.map((other, index) => (
+              <li key={other.slug} className="flex bg-surface">
+                <ProjectTile
+                  project={other}
+                  cover={relatedCovers[index] ?? null}
+                  domainTitles={domainTitles}
+                />
+              </li>
+            ))}
+          </TileGrid>
+        </Band>
+      ) : null}
 
-      <div className="bg-surface">
-        <div className={`${SHELL} py-10`}>
-          <Button
-            render={<Link href="/realisations" />}
-            nativeButton={false}
-            variant="link"
-          >
-            Toutes les réalisations
-            <HugeiconsIcon
-              icon={ArrowRight02Icon}
-              strokeWidth={1.4}
-              data-icon="inline-end"
-            />
-          </Button>
-        </div>
-      </div>
+      <HomeContactCta block={FICHE_CONTACT_CTA} />
     </article>
   )
 }

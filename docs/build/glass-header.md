@@ -1,9 +1,10 @@
 # Navbar — the glass capsule
 
-Status: **applied 2026-12-12**. This is the design record for the navbar's
-surface; the mechanism it sits on (container switches, labels, hit areas,
-no-JS fallback) is unchanged and still covered by
-[`header-css-audit.md`](./header-css-audit.md) and `tests/http/header.test.ts`.
+Status: **superseded 2026-12-14** — historical design record of the glass pass
+(applied 2026-12-12, `e946589`). Ticket #136 / ADR-0007 / trame §2 returned the
+solid edge-to-edge 76 px bar; do not implement anything on this page. The
+current record is [`header-css-audit.md`](./header-css-audit.md); the contract
+is `tests/http/header.test.ts`.
 
 Scope: `components/site/site-navigation.tsx` and `.site-header-glass` /
 `.site-header-scrim` in `app/(frontend)/globals.css`. The solid white bar with

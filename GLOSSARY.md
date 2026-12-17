@@ -47,14 +47,22 @@ A named service HAY2010 delivers inside a Domaine d'activité. A Prestation is d
 _Avoid_: service, offre, sous-domaine
 
 **Trame**:
-The composition prescribed for a page type — the blocks a Rubrique or Domaine d'activité page always carries. A Trame belongs to the page type, not to an individual page.
+The composition prescribed for a page type — the Blocs a Rubrique or Domaine d'activité page always carries. A Trame belongs to the page type, not to an individual page.
 _Avoid_: template, layout, wireframe
+
+**Bloc**:
+A typed composition unit inside a Trame — the nine renderer-level Blocs are hero, section_header_group, basic_section, text_with_media, info_card_group, tab_switch, specs, gallery and tile_grid. A Bloc composes existing content kinds and is never a CMS block kind or an owner-composed page-builder module; the Trame order is code-owned. The owner accepted the Bloc vocabulary on 2026-12-14 (#156).
+_Avoid_: block kind, composant, widget, module, section builder
 
 ## Editorial objects
 
 **Réalisation**:
-A completed HAY2010 project presented as evidence of field experience, published either anonymously on the basis of an internal contract reference or nominatively with written client authorization.
+A completed HAY2010 project presented as evidence of field experience, published either anonymously on the basis of an internal contract reference or nominatively with written client authorization. A project still being delivered is a Chantier en cours, never a Réalisation.
 _Avoid_: référence, projet, case study
+
+**Chantier en cours**:
+A HAY2010 project being delivered, recorded with `projectStatus` = `en-cours` and publishable only when its engagement evidence — bon de commande, ordre de service or contrat, never a procès-verbal de réception — is recorded. It is not a Réalisation and never completed-work evidence; it appears only in the conditional « Chantiers en cours » band and on its own fiche, which says « En cours » and never shows a percentage, a progress bar, an unverified date, an unauthorised client name, a result or a testimonial. The owner accepted the term with #156.
+_Avoid_: réalisation en cours, projet en cours, portfolio item, case study
 
 **Qualification**:
 A ministerial classification, agrément or professional credential held by HAY2010, recorded with its issuing body, sector, class, code, covered domain and validity dates, and backed by a mandatory Preuve documentaire.

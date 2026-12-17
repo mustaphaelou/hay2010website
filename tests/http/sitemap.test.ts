@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { assertCanonicalDocument, fetchPage, SITEMAP_ORIGIN } from "./helpers"
-import { GATED_CASE_STUDY_ROUTES, scenario } from "./scenarios"
+import { scenario } from "./scenarios"
 
 /**
  * `sitemap.xml` — ticket #32, SEO doc §6.2:
@@ -93,11 +93,9 @@ describe(`sitemap.xml (${scenario.name})`, () => {
     const { paths } = await sitemapPaths()
 
     const gatedRoutes = new Set(scenario.gatedRoutes)
-    const gatedPrefixes = [
-      // Gated named-case-study family: any one-level child of /realisations.
-      ...GATED_CASE_STUDY_ROUTES.map(() => "/realisations/"),
-      ...scenario.gatedDomains.map((slug) => `/domaines-activite/${slug}`),
-    ]
+    const gatedPrefixes = scenario.gatedDomains.map(
+      (slug) => `/domaines-activite/${slug}`
+    )
 
     for (const path of paths) {
       expect(gatedRoutes.has(path), `gated route ${path} in sitemap`).toBe(false)
@@ -107,8 +105,21 @@ describe(`sitemap.xml (${scenario.name})`, () => {
           `gated family URL ${path} in sitemap`
         ).toBe(false)
       }
-      // The gated family check must be real even when no fixture record exists.
-      expect(path, "no case-study detail URL").not.toMatch(/^\/realisations\/.+/)
+      // #156/#157/#162: every published fiche is listed — completed
+      // Réalisations and ongoing Chantiers en cours alike (the seam's published
+      // set). A state with no published case study has no fiche URL at all.
+      const publishedFicheRoutes = [
+        ...scenario.realisations.published,
+        ...scenario.realisations.ongoing,
+      ].map((fiche) => `/realisations/${fiche.slug}`)
+      if (publishedFicheRoutes.length === 0) {
+        expect(path, "no case-study detail URL").not.toMatch(/^\/realisations\/.+/)
+      } else if (!publishedFicheRoutes.includes(path)) {
+        expect(
+          path,
+          "only a published completed or ongoing fiche URL may be listed"
+        ).not.toMatch(/^\/realisations\/.+/)
+      }
       for (const forbidden of [
         "/en",
         "/admin",

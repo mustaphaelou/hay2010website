@@ -330,3 +330,134 @@ describe("header container contract over HTTP", () => {
     ).toContain("#menu-mobile button { display: none; }")
   })
 })
+
+/**
+ * Solid bar contract — ADR-0007 / trame §2.
+ *
+ * The bar is one solid, sticky, edge-to-edge strip on every route — the
+ * homepage included — on --color-surface, 4.75rem tall, with one 1px
+ * --color-line hairline that only [data-scrolled] reveals. The glass capsule
+ * (inset, blur, rim, sheen, lens shadow) is deleted and may not come back.
+ */
+describe("header solid bar contract over HTTP", () => {
+  it("serves the solid sticky bar on the homepage and on inner routes", async () => {
+    for (const route of ["/", "/a-propos", "/contact"]) {
+      const page = await fetchPage(route)
+      const { header } = assertCanonicalDocument(page)
+      const css = (await fetchStylesheets(page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
+      const declarations = elementDeclarations(css, header)
+
+      expect(
+        header.getAttribute("data-header-variant"),
+        "trame §2: there is one header, and it is solid"
+      ).toBe("solid")
+      expect(
+        declarations.get("position"),
+        `trame §2: the header must be sticky on ${route}, never an absolute overlay`
+      ).toBe("sticky")
+      expect(
+        declarations.get("background-color"),
+        "trame §2: the bar sits on the solid --color-surface"
+      ).toBe("var(--color-surface)")
+      expect(
+        declarations.get("backdrop-filter"),
+        "trame §2: no backdrop-filter may return"
+      ).toBeUndefined()
+      expect(
+        header.querySelector('[data-slot="site-header-glass"]'),
+        "the glass pane is deleted from the served markup"
+      ).toBeNull()
+    }
+  })
+
+  it("removes the glass machinery and its tokens from the served stylesheet", async () => {
+    const { css, header } = await readHeader()
+
+    for (const hook of ["site-header-glass", "site-header-scrim"]) {
+      expect(css, `${hook} must not be served`).not.toContain(hook)
+    }
+    for (const token of ["--header-inset", "--shadow-lens", "--shadow-cta"]) {
+      expect(css, `${token} must be deleted from the token layer`).not.toContain(
+        token
+      )
+    }
+    expect(css, "the hero-overlay branch must be gone").not.toContain(
+      "hero-overlay"
+    )
+    expect(
+      css,
+      "the glass-only reduced-transparency block is gone with the glass"
+    ).not.toContain("prefers-reduced-transparency")
+    expect(
+      header.querySelector(".site-header-scrim"),
+      "the scroll scrim must be gone from the markup"
+    ).toBeNull()
+  })
+
+  it("keeps the prefers-contrast path on the solid bar", async () => {
+    const { css } = await readHeader()
+    const contrast = mediaBlocks(css)
+      .filter((block) => /\(prefers-contrast:\s*more\)/u.test(block.condition))
+      .map((block) => block.body)
+      .join("\n")
+
+    // trame §2: the contrast path survives the glass deletion — the solid
+    // surface needs no transparency workaround, so it only firms up the edge.
+    expect(contrast, "the contrast path must still be served").toMatch(
+      /data-header-variant=["']?solid["']?/u
+    )
+    expect(contrast, "the contrast path must keep a defined ink edge").toMatch(
+      /outline:\s*1px solid var\(--color-ink\)/u
+    )
+  })
+
+  it("fills the 4.75rem bar through --header-height", async () => {
+    const { css, page } = await readHeader()
+    const { header } = assertCanonicalDocument(page)
+    const row = required(
+      header.firstElementChild as HTMLElement | null,
+      "the header must render its one content row"
+    )
+
+    expect(css, "trame §2: the header height token is 4.75rem").toMatch(
+      /--header-height:\s*4\.75rem/u
+    )
+    expect(
+      elementDeclarations(css, row).get("height"),
+      "the row must take its height from --header-height, never a pixel literal"
+    ).toBe("var(--header-height)")
+  })
+
+  it("draws the 1px --color-line hairline only once data-scrolled is set", async () => {
+    const { css, header } = await readHeader()
+    // The minified production stylesheet may drop the attribute quotes and
+    // spell one pseudo-colon (`:after`); accept the equivalent spellings.
+    const hairline =
+      /header\[data-header-variant=["']?solid["']?\]\[data-scrolled\]::?after\s*\{([^{}]*)\}/u.exec(
+        css
+      )?.[1] ?? ""
+
+    expect(
+      hairline,
+      "trame §2: [data-scrolled] is the only state that may paint the hairline"
+    ).not.toBe("")
+    expect(hairline, "the hairline is exactly 1 px").toMatch(
+      /(?:block-size|height):\s*1px/u
+    )
+    expect(hairline, "the hairline uses --color-line").toMatch(
+      /background-color:\s*var\(--color-line\)/u
+    )
+
+    // At rest the bar carries no border or bar shadow; only the scroll state
+    // adds the hairline (trame §2).
+    const rest = elementDeclarations(withoutEnvironmentBlocks(css), header)
+    expect(rest.get("border-block-end-width")).toBeUndefined()
+    expect(rest.get("box-shadow")).toBeUndefined()
+    expect(
+      header.getAttribute("data-scrolled"),
+      "the served first paint is the unscrolled state"
+    ).toBeUndefined()
+  })
+})

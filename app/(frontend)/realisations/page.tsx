@@ -1,38 +1,31 @@
 import type { Metadata } from "next"
 
-import { RealisationsPage } from "@/components/realisations/realisations-page"
 import { ProjectIndex } from "@/components/realisations/project-index"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
-import { eligibleForPage } from "@/lib/content/conditioned"
-import type {
-  ContactCtaBlock,
-  CredentialsBlock,
-} from "@/lib/content/types"
 import { pageMetadata } from "@/lib/seo"
 import { getPublishedDomains } from "@/lib/site/domaines"
-import { isPortfolioHomepageEnabled } from "@/lib/site/homepage-variant"
 import {
   getPublishedCaseStudies,
-  resolveCaseStudyMedia,
+  resolveCaseStudyCovers,
+  selectCompletedCaseStudies,
+  selectOngoingCaseStudies,
 } from "@/lib/site/projects"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 
 /**
- * /realisations — the credentials-led references page (ticket #24).
+ * /realisations — the single Réalisations index on the Bloc Trame (#156/#158).
  *
- * Trame and copy: docs/content/realisations-strategy.md §2. The page states
- * what is verifiable (`Références sur demande`, the qualification position,
- * what a reference request covers, the permission rules, the method) instead
- * of a portfolio the company cannot evidence; no catalogue, grid, filter,
- * pagination, client name/logo/quote, project photograph or detail link
- * renders (DEV-001). The named-case-study family is gated by a code-owned
- * constant (`lib/site/realisations.ts`) and served as a 404 by `proxy.ts`.
+ * One renderer serves every publication state from the seam: zero published
+ * Réalisation renders the approved « Références sur demande. » fallback; from
+ * the first published fiche the tile grid appears; the domain tab switch is
+ * generated only once two Domaines d'activité carry a published Réalisation.
+ * `?domaine=` is the server-side filter — a link, never client state — and is
+ * ignored while the tab switch does not exist.
  *
- * The publication gate, the copy guarantee and the metadata resolution belong
- * to the rubrique-page module (docs/build/content-seam.md §5): the gate runs
- * before the document is read. The service rows come from the published-domain
- * set through the seam, so a gated domain is absent from the page by
- * construction.
+ * The publication gate, copy guarantee and metadata resolution belong to the
+ * rubrique-page module (docs/build/content-seam.md §5): the gate runs before
+ * the document is read. Media covers go through the rights gate
+ * (`resolveCaseStudyCovers`), never straight from the record.
  */
 
 const KEY = "realisations" as const
@@ -50,65 +43,64 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Page({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ readonly domaine?: string }>
+  readonly searchParams: Promise<
+    Readonly<Record<string, string | string[] | undefined>>
+  >
 }) {
-  const [{ page, seo }, domains] = await Promise.all([
+  const [{ page, seo }, domains, allProjects, query] = await Promise.all([
     getPublishedRubriquePage(KEY),
     getPublishedDomains(),
+    getPublishedCaseStudies(),
+    searchParams,
   ])
-  // The route owns the selection; both renderers receive the values. The
-  // conditioned-element module decides element eligibility, never route
-  // reachability (ADR-0005).
-  const qualifications = eligibleForPage({ kind: "rubrique", key: KEY })
 
-  if (isPortfolioHomepageEnabled()) {
-    const { domaine } = await searchParams
-    const allProjects = await getPublishedCaseStudies()
-    const activeDomain =
-      domaine && allProjects.some((project) => project.domains?.includes(domaine))
-        ? domaine
-        : null
-    const projects = activeDomain
-      ? allProjects.filter((project) =>
-          project.domains?.includes(activeDomain)
-        )
-      : allProjects
-    const covers = await Promise.all(
-      projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
-    )
-    const contactCta =
-      page.blocks.find(
-        (block): block is ContactCtaBlock => block.kind === "contact-cta"
-      ) ?? null
-    const fallback =
-      page.blocks.find(
-        (block): block is CredentialsBlock => block.kind === "credentials"
-      ) ?? null
+  // #156/#162: completed Réalisations and ongoing Chantiers en cours are two
+  // distinct bands. Tabs, the `?domaine=` filter and the fallback key on the
+  // completed set only; the ongoing band is shown above them, unfiltered.
+  const completedProjects = selectCompletedCaseStudies(allProjects)
+  const ongoingProjects = selectOngoingCaseStudies(allProjects)
 
-    return (
-      <>
-        <PageJsonLd seo={seo} />
-        <ProjectIndex
-          page={page}
-          projects={projects}
-          covers={covers}
-          domains={domains}
-          activeDomain={activeDomain}
-          contactCta={contactCta}
-          fallback={fallback}
-          qualifications={qualifications}
-        />
-      </>
-    )
-  }
+  // Tabs exist only at two Domaines d'activité with published completed
+  // Réalisations (#156 "Réalisations index"). The set is computed from the full
+  // completed corpus, never from the filtered slice, so an active filter cannot
+  // remove the tab switch itself.
+  const filterableDomains = domains.filter((domain) =>
+    completedProjects.some((project) => project.domains?.includes(domain.slug))
+  )
+  const requested =
+    typeof query.domaine === "string" ? query.domaine.trim() : null
+  const activeDomain =
+    filterableDomains.length >= 2 &&
+    requested &&
+    filterableDomains.some((domain) => domain.slug === requested)
+      ? requested
+      : null
+
+  const projects = activeDomain
+    ? completedProjects.filter((project) =>
+        project.domains?.includes(activeDomain)
+      )
+    : completedProjects
+
+  // Only cleared media leaves the seam: a project without a rights-cleared
+  // cover gets `null` and renders the navy typographic tile field.
+  const [covers, ongoingCovers] = await Promise.all([
+    resolveCaseStudyCovers(projects),
+    resolveCaseStudyCovers(ongoingProjects),
+  ])
 
   return (
     <>
       <PageJsonLd seo={seo} />
-      <RealisationsPage
+      <ProjectIndex
         page={page}
+        projects={projects}
+        covers={covers}
+        ongoingProjects={ongoingProjects}
+        ongoingCovers={ongoingCovers}
         domains={domains}
-        qualifications={qualifications}
+        tabs={filterableDomains}
+        activeDomain={activeDomain}
       />
     </>
   )

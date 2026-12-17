@@ -75,6 +75,17 @@ const SCENARIOS = [
   "p1-recrutement",
   // #23 hero image path: the launch state plus one cleared documentary image.
   "p1-hero-image",
+  // #157 homepage state B: three sample Réalisations published, no image.
+  "p1-portfolio",
+  // #158 Réalisations states: one Domaine only, two records in one Domaine,
+  // and a two-Domaine corpus with cleared + pending media.
+  "p1-realisations-one",
+  "p1-realisations-same-domaine",
+  "p1-realisations-media",
+  // #162 Chantiers en cours: one ongoing only (state A, no tabs) and one
+  // completed plus three ongoing (state B, newest-first band capped at two).
+  "p1-chantiers-en-cours",
+  "p1-chantiers-mixte",
 ]
 
 /**

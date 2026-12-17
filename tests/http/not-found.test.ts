@@ -2,8 +2,11 @@ import type { HTMLElement } from "node-html-parser"
 import { describe, expect, it } from "vitest"
 
 import {
+  assertBandOpensMain,
   assertCanonicalDocument,
   assertNotFoundDocument,
+  assertSingleSectionBand,
+  elementDeclarations,
   fetchPage,
   fetchStylesheets,
   mediaBlockBodies,
@@ -202,7 +205,7 @@ describe(`not-found page (${scenario.name})`, () => {
 })
 
 describe(`404 — recovery links and fluid document (#67)`, () => {
-  it("routes back through the shared Button link primitive", async () => {
+  it("routes back through the shared RowList primitive (#156)", async () => {
     const page = await fetchPage(UNKNOWN_ROUTE)
     assertNotFoundDocument(page)
 
@@ -216,22 +219,34 @@ describe(`404 — recovery links and fluid document (#67)`, () => {
       "every published rubrique gets exactly one way back"
     ).toBe(scenario.navigation.length)
 
-    for (const link of links) {
-      expect(link.tagName, "the recovery control stays a link").toBe("A")
-      expect(
-        link.getAttribute("data-slot"),
-        "the shared Button primitive renders it"
-      ).toBe("button")
-      expect(
-        link.getAttribute("data-variant"),
-        "the underlined text-link shape"
-      ).toBe("link")
-      expect(
-        link.getAttribute("role"),
-        "Base UI's non-native button mode, as the homepage CTAs use"
-      ).toBe("button")
+    // #156 supersedes #67's Button-link list: the 404 recovery is the shared
+    // RowList, one whole-row link per published rubrique, numbered and ruled.
+    const list = nav.querySelector('[data-slot="row-list"]')
+    expect(list, "the recovery links use the shared row list").not.toBeNull()
+    expect(list?.tagName, "the row list is one ordered list").toBe("OL")
+    const rows = list?.querySelectorAll('[data-slot="domain-row"]') ?? []
+    expect(rows.length, "one row per published rubrique").toBe(
+      scenario.navigation.length
+    )
 
-      const arrow = link.querySelector('svg[data-icon="inline-end"]')
+    expect(
+      nav.querySelectorAll('[data-slot="button"]'),
+      "the retired Button link list no longer renders the recovery links"
+    ).toHaveLength(0)
+
+    for (const [index, row] of rows.entries()) {
+      const link = row.querySelector("a[href]")
+      expect(link?.tagName, "the recovery control stays a link").toBe("A")
+      expect(
+        textOf(link as HTMLElement),
+        "the row link is named by its title"
+      ).toBe(scenario.navigation[index].label)
+      expect(
+        row.querySelectorAll("h3 a[href]"),
+        "the title anchor is the row's one whole-row link"
+      ).toHaveLength(1)
+
+      const arrow = row.querySelector('svg[data-icon="inline-end"]')
       expect(arrow, "the link carries the brand vector arrow").not.toBeNull()
       expect(
         arrow?.getAttribute("stroke-width"),
@@ -251,50 +266,59 @@ describe(`404 — recovery links and fluid document (#67)`, () => {
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    const linkClasses = classTokens(links[0])
-    const linkBlock = declarationsForClasses(css, linkClasses)
 
-    expect(
-      lengthPx(declarations(linkBlock, "min-height")[0] ?? "", css),
-      "a comfortable 44 px hit target, mobile included"
-    ).toBeGreaterThanOrEqual(44)
-    expect(
-      declarations(linkBlock, "-webkit-tap-highlight-color"),
-      "no tap-highlight flash when the link is tapped"
-    ).toContain("transparent")
-
-    const activeRule = rulesForClasses(css, linkClasses).find((rule) =>
-      rule.selector
-        .split(/(?<!\\),/u)
-        .some((selector) => selector.trim().endsWith(":active"))
+    // #156: the whole row is the target — the anchor's ::after overlay covers
+    // the RowList row, replacing the old Button link box.
+    expect(css, "the recovery row paints a whole-row link overlay").toMatch(
+      /\[data-slot=["']?domain-row["']?\]\s+a:{1,2}after\s*\{[^}]*position:\s*absolute/
     )
-    expect(activeRule, "the recovery link must answer a press").toBeDefined()
-    const pressed = Number(declarations(activeRule?.body ?? "", "opacity")[0])
-    expect(pressed, "press feedback is a tactile opacity").toBeGreaterThan(0)
-    expect(pressed).toBeLessThan(1)
+    expect(css, "the overlay covers the whole row").toMatch(
+      /\[data-slot=["']?domain-row["']?\]\s+a:{1,2}after\s*\{[^}]*inset:\s*0/
+    )
 
-    // The trailing arrow's forward nudge is the site-wide button behaviour
-    // (globals.css): fine pointers only, and switched off for reduced motion.
+    // A comfortable hit target: the row's block padding (24 px a side) plus
+    // the title line clears 44 px, mobile included.
+    const rowBody = rows[0].querySelector("div")
+    if (!rowBody) throw new Error("the recovery row carries a padded body")
+    const rowBlock = declarationsForClasses(css, classTokens(rowBody))
+    expect(
+      lengthPx(declarations(rowBlock, "padding-block")[0] ?? "", css),
+      "the row keeps 24 px block padding a side (48 px, over the 44 px floor)"
+    ).toBe(24)
+
+    // The row-level keyboard ring replaces the old Button ring.
+    expect(
+      classTokens(rows[0]).filter((token) =>
+        token.startsWith("has-[a:focus-visible]:outline")
+      ),
+      "the whole row draws the keyboard focus ring"
+    ).toHaveLength(3)
+
+    // Press and fine-pointer feedback belong to the row's own state classes.
+    expect(css, "the recovery row must answer a press").toMatch(
+      /\[data-slot=["']?domain-row["']?\]:has\(a:active\)\s*\{[^}]*background-color:/
+    )
+
     const fineHover = mediaBlockBodies(
       css,
       /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
     ).join("\n")
     expect(fineHover, "the arrow must move forward on a fine pointer").toMatch(
-      /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*translate(?:X)?\(2px\)/
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*translate(?:X)?\(2px\)/
     )
     const motionSafe = mediaBlockBodies(
       css,
       /\(prefers-reduced-motion:\s*no-preference\)/
     ).join("\n")
     expect(motionSafe, "the arrow eases over the 150 ms brand curve").toMatch(
-      /\[data-slot=["']?button["']?\]\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transition:[^}]*transform[^}]*\.15s[^}]*var\(--ease-out\)/
+      /\[data-slot=["']?domain-row["']?\]\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transition:[^}]*transform[^}]*\.15s[^}]*var\(--ease-out\)/
     )
     const reduced = mediaBlockBodies(
       css,
       /\(prefers-reduced-motion:\s*reduce\)/
     ).join("\n")
     expect(reduced, "reduced motion keeps the arrow still").toMatch(
-      /\[data-slot=["']?button["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
+      /\[data-slot=["']?domain-row["']?\]:hover\s+\[data-icon=["']?inline-end["']?\]\s*\{[^}]*transform:\s*none/
     )
   })
 
@@ -328,7 +352,9 @@ describe(`404 — recovery links and fluid document (#67)`, () => {
     const title = typeRoleOf(heading, css)
     expect(title.token).toBe("--text-title")
     expect(title.min, "the approved H2 floor").toBe(30)
-    expect(title.max, "the approved H2 ceiling").toBe(54)
+    // ADR-0007 / trame §1: --text-title's ceiling moves 54 → 44 px; its
+    // 30 px floor is unchanged.
+    expect(title.max, "the approved H2 ceiling").toBe(44)
 
     const message = canonical.main
       .querySelectorAll("p")
@@ -354,5 +380,77 @@ describe(`404 — recovery links and fluid document (#67)`, () => {
     expect(labelFontSize?.[1], "labels keep the small meta role").toBe(
       "--text-label"
     )
+  })
+})
+
+/**
+ * 404 — the trame header band (ticket #161, trame §4, ADR-0007, #156).
+ *
+ * The band is eyebrow, claim, proof line only; the recovery links that
+ * already existed follow it as the shared RowList. No tile, no new module,
+ * no illustration, no invented action.
+ */
+describe("404 — trame header band (#161)", () => {
+  it("opens with one SectionBand, then the existing recovery links", async () => {
+    const page = await fetchPage(UNKNOWN_ROUTE)
+    assertNotFoundDocument(page)
+    const canonical = assertCanonicalDocument(page)
+    const band = assertSingleSectionBand(canonical.main)
+    assertBandOpensMain(canonical.main, band)
+
+    expect(textOf(band.eyebrow)).toBe("Erreur 404")
+    expect(textOf(band.claim)).toBe("Page introuvable")
+    expect(
+      band.proof,
+      "the existing sentence is the one proof line"
+    ).not.toBeNull()
+    expect(textOf(band.proof as HTMLElement)).toBe(
+      "La page demandée n’existe pas ou n’est plus disponible."
+    )
+    expect(
+      band.action,
+      "the recovery links are navigation, not a band action"
+    ).toBeNull()
+
+    // The whole 404 body is still one section: the band opens it, and the
+    // recovery nav it already had follows inside the same shell.
+    const sections = canonical.main.querySelectorAll("section")
+    expect(sections, "the 404 body is one section").toHaveLength(1)
+    const nav = sections[0].querySelector(
+      'nav[aria-label="Retour aux rubriques"]'
+    )
+    expect(nav, "the recovery links follow the band").not.toBeNull()
+    expect(
+      nav?.querySelectorAll('[data-slot="domain-row"]').length,
+      "every published rubrique keeps its recovery row"
+    ).toBe(scenario.navigation.length)
+    // The band itself carries no link: recovery stays the one navigation.
+    expect(band.element.querySelectorAll("a[href]")).toHaveLength(0)
+
+    // #156: no illustration is added to the 404.
+    expect(
+      canonical.main.querySelectorAll(
+        "img, picture, figure, video, iframe, canvas"
+      ),
+      "the 404 adds no illustration"
+    ).toHaveLength(0)
+  })
+
+  it("keeps the band label and heading on the shared type tokens", async () => {
+    const page = await fetchPage(UNKNOWN_ROUTE)
+    const canonical = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const band = assertSingleSectionBand(canonical.main)
+
+    expect(
+      elementDeclarations(css, band.eyebrow).get("font-size"),
+      "the 404 label keeps the small label token"
+    ).toBe("var(--text-label)")
+    expect(
+      elementDeclarations(css, band.claim).get("font-size"),
+      "the claim uses the shared title token"
+    ).toBe("var(--text-title)")
   })
 })

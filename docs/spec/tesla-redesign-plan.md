@@ -1,7 +1,7 @@
 # HAY2010 — Tesla-reference redesign: build plan
 
-**Status:** proposed, 2026-12-13. Gated on [ADR-0007](../adr/0007-tesla-reference-trame.md) being accepted: nothing here ships before the owner accepts the ADR.
-**Baseline:** `main` @ `b084c82` plus the untracked ADR-0007 and [trame specification](trame-reference-tesla.md).
+**Status:** accepted, 2026-12-14; amended by #156 and tickets #157 and #159 implemented the homepage Bloc Trame and the Domaines d’activité pages — the build record for [ADR-0007](../adr/0007-tesla-reference-trame.md) and [the trame specification](trame-reference-tesla.md); it executes them. Where this plan still says 100 svh, #156's 85 svh at ≥768 px and 90 svh below supersedes it. The §3/§6 file map records the original 2026-12-14 work order; where a planned module name differs (`PageBand`, `SectionHeader`, `CtaBand`, `layout.ts`, `home-realisations.tsx`, `home-proof.tsx`, etc.), the accepted implementation names in [the trame specification](trame-reference-tesla.md) and the code are authoritative.
+**Baseline:** `main` @ `b084c82`, plus ADR-0007, the trame specification, the two research dossiers and this plan, merged by ticket #134.
 **Companions:** [Tesla structure, type and design](../research/tesla-com-structure-type-and-design.md) · [Tesla layout, blocks and cards](../research/tesla-layout-blocks-and-minimal-ui.md) · [the trame specification](trame-reference-tesla.md) · [portfolio prototype](../analysis/portfolio-homepage-spec.md).
 **Scope:** the public frontend: tokens, shared shell, header, footer, and every template. Not the Payload admin, not the palette, not the typeface, not the content rules, and not the Phase 2/3 rubriques. The one schema change is the flagged ongoing-project state in §5.3.
 **Purpose:** turn "look like Tesla" into a page grammar, a block vocabulary and a file-by-file work order that this repo can execute without re-litigating the direction in every pull request.
@@ -98,7 +98,7 @@ The first two exist. The third does not exist in the content model; §5.3 propos
 | Layer | Current | Target | Owner |
 |---|---|---|---|
 | **Surface** | White/paper, ink bands, floating glass header, one lift-shadowed CTA, card borders | White/paper + one ink proof band + navy hero + orange CTA. No glass, no shadows, no card borders. Hairlines where a surface changes. | This plan + trame §2 |
-| **Rhythm** | Mixed: some 7-section pages, some long single-column pages, hero is sometimes 100 svh and sometimes not | One grammar: header band → bands → closing CTA. Hero is `min-block-size: max(35rem, 85svh)` desktop / `90svh` mobile, measured from Tesla's homepage, so the next band peeks. One idea per band. | Trame §4 amended here |
+| **Rhythm** | Mixed: some 7-section pages, some long single-column pages, hero is sometimes 100 svh and sometimes not | One grammar: header band → bands → closing CTA. Hero is `min-block-size: max(35rem, 85svh)` at ≥768 px and `max(35rem, 90svh)` below (trame §4). One idea per band. | Trame §4 |
 | **Type** | 92 px/300 display, −0.035 em; four display-ish sizes | 64 px/400 display, −0.01 em; 44/36 title; 24 lead; body unchanged. Weight 300 is dropped from the font request. | Trame §1 |
 | **Density** | Copy is CMS-driven and sometimes runs long; section labels plus rules plus numerals plus arrows | Each band ≤ 80 words; one primary action (at most one text link); one lead of ≤ 2 lines; section labels and one hairline, no ticks or dots. | This plan |
 | **Motion** | Ken Burns + rise; glass blur; hover lifts; marquee; slow transitions | Feedback only: 150–200 ms colour/opacity/translate, arrow nudge, no image zoom, no lift/shadow, no carousel, no entrance animations. | Trame §2 + this plan |
@@ -238,7 +238,7 @@ Why the flip: with no work to show, the first question is "can they do my work?"
 
 **Home-specific changes**
 
-- **Hero**: remove the glass-pill eyebrow (`inline-flex … rounded-full border … backdrop-blur-xs`), the orange dot and the `text-[clamp(…)]` arbitrary size; use `text-label` for the eyebrow, `text-display` for the H1, `text-lead` for the proof line; two actions (primary pill + underlined link). The proof line is the approved `Plus de 10 ans d'expérience · Rabat — Maroc`, never a new claim. The hero is `max(35rem, 85svh)` at ≥768 px and `90svh` below, so the next band peeks; no scroll cue is needed. This amends [trame §4](trame-reference-tesla.md), whose 100 svh figure came from the earlier dossier; the measured Tesla homepage is 80 vh desktop / 90 vh mobile.
+- **Hero**: remove the glass-pill eyebrow (`inline-flex … rounded-full border … backdrop-blur-xs`), the orange dot and the `text-[clamp(…)]` arbitrary size; use `text-label` for the eyebrow, `text-display` for the H1, `text-lead` for the proof line; two actions (primary pill + underlined link). The proof line is the approved `Plus de 10 ans d'expérience · Rabat — Maroc`, never a new claim. The hero is `min-block-size: max(35rem, 85svh)` at ≥768 px and `max(35rem, 90svh)` below ([trame §4](trame-reference-tesla.md)); no scroll cue is needed. It is one static hero: no carousel, no image zoom, no entrance animation (#156).
 - **Hero fallback**: flat `--color-navy` field, one soft radial to `--color-navy-deep` at the lower edge, no glow blobs, no badge-blue atmosphere. Delete `.accueil-hero-atmosphere` and its pseudo-element.
 - **Client logos**: no heading text (`Ils nous font confiance` is a claim-shaped label; the band becomes an image row with an `aria-label`). Static wrap up to 8 marks; retire the marquee and `components/ui/marquee.tsx` if no other use remains. Marks render at 60–70 % ink on paper, not white on navy, so the page has one dark band fewer.
 - **Domain rows**: move off `bg-ink` onto `bg-paper`; keep the numbered row list but enlarge the title to `text-title-sm` and the summary to `text-copy`; one hairline above the list and between rows; arrow right. When the number of published domaines reaches six (Phase 2), the same component can switch to a 3×2 tile grid — a component option, not a new page.
@@ -319,7 +319,7 @@ The ink/paper alternation stays (trame §4), but chapters use the label rail + p
 
 | Route | Target |
 |---|---|
-| `/contact` | Header band + a large `mailto:` as the primary action (the email address at `text-title-sm`, not a card) + `SpecList` for address/legal identity + the law 09-08 notice. No form, no map, no social. |
+| `/contact` | Header band + a large `mailto:` as the primary action (the email address at `text-title-sm`, not a card) + `SpecList` for the cleared contact details (Siège social, Base, Courriel — facts register §3.1) + the law 09-08 notice. No form, no map, no social. |
 | `/carrières` | Header band + openings as `RowList` (title, contract, place, date) + application section per the F-113 gate. No cards, no `Postuler` button while the gate is closed. |
 | Mentions légales / Politique | Header band + numbered prose in a 62 ch column; the identity block stays a `dl`; no tiles. |
 | 404 | Header band + one sentence + `RowList` of published rubriques. No illustration. |
@@ -358,9 +358,9 @@ The redesign adds no threshold and no count. It makes the empty state a delibera
 | `collections/Projects.ts` | New `projectStatus` select (the name avoids Payload's own `_status`): `livre` (default) / `en-cours`, required, indexed, admin label "Statut". New optional `expectedCompletion` number (year only), label "Livraison prévue", with the admin description "Uniquement une échéance contractuelle attestée". |
 | `lib/content/types.ts` | `CaseStudyDocument.status?: "completed" \| "ongoing"` (mapped from `projectStatus`); `expectedCompletion?: number`. Absent = completed, so old records and fixtures stay valid. |
 | `lib/payload/project-eligibility.ts` | For `en-cours`: the same `evidenceReference` (bon de commande or OS, not only a procès-verbal de réception); `results` is optional; `expectedCompletion` requires its date reference in the admin note; no percentage field exists, so no progress is publishable. |
-| `lib/content/providers/cms.ts` + fixtures | Map `projectStatus`/`expectedCompletion`; add one ongoing sample to `p1-portfolio` only, marked synthetic. |
-| `lib/site/projects.ts` | `listOngoingCaseStudies()` and `listCompletedCaseStudies()`; featured selection stays completed-first so the homepage proof is not a construction site. |
-| Rendering | Home band "Chantiers en cours" (2 tiles) after the completed tiles; index band above the completed grid; fiche eyebrow and meta show `En cours`; no `Résultats` section when the body has none. |
+| `lib/content/providers/cms.ts` + fixtures | Map `projectStatus`/`expectedCompletion` (`toCaseStudyStatus` in `lib/payload/project-eligibility.ts`); the fixture corpus carries three synthetic ongoing records, unpublished in every pre-#162 scenario and published only by `p1-chantiers-en-cours` and `p1-chantiers-mixte` (#162). |
+| `lib/site/projects.ts` | `getOngoingCaseStudies(limit?)` (newest first, slug tie-break), `getCompletedCaseStudies()` and the pure `selectOngoingCaseStudies` / `selectCompletedCaseStudies`; `getFeaturedCaseStudies()` stays completed-only so the homepage proof is not a construction site. |
+| Rendering | Home band "Chantiers en cours" (newest first, max 2) after the completed tiles in state B or after the fallback in state A; index band above the completed grid (all ongoing, unfiltered by `?domaine=`); fiche `Statut` → `En cours` and `Année de démarrage` in the header meta; no `Résultats` section for an ongoing record even when the body has text. |
 | Docs | [strategy §3](../content/realisations-strategy.md), [content model §5](../content/content-model.md), [facts register](../company/facts-register.md) get the ongoing evidence rule in the same PR. |
 | Migration | `npm run migrate:create`, regenerate `payload-types.ts`, update `tests/cms/schema.test.ts`, the fixture corpus and the parity matrix. |
 
@@ -395,7 +395,7 @@ Paths are relative to the repository root. "PR" refers to §7. `→` means "repl
 
 | File | Action | Detail |
 |---|---|---|
-| `app/(frontend)/globals.css` | RESHAPE | Replace the four display/title/lead tokens (L105–123) with the trame values; delete `--header-inset` (L162), `--shadow-lens` (L169–173), `--shadow-cta` (L176–178); add `--measure-lead: 52ch` and `--measure-copy: 62ch`; redefine `--spacing-hero` (L146) to the 85/90 svh hero or delete it — it is declared today but never used (`home-hero.tsx` uses `min-h-svh`), which is doc drift the build should end. |
+| `app/(frontend)/globals.css` | RESHAPE | Replace the four display/title/lead tokens (L105–123) with the trame values; delete `--header-inset` (L162), `--shadow-lens` (L169–173), `--shadow-cta` (L176–178); add `--measure-lead: 52ch` and `--measure-copy: 62ch`; redefine `--spacing-hero` (L146) to `max(35rem, 90svh)` below 768 px and `max(35rem, 85svh)` from 768 px (trame §4) — it is declared today but never used (`home-hero.tsx` uses `min-h-svh`), which is doc drift the build should end. |
 | `app/(frontend)/globals.css` | DELETE | `.accueil-hero-atmosphere` (L946–987) and its pseudo-element; the hero fallback becomes flat navy + one radial. |
 | `app/(frontend)/globals.css` | RESHAPE | Consolidate `[data-slot="domain-row"]` (L998–1040) and `[data-slot="domaines-index-row"]` (L1095–1140) into one `[data-slot="row-list"]` hover/focus block. |
 | `components/site/layout.ts` | NEW | `SHELL`, `BAND`, `MEASURE_LEAD`, `MEASURE_COPY` constants; every renderer imports these instead of redefining them. |
@@ -438,7 +438,7 @@ Paths are relative to the repository root. "PR" refers to §7. `→` means "repl
 | `components/home/portfolio-home-page.tsx` | DELETE | Retired with the flag; no third variant. |
 | `components/home/home-selected-projects.tsx` | RESHAPE → `home-realisations.tsx` | Tile grid + fallback; heading "Réalisations choisies"; link to the index. |
 | `components/home/home-credibility.tsx` | RESHAPE → `home-proof.tsx` | One ink band: `SectionHeader` + `SpecList` (repères) + engagements list. |
-| `components/home/home-hero.tsx` | RESHAPE | Pill removed, type tokens, flat navy fallback, two actions, `min-h` 85/90 svh instead of `min-h-svh`, image path unchanged (rights-gated, `unoptimized`, explicit dimensions), Ken Burns guarded. |
+| `components/home/home-hero.tsx` | RESHAPE | Pill removed, type tokens, flat navy fallback, two actions, `min-block-size: max(35rem, 85svh)` at ≥768 px and `max(35rem, 90svh)` below via `--spacing-hero` instead of `min-h-svh`; image path unchanged (rights-gated, `unoptimized`, explicit dimensions); the Ken Burns and entrance animations are deleted for the single static hero (#156). |
 | `components/home/home-client-logos.tsx` | RESHAPE | Surface/paper band, ink-grey marks, no heading, static wrap ≤ 8; marquee only if the owner insists on > 8 marks. |
 | `components/home/home-sections.tsx` | DELETE | Replaced by the split files above. |
 | `lib/site/homepage-variant.ts` | DELETE | No product flag. |
@@ -491,7 +491,7 @@ Six pull requests, in this order. PR 0 is the docs decision; PR 6 is optional.
 
 | PR | Scope | Why here | Hard-to-reverse? |
 |---|---|---|---|
-| **0** | Accept ADR-0007; merge the two research dossiers and this plan; set the trame spec status to accepted | The direction must be recordable before code | No |
+| **0** — done in #134 | Accept ADR-0007; merge the two research dossiers and this plan; set the trame spec status to accepted | The direction must be recordable before code | No |
 | **1** | Tokens + shared shell (`PageBand`, `SectionHeader`, `SpecList`, `RowList`, `Tile`, `CtaBand`, `layout.ts`); font weight drop; brand §2.3/§2.4 amended; identity-contract test | Every later PR consumes the primitives; doing it after the pages would repaint them twice | No |
 | **2** | Solid header, button variants, glass deletion, header audit/test | The header is the most visible single change and the most entangled CSS; isolate it | No (the glass code is deleted, but it is in git) |
 | **3** | Homepage merge; retire `PORTFOLIO_HOMEPAGE`, `portfolio-home-page.tsx`, `homepage-variant.ts`; rewrite the homepage suite | The page that sets the grammar; once merged, the two-renderer split is gone | **Yes** — the prototype renderer and flag are deleted |
@@ -535,7 +535,7 @@ Acceptance: `npm test` green; axe 0 at 1440 and 390; CLS < 0.1; no horizontal ov
 
 - Drop weight 300 from the Poppins request (one fewer font file).
 - Delete `backdrop-filter` from the header: the blur is the most expensive paint on every scroll.
-- Hero: one image, explicit dimensions, `eager`/`fetchpriority="high"`, `unoptimized` for the rights reason (ADR-0004), no carousel, no video; 85/90 svh bounds the largest paint and keeps the next band in view.
+- Hero: one image, explicit dimensions, `eager`/`fetchpriority="high"`, `unoptimized` for the rights reason (ADR-0004), no carousel, no video; the `max(35rem, 85svh)` / `max(35rem, 90svh)` hero bounds the largest paint.
 - No new client JavaScript: tabs stay server-side links, the drawer is the only client component, the logo band is CSS-only.
 - Budgets: LCP < 2.5 s on mobile 4G, CLS < 0.1, INP < 200 ms. Measure the `p1` and `p1-portfolio` builds.
 
@@ -598,7 +598,7 @@ Known doc drift to fix during the work: `CaseStudyDocument`'s comment still says
 
 ## 10. Definition of done
 
-- [ ] ADR-0007 accepted; trame spec status updated; this plan linked from it.
+- [x] ADR-0007 accepted; trame spec status updated; this plan linked from it.
 - [ ] The four size tokens and the font-weight drop are live; `docs/brand/brand-direction.md` §2.3/§2.4 match the code.
 - [ ] One header everywhere: solid, sticky, 76 px, hairline on scroll, no glass, no overlay, drawer and container queries intact.
 - [ ] One homepage renderer; `PORTFOLIO_HOMEPAGE`, `homepage-variant.ts`, `portfolio-home-page.tsx` and the legacy sections file are gone.
@@ -625,7 +625,7 @@ From [the trame specification](trame-reference-tesla.md) §1, reproduced here fo
 | `--text-lead` | `clamp(1.25rem, 1.1571rem + 0.381vw, 1.5rem)`, 1.4, 400, −0.01em | 20 → 24 px |
 | `--text-copy` | unchanged | 15 → 17 px |
 
-Unchanged: `--text-heading` (18–20/500), `--text-label` (10.5/600/0.2em), `--text-meta` (10.5/500/0.18em), `--spacing-gutter`, `--spacing-section` (64→112), `--container-page` (90rem), `--header-height` (4.75rem). `--spacing-hero` is redefined to the measured hero bounds (85 svh desktop / 90 svh mobile) or removed; today it is a 35–45 rem clamp that no component reads.
+Unchanged: `--text-heading` (18–20/500), `--text-label` (10.5/600/0.2em), `--text-meta` (10.5/500/0.18em), `--spacing-gutter`, `--spacing-section` (64→112), `--container-page` (90rem), `--header-height` (4.75rem). `--spacing-hero` is redefined to `max(35rem, 90svh)` below 768 px and `max(35rem, 85svh)` from 768 px (trame §4; #156).
 
 ## Appendix B — component inventory
 
@@ -663,4 +663,4 @@ Only these strings enter the new composition; everything else is CMS content:
 - the legal line `© 2026 SOCIETE HAY 2010 — Tous droits réservés`
 - the section labels already code-owned: `Qui sommes-nous`, `Nos domaines d’activité`, `Repères`, `Nos engagements`, `Réalisations`.
 
-New interface labels proposed by this plan, all code-owned and reviewable in the PR: `Chantiers en cours`, `Réalisations livrées`, `Statut`, `Livraison prévue`, `En cours`, `Voir la réalisation`, `Toutes les réalisations`.
+New interface labels proposed by this plan, all code-owned and reviewable in the PR: `Chantiers en cours`, `Réalisations livrées`, `Statut`, `Livraison prévue`, `En cours`, `Année de démarrage`, `Voir la réalisation`, `Voir le chantier`, `Toutes les réalisations`.

@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * Header container audit — the browser half of the one-navbar contract.
+ * Header audit — the browser half of the one-navbar and solid-bar contracts.
  *
  * `tests/http/header.test.ts` proves the served stylesheet carries the
  * mechanism: the header is an inline-size container, the pill/trigger swap and
  * the CTA label swap are `@container` queries, the pad is one clamp, the arrow
- * transitions `translate`, and press opacity lives outside the reduce block.
- * This script proves the consequences those tests cannot see: what the browser
- * computes, where the boxes land, what animates on hover and press, the no-JS
- * drawer, and that axe stays clean.
+ * transitions `translate`, press opacity lives outside the reduce block, and
+ * the bar is the solid, sticky 4.75 rem surface of ADR-0007 / trame §2 with its
+ * hairline only after scroll. This script proves the consequences those tests
+ * cannot see: what the browser computes, where the boxes land, the scroll
+ * hairline, the focus order and focus rings, what animates on hover and press,
+ * the no-JS drawer, the 200 % text switch, and that axe stays clean.
  *
  * The audit is NOT a merge gate: `npm test` remains the single HTTP suite and
  * stays browser-free. Evidence is written to
@@ -162,6 +164,11 @@ function measureHeader() {
     )
   const fullLabel = cta ? label("Nous contacter") : null
   const shortLabel = cta ? label("Contact") : null
+  const headerStyle = getComputedStyle(header)
+  const headerBox = header.getBoundingClientRect()
+  const hairlineStyle = getComputedStyle(header, "::after")
+  const currentLink = nav.querySelector('a[aria-current="page"]')
+  const currentStyle = currentLink ? getComputedStyle(currentLink) : null
 
   const boxes = {
     logo: rect(logo),
@@ -204,6 +211,31 @@ function measureHeader() {
         }
       : null,
     overlap,
+    solid: {
+      position: headerStyle.position,
+      top: Math.round(headerBox.top * 100) / 100,
+      height: Math.round(headerBox.height * 100) / 100,
+      backgroundColor: headerStyle.backgroundColor,
+      backgroundImage: headerStyle.backgroundImage,
+      backdropFilter: headerStyle.backdropFilter,
+      scrolled: header.hasAttribute("data-scrolled"),
+      glassNodes: header.querySelectorAll(
+        ".site-header-glass, .site-header-scrim, [data-slot='site-header-glass']"
+      ).length,
+      hairline: {
+        content: hairlineStyle.content,
+        height: hairlineStyle.height,
+        width: hairlineStyle.width,
+        backgroundColor: hairlineStyle.backgroundColor,
+      },
+      active: currentLink
+        ? {
+            backgroundColor: currentStyle.backgroundColor,
+            color: currentStyle.color,
+            boxShadow: currentStyle.boxShadow,
+          }
+        : null,
+    },
   }
 }
 
@@ -238,6 +270,8 @@ async function matrixPass(browser) {
   const layoutFindings = []
   const padFindings = []
   const containerFindings = []
+  const solidFindings = []
+  const activeFindings = []
 
   const context = await browser.newContext({ reducedMotion: "no-preference" })
   try {
@@ -261,6 +295,77 @@ async function matrixPass(browser) {
               width,
               containerType: header.containerType,
             })
+          }
+
+          // ADR-0007 / trame §2: one solid, sticky, 76 px bar on every route —
+          // the homepage hero included — with no glass material.
+          const solid = header.solid
+          if (solid.position !== "sticky") {
+            solidFindings.push({
+              route,
+              width,
+              kind: "not-sticky",
+              position: solid.position,
+            })
+          }
+          if (Math.abs(solid.height - 76) > 0.01) {
+            solidFindings.push({
+              route,
+              width,
+              kind: "wrong-height",
+              height: solid.height,
+            })
+          }
+          if (solid.backgroundColor !== "rgb(255, 255, 255)") {
+            solidFindings.push({
+              route,
+              width,
+              kind: "not-solid-surface",
+              backgroundColor: solid.backgroundColor,
+            })
+          }
+          if (solid.backgroundImage !== "none") {
+            solidFindings.push({
+              route,
+              width,
+              kind: "background-image",
+              backgroundImage: solid.backgroundImage,
+            })
+          }
+          if (solid.backdropFilter !== "none") {
+            solidFindings.push({
+              route,
+              width,
+              kind: "backdrop-filter",
+              backdropFilter: solid.backdropFilter,
+            })
+          }
+          if (solid.glassNodes !== 0) {
+            solidFindings.push({
+              route,
+              width,
+              kind: "glass-node",
+              nodes: solid.glassNodes,
+            })
+          }
+
+          // trame §2: the active Rubrique is a flat --color-paper pill with
+          // navy text and no shadow. The 404 document has no current section.
+          if (route !== NOT_FOUND_ROUTE) {
+            if (!solid.active) {
+              activeFindings.push({ route, width, kind: "no-current-rubrique" })
+            } else if (
+              solid.active.backgroundColor !== "rgb(247, 246, 241)" ||
+              solid.active.color !== "rgb(15, 32, 63)" ||
+              solid.active.boxShadow !== "none"
+            ) {
+              activeFindings.push({
+                route,
+                width,
+                kind: "not-a-flat-paper-pill",
+                active: solid.active,
+              })
+            }
           }
 
           // The header is the query container: both switches must follow its
@@ -396,12 +501,251 @@ async function matrixPass(browser) {
     layoutFindings
   )
   record("the CTA leading pad is 16 px at 390 and 20 px at 1440", padFindings)
+  record(
+    "the bar is solid, sticky, 76 px and on --color-surface at every matrix point (no blur, no glass)",
+    solidFindings
+  )
+  record(
+    "the active Rubrique is a flat --color-paper pill with navy text and no shadow",
+    activeFindings
+  )
 
   results.matrix = {
     widths: WIDTHS,
     routes: [...ROUTES, NOT_FOUND_ROUTE],
     measured,
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pass 1b — the solid bar and the scroll hairline (ADR-0007, trame §2)
+// ---------------------------------------------------------------------------
+
+/** Count layout shifts without user input, the same contract as audit.mjs. */
+const CLS_INIT_SCRIPT = () => {
+  window.__headerAuditCls = 0
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      if (!entry.hadRecentInput) window.__headerAuditCls += entry.value
+    }
+  }).observe({ type: "layout-shift", buffered: true })
+}
+
+async function solidBarPass(browser) {
+  log(
+    "solid bar: sticky 76 px surface, no blur; the hairline appears only after scroll"
+  )
+  const findings = []
+  const evidence = {}
+  const context = await browser.newContext({ reducedMotion: "no-preference" })
+  try {
+    for (const width of [390, 1440]) {
+      for (const route of ["/", "/a-propos"]) {
+        const page = await context.newPage()
+        try {
+          await page.addInitScript(CLS_INIT_SCRIPT)
+          await page.setViewportSize({ width, height: 900 })
+          await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" })
+          await page.evaluate(() => document.fonts.ready)
+
+          const read = () =>
+            page.evaluate(() => {
+              const header = document.querySelector(
+                "header[data-header-variant]"
+              )
+              if (!header) return { error: "no header" }
+              const style = getComputedStyle(header)
+              const after = getComputedStyle(header, "::after")
+              const box = header.getBoundingClientRect()
+              const hero = document.querySelector('[data-slot="hero-stage"]')
+              const heroCopy = document.querySelector('[data-slot="hero-copy"]')
+              const firstCopy = heroCopy?.firstElementChild ?? null
+              return {
+                scrollY: window.scrollY,
+                position: style.position,
+                top: Math.round(box.top * 100) / 100,
+                bottom: Math.round(box.bottom * 100) / 100,
+                width: Math.round(box.width * 100) / 100,
+                height: Math.round(box.height * 100) / 100,
+                backgroundColor: style.backgroundColor,
+                backgroundImage: style.backgroundImage,
+                backdropFilter: style.backdropFilter,
+                scrolled: header.hasAttribute("data-scrolled"),
+                hairline: {
+                  content: after.content,
+                  height: after.height,
+                  width: after.width,
+                  backgroundColor: after.backgroundColor,
+                },
+                hero: hero
+                  ? {
+                      top:
+                        Math.round(hero.getBoundingClientRect().top * 100) /
+                        100,
+                      height:
+                        Math.round(hero.getBoundingClientRect().height * 100) /
+                        100,
+                    }
+                  : null,
+                copyTop: firstCopy
+                  ? Math.round(
+                      firstCopy.getBoundingClientRect().top * 100
+                    ) / 100
+                  : null,
+                headerHeightVar: getComputedStyle(document.documentElement)
+                  .getPropertyValue("--header-height")
+                  .trim(),
+                viewportHeight: window.innerHeight,
+                heroMinHeight: Math.max(
+                  35 * 16,
+                  (window.innerWidth >= 768 ? 0.85 : 0.9) *
+                    window.innerHeight
+                ),
+                cls: Number((window.__headerAuditCls ?? 0).toFixed(4)),
+              }
+            })
+
+          const key = `${route}@${width}`
+          const rest = await read()
+          evidence[key] = { rest }
+          const fail = (kind, detail) =>
+            findings.push({ route, width, kind, ...detail })
+          if (rest.error) {
+            fail("no-header", {})
+            continue
+          }
+
+          if (rest.position !== "sticky")
+            fail("rest-not-sticky", { position: rest.position })
+          if (Math.abs(rest.height - 76) > 0.01)
+            fail("rest-wrong-height", { height: rest.height })
+          if (rest.backgroundColor !== "rgb(255, 255, 255)")
+            fail("rest-not-solid-surface", {
+              backgroundColor: rest.backgroundColor,
+            })
+          if (rest.backgroundImage !== "none")
+            fail("rest-background-image", {
+              backgroundImage: rest.backgroundImage,
+            })
+          if (rest.backdropFilter !== "none")
+            fail("rest-backdrop-filter", {
+              backdropFilter: rest.backdropFilter,
+            })
+          if (rest.scrolled) fail("rest-already-scrolled", {})
+          if (Math.abs(rest.top) > 0.01)
+            fail("rest-not-at-top", { top: rest.top })
+          if (rest.headerHeightVar !== "4.75rem")
+            fail("rest-height-token", {
+              headerHeightVar: rest.headerHeightVar,
+            })
+          if (rest.hairline.content !== "none")
+            fail("rest-hairline-painted", { hairline: rest.hairline })
+          if (rest.cls >= 0.1) fail("cls", { cls: rest.cls })
+
+          if (route === "/") {
+            if (!rest.hero) fail("hero-missing", {})
+            else {
+              if (Math.abs(rest.hero.top - rest.bottom) > 0.5)
+                fail("hero-overlapped-by-bar", {
+                  hero: rest.hero,
+                  headerBottom: rest.bottom,
+                })
+              // #156: the hero floor is 35rem; 90svh below 768 px and
+              // 85svh from 768 px.
+              if (rest.hero.height < rest.heroMinHeight - 1)
+                fail("hero-under-85-90svh", {
+                  hero: rest.hero,
+                  heroMinHeight: rest.heroMinHeight,
+                  viewportHeight: rest.viewportHeight,
+                })
+            }
+            if (rest.copyTop === null || rest.copyTop <= rest.bottom)
+              fail("hero-copy-under-bar", {
+                copyTop: rest.copyTop,
+                headerBottom: rest.bottom,
+              })
+          }
+
+          await page.evaluate(() => window.scrollTo(0, 600))
+          await page.waitForFunction(
+            () =>
+              document
+                .querySelector("header[data-header-variant]")
+                ?.hasAttribute("data-scrolled") === true,
+            { timeout: 2000 }
+          )
+          await page.waitForTimeout(120)
+          const scrolled = await read()
+          evidence[key].scrolled = scrolled
+
+          if (scrolled.scrollY <= 0)
+            fail("did-not-scroll", { scrollY: scrolled.scrollY })
+          if (scrolled.position !== "sticky")
+            fail("scrolled-not-sticky", { position: scrolled.position })
+          if (Math.abs(scrolled.top) > 0.01)
+            fail("scrolled-not-at-top", { top: scrolled.top })
+          if (Math.abs(scrolled.height - 76) > 0.01)
+            fail("scrolled-wrong-height", { height: scrolled.height })
+          if (scrolled.backgroundColor !== "rgb(255, 255, 255)")
+            fail("scrolled-not-solid-surface", {
+              backgroundColor: scrolled.backgroundColor,
+            })
+          if (scrolled.backdropFilter !== "none")
+            fail("scrolled-backdrop-filter", {
+              backdropFilter: scrolled.backdropFilter,
+            })
+          if (scrolled.hairline.content === "none")
+            fail("hairline-missing-after-scroll", {
+              hairline: scrolled.hairline,
+            })
+          if (scrolled.hairline.height !== "1px")
+            fail("hairline-not-1px", { hairline: scrolled.hairline })
+          if (scrolled.hairline.backgroundColor !== "rgb(222, 221, 213)")
+            fail("hairline-not-line-colour", {
+              hairline: scrolled.hairline,
+            })
+          if (
+            Math.abs(
+              Number.parseFloat(scrolled.hairline.width) - scrolled.width
+            ) > 1
+          )
+            fail("hairline-not-full-width", {
+              hairline: scrolled.hairline,
+              headerWidth: scrolled.width,
+            })
+          if (scrolled.cls >= 0.1)
+            fail("cls-after-scroll", { cls: scrolled.cls })
+
+          await page.evaluate(() => window.scrollTo(0, 0))
+          await page.waitForFunction(
+            () =>
+              document
+                .querySelector("header[data-header-variant]")
+                ?.hasAttribute("data-scrolled") === false,
+            { timeout: 2000 }
+          )
+          await page.waitForTimeout(120)
+          const restored = await read()
+          evidence[key].restored = restored
+          if (restored.scrolled) fail("scroll-state-stuck", {})
+          if (restored.hairline.content !== "none")
+            fail("hairline-stuck-after-return", {
+              hairline: restored.hairline,
+            })
+        } finally {
+          await page.close()
+        }
+      }
+    }
+  } finally {
+    await context.close()
+  }
+
+  record(
+    "solid bar: sticky 76 px on --color-surface, no blur; hairline only after scroll",
+    findings
+  )
+  results.solidBar = evidence
 }
 
 // ---------------------------------------------------------------------------
@@ -488,6 +832,228 @@ async function textScalePass(browser) {
     routes: TEXT_SCALE_ROUTES,
     measured,
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pass 2b — focus order, visible focus rings, drawer focus trap and return
+// ---------------------------------------------------------------------------
+
+async function focusPass(browser) {
+  log(
+    "keyboard: skip link → header in DOM order with a 2 px ring; drawer focus trap and return"
+  )
+  const findings = []
+  const evidence = {}
+  const context = await browser.newContext({ reducedMotion: "no-preference" })
+  try {
+    for (const width of [1440, 390]) {
+      const page = await context.newPage()
+      try {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(`${baseUrl}/a-propos`, { waitUntil: "networkidle" })
+        await page.evaluate(() => document.fonts.ready)
+
+        const expectedFocusables = await page.evaluate(() => {
+          const header = document.querySelector("header[data-header-variant]")
+          if (!header) return []
+          return [...header.querySelectorAll("a[href], button:not([disabled])")]
+            .filter((element) => {
+              const style = getComputedStyle(element)
+              const rect = element.getBoundingClientRect()
+              return (
+                style.display !== "none" &&
+                style.visibility !== "hidden" &&
+                rect.width > 0 &&
+                rect.height > 0
+              )
+            })
+            .map((element) => ({
+              text: (element.textContent ?? "")
+                .replace(/\s+/gu, " ")
+                .trim()
+                .slice(0, 40),
+              ariaLabel: element.getAttribute("aria-label"),
+              href: element.getAttribute("href"),
+              controls: element.getAttribute("aria-controls"),
+            }))
+        })
+
+        const steps = []
+        let leftHeader = null
+        for (let index = 0; index < 40; index += 1) {
+          await page.keyboard.press("Tab")
+          const info = await page.evaluate(() => {
+            const element = document.activeElement
+            if (!element || element === document.body) return null
+            const style = getComputedStyle(element)
+            const rect = element.getBoundingClientRect()
+            return {
+              tag: element.tagName.toLowerCase(),
+              text: (element.textContent ?? "")
+                .replace(/\s+/gu, " ")
+                .trim()
+                .slice(0, 40),
+              ariaLabel: element.getAttribute("aria-label"),
+              href: element.getAttribute("href"),
+              controls: element.getAttribute("aria-controls"),
+              skip: element.hasAttribute("data-skip-link"),
+              inHeader: Boolean(element.closest("header")),
+              inMain: Boolean(element.closest("main")),
+              focusVisible: element.matches(":focus-visible"),
+              outlineStyle: style.outlineStyle,
+              outlineWidth: style.outlineWidth,
+              outlineOffset: style.outlineOffset,
+              outlineColor: style.outlineColor,
+              visible: rect.width > 0 && rect.height > 0,
+            }
+          })
+          if (!info) break
+          if (!info.inHeader && !info.skip) {
+            leftHeader = info
+            break
+          }
+          steps.push(info)
+        }
+
+        const skipStep = steps.find((step) => step.skip) ?? null
+        const headerSteps = steps.filter((step) => step.inHeader)
+        const expected = expectedFocusables.map((item) =>
+          JSON.stringify(item)
+        )
+        const actual = headerSteps.map((step) =>
+          JSON.stringify({
+            text: step.text,
+            ariaLabel: step.ariaLabel,
+            href: step.href,
+            controls: step.controls,
+          })
+        )
+
+        evidence[`${width}-order`] = {
+          skipLink: skipStep,
+          header: headerSteps.map((step) => ({
+            text: step.text,
+            ariaLabel: step.ariaLabel,
+            href: step.href,
+            controls: step.controls,
+          })),
+          nextAfterHeader: leftHeader,
+        }
+
+        if (!skipStep) {
+          findings.push({ width, kind: "skip-link-not-first-tab-stop" })
+        } else if (steps[0]?.skip !== true) {
+          findings.push({ width, kind: "skip-link-not-first" })
+        }
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+          findings.push({
+            width,
+            kind: "focus-order-differs-from-dom",
+            expected: expectedFocusables,
+            actual: headerSteps.map((step) => ({
+              text: step.text,
+              ariaLabel: step.ariaLabel,
+              href: step.href,
+              controls: step.controls,
+            })),
+          })
+        }
+        if (!leftHeader || !leftHeader.inMain) {
+          findings.push({ width, kind: "focus-does-not-continue-into-main" })
+        }
+        for (const step of steps) {
+          if (!step.focusVisible || !step.visible) {
+            findings.push({
+              width,
+              kind: "no-visible-focus",
+              target: step.ariaLabel ?? step.text ?? step.tag,
+            })
+          }
+          if (
+            step.outlineStyle !== "solid" ||
+            step.outlineWidth !== "2px" ||
+            step.outlineOffset !== "2px"
+          ) {
+            findings.push({
+              width,
+              kind: "wrong-focus-ring",
+              target: step.ariaLabel ?? step.text ?? step.tag,
+              outlineStyle: step.outlineStyle,
+              outlineWidth: step.outlineWidth,
+              outlineOffset: step.outlineOffset,
+              outlineColor: step.outlineColor,
+            })
+          }
+        }
+
+        if (width === 390) {
+          const trigger = page.locator(
+            'header button[aria-controls="menu-mobile"]'
+          )
+          await trigger.focus()
+          await page.keyboard.press("Enter")
+          await page.waitForFunction(
+            () => document.getElementById("menu-mobile")?.open === true,
+            { timeout: 2000 }
+          )
+          await page.waitForTimeout(80)
+          const drawerOpen = await page.evaluate(() => {
+            const dialog = document.getElementById("menu-mobile")
+            const active = document.activeElement
+            return {
+              open: dialog?.open === true,
+              activeInside: Boolean(active?.closest("#menu-mobile")),
+              activeTag: active?.tagName.toLowerCase() ?? null,
+              activeLabel: active?.getAttribute("aria-label") ?? null,
+            }
+          })
+          evidence[`${width}-drawer-open`] = drawerOpen
+          if (!drawerOpen.open || !drawerOpen.activeInside) {
+            findings.push({
+              width,
+              kind: "drawer-focus-not-trapped",
+              ...drawerOpen,
+            })
+          }
+
+          await page.keyboard.press("Escape")
+          await page.waitForFunction(
+            () => document.getElementById("menu-mobile")?.open === false,
+            { timeout: 2000 }
+          )
+          await page.waitForTimeout(120)
+          const drawerClosed = await page.evaluate(() => {
+            const button = document.querySelector(
+              'header button[aria-controls="menu-mobile"]'
+            )
+            return {
+              open: document.getElementById("menu-mobile")?.open === true,
+              focusReturned: document.activeElement === button,
+              activeTag: document.activeElement?.tagName.toLowerCase() ?? null,
+            }
+          })
+          evidence[`${width}-drawer-closed`] = drawerClosed
+          if (drawerClosed.open || !drawerClosed.focusReturned) {
+            findings.push({
+              width,
+              kind: "drawer-focus-not-returned",
+              ...drawerClosed,
+            })
+          }
+        }
+      } finally {
+        await page.close()
+      }
+    }
+  } finally {
+    await context.close()
+  }
+
+  record(
+    "focus: skip link → header in DOM order, visible 2 px rings, dialog trap and return",
+    findings
+  )
+  results.focus = evidence
 }
 
 // ---------------------------------------------------------------------------
@@ -1018,7 +1584,9 @@ try {
   }
 
   await matrixPass(browser)
+  await solidBarPass(browser)
   await textScalePass(browser)
+  await focusPass(browser)
   await arrowPass(browser)
   await reducedMotionPass(browser)
   await noJavaScriptPass(browser)

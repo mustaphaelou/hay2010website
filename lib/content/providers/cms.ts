@@ -158,6 +158,8 @@ function toMediaRecord(media: {
   id: number | string
   url?: string | null
   alt: string
+  caption?: string | null
+  credit?: string | null
   width?: number | null
   height?: number | null
   sizes?: Record<string, { url?: string | null } | null> | null
@@ -206,6 +208,8 @@ function toMediaRecord(media: {
     // falls back to the original when the upload was smaller than the size.
     srcLarge: normalizeMediaUrl(media.sizes?.hero?.url, serverUrl),
     alt: media.alt,
+    caption: media.caption?.trim() || undefined,
+    credit: media.credit?.trim() || undefined,
     width: media.width ?? undefined,
     height: media.height ?? undefined,
     rights,
@@ -890,6 +894,12 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       // (docs/analysis/portfolio-homepage-spec.md §8). Until then the live CMS
       // deployment keeps the approved fallback and the fiche family stays
       // closed; the fixture provider is the corpus under review.
+      //
+      // When that read lands (#156/#162): map `doc.projectStatus` through
+      // `toCaseStudyStatus` (lib/payload/project-eligibility.ts) onto the
+      // public `status` (`en-cours` → `ongoing`, `livre`/absent → `completed`)
+      // and carry `doc.expectedCompletion` as-is; the selection helpers own
+      // the completed/ongoing split.
       return []
     },
 

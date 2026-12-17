@@ -3,13 +3,17 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 /**
- * The one button of the site (brand direction §2.4): ink pill, outline pill and
- * underlined text link, plus the inverse and elevated hero pills, the outline
- * pill in both tones, the accent-surface pill used on the orange bands, and the
- * two glass controls the header draws on its capsule. The set is shadcn's
- * `Button` primitive retuned to the brand rather than a parallel component, so
- * every CTA on the site shares one focus ring, one press response and one set
- * of heights.
+ * The one button of the site (brand direction §2.4, trame §3): four variants —
+ * `primary`, `secondary`, `ghost` and `link` — at two sizes, `md` (44 px) and
+ * `sm` (36 px). Colour context is the `tone` prop, not a variant: `default`
+ * (paper), `inverse` (ink and navy bands), `on-accent` (orange band), plus the
+ * one context-specific treatment the current pages still need — `hero` (the
+ * Accueil hero's lifted primary pill, with its semibold navy label, wide
+ * shadow and former `lg` geometry). `square` is the 44 px square icon control
+ * the header's two triggers use; it is a shape treatment, not a third size. The set is
+ * shadcn's `Button` primitive retuned to the brand rather than a parallel
+ * component, so every CTA on the site shares one focus ring, one press
+ * response and one set of heights.
  *
  * Differences from the stock base-maia button, all deliberate:
  * - `rounded-full`: §2.4 says pills are the only fully rounded shape, and the
@@ -24,86 +28,166 @@ import { cn } from "cn"
  *   `active:opacity-70` fades instead of snapping, and the trailing
  *   `data-icon="inline-end"` arrow gets its own 2 px nudge from `globals.css`,
  *   guarded by `prefers-reduced-motion`;
- * - 44 px minimum height, the pointer target the drawer already assumed, and a
- *   label that may wrap instead of a `nowrap` that can push the page sideways
- *   when the CMS supplies a long one.
+ * - two sizes only: `md` 44 px (the pointer target the drawer already assumed)
+ *   and `sm` 36 px, with a label that may wrap instead of a `nowrap` that can
+ *   push the page sideways when the CMS supplies a long one.
  *
- * `data-variant` is rendered so a served page can be tested and audited for the
- * variant it chose without reading the class list.
+ * `data-variant`, `data-tone` and `data-size` are rendered so a served page can
+ * be tested and audited for the API value it chose without reading the class
+ * list.
  */
 const buttonVariants = cva(
   "group/button relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-150 ease-out select-none [-webkit-tap-highlight-color:transparent] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        // Ink pill, white label, orange hover with ink label (§2.2: never white
-        // on orange). The ring is drawn outside the pill, on the paper page.
-        default:
-          "bg-primary text-primary-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-primary motion-safe:active:scale-[0.97]",
-        // Paper pill on the ink hero: ink label, orange hover with ink label.
-        inverse:
-          "bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-card motion-safe:active:scale-[0.97]",
-        // The Accueil hero's primary pill: the inverse pill lifted off the navy
-        // stage by one wide soft shadow, with a semibold label. The label stays
-        // navy — the hero's structural colour, not the page ink — and the hover
-        // is orange with a navy label (§2.2: never white on orange).
-        hero: "bg-card font-semibold text-navy shadow-[0_20px_50px_rgb(0_0_0/0.35)] hover:bg-accent hover:text-navy focus-visible:outline-card motion-safe:active:scale-[0.97]",
-        // The pill for an orange band (§2.2: never white on orange, never an
-        // orange field on an orange field): ink at rest, white surface with ink
-        // label on a fine pointer, and an ink ring that reads on orange.
-        "on-accent":
-          "bg-primary text-primary-foreground hover:bg-card hover:text-card-foreground focus-visible:outline-primary motion-safe:active:scale-[0.97]",
-        // Secondary 1 px outline pill (§2.4).
-        outline:
-          "border-border text-foreground hover:border-foreground focus-visible:outline-primary motion-safe:active:scale-[0.97]",
-        // The same outline pill on the ink and navy bands, where a paper rim is
-        // invisible: a surface rim that firms up on hover.
-        "outline-inverse":
-          "border-surface/50 text-surface hover:border-surface focus-visible:outline-surface motion-safe:active:scale-[0.97]",
-        // The header's two controls, drawn on the glass capsule
-        // (docs/build/glass-header.md): a hairline rim and, over the hero, a
-        // translucent fill that thickens on hover. `glass` reads in ink on the
-        // paper routes; `glass-inverse` reads in surface over the navy hero.
-        glass:
-          "border-ink/10 text-ink hover:border-ink/25 hover:bg-ink/5 focus-visible:outline-ink active:opacity-80 motion-safe:active:scale-[0.97]",
-        "glass-inverse":
-          "border-surface/15 bg-surface/10 text-surface hover:border-surface/35 hover:bg-surface/20 focus-visible:outline-surface active:opacity-80 motion-safe:active:scale-[0.97]",
-        ghost: "hover:bg-muted hover:text-foreground active:opacity-70",
-        destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:outline-destructive motion-safe:active:scale-[0.97]",
+        // Filled pill; the tone paints it and its hover field.
+        primary: "motion-safe:active:scale-[0.97]",
+        // 1 px outline pill; the tone sets the rim and its hover.
+        secondary: "motion-safe:active:scale-[0.97]",
+        // Transparent control whose tone decides the hover fill and tint.
+        ghost: "",
         // Underlined text link with an arrow (§2.4).
-        link: "text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground active:opacity-70",
-        // The same link on the ink bands, where a paper label and rule read.
-        "link-inverse":
-          "text-surface underline decoration-surface/40 underline-offset-4 hover:decoration-surface active:opacity-70",
+        link: "underline underline-offset-4 active:opacity-70",
+      },
+      // The surface the control sits on. A tone never adds a variant; it only
+      // supplies the colour context (plus the Accueil hero's `hero` tone).
+      tone: {
+        default: "",
+        inverse: "",
+        "on-accent": "",
+        hero: "",
       },
       size: {
-        default: "min-h-11 gap-2 px-6",
+        md: "min-h-11 gap-2 px-6",
         sm: "min-h-9 gap-1.5 px-4",
-        lg: "min-h-12 gap-2 px-7",
-        icon: "size-11",
-        "icon-sm": "size-9",
-        "icon-lg": "size-12",
+      },
+      // The header's two square controls. This is a shape, not a size: the
+      // 44 px height comes from `md`, the square box and zero inline padding
+      // make it icon-only.
+      square: {
+        true: "size-11 px-0",
       },
     },
+    compoundVariants: [
+      // PRIMARY — ink pill, white label, orange hover with ink label (§2.2:
+      // never white on orange). The ring is drawn outside the pill.
+      {
+        variant: "primary",
+        tone: "default",
+        class:
+          "bg-primary text-primary-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-primary",
+      },
+      // Paper pill on the ink and navy bands.
+      {
+        variant: "primary",
+        tone: "inverse",
+        class:
+          "bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-card",
+      },
+      // Orange band (§2.2: never white on orange, never an orange field on an
+      // orange field): ink at rest, white surface with ink label on hover.
+      {
+        variant: "primary",
+        tone: "on-accent",
+        class:
+          "bg-primary text-primary-foreground hover:bg-card hover:text-card-foreground focus-visible:outline-primary",
+      },
+      // The Accueil hero's primary pill: lifted off the navy stage by one wide
+      // soft shadow, semibold label, navy text, and the former `lg` geometry.
+      // The hero look and size now live in this tone so no `hero` variant, no
+      // `lg` size and no call-site restyle is needed (#135).
+      {
+        variant: "primary",
+        tone: "hero",
+        class:
+          "min-h-12 gap-2 bg-card px-7 font-semibold text-navy shadow-[0_20px_50px_rgb(0_0_0/0.35)] hover:bg-accent hover:text-navy focus-visible:outline-card",
+      },
+
+      // SECONDARY — the 1 px outline pill (§2.4).
+      {
+        variant: "secondary",
+        tone: "default",
+        class:
+          "border-border text-foreground hover:border-foreground focus-visible:outline-primary",
+      },
+      // The same outline pill on ink and navy bands, where a paper rim is
+      // invisible: a surface rim that firms up on hover.
+      {
+        variant: "secondary",
+        tone: "inverse",
+        class:
+          "border-surface/50 text-surface hover:border-surface focus-visible:outline-surface",
+      },
+      {
+        variant: "secondary",
+        tone: "on-accent",
+        class:
+          "border-primary text-primary-foreground hover:border-card hover:text-card-foreground focus-visible:outline-primary",
+      },
+
+      // GHOST — transparent control, no rim on paper. The header trigger uses
+      // this default tone on the solid bar; its press opacity override keeps
+      // the header contract's 0.8.
+      {
+        variant: "ghost",
+        tone: "default",
+        class: "hover:bg-muted hover:text-foreground active:opacity-80",
+      },
+      {
+        variant: "ghost",
+        tone: "inverse",
+        class:
+          "text-surface hover:bg-surface/10 hover:text-surface active:opacity-70",
+      },
+      {
+        variant: "ghost",
+        tone: "on-accent",
+        class:
+          "text-primary-foreground hover:bg-primary/10 hover:text-primary-foreground active:opacity-70",
+      },
+      // LINK — underlined text link with an arrow (§2.4), and its ink-band
+      // counterpart where a paper label and rule read.
+      {
+        variant: "link",
+        tone: "default",
+        class: "text-foreground decoration-border hover:decoration-foreground",
+      },
+      {
+        variant: "link",
+        tone: "inverse",
+        class: "text-surface decoration-surface/40 hover:decoration-surface",
+      },
+      {
+        variant: "link",
+        tone: "on-accent",
+        class:
+          "text-primary-foreground decoration-primary-foreground/40 hover:decoration-primary-foreground",
+      },
+    ],
     defaultVariants: {
-      variant: "default",
-      size: "default",
+      variant: "primary",
+      tone: "default",
+      size: "md",
     },
   }
 )
 
 function Button({
   className,
-  variant = "default",
-  size = "default",
+  variant = "primary",
+  tone = "default",
+  size = "md",
+  square = false,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
       data-variant={variant}
-      className={cn(buttonVariants({ variant, size, className }))}
+      data-tone={tone}
+      data-size={size}
+      className={cn(buttonVariants({ variant, tone, size, square, className }))}
       {...props}
     />
   )

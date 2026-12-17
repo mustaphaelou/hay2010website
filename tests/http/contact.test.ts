@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest"
 import type { HTMLElement } from "node-html-parser"
 
 import {
+  assertBandOpensMain,
   assertCanonicalDocument,
+  assertSingleSectionBand,
   visibleTextOf,
   elementDeclarations,
   fetchPage,
@@ -419,7 +421,10 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     // components/ui/button.tsx; the rendered target is measured by the browser
     // audit, so this suite keeps only the primitive's semantic hook.
     expect(action.getAttribute("data-slot")).toBe("button")
-    expect(action.getAttribute("data-variant")).toBe("inverse")
+    // ADR-0007 / trame §3 (Buttons): the contact band is the primary variant
+    // in its inverse tone — paper pill, ink label.
+    expect(action.getAttribute("data-variant")).toBe("primary")
+    expect(action.getAttribute("data-tone")).toBe("inverse")
   })
 
   it("offers a non-submit copy button beside it with a polite live region", async () => {
@@ -430,10 +435,16 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     const button = buttons[0]
     expect(button.getAttribute("type"), "never a submit button").toBe("button")
     expect(button.getAttribute("data-slot")).toBe("button")
+    // ADR-0007 / trame §3 (Buttons): the ink band's outline pill is the
+    // secondary variant in its inverse tone.
     expect(
       button.getAttribute("data-variant"),
       "the ink band needs the outline pill's inverse tone"
-    ).toBe("outline-inverse")
+    ).toBe("secondary")
+    expect(
+      button.getAttribute("data-tone"),
+      "the ink band needs the inverse tone"
+    ).toBe("inverse")
     expect(button.getAttribute("data-copy-state")).toBe("idle")
 
     // The accessible name is stable and says both the action and the mailbox;
@@ -611,5 +622,127 @@ describe(`contact page: fluid layout and typography (${scenario.name})`, () => {
     expect(css, "the document must keep wrapping prose as pretty").toMatch(
       /text-wrap:\s*pretty/
     )
+  })
+})
+
+/**
+ * The trame header band — ticket #161 (trame §4, ADR-0007, #156).
+ *
+ * Contact opens with the shared one-band grammar — eyebrow, one claim, one
+ * proof line, at most one CTA — then the content it already had: the email
+ * band (its only call to action), the guidance, the next steps, the cleared
+ * contact details as a spec list and the law 09-08 notice. No tile, no new
+ * module and no new claim.
+ */
+describe(`contact page: trame header band (${scenario.name})`, () => {
+  it("opens with the shared SectionBand and then the existing contact content", async () => {
+    const canonical = await fetchContact()
+    const band = assertSingleSectionBand(canonical.main)
+    assertBandOpensMain(canonical.main, band)
+
+    // Every string is existing approved copy: the brand eyebrow, page.title as
+    // the claim, the intro lede as the one proof line.
+    expect(textOf(band.eyebrow)).toBe("HAY2010")
+    expect(textOf(band.claim)).toBe("Contact")
+    expect(band.proof, "the band carries a proof line").not.toBeNull()
+    expect(textOf(band.proof as HTMLElement)).toContain(
+      "Un projet d’éclairage public, de réseaux HTA/BT ou de CFO/CFA"
+    )
+    // The email band below is Contact's call to action; the header band adds
+    // no second control (trame §4: at most one CTA).
+    expect(band.action).toBeNull()
+
+    // The remaining intro paragraph stays after the band: the intro is not
+    // moved into the band and no content is dropped.
+    expect(textOf(canonical.main)).toContain(
+      "Le site ne comporte pas de formulaire."
+    )
+
+    // #156: no tile and no invented module on a utility page.
+    expect(
+      canonical.main.querySelectorAll(
+        '[data-slot="tile"], [data-slot="tile-grid"], [data-slot="info-card-group"]'
+      ),
+      "contact gains no tile or card module"
+    ).toHaveLength(0)
+  })
+
+  it("serves the band through the shared type tokens and claim cap", async () => {
+    const canonical = await fetchContact()
+    const css = await contactCss()
+    const band = assertSingleSectionBand(canonical.main)
+
+    const eyebrow = elementDeclarations(css, band.eyebrow)
+    expect(eyebrow.get("font-size"), "the eyebrow keeps the label token").toBe(
+      "var(--text-label)"
+    )
+    expect(eyebrow.get("text-transform")).toBe("uppercase")
+
+    const claim = elementDeclarations(css, band.claim)
+    expect(
+      claim.get("font-size"),
+      "the claim uses the shared title token"
+    ).toBe("var(--text-title)")
+    expect(
+      claim.get("-webkit-line-clamp"),
+      "the claim holds the trame §4 two-line cap at 1440 px"
+    ).toBe("2")
+
+    expect(band.proof).not.toBeNull()
+    if (band.proof) {
+      expect(
+        elementDeclarations(css, band.proof).get("font-size"),
+        "the proof line uses the shared lead token"
+      ).toBe("var(--text-lead)")
+    }
+  })
+
+  it("renders the address and cleared contact details as the shared spec list", async () => {
+    const canonical = await fetchContact()
+
+    const addressSection = canonical.main
+      .querySelectorAll("section")
+      .find(
+        (section) =>
+          section.querySelector("h2") !== null &&
+          textOf(section.querySelector("h2") as HTMLElement) === "Siège social"
+      )
+    expect(
+      addressSection,
+      "the address keeps its own labelled section"
+    ).toBeDefined()
+
+    const specList = addressSection?.querySelector('[data-slot="spec-list"]')
+    expect(
+      specList,
+      "the address and contact details use the shared specs Bloc (#156)"
+    ).not.toBeNull()
+    expect(specList?.tagName, "a spec list is a definition list").toBe("DL")
+
+    const items = specList?.querySelectorAll('[data-slot="spec-item"]') ?? []
+    expect(items, "one row per cleared contact detail").toHaveLength(3)
+    expect(
+      items.map((item) => textOf(item.querySelector("dt") as HTMLElement))
+    ).toEqual(["Adresse", "Base", "Courriel"])
+    expect(
+      items.map((item) => textOf(item.querySelector("dd") as HTMLElement))
+    ).toEqual([REGISTERED_ADDRESS, "Rabat — Maroc", PUBLIC_MAILBOX])
+    expect(specList?.querySelectorAll("dt")).toHaveLength(3)
+    expect(specList?.querySelectorAll("dd")).toHaveLength(3)
+
+    // The cleared address stays postal `<address>` markup inside the value.
+    const address = specList?.querySelectorAll("address") ?? []
+    expect(
+      address,
+      "the registered address stays a postal address"
+    ).toHaveLength(1)
+    expect(textOf(address[0])).toBe(REGISTERED_ADDRESS)
+
+    // The spec list repeats no mailbox as a second primary action: the one
+    // mailto is the Button in the email band.
+    expect(
+      specList?.querySelectorAll('a[href^="mailto:"]'),
+      "the spec list adds no second mailto action"
+    ).toHaveLength(0)
   })
 })

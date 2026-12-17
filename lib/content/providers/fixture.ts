@@ -24,6 +24,11 @@ import p1GatesClosedScenario from "@/content/fixtures/scenarios/p1-gates-closed"
 import p1RecrutementScenario from "@/content/fixtures/scenarios/p1-recrutement"
 import p1HeroImageScenario from "@/content/fixtures/scenarios/p1-hero-image"
 import p1PortfolioScenario from "@/content/fixtures/scenarios/p1-portfolio"
+import p1RealisationsOneScenario from "@/content/fixtures/scenarios/p1-realisations-one"
+import p1RealisationsSameDomaineScenario from "@/content/fixtures/scenarios/p1-realisations-same-domaine"
+import p1RealisationsMediaScenario from "@/content/fixtures/scenarios/p1-realisations-media"
+import p1ChantiersEnCoursScenario from "@/content/fixtures/scenarios/p1-chantiers-en-cours"
+import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-mixte"
 
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
@@ -37,6 +42,7 @@ import type {
   ActualiteDocument,
   CareersChannel,
   CaseStudyDocument,
+  CaseStudyImage,
   ClientLogo,
   ContentSource,
   DomainDocument,
@@ -65,6 +71,17 @@ const SCENARIOS: Readonly<Record<string, FixtureScenario>> = {
   // all published, so cards and fiches can be reviewed before the owner's
   // document is imported. The records carry no real client name and no photo.
   "p1-portfolio": p1PortfolioScenario,
+  // #158 Réalisations state matrix: one published project (no tabs), two
+  // same-Domaine projects (no tabs, related fiches), and a two-Domaine corpus
+  // with a cleared cover/gallery plus an uncleared cover that must stay unseen.
+  "p1-realisations-one": p1RealisationsOneScenario,
+  "p1-realisations-same-domaine": p1RealisationsSameDomaineScenario,
+  "p1-realisations-media": p1RealisationsMediaScenario,
+  // #162 Chantiers en cours states: one ongoing record only (homepage stays
+  // state A) and completed plus three ongoing records (homepage state B, band
+  // capped at two, index shows all three).
+  "p1-chantiers-en-cours": p1ChantiersEnCoursScenario,
+  "p1-chantiers-mixte": p1ChantiersMixteScenario,
 }
 
 /** The shared corpus: checked against `FixtureCorpus` by the module itself. */
@@ -156,12 +173,36 @@ function compareProjects(a: CaseStudyDocument, b: CaseStudyDocument): number {
   return (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")
 }
 
+/**
+ * Attach the scenario's test-only project media to a record (#158). The ids
+ * are scenario data, not page copy; `getMedia` below still applies the media
+ * rights gate, so a pending id resolves to no image.
+ */
+function withScenarioProjectMedia(
+  project: CaseStudyDocument
+): CaseStudyDocument {
+  const variant = getScenario().projectMedia?.[project.slug]
+  if (!variant) return project
+  const image = (mediaId: string): CaseStudyImage => ({
+    mediaId,
+    alt:
+      getScenario().media?.find((candidate) => candidate.id === mediaId)?.alt ??
+      "",
+  })
+  return {
+    ...project,
+    ...(variant.cover ? { cover: image(variant.cover) } : {}),
+    ...(variant.gallery ? { gallery: variant.gallery.map(image) } : {}),
+  }
+}
+
 /** The published case studies of the active scenario, in display order. */
 function publishedProjects(): readonly CaseStudyDocument[] {
   const gates = getScenario().projects ?? {}
   return (SITE.projects ?? [])
     .filter((project) => gates[project.slug]?.published === true)
     .sort(compareProjects)
+    .map(withScenarioProjectMedia)
 }
 
 /** Strip the record's internal state before it leaves the seam. */

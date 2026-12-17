@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { assertCanonicalDocument, fetchPage, SITEMAP_ORIGIN } from "./helpers"
 import { P1_PAGE_SEO, GATED_METADATA_PATTERNS } from "./seo-expectations"
-import { scenario, UNKNOWN_ROUTE } from "./scenarios"
+import { GATED_CASE_STUDY_ROUTES, scenario, UNKNOWN_ROUTE } from "./scenarios"
 
 /**
  * Structured data — ticket #32 acceptance, SEO doc §5:
@@ -208,8 +208,16 @@ describe(`structured data (${scenario.name})`, () => {
   it("carries no gated property or claim in any JSON-LD block", async () => {
     const forbiddenProperties =
       /"(?:sameAs|logo|telephone|foundingDate|areaServed|geo|openingHours|openingHoursSpecification|priceRange|numberOfEmployees|aggregateRating|review|awards|brand|slogan|contactPoint|vatID|taxID|duns|legalRepresentative)"\s*:/
-    const gatedUrls =
-      /"(?:https?:\/\/hay2010\.ma)?(?:\/moyens-et-competences|\/references-et-partenaires|\/actualites|\/realisations\/[^"]+|\/en)(?:\/|")/
+    // #156/#157/#162: a scenario that publishes any fiche — completed or
+    // ongoing — legitimately publishes its own fiche URL (a WebPage URL is not
+    // a gated reference). The retired family paths stay forbidden.
+    const hasPublishedFiche =
+      scenario.realisations.published.length +
+        scenario.realisations.ongoing.length >
+      0
+    const gatedUrls = hasPublishedFiche
+      ? /"(?:https?:\/\/hay2010\.ma)?(?:\/moyens-et-competences|\/references-et-partenaires|\/actualites|\/en)(?:\/|")/
+      : /"(?:https?:\/\/hay2010\.ma)?(?:\/moyens-et-competences|\/references-et-partenaires|\/actualites|\/realisations\/[^"]+|\/en)(?:\/|")/
 
     // The gated-claim denylist is the P1 launch set: the P2/P3 simulation
     // scenarios open gated domain documents whose words are test fixtures, not
@@ -225,6 +233,11 @@ describe(`structured data (${scenario.name})`, () => {
       expect(text, `${route} must not reference a gated URL`).not.toMatch(
         gatedUrls
       )
+      for (const gatedRoute of GATED_CASE_STUDY_ROUTES) {
+        expect(text, `${route} must not reference ${gatedRoute}`).not.toContain(
+          gatedRoute
+        )
+      }
       if (!p1Routes.includes(route)) continue
       for (const pattern of GATED_METADATA_PATTERNS) {
         expect(

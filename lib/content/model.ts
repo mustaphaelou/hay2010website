@@ -127,8 +127,26 @@ export interface FixtureScenario {
    * because no licensed hero photograph exists at launch, so the image path is
    * proven by the `p1-hero-image` corpus instead of by the launch fixture. The
    * launch scenarios omit it and render the typographic fallback.
-   */
+  */
   readonly heroMedia?: Readonly<Partial<Record<RubriqueKey, MediaId>>>
-  /** Test-only media records supplied by the scenario (cleared ones only). */
+  /**
+   * Test-only project media variant (#158): the cover and gallery media ids a
+   * project carries in this corpus. Like `heroMedia`, it exists because no
+   * photograph is cleared at launch: the scenarios prove the cleared-image
+   * path and the rights gate without putting unlicensed photography in the
+   * launch fixture. The provider attaches these ids to the project record;
+   * `getMedia` still applies the media-rights gate, so an uncleared id yields
+   * no image at all.
+   */
+  readonly projectMedia?: Readonly<
+    Record<
+      string,
+      {
+        readonly cover?: MediaId
+        readonly gallery?: readonly MediaId[]
+      }
+    >
+  >
+  /** Test-only media records supplied by the scenario; the rights gate decides. */
   readonly media?: readonly MediaRecord[]
 }

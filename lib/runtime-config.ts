@@ -63,7 +63,6 @@ export type RuntimeEnvVar =
   | "S3_PUBLIC_URL"
   | "HSTS_MAX_AGE"
   | "HSTS_INCLUDE_SUBDOMAINS"
-  | "PORTFOLIO_HOMEPAGE"
   | "NEXT_PHASE"
 
 export type RuntimeConfigIssueCode =
@@ -127,12 +126,6 @@ export interface RuntimeConfig {
     readonly mode: ContentMode
     readonly scenario: string
   }
-  /**
-   * Prototype switch for the project-led homepage
-   * (docs/analysis/portfolio-homepage-spec.md). Off unless the deployment
-   * explicitly sets `PORTFOLIO_HOMEPAGE=1`; removed when the trame ships.
-   */
-  readonly portfolioHomepage: boolean
   readonly storage: ObjectStorageConfig
   /** HSTS posture: five minutes by default, one year + subdomains on ramp. */
   readonly hsts: {
@@ -306,10 +299,6 @@ export function inspectRuntimeConfig(
   }
 
   const scenario = nonBlank(env, "CONTENT_SCENARIO") ?? "p1"
-  const portfolioHomepage =
-    nonBlank(env, "PORTFOLIO_HOMEPAGE")?.toLowerCase() === "1" ||
-    nonBlank(env, "PORTFOLIO_HOMEPAGE")?.toLowerCase() === "true"
-
   /**
    * Runtime CMS is the only mode that requires a database, a signing secret
    * and a canonical origin. During `next build` those runtime-only values are
@@ -442,7 +431,6 @@ export function inspectRuntimeConfig(
      * dangerous "CMS silently becomes fixture" path no longer exists.
      */
     content: { mode: requestedSource, scenario },
-    portfolioHomepage,
     storage,
     hsts: {
       maxAge: hstsMaxAge,

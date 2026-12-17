@@ -11,7 +11,7 @@ lists every file, what question it answers and its status.
 |---|---|
 | run the gate, or debug a failing PR | [verification.md](build/verification.md) §Merge gate, §Scenarios, §Reading CI failures |
 | work in a ticket worktree beside another agent | [worktrees.md](agents/worktrees.md) |
-| change the header or navigation | [brand-direction.md](brand/brand-direction.md) §2.4, [header-css-audit.md](build/header-css-audit.md) §1, [glass-header.md](build/glass-header.md), `tests/http/header.test.ts` |
+| change the header or navigation | [brand-direction.md](brand/brand-direction.md) §2.4, [header-css-audit.md](build/header-css-audit.md), `tests/http/header.test.ts` |
 | change the CMS or content model | [cms.md](build/cms.md) §4, [content-model.md](content/content-model.md) §5 |
 | deploy or roll back | [deploy.md](ops/deploy.md) §1, §4, [runbook.md](ops/runbook.md) §4 |
 | cite a fact or a gated claim | [facts-register.md](company/facts-register.md) §3, [GLOSSARY.md](../GLOSSARY.md) |
@@ -41,7 +41,7 @@ lists every file, what question it answers and its status.
 | `docs/build/cms.md` | How do the embedded Payload CMS, its content model, seed and migrations work? | current |
 | `docs/build/content-seam.md` | What is the content seam contract every page, navigation and metadata change must follow? | current |
 | `docs/build/crawler-surface.md` | Where do canonical URLs, metadata, JSON-LD, the OG card, robots and sitemap live? | current |
-| `docs/build/glass-header.md` | What is the glass-capsule navbar's design, state, preferences and verification record? | current |
+| `docs/build/glass-header.md` | What was the glass-capsule navbar's design, state, preferences and verification record (superseded 2026-12-14 by the solid bar)? | superseded |
 | `docs/build/header-css-audit.md` | Which container-query header switches and browser measurements were verified? | record |
 | `docs/build/homepage-css-audit.md` | Which homepage CSS, component and accessibility findings were audited and applied? | record |
 | `docs/build/p1-audit.md` | What did the P1 content, keyboard, motion, breakpoint and performance audit find? | record |

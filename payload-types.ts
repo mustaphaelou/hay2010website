@@ -453,6 +453,14 @@ export interface Project {
   location?: string | null;
   year?: number | null;
   /**
+   * « Livré » : Réalisation publiée. « En cours » : Chantier en cours, publiable uniquement avec sa preuve d’engagement (bon de commande, ordre de service ou contrat), jamais avec un procès-verbal de réception.
+   */
+  projectStatus: 'livre' | 'en-cours';
+  /**
+   * Uniquement une échéance contractuelle attestée (année entière, 2000–2100).
+   */
+  expectedCompletion?: number | null;
+  /**
    * Ne s’affiche qu’avec l’autorisation écrite du client. Laisser vide pour une carte anonymisée.
    */
   clientName?: string | null;
@@ -527,7 +535,7 @@ export interface Project {
   testimonialPermission?: boolean | null;
   testimonialPermissionRef?: string | null;
   /**
-   * Contrat ou procès-verbal de réception (obligatoire pour une carte anonymisée).
+   * Contrat ou procès-verbal de réception pour une carte anonymisée ; pour un chantier en cours, la preuve d’engagement (bon de commande, ordre de service ou contrat), jamais un procès-verbal de réception.
    */
   evidenceReference?: string | null;
   featured?: boolean | null;
@@ -993,6 +1001,8 @@ export interface ProjectsSelect<T extends boolean = true> {
   services?: T;
   location?: T;
   year?: T;
+  projectStatus?: T;
+  expectedCompletion?: T;
   clientName?: T;
   clientPermission?: T;
   clientPermissionRef?: T;

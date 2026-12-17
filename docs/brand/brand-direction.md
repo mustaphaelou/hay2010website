@@ -98,31 +98,34 @@ Rules:
 
 ### 2.3 Typography
 
-**Poppins** (SIL Open Font License), self-hosted through `next/font/google`: 300, 400, 500, 600. Retained from Direction A and confirmed by the Référentiel éditorial (§8). The brand's distinctiveness comes from scale, spacing and photography, not from a novelty face.
+**Poppins** (SIL Open Font License), self-hosted through `next/font/google`: 400, 500, 600. Weight 300 was dropped from the web request with the trame (ADR-0007, trame §1): once the display moved from 300 to 400 no role used it. Retained from Direction A and confirmed by the Référentiel éditorial (§8). The brand's distinctiveness comes from scale, spacing and photography, not from a novelty face.
 
 The badge's lettering is part of the supplied artwork. Do not recreate it in Poppins or “fix” its spacing; set the website type alongside it.
 
-| Role | Size / line-height | Weight | Tracking |
-|---|---|---|---|
-| Display / hero | `clamp(42px, 6.4vw, 92px)` / 0.94 | 300 | `-0.035em` |
-| H2 | `clamp(30px, 4vw, 54px)` / 1.02 | 300 | `-0.03em` |
-| H3 / card title | 18–20 px / 1.2 | 500 | `-0.01em` |
-| Body | 15–17 px / 1.6 | 400 | 0 |
-| Label | 10.5 px / 1.2, uppercase | 600 | `0.2em` |
-| Meta / caption | 10.5 px / 1.4 | 500 | `0.18em` |
+| Role | Token | Size / line-height | Weight | Tracking |
+|---|---|---|---|---|
+| Display / hero | `--text-display` | `clamp(2.5rem, 1.9429rem + 2.2857vw, 4rem)` (40 → 64 px) / 1.02 | 400 | `-0.01em` |
+| H2 / title | `--text-title` | `clamp(1.875rem, 1.55rem + 1.3333vw, 2.75rem)` (30 → 44 px) / 1.06 | 400 | `-0.015em` |
+| H3 / title-sm | `--text-title-sm` | `clamp(1.75rem, 1.5643rem + 0.7619vw, 2.25rem)` (28 → 36 px) / 1.08 | 400 | `-0.015em` |
+| Lead | `--text-lead` | `clamp(1.25rem, 1.1571rem + 0.381vw, 1.5rem)` (20 → 24 px) / 1.4 | 400 | `-0.01em` |
+| Heading / card title | `--text-heading` | 18–20 px / 1.2 | 500 | `-0.01em` |
+| Body | `--text-copy` | 15–17 px / 1.6 | 400 | 0 |
+| Label | `--text-label` | 10.5 px / 1.2, uppercase | 600 | `0.2em` |
+| Meta / caption | `--text-meta` | 10.5 px / 1.4 | 500 | `0.18em` |
 
 - Fallback stack: `ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`. Do not add a second display family.
 - French typesetting: typographic apostrophes (`’`), non-breaking spaces before `: ; ? !` and inside `« »`, accented capitals. Line length 45–65 characters.
 - Body text never below 15 px; labels are never the only carrier of meaning (WCAG 1.4.1).
-- The navy typographic hero fallback (§2.5) uses this same Poppins 300 scale; it does not introduce a display face or a monochrome ink treatment.
+- Claims cap at two lines at 1440 px and three at 390 px; the cap is a real line clamp, not an editorial note.
+- The navy typographic hero fallback (§2.5) uses this same Poppins 400 scale; it does not introduce a display face or a monochrome ink treatment.
 
 ### 2.4 Layout and components
 
 - 12-column grid, max width 1440 px, page margins 20 px mobile / 40 px desktop.
 - Section rhythm 80–112 px; full-bleed **navy** bands break the white page. Orange is a thin accent rule or a single CTA fill, never a full band and never a second decorative colour.
 - **No cards with shadows.** Content is separated by 1 px hairlines, space and image crops. Pills are the only fully rounded shape.
-- **Buttons:** primary navy pill with white text (16.17:1); hover deepens navy or switches to the badge-blue field with white text (7.65:1), or to orange with **navy** text (5.38:1) — never white on orange. Secondary is a 1 px navy outline pill. Text link is badge blue with a thin underline and an arrow; small labels on light grey use copper. Focus: 2 px navy ring, 2 px offset.
-- **Header:** solid white, sticky, 76 px, 52 px badge, five visible Phase 1 **Rubriques** and a CTA at the far right; no transparent-over-hero variant. In Phase 2 / Phase 3 the additional institutional Rubriques group into a lightweight dropdown under **À propos**, so the bar never overflows (Référentiel éditorial §3).
+- **Buttons:** one shared `Button` primitive with exactly four variants — `primary`, `secondary`, `ghost`, `link` — and two sizes, `md` 44 px and `sm` 36 px. `primary` is the ink pill with white text (18.70:1); hover switches to the orange field with **ink** text (6.23:1) — never white on orange. `secondary` is the 1 px outline pill; `ghost` is the transparent hover-fill control; `link` is the underlined text link with a vector arrow. Colour context is a `tone`, not a variant: `default` on paper, `inverse` on the ink and navy bands, `on-accent` on the orange band (the ink pill flips to a white field with ink text on hover), plus the Accueil hero's lifted `hero` tone. The header's square 44 px controls use `size="md"` with the `square` shape, not an icon size. Focus: 2 px ring, 2 px offset; press: 0.97 scale under `motion-safe`; pills stay fully rounded.
+- **Header:** solid white, sticky on every route (the Accueil hero included), 76 px, 52 px badge, five visible Phase 1 **Rubriques** and a CTA at the far right; the active Rubrique is a flat paper pill, and a 1 px `--color-line` hairline appears only once the page scrolls. No transparent-over-hero variant, no glass. In Phase 2 / Phase 3 the additional institutional Rubriques group into a lightweight dropdown under **À propos**, so the bar never overflows (Référentiel éditorial §3).
 - **Footer:** navy, four columns, email only, legal line `© 2026 SOCIETE HAY 2010 — Tous droits réservés`. Badge on a light-grey chip or white stencil on navy. No phone, recruitment email, newsletter or social icons ([#3](https://github.com/mustaphaelou/hay2010website/issues/3)); unverified coordinates stay **Éléments conditionnés** until the Administrateur unlocks them.
 - **Images:** full-bleed hero; 4:3 split blocks; 1 px hairline frames for documents and **Preuves documentaires**. Always with alt text; captions where the image is evidence.
 
@@ -133,8 +136,8 @@ The 60–80 % desaturation rule of Direction A is **retired**. Authenticity, not
 - **Treatment:** natural true colour. Honest white balance, no heavy grain, no HDR, no Instagram filter, no duotone (blue or otherwise), no monochrome grade. Skin tones stay natural if people appear. Night lighting — sodium/LED pools, lit masts against a dark sky — is kept as shot; it is not graded back to black and white.
 - **Subjects:** real HAY2010 sites and work — public lighting at dusk and at night, masts and luminaires, cable trenches and jointing, transformer stations, CFO/CFA panel rooms, tools and cable details, teams in PPE; **renewable equipment** (solar panels, inverters, renewable installations) and **physical fleet assets** (company vehicles, lifting and earthmoving machinery, specialised tools). Fleet and equipment frames follow the glossary term **Moyen**: show only assets HAY2010 owns or genuinely mobilises.
 - **Imagery guardrails:** **no stock photograph may be presented as a HAY2010 project or Réalisation.** No client names, logos or readable plates in frame; no identifiable worker without a signed release; no restricted infrastructure without written site authorisation (transformer stations are sensitive). Every published image requires its licence, model release, site authorisation or client permission to be recorded as a **Preuve documentaire** in the back-office media workflow before it can publish. The images currently on `hay2010.ma` are Porto demo stock — not licensed for HAY2010 and never usable here.
-- **Hero:** one static, verified, true-colour photograph — 16:9 desktop and a 4:5 mobile crop — with a navy gradient overlay on the copy side to hold AA contrast; optional 22 s Ken Burns at scale 1 → 1.08, disabled under `prefers-reduced-motion`. The hero photograph is published only once the **Administrateur** has uploaded it and cleared its rights.
-- **Hero fallback (launch state):** a **clean navy typographic hero** — a flat `#0F203F` field, the same Poppins 300 headline in white, and a thin badge-blue or orange rule. No photograph, no generated scene, no stock, no monochrome stand-in. This is the fallback until the Administrateur uploads a verified hero photograph, not a permanent alternative; it is retired when that photograph goes live.
+- **Hero:** one static, verified, true-colour photograph — 16:9 desktop and a 4:5 mobile crop — with a navy gradient overlay on the copy side to hold AA contrast. The hero is single and static: no carousel, no image zoom, no entrance animation ([#156](https://github.com/mustaphaelou/hay2010website/issues/156), amended brand direction). The hero photograph is published only once the **Administrateur** has uploaded it and cleared its rights.
+- **Hero fallback (launch state):** a **clean navy typographic hero** — a flat `#0F203F` field with one soft radial toward `--color-navy-deep` at the lower edge, the same Poppins 400 headline in white, and no glow blobs or badge-blue atmosphere. No photograph, no generated scene, no stock, no monochrome stand-in. This is the fallback until the Administrateur uploads a verified hero photograph, not a permanent alternative; it is retired when that photograph goes live.
 - **Alt text:** French, descriptive, no “image de…” prefixes; mention the place or operation only when verified against the Registre des faits.
 
 ### 2.6 Iconography
@@ -145,10 +148,10 @@ The 60–80 % desaturation rule of Direction A is **retired**. Authenticity, not
 
 ### 2.7 Motion
 
-- Hero: Ken Burns once on load (22 s), text fade-up 700 ms — only when a real hero photograph is published. No loop, no parallax, no scroll-jacking.
+- Hero: single and static — no carousel, no image zoom, no entrance animation ([#156](https://github.com/mustaphaelou/hay2010website/issues/156), amended brand direction). No loop, no parallax, no scroll-jacking.
 - Interface: 200–300 ms colour/opacity transitions on links and buttons. No entrance animations on every section.
-- `prefers-reduced-motion: reduce` disables Ken Burns and fades; content is visible immediately.
-- Motion is a consequence of the photograph, not a layer on top of it.
+- `prefers-reduced-motion: reduce` disables transitions and any remaining motion; content is visible immediately.
+- Motion is feedback on interaction, not a layer on top of the content.
 
 ### 2.8 Consistency across media
 
@@ -336,3 +339,4 @@ All downstream implementation specifications derive from the Référentiel édit
 | 2026-11-08 | Vector v1 traced from the supplied raster (full-colour, white, ink); plan updated from “vector needed” to “review/approve the trace” | Owner has only the 500 px image; no source vector exists |
 | 2026-11-08 | Owner approved vector v1, the orange accent `#E97425` and keeping `2010.Sarl`; ownership confirmation remains open | Sign-off after review |
 | 2026-11-28 | Palette pivoted to institutional navy / white / light grey harmonised with the badge blue; badge orange sole accent with accessible copper, turquoise excluded; 60–80 % desaturation retired in favour of natural true-colour documentary photography including night lighting, renewable equipment and fleet assets; navy typographic hero fallback until the Administrateur uploads a verified photograph; cross-medium tokens for website, Phase 2 brochure, email signatures and LinkedIn; glossary vocabulary and ADR-0002 / Référentiel éditorial citations added | Ticket #50, under the Référentiel éditorial and ADR-0002 |
+| 2026-12-14 | ADR-0007 trame: type scale moves to 64 px / weight 400, the header returns to the solid edge-to-edge 76 px bar with a scroll hairline, and the Button API closes at four variants, two sizes and the colour tones of §2.4 | Tickets #135, #136, #142 under ADR-0007 |

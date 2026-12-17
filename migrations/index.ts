@@ -1,5 +1,6 @@
 import * as migration_20261126_214945_initial_cms_content_types from './20261126_214945_initial_cms_content_types';
 import * as migration_20261129_170238_client_logos from './20261129_170238_client_logos';
+import * as migration_20261217_191342_project_status from './20261217_191342_project_status';
 
 export const migrations = [
   {
@@ -10,6 +11,11 @@ export const migrations = [
   {
     up: migration_20261129_170238_client_logos.up,
     down: migration_20261129_170238_client_logos.down,
-    name: '20261129_170238_client_logos'
+    name: '20261129_170238_client_logos',
+  },
+  {
+    up: migration_20261217_191342_project_status.up,
+    down: migration_20261217_191342_project_status.down,
+    name: '20261217_191342_project_status'
   },
 ];

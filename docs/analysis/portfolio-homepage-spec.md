@@ -1,5 +1,8 @@
 # Portfolio homepage — specification (prototype)
 
+> **Superseded — 2026-12-15.** The portfolio prototype switch, its reader and its renderer are retired by [ADR-0007](../adr/0007-tesla-reference-trame.md), spec #156 and ticket #157. This file stays as a historical record.
+
+
 **Status:** prototype for owner approval · **Flag:** `PORTFOLIO_HOMEPAGE=1` · **Date:** 2026-12-07
 **Scope:** HAY2010 homepage, `/realisations` index, `/realisations/{slug}` fiches. Prototype runs on fixture content; the CMS read, the project import and the test rewrite land in the implementation phase after approval.
 

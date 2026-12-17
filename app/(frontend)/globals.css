@@ -102,25 +102,25 @@
  * The two ends are the §2.3 values at 390 px and 1440 px.
  */
 @theme {
-  --text-display: clamp(2.625rem, 1.4643rem + 4.7619vw, 5.75rem);
-  --text-display--line-height: 0.94;
-  --text-display--letter-spacing: -0.035em;
-  --text-display--font-weight: 300;
+  --text-display: clamp(2.5rem, 1.9429rem + 2.2857vw, 4rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.01em;
+  --text-display--font-weight: 400;
 
-  --text-title: clamp(1.875rem, 1.3179rem + 2.2857vw, 3.375rem);
-  --text-title--line-height: 1.02;
-  --text-title--letter-spacing: -0.03em;
-  --text-title--font-weight: 300;
+  --text-title: clamp(1.875rem, 1.55rem + 1.3333vw, 2.75rem);
+  --text-title--line-height: 1.06;
+  --text-title--letter-spacing: -0.015em;
+  --text-title--font-weight: 400;
 
-  --text-title-sm: clamp(1.75rem, 1.3321rem + 1.7143vw, 2.875rem);
-  --text-title-sm--line-height: 1.05;
-  --text-title-sm--letter-spacing: -0.03em;
-  --text-title-sm--font-weight: 300;
+  --text-title-sm: clamp(1.75rem, 1.5643rem + 0.7619vw, 2.25rem);
+  --text-title-sm--line-height: 1.08;
+  --text-title-sm--letter-spacing: -0.015em;
+  --text-title-sm--font-weight: 400;
 
-  --text-lead: clamp(1.25rem, 0.9714rem + 1.1429vw, 2rem);
-  --text-lead--line-height: 1.3;
-  --text-lead--letter-spacing: -0.02em;
-  --text-lead--font-weight: 300;
+  --text-lead: clamp(1.25rem, 1.1571rem + 0.381vw, 1.5rem);
+  --text-lead--line-height: 1.4;
+  --text-lead--letter-spacing: -0.01em;
+  --text-lead--font-weight: 400;
 
   --text-copy: clamp(0.9375rem, 0.8911rem + 0.1905vw, 1.0625rem);
   --text-copy--line-height: 1.6;
@@ -143,7 +143,7 @@
   /* Layout rhythm — brand direction §2.4 (1440 px page, 20/40 px gutters). */
   --spacing-gutter: clamp(1.25rem, 0.4807rem + 3.1546vw, 2.5rem);
   --spacing-section: clamp(4rem, 2.7143rem + 4.7619vw, 7rem);
-  --spacing-hero: clamp(35rem, 28.85rem + 25.24vw, 45rem);
+  --spacing-hero: max(35rem, 90svh);
   --container-page: 90rem;
   --header-height: 4.75rem;
 
@@ -153,29 +153,6 @@
    * the pill does not jump at a label breakpoint.
    */
   --spacing-header-cta: clamp(1rem, 0.907rem + 0.381vw, 1.25rem);
-
-  /*
-   * The header floats: the glass capsule is --header-height tall and sits this
-   * far inside the viewport edge, so the sticky track is the sum of the two.
-   * Anything that has to clear the bar reads the pair, never a pixel literal.
-   */
-  --header-inset: 0.75rem;
-
-  /*
-   * The selected rubrique's "lens" — the one opaque control inside the glass.
-   * A white pill with a bright top edge and a hairline navy contact shadow. It
-   * is mixed from the palette rather than a second hard-coded grey.
-   */
-  --shadow-lens:
-    inset 0 1px 0 rgb(255 255 255 / 0.9),
-    0 1px 2px color-mix(in oklch, var(--color-navy) 10%, transparent),
-    0 5px 12px -8px color-mix(in oklch, var(--color-navy) 22%, transparent),
-    0 0 0 1px color-mix(in oklch, var(--color-navy) 4%, transparent);
-
-  /* The accent pill's lift: a lit top edge and one short navy shadow. */
-  --shadow-cta:
-    inset 0 1px 0 rgb(255 255 255 / 0.32),
-    0 8px 18px -12px color-mix(in oklch, var(--color-navy) 60%, transparent);
 
   /* Motion — brand direction §2.7. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -214,32 +191,7 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /*
-   * Marquee (Magic UI, added through the shadcn registry as local source).
-   * The animation is pure CSS: the component keeps the `animate-marquee`
-   * literal, so Tailwind emits these keyframes in every build that compiles
-   * that file — including the fixture build, which renders no logo.
-   */
-  --animate-marquee: marquee var(--duration) infinite linear;
-  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
 
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(calc(-100% - var(--gap)));
-    }
-  }
-
-  @keyframes marquee-vertical {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(calc(-100% - var(--gap)));
-    }
-  }
 }
 
 @layer base {
@@ -285,9 +237,7 @@
 
   html {
     @apply bg-background font-sans text-foreground;
-    scroll-padding-block-start: calc(
-      var(--header-height) + var(--header-inset) * 2
-    );
+    scroll-padding-block-start: var(--header-height);
   }
 
   body {
@@ -368,248 +318,42 @@
   outline-color: var(--color-ink);
 }
 
-body:has(> header[data-header-variant="hero-overlay"])
-  [data-skip-link]:focus-visible {
-  background-color: var(--color-surface);
-  color: var(--color-navy);
-  outline-color: var(--color-surface);
-}
-
 /*
- * Header glass — the navbar material (components/site/site-navigation.tsx).
+ * Header — the solid, sticky bar (ADR-0007, trame §2; #136).
  *
- * The bar is one floating capsule rather than a strip welded to the top edge:
- * the page keeps its full width, and only the controls sit on a pane. The pane
- * is a real material, not a faded panel — a tinted translucency, the blur and
- * saturation of whatever scrolls behind it, a bright 1 px rim where light
- * catches the top edge, and one ambient shadow that lifts it off the page.
+ * One bar, the same on every route, the Accueil hero included: edge to edge,
+ * 4.75 rem tall, on --color-surface. The capsule's material is gone — no
+ * translucency, no backdrop-filter, no rim, no sheen, no shadow, no inset.
  *
- * Two tints, one material:
- * - solid pages: white glass with ink text, thickened by `[data-scrolled]`
- *   once content is moving underneath (a passive listener writes the
- *   attribute; the values live here);
- * - the Accueil hero: the same pane with a navy tint, so it reads as dark
- *   glass over the photograph and never as a white block on the hero.
- *
- * Chrome is not content: nothing here animates position or size, so the bar
- * never moves under the pointer. Colour, shadow and opacity are the only
- * animated properties, and they stay under the 240 ms chrome budget.
+ * The only state is [data-scrolled], written by the passive listener in
+ * components/site/site-navigation.tsx once the page has moved more than 4 px.
+ * It reveals one 1 px --color-line hairline at the bottom edge. The hairline is
+ * an absolutely positioned ::after so turning it on never changes the 4.75 rem
+ * height (no layout shift).
  */
-
-/*
- * Scroll edge — the band the capsule floats over. Content has to pass in the
- * inset above the pane, and a hard cut there reads as a glitch. The scrim adds
- * nothing to paint: it only carries a masked backdrop blur that is strongest
- * at the viewport edge and dissolves by the capsule's shoulder, so the page
- * softens as it goes under the chrome — the scroll-edge effect, not a divider.
- *
- * It carries no colour on purpose. A paper-tinted scrim turns into a white
- * band the moment a navy band scrolls under it; a blur has nothing to clash
- * with. The filter only exists once the page has moved, so nothing composites
- * on a route that is still at its first screen.
- */
-.site-header-scrim {
+header[data-header-variant="solid"][data-scrolled]::after {
+  content: "";
   position: absolute;
-  inset-block-start: 0;
+  inset-block-end: 0;
   inset-inline: 0;
-  block-size: calc(var(--header-inset) + 1rem);
-  pointer-events: none;
-  opacity: 0;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    black 0%,
-    rgb(0 0 0 / 0.55) 55%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    black 0%,
-    rgb(0 0 0 / 0.55) 55%,
-    transparent 100%
-  );
-  transition: opacity 240ms var(--ease-out);
-}
-
-header[data-scrolled] .site-header-scrim {
-  opacity: 1;
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
-  backdrop-filter: blur(10px) saturate(140%);
-}
-
-/* The pane itself. */
-.site-header-glass {
-  position: relative;
-  isolation: isolate;
-  background-color: color-mix(in oklch, var(--color-surface) 58%, transparent);
-  background-image: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.42),
-    rgb(255 255 255 / 0.12)
-  );
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.85),
-    inset 0 -1px 0 rgb(255 255 255 / 0.4),
-    0 0 0 1px color-mix(in oklch, var(--color-navy) 7%, transparent),
-    0 10px 30px -18px color-mix(in oklch, var(--color-navy) 70%, transparent);
-  transition:
-    background-color 240ms var(--ease-out),
-    box-shadow 240ms var(--ease-out);
-}
-
-/* Thicker once the page is moving under it. */
-header[data-scrolled] .site-header-glass {
-  background-color: color-mix(in oklch, var(--color-surface) 78%, transparent);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.9),
-    inset 0 -1px 0 rgb(255 255 255 / 0.45),
-    0 0 0 1px color-mix(in oklch, var(--color-navy) 8%, transparent),
-    0 2px 6px -2px color-mix(in oklch, var(--color-navy) 12%, transparent),
-    0 20px 44px -22px color-mix(in oklch, var(--color-navy) 62%, transparent);
-}
-
-/*
- * The rim. One 1 px gradient ring that runs bright along the top edge, fades
- * through the flanks and catches again at the bottom: the edge of a thick
- * slab, not a border. Drawn as a masked ring so it follows the capsule's
- * radius exactly and never paints over the labels.
- */
-.site-header-glass::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  background: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.9) 0%,
-    rgb(255 255 255 / 0.28) 22%,
-    rgb(255 255 255 / 0.12) 50%,
-    rgb(255 255 255 / 0.26) 82%,
-    rgb(255 255 255 / 0.6) 100%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
+  block-size: 1px;
+  background-color: var(--color-line);
   pointer-events: none;
 }
 
 /*
- * The sheen. A single soft highlight in the upper-start corner, painted above
- * the tint and below the controls (`z-index: -1` inside the isolated pane), so
- * the material looks lit from one side instead of evenly flat. Kept faint: at
- * full strength it would read as a gradient overlay.
+ * Higher contrast keeps the same solid bar and simply firms up its edge: a
+ * defined ink outline at rest and an ink hairline once the page has scrolled.
+ * No blur to disable — the surface is opaque at every preference.
  */
-.site-header-glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: radial-gradient(
-    62% 180% at 8% -60%,
-    rgb(255 255 255 / 0.5),
-    transparent 70%
-  );
-  pointer-events: none;
-}
-
-/* Dark glass over the Accueil hero. */
-header[data-header-variant="hero-overlay"] .site-header-glass {
-  background-color: color-mix(in oklch, var(--color-navy) 42%, transparent);
-  background-image: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.1),
-    rgb(255 255 255 / 0.03)
-  );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    inset 0 -1px 0 rgb(255 255 255 / 0.08),
-    0 0 0 1px rgb(255 255 255 / 0.14),
-    0 16px 40px -22px color-mix(in oklch, black 70%, transparent);
-}
-
-header[data-header-variant="hero-overlay"] .site-header-glass::before {
-  background: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.34) 0%,
-    rgb(255 255 255 / 0.08) 24%,
-    rgb(255 255 255 / 0.04) 50%,
-    rgb(255 255 255 / 0.08) 82%,
-    rgb(255 255 255 / 0.18) 100%
-  );
-}
-
-header[data-header-variant="hero-overlay"] .site-header-glass::after {
-  background: radial-gradient(
-    62% 180% at 8% -60%,
-    rgb(255 255 255 / 0.16),
-    transparent 70%
-  );
-}
-
-/*
- * No backdrop-filter: the pane cannot be read through, so it stops pretending.
- * A near-solid tint keeps the labels at their designed contrast instead of
- * letting the page show through unblurred.
- */
-@supports not (
-  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
-) {
-  .site-header-glass {
-    background-color: color-mix(
-      in oklch,
-      var(--color-surface) 94%,
-      transparent
-    );
-  }
-
-  header[data-header-variant="hero-overlay"] .site-header-glass {
-    background-color: color-mix(in oklch, var(--color-navy) 88%, transparent);
-  }
-}
-
-/*
- * The two transparency preferences are independent of reduced motion: a
- * visitor who asks for less transparency gets an opaque pane with no blur, and
- * one who asks for more contrast gets a defined outline as well.
- */
-@media (prefers-reduced-transparency: reduce) {
-  .site-header-glass {
-    background-color: var(--color-surface);
-    background-image: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  header[data-header-variant="hero-overlay"] .site-header-glass {
-    background-color: var(--color-navy);
-  }
-}
-
 @media (prefers-contrast: more) {
-  .site-header-glass {
-    background-color: var(--color-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  header[data-header-variant="solid"] {
+    outline: 1px solid var(--color-ink);
+    outline-offset: -1px;
   }
 
-  header[data-header-variant="hero-overlay"] .site-header-glass {
-    background-color: var(--color-navy);
-  }
-
-  .site-header-glass::before {
-    background: color-mix(in oklch, var(--color-navy) 45%, transparent);
-  }
-
-  header[data-header-variant="hero-overlay"] .site-header-glass::before {
-    background: color-mix(in oklch, var(--color-surface) 55%, transparent);
+  header[data-header-variant="solid"][data-scrolled]::after {
+    background-color: var(--color-ink);
   }
 }
 
@@ -842,89 +586,16 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Homepage hero motion (brand direction §2.7): one Ken Burns pass on the hero
- * photograph (22 s) and a staggered rise of the hero copy lines (#61). Motion
- * is opt-in: the animations are only declared inside `prefers-reduced-motion:
- * no-preference`, and the reduce query switches them off, so the content is
- * visible immediately for visitors who ask for reduced motion. There is no
- * global "set every duration to 0.01 ms" rule: that strips the transitions
- * components declare on purpose.
- */
-@keyframes accueil-ken-burns {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.08);
-  }
-}
-
-@keyframes accueil-rise {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .accueil-hero-media img {
-    animation: accueil-ken-burns 22s var(--ease-out) 1 both;
-  }
-
-  /*
-   * The copy rises line by line, not as one slab: the eyebrow leads, then the
-   * headline, the tagline and the action bar follow 50 ms apart. Three steps
-   * plus the 500 ms rise finish at 650 ms, inside the 700 ms hero budget. Only
-   * `transform` and `opacity` animate, so the entrance cannot move layout and
-   * the links stay clickable and focusable from the first frame.
-   */
-  .accueil-hero-copy > * {
-    animation: accueil-rise 500ms var(--ease-out) 1 both;
-  }
-
-  .accueil-hero-copy > :nth-child(2) {
-    animation-delay: 50ms;
-  }
-
-  .accueil-hero-copy > :nth-child(3) {
-    animation-delay: 100ms;
-  }
-
-  .accueil-hero-copy > :nth-child(4) {
-    animation-delay: 150ms;
-  }
-}
-
-/*
- * Reduced motion: the photograph keeps still and every copy line is visible
- * immediately. The animations are opt-in above, so this is the explicit
- * statement of the contract; with no animation running, no fill mode can hold
- * a line at `opacity: 0`.
- */
-@media (prefers-reduced-motion: reduce) {
-  .accueil-hero-media img,
-  .accueil-hero-copy,
-  .accueil-hero-copy > * {
-    animation: none;
-  }
-}
-
-/*
- * Accueil hero veils and fallback lighting.
+ * Accueil hero veil and fallback field.
  *
  * When a cleared photograph is published, `.accueil-hero-veil` layers a top
- * vignette for the glass overlay header, a central radial veil for the
+ * vignette that seats the sticky header's edge, a central radial veil for the
  * centered display copy, and a bottom transition into `--color-navy-deep` so
  * the hero and the client-logos band read as one stage.
  *
- * While no photograph is published yet, `.accueil-hero-atmosphere` paints the
- * approved navy fallback with subtle radial light derived from `--color-navy`,
- * `--color-badge-blue` and `--color-orange` in oklch, plus a faint masked
- * architectural grid — zero stock imagery, zero layout cost.
+ * While no photograph is published yet, `.accueil-hero-fallback` is a flat
+ * `--color-navy` field with one soft radial toward `--color-navy-deep` at the
+ * lower edge — no glow blobs, no grid, no badge-blue atmosphere (#156).
  */
 .accueil-hero-veil {
   background-image:
@@ -943,72 +614,43 @@ dialog.site-drawer .site-drawer-logo:active {
     );
 }
 
-.accueil-hero-atmosphere {
-  position: relative;
+.accueil-hero-fallback {
+  background-color: var(--color-navy);
   background-image:
-    linear-gradient(
-      to bottom,
-      transparent 62%,
-      var(--color-navy-deep) 100%
-    ),
     radial-gradient(
-      46% 32% at 50% 60%,
-      color-mix(in oklch, var(--color-orange) 12%, transparent) 0%,
-      transparent 75%
-    ),
-    radial-gradient(
-      82% 58% at 50% 22%,
-      color-mix(in oklch, var(--color-badge-blue) 42%, transparent) 0%,
+      120% 80% at 50% 100%,
+      var(--color-navy-deep) 0%,
       transparent 72%
     );
 }
 
-.accueil-hero-atmosphere::after {
+/*
+ * Shared row-list (#157). Every row is one link: the title anchor's `::after`
+ * overlay makes the whole row the target, so the hover and press feedback
+ * belong to the row. The arrow brightens and slides 2 px on a fine pointer;
+ * colour and transform share one 150 ms brand ease-out transition, and the
+ * transform is opt-in motion. The keyboard ring is drawn by the caller's
+ * `has-[a:focus-visible]` utilities.
+ */
+[data-slot="domain-row"] a::after {
   content: "";
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(
-      to right,
-      color-mix(in oklch, var(--color-surface) 4%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in oklch, var(--color-surface) 4%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 4.5rem 4.5rem;
-  mask-image: radial-gradient(62% 52% at 50% 48%, black 10%, transparent 85%);
 }
 
-/*
- * Accueil domaine rows (components/home/home-sections.tsx).
- *
- * Each row is one link: the heading carries it and its `::after` overlay makes
- * the whole row the target, so the hover and press feedback belong to the row.
- * The arrow brightens from 40 % to full surface and slides 2 px forward on a
- * fine pointer; colour and transform share one 150 ms brand ease-out
- * transition, and the transform is opt-in motion. The row's keyboard ring is
- * drawn by its `has-[a:focus-visible]` utilities and is never touched here.
- *
- * The hooks are `data-slot="domain-row"` and `data-icon="inline-end"` so the
- * contract is observable in the served stylesheet without class-name lists.
- */
 @media (hover: hover) and (pointer: fine) {
   [data-slot="domain-row"]:hover {
-    background-color: color-mix(in oklch, var(--color-surface) 4%, transparent);
+    background-color: color-mix(in oklch, var(--color-ink) 3%, transparent);
   }
 
   [data-slot="domain-row"]:hover [data-icon="inline-end"] {
-    color: var(--color-surface);
+    color: var(--color-copper);
     transform: translateX(2px);
   }
 }
 
-/* Press: the overlay link is being pressed, so the row answers in place. */
 [data-slot="domain-row"]:has(a:active) {
-  background-color: color-mix(in oklch, var(--color-surface) 8%, transparent);
+  background-color: color-mix(in oklch, var(--color-ink) 6%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1025,6 +667,29 @@ dialog.site-drawer .site-drawer-logo:active {
 
 @media (prefers-reduced-motion: reduce) {
   [data-slot="domain-row"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
+}
+
+/*
+ * Shared Tile arrow nudge (#157). The only hover motion is the arrow: no
+ * image zoom, no lift, no border or shadow. It is declared behind the
+ * fine-pointer query and reset under reduced motion.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="tile"]:hover [data-icon="inline-end"] {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="tile"] [data-icon="inline-end"] {
+    transition: transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="tile"]:hover [data-icon="inline-end"] {
     transform: none;
   }
 }
@@ -1077,125 +742,9 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 }
 
-/*
- * Domaines d'activité index rows (components/domaines/domaine-list.tsx, #62).
- *
- * The same whole-row link as the Accueil domain rows, on the paper page rather
- * than the ink band, so it has its own hook: the tints and the arrow colour are
- * mixed from `--color-ink` and `--color-copper` and read on light grey, where
- * the ink-band hook's surface colours would disappear. The heading link's
- * `::after` overlay makes the whole row the target; the keyboard ring is drawn
- * on the row because that is the unit that is focused, and the arrow keeps the
- * 150 ms colour + transform response, opt-in and reset under reduced motion.
- *
- * Hooks: `data-slot="domaines-index-row"`, `data-slot="domaines-index-numeral"`
- * and `data-icon="inline-end"`, so the contract is observable in the served
- * stylesheet without a class list.
- */
-[data-slot="domaines-index-row"] a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-[data-slot="domaines-index-row"]:has(a:focus-visible) {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  [data-slot="domaines-index-row"]:hover {
-    background-color: color-mix(in oklch, var(--color-ink) 3%, transparent);
-  }
-
-  [data-slot="domaines-index-row"]:hover [data-icon="inline-end"] {
-    color: var(--color-copper);
-    transform: translateX(2px);
-  }
-}
-
-/* Press: the overlay link is being pressed, so the row answers in place. */
-[data-slot="domaines-index-row"]:has(a:active) {
-  background-color: color-mix(in oklch, var(--color-ink) 6%, transparent);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-slot="domaines-index-row"] {
-    transition: background-color 150ms var(--ease-out);
-  }
-
-  [data-slot="domaines-index-row"] [data-icon="inline-end"] {
-    transition:
-      color 150ms var(--ease-out),
-      transform 150ms var(--ease-out);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="domaines-index-row"]:hover [data-icon="inline-end"] {
-    transform: none;
-  }
-}
-
-/*
- * The loop must never show a gap. Two copies of the track are enough once each
- * track fills the band: with few or narrow marks the free space is distributed
- * evenly by the track's `justify-around` instead of leaving a hole mid-loop,
- * and with many or wide marks the content itself is wider than the band.
- */
-[data-slot="client-logos"] [data-marquee-track] {
-  min-inline-size: 100%;
-}
-
-/*
- * Motion is opt-in (#68/F5): a track stays still unless the user has expressed
- * no preference for reduced motion. These rules are deliberately unlayered so
- * they win over Tailwind's layered `.animate-marquee` utility; the component
- * still carries that class literal and the keyframes stay in `@theme`, which
- * is what keeps Tailwind from tree-shaking them away.
- */
-[data-marquee-track] {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-marquee-track] {
-    animation: marquee var(--duration) infinite linear;
-  }
-}
-
-/*
- * Accueil client logos (#68/#71). The marquee is pure CSS, and every track
- * after the first repeats the same client names. Under reduced motion the
- * scroll stops, the decorative clones and edge fades are removed, and the
- * single unique set is centred and allowed to wrap, so no mark is clipped and
- * every client name is painted (and announced) exactly once.
- *
- * The keyframes live in the `@theme` block above because Tailwind tree-shakes
- * them unless a scanned source keeps the `animate-marquee` utility literal.
- */
-@media (prefers-reduced-motion: reduce) {
-  [data-marquee-track] {
-    animation: none;
-  }
-
-  [data-marquee-track="clone"] {
-    display: none;
-  }
-
-  [data-slot="client-logos-fade"] {
-    display: none;
-  }
-
-  /* One centred, wrapping row of the unique marks (the root is the marquee). */
-  [data-slot="client-logos"] > div {
-    justify-content: center;
-  }
-
-  [data-slot="client-logos"] > div > [data-marquee-track="primary"] {
-    flex: 0 1 auto;
-    flex-wrap: wrap;
-    inline-size: 100%;
-    justify-content: center;
+/* Trame #156: the hero floor is 35rem; 90svh below 768 px, 85svh from 768 px. */
+@media (min-width: 48rem) {
+  :root {
+    --spacing-hero: max(35rem, 85svh);
   }
 }

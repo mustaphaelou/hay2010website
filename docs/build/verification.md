@@ -38,7 +38,9 @@ runtime environment:
 2. refuses to start if the port already answers HTTP (never test an unknown
    server);
 3. for each fixture scenario (`p1`, `p2`, `p3`, `p1-gates-closed`,
-   `p1-recrutement`, `p1-hero-image`), starts **that same build** with
+   `p1-recrutement`, `p1-hero-image`, `p1-portfolio`, the three
+   `p1-realisations-*` states and the two `p1-chantiers-*` states), starts
+   **that same build** with
    `next start` on `127.0.0.1:$TEST_HTTP_PORT`, setting
    `CONTENT_SOURCE=fixture CONTENT_SCENARIO=<scenario>`;
 4. polls `/` until the server answers (60 s cap) and fails with the captured
@@ -107,6 +109,12 @@ silently.
 | `p1-gates-closed` | P1 minus À propos and Éclairage public | closing a gate removes it from every surface and makes its existing route 404; Carrières stays open with its empty state |
 | `p1-recrutement` | P1 plus the F-113 channel live | the careers mailbox is published, CVs are invited by e-mail and the approved notice renders with a (fictitious) CNDP reference; never a production corpus |
 | `p1-hero-image` | P1 launch state plus a cleared hero photograph in the corpus | the homepage image path (#23): the hero renders the supplied documentary image with explicit dimensions and alt, while `p1` proves the typographic fallback because no licensed photograph exists at launch |
+| `p1-portfolio` | P1 plus three published sample Réalisations in three Domaines | homepage state B (#157) and the Réalisations index/fiche Trame (#158): hairline tile grid, the tab switch at three Domaines, typographic tiles without a cleared cover, metadata and sitemap |
+| `p1-realisations-one` | P1 plus one published Réalisation | one-Domaine state: no filter tab; the fiche is complete without a cover, gallery or related fiches |
+| `p1-realisations-same-domaine` | P1 plus two published Réalisations in the same Domaine | the tab switch keys on two Domaines, not two records: no tab; each fiche has one related published fiche |
+| `p1-realisations-media` | P1 plus two published Réalisations in two Domaines, one cleared cover with a two-image gallery and one pending-right cover | rights gating: only cleared media renders on the tile and fiche; captions and credits, 2-up gallery; the pending cover stays unseen |
+| `p1-chantiers-en-cours` | P1 plus one synthetic ongoing Chantier en cours and no completed Réalisation | #156/#162: homepage stays state A with the conditional « Chantiers en cours » band after the fallback; index shows the band above the fallback; the ongoing fiche says « En cours » and omits Résultats; no tab; sitemap keeps the published ongoing fiche; `/realisations/en-cours` is 404 |
+| `p1-chantiers-mixte` | P1 plus two completed Réalisations in two Domaines and three synthetic ongoing Chantiers en cours in three Domaines | #156/#162: homepage state B keeps completed tiles first and caps the newest-first ongoing band at two; the index shows all three above the completed grid; tabs and `?domaine=` key on completed Réalisations only and never filter the ongoing band; related fiches exclude ongoing records; no percentage, progress bar, unverified date, result or testimonial renders |
 
 The same test bodies run in every scenario, so a gate is always observed from
 both sides: `p1` asserts `/a-propos` 200 and present; `p1-gates-closed` asserts
@@ -222,10 +230,13 @@ browser measurements and the red run on the old code.
 
 - the index serves a canonical document and links exactly the published domains
   in CDC order; a gated domain is absent from the list, the links and the copy;
-- each published domain page renders the CDC trame in order (presentation and
-  needs → prestations → methods/means/competences → contact CTA), with named
-  prestations and CFO/CFA / postes de transformation in their own domain;
-- the photo and associated-réalisations blocks are absent, not placeholders;
+- each published domain page renders the Trame in order (header band →
+  presentation and needs → prestations → methods/means/competences → related
+  Réalisations when a published completed match exists → contact CTA), with
+  named prestations and CFO/CFA / postes de transformation in their own domain;
+- the related « Réalisations dans ce domaine » band is present (up to three
+  shared tiles) in `p1-portfolio` and omitted in `p1` — never an empty grid;
+  the CDC photo block stays absent, not a placeholder;
 - no ONEE agrément wording on any published page while the certificate gate is
   closed, and no Solaire vocabulary while the P2 domains are gated;
 - the index and the three domain pages each carry a unique title, description
@@ -297,36 +308,32 @@ browser measurements and the red run on the old code.
 - the identity and approved copy are code-owned (`lib/legal/`), absent from the
   content corpus, and never read through the content seam.
 
-`tests/http/realisations.test.ts` (#24)
+`tests/http/realisations.test.ts` (#158)
 
-- `/realisations` serves one canonical French document with one `h1` and
-  substantive credentials copy, not an empty shell;
-- it states the approved `Références sur demande.` wording and the exact
-  fallback sentence, and the qualification block prints the honest code-owned
-  position — with no ONEE/agrément/certification/« entreprise agréée » wording
-  in any P1 scenario (the ONEE element has no recorded Preuve in
-  `lib/content/conditioned.ts` while both certificates are missing);
-- the service rows are exactly the scenario's published domains, each linking
-  its live domain page; a gated domain is absent from the rows and their links;
-- the page explains what a reference request covers (object/service, place and
-  year, scope, contract or réception as evidence) and the permission rules that
-  document a project once written authorisations exist;
-- no catalogue surface: no form/filter/pagination control or vocabulary, no URL
-  filter parameters, no card list (no nested `<article>`, no `<time>`), no
-  image/media element, no client name, logo, quote, amount or procurement
-  figure, no testimonial or « ils nous font confiance » band, no portfolio
-  wording, no placeholder copy;
-- the four-step method renders as an ordered list under `De l’étude à la
-  réception`, and the contact CTA links `/contact` while the reference CTA is
-  the exact `mailto:contact@hay2010.ma` with the decided subject;
-- metadata: the decided unique title, the 120–170 character closed-claim
-  description, one canonical apex URL without a slash, indexable, and no
-  JSON-LD at all (`#32` owns structured data; no ItemList/CreativeWork/Review
-  before three published projects); the title/description are unique against
-  every other open route of the scenario;
-- the gated named-case-study family: `/realisations/{slug}` serves the branded
-  404 (same document as an unknown URL), never redirects, and appears in no
-  navigation, footer, sitemap entry or internal link of the route matrix.
+- `/realisations` is the single Trame: header band → completed tile grid (or
+  the approved `Références sur demande.` fallback) → closing orange CTA; the
+  retired credentials-led bands and qualifications block are gone;
+- both publication states: the zero-published fallback has no grid or
+  placeholder, the published grid has one shared `Tile` per record in seam
+  order with a whole-tile link named by the title and one focus ring; the grid
+  is 3/2/1 columns (≥1024 / ≥640 / below) on the served CSS;
+- tab switch: only at two Domaines with published Réalisations (never at zero
+  or one), real `?domaine=` links, one `aria-current`, an ink underline in the
+  served CSS, 44 px targets, full-width stacked below 640 px; filtering is
+  server-side and an unknown query never empties the grid;
+- the fiche fixed order (breadcrumb → header band with meta SpecList → cleared
+  cover → Contexte / Solution / Résultats text-with-media → gallery → related
+  published fiches → CTA), with a caption and credit on every cleared gallery
+  image, and no empty gallery, related band or cover placeholder; related
+  fiches come only from the published same-Domaine set; unpublished or unknown
+  fiche slugs serve the branded 404;
+- rights gating: covers and gallery images render only through the media rights
+  seam; a pending cover is absent from the tile and fiche; no client, logo,
+  quote or amount evidence, no gated claim wording, form, tracking surface or
+  placeholder;
+- metadata stays the decided index title and description with one canonical
+  URL and the existing structured data; the sitemap lists exactly the published
+  fiches; the index shell and tab links never expose an unpublished fiche.
 
 `tests/http/carrieres.test.ts` (#27)
 
@@ -516,7 +523,7 @@ audit is release evidence, not a second gate.
 | `tests/http/a-propos.test.ts` | #25 institutional trame, gated claims, unique metadata |
 | `tests/http/domaines.test.ts` | #22 domain index, CDC trame pages, DEV-006 omissions, gated-domain/claim absence, unique metadata |
 | `tests/http/legal.test.ts` | #28 legal pages: code-owned identity/copy, cookies, retention, rights, footer links, metadata |
-| `tests/http/realisations.test.ts` | #24 credentials-led références page, qualification claim gate, no catalogue/client evidence, gated case-study family 404 and absence |
+| `tests/http/realisations.test.ts` | #158 index/fiche Trame: both publication states, tab switch rules, tile link/focus, text-with-media, cleared media/gallery, related fiches, metadata/sitemap, gated 404 |
 | `tests/http/carrieres.test.ts` | #27 Carrières: footer-only reachability, inline openings, F-113 email gate, no form/`JobPosting`, unique metadata |
 | `tests/http/seo.test.ts` | #32 canonical URL policy, approved titles/descriptions, uniqueness/bounds, OG/Twitter, head baseline, 404 metadata, gated-claim denylist |
 | `tests/http/structured-data.test.ts` | #32 one JSON-LD `@graph`, Organization/WebSite/WebPage types and ids, cleared facts, gated-type/property denylists |

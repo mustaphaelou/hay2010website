@@ -71,15 +71,24 @@ Switching rules:
 - If an authorization lapses or is withdrawn, the Administrateur reverts the record to Mode anonymisé or takes it offline. An identifying name, logo or mark never remains visible without its proof.
 - Neither Mode permits a losing bid, a participation, an aggregator total or an unverified claim (§7).
 
+### 3.1 Chantier en cours (`en-cours`)
+
+A HAY2010 project still being delivered is a **Chantier en cours**, never a **Réalisation** (root glossary). The `projectStatus` select (`livre`, default / `en-cours`, required, indexed — #156/#162) separates the two; existing records migrate to `livre`, and the Modes and permission rules above are unchanged.
+
+- **Engagement evidence.** Every `en-cours` record — anonymised or nominative — requires its engagement document in `evidenceReference`: a **bon de commande**, an **ordre de service** or a **contrat**. A procès-verbal de réception cannot exist before delivery and is never accepted as the ongoing record's evidence. The services relationship and the permission evidence (written client authorisation + reference for a named client; testimonial permission + reference for a testimonial) still refuse publication. `results` is optional.
+- **Expected completion.** `expectedCompletion` is an optional whole four-digit year (2000–2100), admitted only when a dated engagement document records that deadline. It is refused on a `livre` record and without the engagement evidence; the public site never prints it as a date or a progress claim.
+- **Never shown for an `en-cours` record:** a completion percentage, a progress bar, an unverified date, a client name without the written authorisation, a result or a testimonial.
+- **Display.** The conditional « Chantiers en cours » band appears only when an ongoing record is published: on the homepage after the completed tiles (state B) or after the « Références sur demande » fallback (state A), newest first, at most two; on `/realisations` above the completed grid, newest first, every ongoing record, never filtered by `?domaine=`. The ongoing fiche shows « En cours » as `Statut` in its header metadata and omits the Résultats body; related fiches stay completed-only. The band never flips the homepage to the projects-first order, creates no new route (`/realisations/en-cours` is 404), and the filter tabs key on completed Réalisations only.
+
 ---
 
 ## 4. Where the Réalisations appear
 
-**Nos réalisations (`/realisations`).** The three states of §1 apply to the page as a whole. Cards carry the object, Domaine d'activité, location, year and — only when cleared — a cover; the Fiche carries the full Trame. Tabs reflect published Domaines d'activité, not a hardcoded list.
+**Nos réalisations (`/realisations`).** The three states of §1 apply to the completed grid. Cards carry the object, Domaine d'activité, location, year and — only when cleared — a cover; the Fiche carries the full Trame. Tabs reflect Domaines d'activité with published completed Réalisations, not a hardcoded list. The conditional « Chantiers en cours » band sits above the completed grid (or the fallback) when an ongoing record exists, newest first, unfiltered by the domain query (§3.1).
 
 **Domaines d'activité pages.** The Trame d'un Domaine d'activité includes « Réalisations associées » (Référentiel §6). These are the **same** published Réalisations filtered by Domaine d'activité: no duplicate record and no separate publication workflow.
 
-**Homepage teaser.** With zero published Réalisations it shows « Références sur demande » + CTA. From the first published Réalisation it may feature up to three published Réalisations, each under its own Mode rules. No client-logo band, no statistics strip, no "14 marchés" line, no threshold that blocks the teaser at three.
+**Homepage teaser.** With zero published completed Réalisations it shows « Références sur demande » + CTA. From the first published completed Réalisation it may feature up to three published Réalisations, each under its own Mode rules. When an ongoing record is published, the conditional « Chantiers en cours » band follows the completed tiles (state B) or the fallback (state A), newest first, at most two; an ongoing record alone never promotes the page to the projects-first order. No client-logo band, no statistics strip, no "14 marchés" line, no threshold that blocks the teaser at three.
 
 **CTAs.** The references CTA is a `mailto:` request. It creates no form and no form-specific CNDP dependency of its own; contact processing remains governed by the [Registre des faits](../company/facts-register.md) and the contact/forms specification.
 
@@ -146,6 +155,7 @@ Never published as a Réalisation or as evidence of one:
 - [ ] Filter tabs appear only once at least two Domaines d'activité have published Réalisations, and only for those Domaines.
 - [ ] Every Mode anonymisé record has a mandatory internal contract/dossier reference, hides client identity and shows no client mark in its photos.
 - [ ] Every Mode nominatif record has a written client authorization filed before the name or logo is published.
+- [ ] Every `en-cours` Chantier en cours has its engagement evidence (bon de commande, ordre de service or contrat — never a PV de réception), shows « En cours » on its fiche, never shows a result, progress figure or unverified date, and appears in the conditional band only (newest first, at most two on the homepage).
 - [ ] No credential is hardcoded in Nos réalisations; Qualifications cross-link to the dedicated Phase 2 Rubrique.
 - [ ] No losing bid, aggregator total, stock imagery or unverified claim appears; terminology matches the root glossary.
 - [ ] The shipping application is unchanged: this is a documentation-only re-baseline.
@@ -163,3 +173,4 @@ Never published as a Réalisation or as evidence of one:
 |---|---|
 | 2026-11-09 | Initial decision (#6): credentials-led references page, zero-reference launch, anonymized cards, permission campaign, fixed display thresholds. |
 | 2026-11-28 | Re-baselined (#49) on the Référentiel éditorial and ADR-0002: documented Fiche Réalisation Trame, explicit Mode anonymisé / Mode nominatif rules, progressive 0 / 1+ / ≥2-domain display, Qualifications cross-linked to their dedicated Phase 2 Rubrique, Administrateur-owned evidence governance; legacy gates retired. |
+| 2026-12-17 | #156/#162: added the `en-cours` **Chantier en cours** rule (engagement evidence, optional evidenced `expectedCompletion`, banned progress/result/date/testimonial claims, conditional « Chantiers en cours » band and fiche `Statut` → « En cours », no new route, homepage order never flipped). |

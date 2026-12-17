@@ -150,7 +150,7 @@ content/fixtures/
     domains: [ { slug, title, description?, blocks: [] } ]   ← the five CDC domains
     actualites: []
     jobs: [ { slug, title, contractType, location, summary, status, postedAt?, closingAt? } ]
-    projects: [ { slug, title, service, domains, location, year, … } ]   ← the three case studies
+    projects: [ { slug, title, service, domains, location, year, status?, … } ]   ← completed case studies + synthetic ongoing Chantiers en cours (#162)
     media: []
   scenarios/
     p1.ts                    launch state
@@ -159,8 +159,15 @@ content/fixtures/
     p1-gates-closed.ts       P1 with À propos and Éclairage public closed
     p1-recrutement.ts        + the F-113 careers mailbox live and openings published
     p1-hero-image.ts         P1 + one cleared hero photograph (#23, test-only)
-    p1-portfolio.ts          P1 + three sample Réalisations published (prototype)
+    p1-portfolio.ts          P1 + three sample completed Réalisations published (prototype)
+    p1-realisations-one.ts   P1 + one completed Réalisation (no tabs)
+    p1-realisations-same-domaine.ts  P1 + two completed Réalisations in one Domaine
+    p1-realisations-media.ts P1 + cleared and pending-right media states
+    p1-chantiers-en-cours.ts P1 + one synthetic ongoing Chantier en cours only (#162)
+    p1-chantiers-mixte.ts    P1 + completed Réalisations and three ongoing Chantiers en cours (#162)
 ```
+
+**Case-study status in the seam (#156/#162).** `CaseStudyDocument` carries `status?: "completed" | "ongoing"` mapped from the CMS `projectStatus` (`livre` default → `completed`, `en-cours` → `ongoing`); absent means `completed`, so every pre-#162 record and fixture stays valid. `listPublishedCaseStudies()` returns the whole published set (completed and ongoing). `lib/site/projects.ts` owns the selection: `getFeaturedCaseStudies()` / `getCompletedCaseStudies()` return completed Réalisations only (featured-first seam order, then newest); `getOngoingCaseStudies(limit?)` returns ongoing Chantiers en cours newest first (`publishedAt` descending, slug tie-break) and the homepage caps it at two. `selectRelatedCaseStudies()` (`lib/site/domaines.ts`) excludes ongoing records; filter tabs and `?domaine=` key on completed records only; the sitemap keeps every published fiche, ongoing included. The deterministic ongoing ordering and the completed/ongoing filters are asserted at the pure seam in `tests/projects-selection.test.ts` and over HTTP in `tests/http/homepage.test.ts` and `tests/http/realisations.test.ts`.
 
 The corpus modules are TypeScript data whose default exports are checked with
 `satisfies FixtureCorpus` / `satisfies FixtureScenario` from
@@ -223,12 +230,15 @@ the CDC trame in render order (#22):
 3. `methods` — titled items: methods, means and competences;
 4. `contact-cta` — title, body and the link to the cleared contact route.
 
-The CDC trame's optional photo and associated-réalisations blocks are **not
-modelled** by the current content model: they are not block kinds, there is no
-data for them, and the renderer has nothing to omit. Re-adding either in Phase
-2 is a deliberate model change — a new union member plus its inventory entry —
-not a fixture-only edit; the renderer still never fills a placeholder
-(DEV-006).
+The CDC trame's optional photo block is **not modelled** by the content model:
+it is not a block kind, there is no data for it, and the renderer has nothing
+to omit. The associated-réalisations band is **not a content block either**:
+since #156/#159 the domain route computes it from the published case studies'
+`domains` relation (`selectRelatedCaseStudies`, at most three published
+completed Réalisations) and omits the band when the selection is empty.
+Re-adding the photo in Phase 2 is a deliberate model change — a new union
+member plus its inventory entry — not a fixture-only edit; the renderer still
+never fills a placeholder (DEV-006).
 
 Approved conditioned wording (for example the ONEE agréments) is **code-owned**
 in `lib/content/conditioned.ts`, not content (ADR-0005). Each entry declares the
@@ -448,11 +458,11 @@ appears there.
   it to `site-navigation.tsx` (client).
 - `site-navigation.tsx` is the one navigation component, and it renders the
   same navbar on every route: badge, pill row at ≥64 rem of header width
-  (1024 px at the default type size), `Nous contacter` CTA, burger below. Only
-  the surface follows the page — over the Accueil hero the bar is an absolute
-  overlay (white stencil, glass pill), elsewhere the sticky solid bar (colour
-  badge, navy pill) — so no route gets a second, different header. It also
-  owns the native modal `<dialog>` drawer. Accessibility contract:
+  (1024 px at the default type size), `Nous contacter` CTA, burger below. The
+  bar is solid, sticky and edge to edge on `--color-surface` on every route,
+  the Accueil hero included, with a 1 px `--color-line` hairline only after
+  scroll (ADR-0007, trame §2) — no route gets a second, different header. It
+  also owns the native modal `<dialog>` drawer. Accessibility contract:
   `aria-current="page"` on the current section (domain children mark their
   parent), `aria-expanded`/`aria-controls` on the trigger, native `showModal()`
   focus trap, Escape, body scroll lock, focus returned to the trigger, closed
@@ -585,7 +595,7 @@ seam methods that still return empty (domains, actualités).
 | Variable                                   | Values                                        | Used by                                                       |
 | ------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
 | `CONTENT_SOURCE`                           | `fixture` (default), `cms`                    | `lib/runtime-config.ts` → `lib/content/index.ts`              |
-| `CONTENT_SCENARIO`                         | `p1` (default), `p2`, `p3`, `p1-gates-closed` | `lib/runtime-config.ts` → fixture provider, `scripts/test-http.mjs` |
+| `CONTENT_SCENARIO`                         | any name in `scripts/test-http.mjs` `SCENARIOS` (`p1` default; includes the `p1-realisations-*` and `p1-chantiers-*` matrix) | `lib/runtime-config.ts` → fixture provider, `scripts/test-http.mjs` |
 | `NEXT_PUBLIC_SERVER_URL`                   | apex fallback, or the deployment origin       | `lib/runtime-config.ts` → SEO getters, robots, sitemap, Payload `serverURL`; runtime only (#80) |
 | `DATABASE_URL`, `PAYLOAD_SECRET`           | #29 only                                      | `lib/runtime-config.ts` → CMS provider, Payload config        |
 | `TEST_HTTP_PORT`                           | `31NN` per ticket                             | HTTP orchestrator                                             |
