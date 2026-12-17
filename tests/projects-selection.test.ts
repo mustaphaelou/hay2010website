@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import siteFixture from "../content/fixtures/site"
 import type { CaseStudyDocument } from "../lib/content/types"
+import { selectRelatedCaseStudies } from "../lib/site/domaines"
 import {
   isOngoingCaseStudy,
   selectCompletedCaseStudies,
@@ -10,14 +11,15 @@ import {
 } from "../lib/site/projects"
 
 /**
- * The public status selection seam (#156/#162).
+ * The public case-study selection seam (#156/#162).
  *
  * `CaseStudyDocument.status` is optional: absent means a completed Réalisation,
  * exactly as before #162. An `ongoing` record is a Chantier en cours: it never
  * mixes into the completed tile grid or the featured selection, and the
  * conditional band order is newest first (publishedAt descending) with a
  * deterministic slug tie-break — never `featured`, which is the completed
- * homepage order.
+ * homepage order. The related-Réalisations filter lives here too: it keeps
+ * completed records of one Domaine, in seam order, capped at three.
  */
 
 function project(
@@ -122,6 +124,72 @@ describe("case-study status selection seam (#156/#162)", () => {
         })
       ).map((section) => section.key)
     ).toEqual(["challenge", "solution", "results"])
+  })
+})
+
+describe("domaine related Réalisations — selection seam", () => {
+  const caseStudy = (
+    slug: string,
+    domains?: readonly string[],
+    status?: CaseStudyDocument["status"]
+  ): CaseStudyDocument => ({
+    slug,
+    title: slug,
+    service: "Service",
+    domains,
+    location: "Rabat",
+    year: 2024,
+    scope: "Scope",
+    ...(status ? { status } : {}),
+  })
+
+  it("keeps only the records of this Domaine, in seam order, capped at three", () => {
+    const projects = [
+      caseStudy("a", ["eclairage-public"]),
+      caseStudy("b", ["installations-electriques"]),
+      caseStudy("c", ["eclairage-public"]),
+      caseStudy("d", ["eclairage-public", "installations-electriques"]),
+      caseStudy("e", ["eclairage-public"]),
+      caseStudy("f"),
+    ]
+
+    expect(
+      selectRelatedCaseStudies(projects, "eclairage-public").map(
+        (project) => project.slug
+      ),
+      "the first three matches of the Domaine, in seam order — no more"
+    ).toEqual(["a", "c", "d"])
+    expect(
+      selectRelatedCaseStudies(projects, "installations-electriques").map(
+        (project) => project.slug
+      )
+    ).toEqual(["b", "d"])
+    expect(
+      selectRelatedCaseStudies(projects, "inconnu"),
+      "no Domaine match → the caller omits the band"
+    ).toEqual([])
+  })
+
+  it("excludes an ongoing Chantier en cours from related Réalisations (#156/#162)", () => {
+    // Only a completed Réalisation is related proof; an en-cours record of the
+    // same Domaine never enters the band, and never displaces a completed one.
+    const projects = [
+      caseStudy("completed-a", ["eclairage-public"]),
+      caseStudy("ongoing-b", ["eclairage-public"], "ongoing"),
+      caseStudy("completed-c", ["eclairage-public"], "completed"),
+      caseStudy("ongoing-d", ["installations-electriques"], "ongoing"),
+    ]
+
+    expect(
+      selectRelatedCaseStudies(projects, "eclairage-public").map(
+        (project) => project.slug
+      ),
+      "ongoing records are filtered before the at-most-three cap"
+    ).toEqual(["completed-a", "completed-c"])
+    expect(
+      selectRelatedCaseStudies(projects, "installations-electriques"),
+      "an ongoing-only Domaine has no related Réalisation"
+    ).toEqual([])
   })
 })
 

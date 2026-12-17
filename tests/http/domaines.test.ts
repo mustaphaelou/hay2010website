@@ -16,8 +16,6 @@ import {
 } from "./helpers"
 import { scenario, type ExpectedRealisation } from "./scenarios"
 import { internalHrefs, linksIn } from "./surfaces"
-import { selectRelatedCaseStudies } from "../../lib/site/domaines"
-import type { CaseStudyDocument } from "../../lib/content/types"
 
 /**
  * Domaine d'activité pages over HTTP — ticket #22 acceptance.
@@ -124,72 +122,6 @@ describe(`domaines d’activité — index (${scenario.name})`, () => {
     const listTitles = linksIn(main).map((link) => link.label)
     expect(listTitles).not.toContain("CFO/CFA")
     expect(listTitles).not.toContain("Postes de transformation")
-  })
-})
-
-describe("domaine related Réalisations — selection seam", () => {
-  const caseStudy = (
-    slug: string,
-    domains?: readonly string[],
-    status?: CaseStudyDocument["status"]
-  ): CaseStudyDocument => ({
-    slug,
-    title: slug,
-    service: "Service",
-    domains,
-    location: "Rabat",
-    year: 2024,
-    scope: "Scope",
-    ...(status ? { status } : {}),
-  })
-
-  it("keeps only the records of this Domaine, in seam order, capped at three", () => {
-    const projects = [
-      caseStudy("a", ["eclairage-public"]),
-      caseStudy("b", ["installations-electriques"]),
-      caseStudy("c", ["eclairage-public"]),
-      caseStudy("d", ["eclairage-public", "installations-electriques"]),
-      caseStudy("e", ["eclairage-public"]),
-      caseStudy("f"),
-    ]
-
-    expect(
-      selectRelatedCaseStudies(projects, "eclairage-public").map(
-        (project) => project.slug
-      ),
-      "the first three matches of the Domaine, in seam order — no more"
-    ).toEqual(["a", "c", "d"])
-    expect(
-      selectRelatedCaseStudies(projects, "installations-electriques").map(
-        (project) => project.slug
-      )
-    ).toEqual(["b", "d"])
-    expect(
-      selectRelatedCaseStudies(projects, "inconnu"),
-      "no Domaine match → the caller omits the band"
-    ).toEqual([])
-  })
-
-  it("excludes an ongoing Chantier en cours from related Réalisations (#156/#162)", () => {
-    // Only a completed Réalisation is related proof; an en-cours record of the
-    // same Domaine never enters the band, and never displaces a completed one.
-    const projects = [
-      caseStudy("completed-a", ["eclairage-public"]),
-      caseStudy("ongoing-b", ["eclairage-public"], "ongoing"),
-      caseStudy("completed-c", ["eclairage-public"], "completed"),
-      caseStudy("ongoing-d", ["installations-electriques"], "ongoing"),
-    ]
-
-    expect(
-      selectRelatedCaseStudies(projects, "eclairage-public").map(
-        (project) => project.slug
-      ),
-      "ongoing records are filtered before the at-most-three cap"
-    ).toEqual(["completed-a", "completed-c"])
-    expect(
-      selectRelatedCaseStudies(projects, "installations-electriques"),
-      "an ongoing-only Domaine has no related Réalisation"
-    ).toEqual([])
   })
 })
 
