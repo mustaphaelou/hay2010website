@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo"
 import { getPublishedDomains } from "@/lib/site/domaines"
 import { requirePublishedCaseStudy } from "@/lib/site/gates"
 import {
-  getPublishedCaseStudies,
+  getCompletedCaseStudies,
   getPublishedCaseStudy,
   projectPageSeo,
   resolveCaseStudyMedia,
@@ -48,17 +48,18 @@ export default async function Page({
 }) {
   const { slug } = await params
   const project = await requirePublishedCaseStudy(slug)
-  const [{ cover, gallery }, domains, allProjects] = await Promise.all([
+  const [{ cover, gallery }, domains, completedProjects] = await Promise.all([
     resolveCaseStudyMedia(project),
     getPublishedDomains(),
-    getPublishedCaseStudies(),
+    getCompletedCaseStudies(),
   ])
 
-  // Related fiches are content-computed: other published records sharing a
-  // Domaine d'activité with this one, at most three (#156 "Fiche Réalisation").
-  // A slug that is unpublished or unknown never appears because the seam only
-  // returns the published set.
-  const related = allProjects
+  // Related fiches are content-computed: other published completed
+  // Réalisations sharing a Domaine d'activité with this one, at most three
+  // (#156 "Fiche Réalisation", #162 completed-only). An ongoing Chantier en
+  // cours is never related proof, and an unpublished or unknown slug never
+  // appears because the seam only returns the published set.
+  const related = completedProjects
     .filter(
       (other) =>
         other.slug !== project.slug &&

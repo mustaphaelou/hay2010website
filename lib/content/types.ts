@@ -315,6 +315,18 @@ export interface CaseStudyImage {
 export interface CaseStudyDocument {
   readonly slug: string
   readonly title: string
+  /**
+   * Public status mapped from the CMS `projectStatus` (#156/#162): `ongoing`
+   * is a Chantier en cours, never a Réalisation. Absent or `completed` is a
+   * published completed Réalisation.
+   */
+  readonly status?: "completed" | "ongoing"
+  /**
+   * Optional completion year (CMS `expectedCompletion`), only for an ongoing
+   * record backed by a dated engagement evidence. Never rendered as a
+   * progress claim or an unverified date.
+   */
+  readonly expectedCompletion?: number
   /** One of the four launch services (the card's service label). */
   readonly service: string
   /**
@@ -435,9 +447,11 @@ export interface ContentSource {
    */
   getClientLogos(): Promise<readonly ClientLogo[]>
   /**
-   * Published named case studies, `featured` first then newest. `[]` while no
+   * The whole published case-study set: completed Réalisations and ongoing
+   * Chantiers en cours, `featured` first then newest (#156/#162). `[]` while no
    * project is published: the homepage then prints the approved fallback and
-   * the fiche family stays closed.
+   * the fiche family stays closed. Callers select the completed/ongoing subset
+   * through `lib/site/projects.ts`.
    */
   listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]>
   /** A published case study by slug; `null` when closed or unknown. */

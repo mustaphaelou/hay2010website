@@ -5,7 +5,10 @@
  * The requirement chain lives here, pure, so its matrix is tested without a
  * database or a server: a services relationship, the written client
  * authorisation and its reference for a named card, the evidence reference for
- * an anonymised card, and the testimonial permission plus its reference. There
+ * an anonymised card, the engagement evidence of an `en-cours` Chantier en
+ * cours (bon de commande, ordre de service or contrat — never a procès-verbal
+ * de réception), its optional `expectedCompletion` year, and the testimonial
+ * permission plus its reference. There
  * is no second decision shape — `projectEligibility` returns the shared
  * `Eligibility` union defined by `lib/content/conditioned.ts`, and the field
  * paths and French messages the Payload hook needs are exported beside it.
@@ -22,12 +25,14 @@ import type {
   IsoDate,
 } from "../content/conditioned"
 
-/** Stable ids of the five synchronous publish requirements. */
+/** Stable ids of the synchronous publish requirements (#99, #156/#162). */
 export type ProjectRequirementId =
   | "services"
   | "clientPermission"
   | "clientPermissionRef"
+  | "engagementEvidence"
   | "evidenceReference"
+  | "expectedCompletionEvidence"
   | "testimonialPermission"
 
 /** The Payload field path and French message of one unmet requirement. */
@@ -89,10 +94,20 @@ export const PROJECT_REQUIREMENT_ERRORS: Readonly<
     message:
       "Nom du client : la référence de l’autorisation écrite est requise.",
   },
+  engagementEvidence: {
+    path: "evidenceReference",
+    message:
+      "Chantier en cours : la référence de la preuve d’engagement (bon de commande, ordre de service ou contrat) est requise.",
+  },
   evidenceReference: {
     path: "evidenceReference",
     message:
       "Carte anonymisée : la référence de preuve (contrat ou procès-verbal de réception) est requise.",
+  },
+  expectedCompletionEvidence: {
+    path: "expectedCompletion",
+    message:
+      "Livraison prévue : année entière à quatre chiffres (2000–2100) réservée à un chantier en cours attesté par sa preuve d’engagement (bon de commande, ordre de service ou contrat).",
   },
   testimonialPermission: {
     path: "testimonialPermission",
@@ -126,11 +141,23 @@ const DECLARED_REQUIREMENTS = {
     registerReference: "Modèle de contenu §8.3",
     ...PROJECT_REQUIREMENT_ERRORS.clientPermissionRef,
   },
+  engagementEvidence: {
+    id: "engagementEvidence",
+    label: "Preuve d’engagement du chantier en cours",
+    registerReference: "Modèle de contenu §5.5",
+    ...PROJECT_REQUIREMENT_ERRORS.engagementEvidence,
+  },
   evidenceReference: {
     id: "evidenceReference",
     label: "Référence de preuve de la carte anonymisée",
     registerReference: "Modèle de contenu §5.5",
     ...PROJECT_REQUIREMENT_ERRORS.evidenceReference,
+  },
+  expectedCompletionEvidence: {
+    id: "expectedCompletionEvidence",
+    label: "Livraison prévue attestée par une preuve d’engagement",
+    registerReference: "Modèle de contenu §5.5",
+    ...PROJECT_REQUIREMENT_ERRORS.expectedCompletionEvidence,
   },
   testimonialPermission: {
     id: "testimonialPermission",
@@ -151,9 +178,48 @@ export interface ProjectEligibilityInput {
   readonly clientPermission?: unknown
   readonly clientPermissionRef?: unknown
   readonly evidenceReference?: unknown
+  /** CMS `projectStatus`: `livre` (default) or `en-cours`. */
+  readonly projectStatus?: unknown
+  /** Optional completion year, only for an evidenced `en-cours` record. */
+  readonly expectedCompletion?: unknown
+  /** Optional result body of a completed Réalisation; never a requirement. */
+  readonly results?: unknown
   readonly testimonial?: unknown
   readonly testimonialPermission?: unknown
   readonly testimonialPermissionRef?: unknown
+}
+
+/** The two CMS values of `projectStatus` (#156 `projectStatus`). */
+export type ProjectStatus = "livre" | "en-cours"
+
+/** The public seam status: absent means `completed`. */
+export type CaseStudyStatus = "completed" | "ongoing"
+
+/** The realistic bounds of an `expectedCompletion` year. */
+export const EXPECTED_COMPLETION_YEAR_MIN = 2000
+export const EXPECTED_COMPLETION_YEAR_MAX = 2100
+
+/**
+ * A completion year is a whole four-digit year in a realistic range — never a
+ * month, a day, a string or a percentage. Shared by the Payload field
+ * validation and the eligibility matrix tests.
+ */
+export function isValidExpectedCompletionYear(value: unknown): boolean {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= EXPECTED_COMPLETION_YEAR_MIN &&
+    value <= EXPECTED_COMPLETION_YEAR_MAX
+  )
+}
+
+/**
+ * Map the CMS `projectStatus` onto the public seam status. Only an explicit
+ * `en-cours` becomes `ongoing`; `livre` and an absent value mean `completed`
+ * (#156 "Public shape").
+ */
+export function toCaseStudyStatus(value: unknown): CaseStudyStatus {
+  return value === "en-cours" ? "ongoing" : "completed"
 }
 
 /** Does this publishable field carry a non-blank string? */
@@ -164,6 +230,11 @@ function nonEmpty(value: unknown): boolean {
 /** Is the card attached to at least one Domaine d'activité? */
 function hasServices(value: unknown): boolean {
   return Array.isArray(value) && value.length > 0
+}
+
+/** Is an optional completion year recorded on the record? */
+function hasExpectedCompletion(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== ""
 }
 
 /** The French refusal sentence the dashboard would show. */
@@ -177,16 +248,24 @@ function refusalReason(missing: readonly ProjectRequirement[]): string {
  * Derive the publish eligibility of a project from its effective (merged)
  * record, exactly as the publish hook must judge it.
  *
- * A named client takes the authorisation branch — the anonymised-card evidence
- * reference is not required — while an anonymous card is the reverse. A
- * testimonial is a third, independent requirement. The `peopleRelease` rule is
- * the hook's asynchronous media read and is not decided here.
+ * A missing `projectStatus` means `livre` (a completed Réalisation). A named
+ * client takes the authorisation branch — the anonymised-card evidence
+ * reference is not required — while an anonymous card is the reverse. An
+ * `en-cours` record (a Chantier en cours) always requires its engagement
+ * evidence, named or anonymous: a bon de commande, ordre de service or
+ * contrat, never a procès-verbal de réception. Its optional `expectedCompletion`
+ * is refused without that engagement evidence and on a `livre` record. A
+ * testimonial is an independent requirement; `results` is optional. The
+ * `peopleRelease` rule is the hook's asynchronous media read and is not decided
+ * here.
  */
 export function projectEligibility(
   project: ProjectEligibilityInput
 ): ProjectEligibility {
   const namedClient = nonEmpty(project.clientName)
   const hasTestimonial = nonEmpty(project.testimonial)
+  const ongoing = project.projectStatus === "en-cours"
+  const hasEngagementEvidence = nonEmpty(project.evidenceReference)
   const unmet: ProjectRequirement[] = []
 
   if (!hasServices(project.services)) {
@@ -200,8 +279,25 @@ export function projectEligibility(
     if (!nonEmpty(project.clientPermissionRef)) {
       unmet.push(DECLARED_REQUIREMENTS.clientPermissionRef)
     }
-  } else if (!nonEmpty(project.evidenceReference)) {
+  }
+
+  if (ongoing) {
+    // Every en-cours record — named or anonymous — rests on its engagement
+    // document; a PV de réception cannot exist before delivery.
+    if (!hasEngagementEvidence) {
+      unmet.push(DECLARED_REQUIREMENTS.engagementEvidence)
+    }
+  } else if (!namedClient && !hasEngagementEvidence) {
     unmet.push(DECLARED_REQUIREMENTS.evidenceReference)
+  }
+
+  if (
+    hasExpectedCompletion(project.expectedCompletion) &&
+    (!ongoing ||
+      !hasEngagementEvidence ||
+      !isValidExpectedCompletionYear(project.expectedCompletion))
+  ) {
+    unmet.push(DECLARED_REQUIREMENTS.expectedCompletionEvidence)
   }
 
   if (

@@ -35,7 +35,10 @@ import {
   publishedMediaRightsHook,
   resolveMediaValue,
 } from "../lib/payload/media-rights"
-import { projectEligibility } from "../lib/payload/project-eligibility"
+import {
+  isValidExpectedCompletionYear,
+  projectEligibility,
+} from "../lib/payload/project-eligibility"
 import { CONTENT_TAGS, invalidateContent } from "../lib/payload/revalidate"
 
 /** Resolve every upload referenced by a project (cover + gallery images). */
@@ -109,7 +112,7 @@ export const Projects: CollectionConfig = {
   labels: { singular: "Étude de cas", plural: "Études de cas" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "slug", "clientName", "_status", "updatedAt"],
+    defaultColumns: ["title", "slug", "projectStatus", "clientName", "_status", "updatedAt"],
     group: "Contenu (fermé)",
     description:
       "Études de cas nommées, famille fermée par la barrière code-owned `caseStudiesLive`. Une étude nommée n’est publiable qu’avec l’autorisation écrite du client ; une carte anonymisée exige une référence de preuve.",
@@ -163,6 +166,41 @@ export const Projects: CollectionConfig = {
       type: "number",
       label: "Année",
       admin: { step: 1 },
+    },
+    {
+      // #156 `projectStatus` — the one content-model change. The name avoids
+      // Payload's own `_status` (draft/published). Absent means `livre`.
+      name: "projectStatus",
+      type: "select",
+      label: "Statut",
+      required: true,
+      defaultValue: "livre",
+      index: true,
+      options: [
+        { label: "Livré", value: "livre" },
+        { label: "En cours", value: "en-cours" },
+      ],
+      admin: {
+        description:
+          "« Livré » : Réalisation publiée. « En cours » : Chantier en cours, publiable uniquement avec sa preuve d’engagement (bon de commande, ordre de service ou contrat), jamais avec un procès-verbal de réception.",
+      },
+    },
+    {
+      name: "expectedCompletion",
+      type: "number",
+      label: "Livraison prévue",
+      validate: (value: unknown) => {
+        if (value === undefined || value === null || value === "") return true
+        return (
+          isValidExpectedCompletionYear(value) ||
+          "Livraison prévue : indiquer une année entière à quatre chiffres (2000–2100), uniquement pour un chantier en cours attesté par sa preuve d’engagement."
+        )
+      },
+      admin: {
+        step: 1,
+        description:
+          "Uniquement une échéance contractuelle attestée (année entière, 2000–2100).",
+      },
     },
     {
       name: "clientName",
@@ -246,7 +284,7 @@ export const Projects: CollectionConfig = {
       access: { create: developerOnlyField, update: developerOnlyField },
       admin: {
         description:
-          "Contrat ou procès-verbal de réception (obligatoire pour une carte anonymisée).",
+          "Contrat ou procès-verbal de réception pour une carte anonymisée ; pour un chantier en cours, la preuve d’engagement (bon de commande, ordre de service ou contrat), jamais un procès-verbal de réception.",
       },
     },
     {

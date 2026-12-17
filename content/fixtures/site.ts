@@ -783,6 +783,71 @@ export default {
       featured: false,
       publishedAt: "2022-09-01",
     },
+    /*
+     * Synthetic ongoing Chantiers en cours (#156/#162). Test-only records: no
+     * real client name, no testimonial, no photograph, no result and no
+     * completion claim. They stay unpublished in every pre-#162 scenario; the
+     * `p1-chantiers-en-cours` and `p1-chantiers-mixte` scenarios publish them.
+     * Distinct `publishedAt` dates drive the newest-first band order.
+     */
+    {
+      slug: "renovation-eclairage-public-rabat-en-cours",
+      title: "Rénovation de l’éclairage public — chantier en cours",
+      status: "ongoing",
+      service: "Éclairage public",
+      domains: ["eclairage-public"],
+      location: "Rabat-Salé-Kénitra",
+      year: 2026,
+      scope:
+        "Remplacement de luminaires et reprise des armoires de commande, chantier en cours.",
+      expectedCompletion: 2027,
+      body: {
+        challenge:
+          "Le réseau d’éclairage présente des pannes récurrentes et une consommation élevée.",
+        solution:
+          "Étude photométrique, remplacement des luminaires par des LED et reprise des armoires de commande.",
+      },
+      featured: false,
+      publishedAt: "2026-12-01",
+    },
+    {
+      slug: "distribution-electrique-batiment-en-cours",
+      title: "Distribution électrique d’un bâtiment tertiaire — chantier en cours",
+      status: "ongoing",
+      service: "CFO/CFA",
+      domains: ["installations-electriques"],
+      location: "Casablanca",
+      year: 2026,
+      scope:
+        "Phasage des coupures, pose des tableaux et reprise des câblages CFO/CFA.",
+      body: {
+        challenge:
+          "Une distribution à reprendre sans interrompre l’exploitation du bâtiment.",
+        solution:
+          "Phasage des coupures, pose des tableaux et reprise des câblages CFO/CFA.",
+      },
+      featured: false,
+      publishedAt: "2026-11-15",
+    },
+    {
+      slug: "renforcement-reseau-hta-kenitra-en-cours",
+      title: "Renforcement d’un réseau HTA — chantier en cours",
+      status: "ongoing",
+      service: "Réseaux HTA/MT",
+      domains: ["infrastructures-reseaux-electriques"],
+      location: "Kénitra",
+      year: 2025,
+      scope:
+        "Reprise des liaisons HTA et essais de mise en service, chantier en cours.",
+      body: {
+        challenge:
+          "Le réseau existant ne couvre pas les besoins de raccordement du secteur.",
+        solution:
+          "Reprise des liaisons HTA, contrôle des protections et essais de mise en service.",
+      },
+      featured: false,
+      publishedAt: "2026-10-01",
+    },
   ],
   media: [],
 } satisfies FixtureCorpus

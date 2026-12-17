@@ -18,9 +18,13 @@ import {
 } from "../lib/content/media-rights"
 import type { MediaRights } from "../lib/content/types"
 import {
+  EXPECTED_COMPLETION_YEAR_MAX,
+  EXPECTED_COMPLETION_YEAR_MIN,
   PROJECT_REQUIREMENTS,
   PROJECT_REQUIREMENT_ERRORS,
+  isValidExpectedCompletionYear,
   projectEligibility,
+  toCaseStudyStatus,
 } from "../lib/payload/project-eligibility"
 import {
   renderApplicationNotice,
@@ -842,7 +846,10 @@ describe("Réalisation publish eligibility (projects)", () => {
 
   it("exports the exact French message and field path of every requirement", () => {
     // The hook maps these onto `ValidationError`; the strings are the ones the
-    // existing CMS suite and the admin already show, byte for byte.
+    // existing CMS suite and the admin already show, byte for byte. #156/#162
+    // adds the engagement-evidence requirement for an `en-cours` record: the
+    // proof is a bon de commande, ordre de service or contract — never the
+    // procès-verbal de réception, which cannot exist before delivery.
     expect(PROJECT_REQUIREMENT_ERRORS).toEqual({
       services: {
         path: "services",
@@ -859,10 +866,20 @@ describe("Réalisation publish eligibility (projects)", () => {
         message:
           "Nom du client : la référence de l’autorisation écrite est requise.",
       },
+      engagementEvidence: {
+        path: "evidenceReference",
+        message:
+          "Chantier en cours : la référence de la preuve d’engagement (bon de commande, ordre de service ou contrat) est requise.",
+      },
       evidenceReference: {
         path: "evidenceReference",
         message:
           "Carte anonymisée : la référence de preuve (contrat ou procès-verbal de réception) est requise.",
+      },
+      expectedCompletionEvidence: {
+        path: "expectedCompletion",
+        message:
+          "Livraison prévue : année entière à quatre chiffres (2000–2100) réservée à un chantier en cours attesté par sa preuve d’engagement (bon de commande, ordre de service ou contrat).",
       },
       testimonialPermission: {
         path: "testimonialPermission",
@@ -919,6 +936,211 @@ describe("Réalisation publish eligibility (projects)", () => {
       PROJECT_REQUIREMENT_ERRORS.clientPermissionRef.message,
       PROJECT_REQUIREMENT_ERRORS.testimonialPermission.message,
     ])
+  })
+
+  /*
+   * `projectStatus` — the one schema change of #156/#162. Absent means the
+   * record is `livre` (a completed Réalisation), so every existing recipe above
+   * stays valid. An `en-cours` record is a Chantier en cours: it requires its
+   * engagement evidence in every Mode, its optional completion year is refused
+   * without that evidence or on a `livre` record, and `results` is optional.
+   */
+  it("treats a missing projectStatus as a completed Réalisation", () => {
+    expect(projectEligibility(anonymousCard)).toEqual({
+      eligible: true,
+      expiresAt: null,
+    })
+    expect(
+      projectEligibility({ ...anonymousCard, projectStatus: "livre" })
+    ).toEqual({ eligible: true, expiresAt: null })
+  })
+
+  it("publishes an en-cours record only with its engagement evidence, even when it is named", () => {
+    expect(
+      projectEligibility({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        evidenceReference: "BON-DE-COMMANDE-2026-07",
+      })
+    ).toEqual({ eligible: true, expiresAt: null })
+
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        evidenceReference: "",
+      })
+    ).toEqual(["engagementEvidence"])
+
+    // The named-client branch never waives the engagement evidence an ongoing
+    // record needs; the written client authorisation is a separate requirement.
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        clientName: "Client de contrôle",
+        clientPermission: true,
+        clientPermissionRef: "AUT-CLIENT-2026",
+        evidenceReference: "",
+      })
+    ).toEqual(["engagementEvidence"])
+    expect(
+      projectEligibility({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        clientName: "Client de contrôle",
+        clientPermission: true,
+        clientPermissionRef: "AUT-CLIENT-2026",
+        evidenceReference: "ORDRE-DE-SERVICE-2026-08",
+      })
+    ).toEqual({ eligible: true, expiresAt: null })
+  })
+
+  it("names bon de commande, ordre de service or contrat in the en-cours refusal, never a PV", () => {
+    const message = PROJECT_REQUIREMENT_ERRORS.engagementEvidence.message
+    expect(message).toMatch(/bon de commande/i)
+    expect(message).toMatch(/ordre de service/i)
+    expect(message).toMatch(/contrat/i)
+    expect(message).not.toMatch(/procès-verbal|réception/i)
+    expect(PROJECT_REQUIREMENT_ERRORS.engagementEvidence.path).toBe(
+      "evidenceReference"
+    )
+  })
+
+  it("keeps the completed anonymous-card evidence requirement separate", () => {
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "livre",
+        evidenceReference: "",
+      })
+    ).toEqual(["evidenceReference"])
+  })
+
+  it("refuses expectedCompletion on a livre record, even with an evidence reference", () => {
+    expect(
+      missingIds({ ...anonymousCard, expectedCompletion: 2027 })
+    ).toEqual(["expectedCompletionEvidence"])
+    expect(
+      missingIds({
+        ...anonymousCard,
+        clientName: "Client de contrôle",
+        clientPermission: true,
+        clientPermissionRef: "AUT-CLIENT-2026",
+        expectedCompletion: 2027,
+      })
+    ).toEqual(["expectedCompletionEvidence"])
+  })
+
+  it("refuses expectedCompletion on an en-cours record without its engagement evidence", () => {
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        evidenceReference: "",
+        expectedCompletion: 2027,
+      })
+    ).toEqual(["engagementEvidence", "expectedCompletionEvidence"])
+
+    expect(
+      projectEligibility({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        evidenceReference: "CONTRAT-2026-09",
+        expectedCompletion: 2027,
+      })
+    ).toEqual({ eligible: true, expiresAt: null })
+  })
+
+  it("refuses an expectedCompletion that is not a whole four-digit year", () => {
+    for (const expectedCompletion of [2026.5, 1999, 2101, "2027", 0]) {
+      expect(
+        missingIds({
+          ...anonymousCard,
+          projectStatus: "en-cours",
+          evidenceReference: "CONTRAT-2026-09",
+          expectedCompletion,
+        }),
+        `${String(expectedCompletion)} is not a valid completion year`
+      ).toEqual(["expectedCompletionEvidence"])
+    }
+  })
+
+  it("keeps the services, named-client and testimonial rules for an en-cours record", () => {
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        services: [],
+        evidenceReference: "BON-DE-COMMANDE-2026-07",
+      })
+    ).toEqual(["services"])
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        clientName: "Client de contrôle",
+        evidenceReference: "ORDRE-DE-SERVICE-2026-08",
+      })
+    ).toEqual(["clientPermission", "clientPermissionRef"])
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        evidenceReference: "ORDRE-DE-SERVICE-2026-08",
+        testimonial: "Témoignage de contrôle.",
+      })
+    ).toEqual(["testimonialPermission"])
+  })
+
+  it("keeps results optional for an en-cours record", () => {
+    // The pure matrix never reads `results`; an ongoing record without any
+    // result is publishable, and a result text is never a requirement.
+    const withoutResults = {
+      ...anonymousCard,
+      projectStatus: "en-cours",
+      evidenceReference: "CONTRAT-2026-10",
+    }
+    expect(projectEligibility(withoutResults)).toEqual({
+      eligible: true,
+      expiresAt: null,
+    })
+    expect(
+      projectEligibility({ ...withoutResults, results: "Résultat de contrôle." })
+    ).toEqual({ eligible: true, expiresAt: null })
+    expect(
+      PROJECT_REQUIREMENTS.map((requirement) => requirement.id)
+    ).not.toContain("results")
+  })
+
+  it("accepts only a whole four-digit year in a realistic range for expectedCompletion", () => {
+    expect(EXPECTED_COMPLETION_YEAR_MIN).toBe(2000)
+    expect(EXPECTED_COMPLETION_YEAR_MAX).toBe(2100)
+    for (const year of [2000, 2027, 2100]) {
+      expect(isValidExpectedCompletionYear(year), `${year} is a year`).toBe(
+        true
+      )
+    }
+    for (const value of [
+      2026.5,
+      1999,
+      2101,
+      "2027",
+      null,
+      undefined,
+      Number.NaN,
+    ]) {
+      expect(
+        isValidExpectedCompletionYear(value),
+        `${String(value)} is not a valid year`
+      ).toBe(false)
+    }
+  })
+
+  it("maps the CMS projectStatus onto the public completed/ongoing status", () => {
+    expect(toCaseStudyStatus("en-cours")).toBe("ongoing")
+    expect(toCaseStudyStatus("livre")).toBe("completed")
+    expect(toCaseStudyStatus(undefined)).toBe("completed")
   })
 })
 

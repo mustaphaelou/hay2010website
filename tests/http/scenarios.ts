@@ -28,6 +28,8 @@ export type ScenarioName =
   | "p1-realisations-one"
   | "p1-realisations-same-domaine"
   | "p1-realisations-media"
+  | "p1-chantiers-en-cours"
+  | "p1-chantiers-mixte"
 
 export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1",
@@ -40,6 +42,8 @@ export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1-realisations-one",
   "p1-realisations-same-domaine",
   "p1-realisations-media",
+  "p1-chantiers-en-cours",
+  "p1-chantiers-mixte",
 ]
 
 export const SCENARIO: ScenarioName = (() => {
@@ -110,8 +114,9 @@ export interface ScenarioExpectation {
   readonly heroImage: boolean
   /**
    * True when the scenario publishes at least one completed Réalisation: the
-   * homepage then takes state B (tiles first). The launch p1 corpus publishes
-   * none (state A); p1-portfolio is the fixture state with three projects.
+   * homepage then takes state B (tiles first). Ongoing Chantiers en cours do
+   * NOT flip this flag (#156/#162): a Chantier en cours alone keeps the
+   * homepage in state A while still rendering its conditional band.
    */
   readonly hasPublishedRealisations: boolean
   /** The published Réalisation state the index and fiches must render (#158). */
@@ -140,11 +145,32 @@ export interface ExpectedRealisation {
   readonly resultats: string
 }
 
-/** The Réalisations part of the scenario state matrix (#158). */
+/**
+ * One expected ongoing Chantier en cours (#156/#162): synthetic and anonymous,
+ * no client name, no result and no testimonial. `annee` is the start year.
+ */
+export interface ExpectedOngoing {
+  readonly slug: string
+  readonly title: string
+  readonly domaine: string
+  readonly domaineTitre: string
+  readonly lieu: string
+  readonly annee: number
+  readonly scope: string
+  /** Optional evidenced completion year; never rendered as a public date. */
+  readonly expectedCompletion?: number
+}
+
+/** The Réalisations part of the scenario state matrix (#158/#162). */
 export interface ScenarioRealisations {
-  /** Published Réalisations, featured first then newest (the seam order). */
+  /** Published completed Réalisations, featured first then newest (the seam order). */
   readonly published: readonly ExpectedRealisation[]
-  /** Domain slugs that receive a filter tab: only at two Domaines or more. */
+  /**
+   * Published ongoing Chantiers en cours, newest first (#156/#162): the band
+   * order. The homepage shows the first two; the index shows all of them.
+   */
+  readonly ongoing: readonly ExpectedOngoing[]
+  /** Domain slugs that receive a filter tab: only at two completed Domaines or more. */
   readonly tabs: readonly string[]
 }
 
@@ -317,13 +343,15 @@ const CAREERS_LIVE: ScenarioCareers = {
 const domainPath = (slug: string) => `/domaines-activite/${slug}`
 
 /**
- * The named-case-study family `/realisations/{slug}` is gated at every tier
- * until three approved named case studies exist (realisations strategy §4,
- * spec §"Réalisations"). The gate is code-owned (`CASE_STUDIES_LIVE`), not a
- * fixture tier flag, so the same closed paths are expected in every scenario.
+ * Slugs that must never open in any scenario. The published fiche family opens
+ * on the first published case study (completed or ongoing); an unpublished
+ * slug resolves to the branded 404. `/realisations/en-cours` is not a route:
+ * #156/#162 adds no new route for ongoing work, so that URL stays 404 in every
+ * scenario.
  */
 export const GATED_CASE_STUDY_ROUTES = [
   "/realisations/projet-non-publie",
+  "/realisations/en-cours",
 ] as const
 
 /** The three published sample Réalisations of the p1-portfolio corpus. */
@@ -416,6 +444,64 @@ const REALISATION_CFO_CFA: ExpectedRealisation = {
     "Une installation conforme, documentée et réceptionnée par le maître d’ouvrage.",
 }
 
+/**
+ * The synthetic ongoing Chantiers en cours of content/fixtures/site.ts, newest
+ * first (`publishedAt` descending: 2026-12-01, 2026-11-15, 2026-10-01).
+ */
+const ONGOING_ECLAIRAGE: ExpectedOngoing = {
+  slug: "renovation-eclairage-public-rabat-en-cours",
+  title: "Rénovation de l’éclairage public — chantier en cours",
+  domaine: "eclairage-public",
+  domaineTitre: "Éclairage public",
+  lieu: "Rabat-Salé-Kénitra",
+  annee: 2026,
+  scope:
+    "Remplacement de luminaires et reprise des armoires de commande, chantier en cours.",
+  expectedCompletion: 2027,
+}
+
+const ONGOING_CFO_CFA: ExpectedOngoing = {
+  slug: "distribution-electrique-batiment-en-cours",
+  title: "Distribution électrique d’un bâtiment tertiaire — chantier en cours",
+  domaine: "installations-electriques",
+  domaineTitre: "Installations électriques",
+  lieu: "Casablanca",
+  annee: 2026,
+  scope:
+    "Phasage des coupures, pose des tableaux et reprise des câblages CFO/CFA.",
+}
+
+const ONGOING_HTA: ExpectedOngoing = {
+  slug: "renforcement-reseau-hta-kenitra-en-cours",
+  title: "Renforcement d’un réseau HTA — chantier en cours",
+  domaine: "infrastructures-reseaux-electriques",
+  domaineTitre: "Infrastructures et réseaux électriques",
+  lieu: "Kénitra",
+  annee: 2025,
+  scope:
+    "Reprise des liaisons HTA et essais de mise en service, chantier en cours.",
+}
+
+/** The ongoing band order of the mixed scenario: newest first, all three. */
+const MIXTE_ONGOING: readonly ExpectedOngoing[] = [
+  ONGOING_ECLAIRAGE,
+  ONGOING_CFO_CFA,
+  ONGOING_HTA,
+]
+
+/** The two completed Réalisations of the mixed scenario (two Domaines → tabs). */
+const MIXTE_REALISATIONS: readonly ExpectedRealisation[] = [
+  REALISATION_ECLAIRAGE,
+  REALISATION_CFO_CFA,
+]
+
+/**
+ * The mixed scenario's tab order follows the completed Réalisations' Domaines
+ * only (Domaines registry order): the third Domaine carries an ongoing record
+ * only, so it never becomes a tab (#156/#162).
+ */
+const MIXTE_TABS = ["eclairage-public", "installations-electriques"] as const
+
 /** The three p1-portfolio titles, featured first then newest. */
 const PORTFOLIO_REALISATIONS: readonly ExpectedRealisation[] = [
   REALISATION_ECLAIRAGE,
@@ -436,11 +522,12 @@ const PORTFOLIO_TABS = [
 /** No published Réalisation: the launch state and every non-project scenario. */
 const NO_PUBLISHED_REALISATIONS: ScenarioRealisations = {
   published: [],
+  ongoing: [],
   tabs: [],
 }
 
 /** The fiche path of one expected published Réalisation. */
-const fichePath = (realisation: ExpectedRealisation) =>
+const fichePath = (realisation: { readonly slug: string }) =>
   `/realisations/${realisation.slug}`
 
 /** Sitemap: published rubriques with a page document + published domains. */
@@ -539,6 +626,7 @@ const BASE_EXPECTATIONS: Readonly<
     hasPublishedRealisations: true,
     realisations: {
       published: PORTFOLIO_REALISATIONS,
+      ongoing: [],
       tabs: [...PORTFOLIO_TABS],
     },
   },
@@ -718,6 +806,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
       hasPublishedRealisations: true,
       realisations: {
         published: [REALISATION_ECLAIRAGE],
+        ongoing: [],
         tabs: [],
       },
     },
@@ -743,6 +832,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
       hasPublishedRealisations: true,
       realisations: {
         published: [REALISATION_ECLAIRAGE, REALISATION_TEMARA],
+        ongoing: [],
         tabs: [],
       },
     },
@@ -771,10 +861,64 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
           REALISATION_POSTES,
           { ...REALISATION_CFO_CFA, media: true, gallery: 2 },
         ],
+        ongoing: [],
         tabs: [
           "installations-electriques",
           "infrastructures-reseaux-electriques",
         ],
+      },
+    },
+
+    /*
+     * #162 one-Chantier-en-cours-only state: no completed Réalisation (the
+     * homepage stays state A and the index keeps its fallback) plus one
+     * published ongoing record, which alone renders the band and opens its
+     * fiche. No tab exists; the sitemap keeps the published ongoing fiche.
+     */
+    "p1-chantiers-en-cours": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-chantiers-en-cours",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        fichePath(ONGOING_ECLAIRAGE),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        fichePath(ONGOING_ECLAIRAGE),
+      ],
+      hasPublishedRealisations: false,
+      realisations: {
+        published: [],
+        ongoing: [ONGOING_ECLAIRAGE],
+        tabs: [],
+      },
+    },
+
+    /*
+     * #162 completed plus ongoing state: two completed Réalisations in two
+     * Domaines (tab switch present) and three ongoing Chantiers en cours. The
+     * homepage stays state B and caps its newest-first ongoing band at two;
+     * the index shows all three above the completed grid; tabs and ?domaine=
+     * key on the completed set only.
+     */
+    "p1-chantiers-mixte": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-chantiers-mixte",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        ...MIXTE_REALISATIONS.map((realisation) => fichePath(realisation)),
+        ...MIXTE_ONGOING.map((ongoing) => fichePath(ongoing)),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        ...MIXTE_REALISATIONS.map((realisation) => fichePath(realisation)),
+        ...MIXTE_ONGOING.map((ongoing) => fichePath(ongoing)),
+      ],
+      hasPublishedRealisations: true,
+      realisations: {
+        published: MIXTE_REALISATIONS,
+        ongoing: MIXTE_ONGOING,
+        tabs: [...MIXTE_TABS],
       },
     },
   }

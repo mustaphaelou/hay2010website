@@ -10,6 +10,7 @@ import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 import {
   getFeaturedCaseStudies,
+  getOngoingCaseStudies,
   resolveCaseStudyMedia,
 } from "@/lib/site/projects"
 import { pageMetadata } from "@/lib/seo"
@@ -21,7 +22,10 @@ import { pageMetadata } from "@/lib/seo"
  * band, the intro, Domaines d'activité and the one ink proof band are fixed;
  * the completed Réalisation tile grid moves ahead of the intro from the first
  * published completed project, replacing the « Références sur demande »
- * fallback in place. Everything content-like comes through the content seam.
+ * fallback in place. From #162 the conditional « Chantiers en cours » band
+ * renders ongoing records after the completed tiles (state B) or after the
+ * fallback (state A); an ongoing record alone never flips the state. Everything
+ * content-like comes through the content seam.
  */
 
 const KEY = "accueil" as const
@@ -40,12 +44,14 @@ export default async function Page() {
   const { page: homepage, seo } = await getPublishedRubriquePage(KEY)
 
   const source = await getContentSource()
-  const [domains, rubriques, clientLogos, projects] = await Promise.all([
-    getPublishedDomains(),
-    getPublishedRubriques(),
-    getClientLogos(),
-    getFeaturedCaseStudies(3),
-  ])
+  const [domains, rubriques, clientLogos, projects, ongoingProjects] =
+    await Promise.all([
+      getPublishedDomains(),
+      getPublishedRubriques(),
+      getClientLogos(),
+      getFeaturedCaseStudies(3),
+      getOngoingCaseStudies(2),
+    ])
 
   const heroBlock =
     homepage.blocks.find(
@@ -66,10 +72,20 @@ export default async function Page() {
     : null
 
   // Only cleared covers leave the seam; a project without one renders the navy
-  // typographic tile field instead of a placeholder image.
-  const covers = await Promise.all(
-    projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
-  )
+  // typographic tile field instead of a placeholder image. Completed tiles and
+  // ongoing Chantiers en cours are separate bands with their own cover lists.
+  const [covers, ongoingCovers] = await Promise.all([
+    Promise.all(
+      projects.map(
+        async (project) => (await resolveCaseStudyMedia(project)).cover
+      )
+    ),
+    Promise.all(
+      ongoingProjects.map(
+        async (project) => (await resolveCaseStudyMedia(project)).cover
+      )
+    ),
+  ])
 
   return (
     <>
@@ -82,6 +98,8 @@ export default async function Page() {
         clientLogos={clientLogos}
         projects={projects}
         covers={covers}
+        ongoingProjects={ongoingProjects}
+        ongoingCovers={ongoingCovers}
       />
     </>
   )

@@ -60,19 +60,36 @@ const DOMAIN_TITLES: Readonly<Record<string, string>> = {
   "fourniture-equipements": "Fourniture d’équipements et de matériel",
 }
 
-/** The tile order this scenario's published seam serves (#157/#158). */
+/** The tile order this scenario's published completed seam serves (#157/#158). */
 const TILES = scenario.realisations.published
 const TILE_TITLES = TILES.map((realisation) => realisation.title)
 
-/** The fixed non-hero band count, identical in state A and state B (#156). */
+/**
+ * The ongoing Chantiers en cours of this scenario (#156/#162): newest first.
+ * The homepage caps its conditional band at two; the index shows them all.
+ */
+const ONGOING = scenario.realisations.ongoing
+const HOME_ONGOING = ONGOING.slice(0, 2)
+const ONGOING_TITLES = HOME_ONGOING.map((ongoing) => ongoing.title)
+const HAS_ONGOING = HOME_ONGOING.length > 0
+
+/**
+ * The fixed non-hero band count, identical in state A and state B (#156).
+ * #162 adds the conditional « Chantiers en cours » band only when an ongoing
+ * record is published — never counted as a fixed band.
+ */
 const FIXED_BAND_COUNT = 5
+const BAND_COUNT = FIXED_BAND_COUNT + (HAS_ONGOING ? 1 : 0)
 const STATE_B = scenario.hasPublishedRealisations
 
 /**
  * The band eyebrows in the order the active content state declares. Every
- * band goes through `SectionBand`; the hero is the only centred band.
+ * band goes through `SectionBand`; the hero is the only centred band. #156/#162:
+ * the conditional Chantiers en cours band carries the same « Réalisations »
+ * eyebrow as the completed grid (or fallback) and the claim « Chantiers en
+ * cours »; it sits right after that band in either state.
  */
-const BAND_EYEBROWS = STATE_B
+const BASE_BAND_EYEBROWS = STATE_B
   ? [
       "Réalisations",
       "Qui sommes-nous",
@@ -87,6 +104,11 @@ const BAND_EYEBROWS = STATE_B
       "Réalisations",
       "Contact",
     ]
+const BAND_EYEBROWS = HAS_ONGOING
+  ? BASE_BAND_EYEBROWS.flatMap((eyebrow) =>
+      eyebrow === "Réalisations" ? [eyebrow, "Réalisations"] : [eyebrow]
+    )
+  : BASE_BAND_EYEBROWS
 
 /** Top-level sections of `<main>`, in document order (the trame is flat). */
 function sectionsOf(main: HTMLElement): HTMLElement[] {
@@ -99,6 +121,13 @@ function heroOf(main: HTMLElement): HTMLElement {
   const hero = sectionsOf(main)[0]
   if (!hero) throw new Error("the homepage must open with its hero section")
   return hero
+}
+
+/** The `<section>` labelled by a claim id. */
+function sectionByLabel(main: HTMLElement, id: string): HTMLElement {
+  const section = main.querySelector(`section[aria-labelledby="${id}"]`)
+  if (!section) throw new Error(`the homepage must render the ${id} band`)
+  return section
 }
 
 /** The band section whose `SectionBand` eyebrow is `eyebrow`. */
@@ -240,13 +269,14 @@ describe(`accueil — composition (${scenario.name})`, () => {
     const { main } = await fetchHomepage()
     const sections = sectionsOf(main)
 
-    // #156 "Fixed sequences": hero + five bands in both states. The count is
-    // read from the same constant by the p1 and p1-portfolio runs, so a switch
-    // that drops or adds a band fails one of them.
+    // #156 "Fixed sequences": hero + five fixed bands in both states; #162 adds
+    // the conditional « Chantiers en cours » band on top only when an ongoing
+    // record is published. The count is read from the same constants by every
+    // scenario, so a switch that drops or adds a fixed band fails one of them.
     expect(
       sections,
-      "the homepage is a hero and five non-logo bands (same count in both states)"
-    ).toHaveLength(1 + FIXED_BAND_COUNT)
+      `the homepage is a hero, ${FIXED_BAND_COUNT} fixed non-logo bands and the conditional ongoing band`
+    ).toHaveLength(1 + BAND_COUNT)
 
     const hero = sections[0]
     expect(hero.querySelector("h1"), "the hero opens the page").not.toBeNull()
@@ -254,7 +284,7 @@ describe(`accueil — composition (${scenario.name})`, () => {
     const bandSections = sections.filter(
       (section) => section.querySelector('[data-slot="section-band"]') !== null
     )
-    expect(bandSections).toHaveLength(FIXED_BAND_COUNT)
+    expect(bandSections).toHaveLength(BAND_COUNT)
 
     const eyebrows = bandSections.map((section) => {
       const eyebrow = section.querySelector(
@@ -636,8 +666,8 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
     const bands = main.querySelectorAll('[data-slot="section-band"]')
     expect(
       bands.length,
-      "the five homepage bands must use the shared section-band primitive"
-    ).toBe(FIXED_BAND_COUNT)
+      "every homepage band, including the conditional Chantiers en cours band (#162), uses the shared section-band primitive"
+    ).toBe(BAND_COUNT)
 
     const eyebrows: string[] = []
     for (const band of bands) {
@@ -1091,6 +1121,132 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
   })
 })
 
+/**
+ * Accueil — the conditional « Chantiers en cours » band (#156/#162).
+ *
+ * The band exists only when at least one ongoing record is published, sits
+ * after the completed tiles in state B or after the « Références sur demande »
+ * fallback in state A, orders newest first, caps at two, and never flips the
+ * homepage into state B.
+ */
+describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
+  it("renders the band only when an ongoing record is published, in its state's position", async () => {
+    const { main } = await fetchHomepage()
+    const sections = sectionsOf(main)
+    const ongoing = main.querySelector('section[aria-labelledby="accueil-chantiers"]')
+
+    if (!HAS_ONGOING) {
+      expect(
+        ongoing,
+        "no ongoing record published → no Chantiers en cours band"
+      ).toBeNull()
+      expect(textOf(main)).not.toContain("Chantiers en cours")
+      return
+    }
+
+    expect(ongoing, "an ongoing record renders the conditional band").not.toBeNull()
+    const band = ongoing as HTMLElement
+
+    // Position: state B after the completed tiles and before intro; state A
+    // after the fallback and before the contact CTA (#156/#162).
+    const completedOrFallback = sectionByLabel(main, "accueil-realisations")
+    const bandIndex = sections.indexOf(band)
+    const anchoredIndex = sections.indexOf(completedOrFallback)
+    expect(anchoredIndex).toBeGreaterThanOrEqual(0)
+    expect(bandIndex).toBe(anchoredIndex + 1)
+    if (STATE_B) {
+      expect(bandIndex).toBeLessThan(sections.indexOf(sectionByLabel(main, "accueil-intro")))
+    } else {
+      const contact = sections[sections.length - 1]
+      expect(bandIndex).toBeLessThan(sections.indexOf(contact))
+      expect(
+        sections.indexOf(sectionByLabel(main, "accueil-intro")),
+        "an ongoing record alone never promotes the page to the projects-first order"
+      ).toBeLessThan(bandIndex)
+    }
+
+    // Structure: the shared Band / SectionBand / TileGrid grammar.
+    expect(band.getAttribute("data-tone")).toBe("surface")
+    expect(band.getAttribute("aria-labelledby")).toBe("accueil-chantiers")
+    const label = band.querySelector('[data-slot="section-band-eyebrow"]')
+    expect(textOf(label as HTMLElement)).toBe("Réalisations")
+    const claim = band.querySelector('[data-slot="section-band-claim"]')
+    expect(textOf(claim as HTMLElement)).toBe("Chantiers en cours")
+    expect(claim?.getAttribute("id")).toBe("accueil-chantiers")
+    expect(
+      sections.filter(
+        (section) => section.getAttribute("aria-labelledby") === "accueil-chantiers"
+      ),
+      "the band id is unique"
+    ).toHaveLength(1)
+
+    const tiles = band.querySelectorAll('[data-slot="tile"]')
+    expect(tiles).toHaveLength(Math.min(ONGOING.length, 2))
+    expect(
+      tiles.map((tile) => textOf(tile.querySelector("h3 a") as HTMLElement)),
+      "the band is newest first and capped at two on the homepage"
+    ).toEqual(ONGOING_TITLES)
+
+    tiles.forEach((tile, index) => {
+      const expected = HOME_ONGOING[index]
+      const anchor = tile.querySelector("a[href]")
+      expect(anchor?.getAttribute("href")).toBe(`/realisations/${expected.slug}`)
+      expect(textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)).toContain("En cours")
+      const cta = tile.querySelector('[data-slot="tile-cta"]')
+      expect(textOf(cta as HTMLElement)).toContain("Voir le chantier")
+      expect(textOf(cta as HTMLElement)).not.toContain("Voir la réalisation")
+      expect(tile.querySelector("progress, meter")).toBeNull()
+      expect(textOf(tile)).not.toMatch(/\d+\s*%|progression|avancement/i)
+    })
+
+    // No progress bar, percentage, unverified completion date, result or
+    // testimonial ever renders in the band.
+    expect(band.querySelectorAll("progress, meter")).toHaveLength(0)
+    expect(textOf(band)).not.toMatch(/\d+\s*%/)
+    expect(textOf(band)).not.toContain("Livraison prévue")
+    expect(band.querySelectorAll("blockquote, q")).toHaveLength(0)
+    expect(textOf(band)).not.toContain("Résultats")
+    for (const expected of HOME_ONGOING) {
+      if (expected.expectedCompletion !== undefined) {
+        expect(
+          textOf(band),
+          "expectedCompletion is never rendered as a public date"
+        ).not.toContain(String(expected.expectedCompletion))
+      }
+    }
+  })
+
+  it("keeps ongoing records out of the completed tiles and never flips state A", async () => {
+    const { main } = await fetchHomepage()
+    const completed = sectionByLabel(main, "accueil-realisations")
+    const completedTiles = completed.querySelectorAll('[data-slot="tile"]')
+
+    if (STATE_B) {
+      expect(
+        completedTiles.map((tile) => textOf(tile.querySelector("h3") as HTMLElement)),
+        "the completed band keeps the featured-first seam order, never ongoing records"
+      ).toEqual(TILE_TITLES)
+    } else {
+      expect(completedTiles).toHaveLength(0)
+      expect(textOf(completed)).toContain("Références sur demande")
+    }
+
+    for (const title of ONGOING_TITLES) {
+      expect(
+        textOf(completed),
+        "ongoing records never mix into the completed grid"
+      ).not.toContain(title)
+    }
+
+    // The homepage state switch reads completed Réalisations only: an ongoing
+    // record alone keeps state A (fallback + intro first, no projects-first).
+    if (!STATE_B) {
+      expect(sectionByLabel(main, "accueil-intro")).not.toBeNull()
+      expect(textOf(completed)).toContain("Références sur demande")
+    }
+  })
+})
+
 describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () => {
   it("renders no careers teaser and no news teaser", async () => {
     const { main } = await fetchHomepage()
@@ -1109,16 +1265,12 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     ).toEqual([])
     expect(main.querySelectorAll("video, iframe")).toHaveLength(0)
 
-    if (STATE_B) {
-      // Only the Réalisation tiles are articles in state B (#157); no other
-      // selected-project or portfolio surface exists on the page.
-      expect(main.querySelectorAll("article")).toHaveLength(TILE_TITLES.length)
-    } else {
-      expect(
-        main.querySelectorAll("article"),
-        "state A has no cards or video band on the homepage"
-      ).toHaveLength(0)
-    }
+    // #156/#157 fixes the completed tile grid to state B only; #162 adds the
+    // conditional Chantiers en cours band (one tile per ongoing record, capped
+    // at two) in either state. Those are the only article surfaces on the page.
+    expect(main.querySelectorAll("article")).toHaveLength(
+      TILE_TITLES.length + HOME_ONGOING.length
+    )
   })
 
   it("closes on the orange contact CTA linking the published contact page", async () => {

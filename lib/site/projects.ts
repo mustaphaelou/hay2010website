@@ -2,13 +2,19 @@
  * Réalisations — the published case-study helpers (portfolio prototype).
  *
  * The seam owns the records; this module owns the route shape, the featured
- * selection and the metadata the fiche needs. Like `lib/site/domaines.ts`, it
- * never imports a provider: every read goes through `getContentSource()`, so a
- * fixture build and the CMS share one door.
+ * selection, the ongoing Chantier en cours selection and the metadata the fiche
+ * needs. Like `lib/site/domaines.ts`, it never imports a provider: every read
+ * goes through `getContentSource()`, so a fixture build and the CMS share one
+ * door.
  *
  * The fiche family is no longer a code-owned constant: it opens on the first
  * published project (`getPublishedCaseStudies().length > 0`), which is the
  * strategy's post-2026-11-28 rule (`docs/content/realisations-strategy.md`).
+ *
+ * #156/#162: the seam now returns completed Réalisations and ongoing Chantiers
+ * en cours together. `status: "ongoing"` is a project being delivered, never a
+ * Réalisation; absent means completed. Completed surfaces use the completed
+ * selection and the band uses the newest-first ongoing selection.
  */
 import { getContentSource } from "@/lib/content"
 import type {
@@ -45,12 +51,97 @@ export async function getPublishedCaseStudy(
   return source.getPublishedCaseStudy(slug)
 }
 
-/** The homepage selection: the first `limit` published projects. */
+/** Is this record an ongoing Chantier en cours? Absent means completed. */
+export function isOngoingCaseStudy(project: CaseStudyDocument): boolean {
+  return project.status === "ongoing"
+}
+
+/** Completed Réalisations only, preserving the seam order (featured first, then newest). */
+export function selectCompletedCaseStudies(
+  projects: readonly CaseStudyDocument[]
+): readonly CaseStudyDocument[] {
+  return projects.filter((project) => !isOngoingCaseStudy(project))
+}
+
+/** Newest first by `publishedAt`; a deterministic slug tie-break (and no date last). */
+function compareOngoingByNewest(
+  a: CaseStudyDocument,
+  b: CaseStudyDocument
+): number {
+  const byDate = (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")
+  if (byDate !== 0) return byDate
+  return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0
+}
+
+/**
+ * Ongoing Chantiers en cours only, newest first (`publishedAt` descending,
+ * slug tie-break), optionally capped. `featured` is the completed homepage
+ * order and never influences this band (#156/#162).
+ */
+export function selectOngoingCaseStudies(
+  projects: readonly CaseStudyDocument[],
+  limit?: number
+): readonly CaseStudyDocument[] {
+  const sorted = projects
+    .filter(isOngoingCaseStudy)
+    .slice()
+    .sort(compareOngoingByNewest)
+  if (limit === undefined) return sorted
+  return sorted.slice(0, Math.max(0, limit))
+}
+
+/** The homepage featured selection: the first `limit` completed Réalisations. */
 export async function getFeaturedCaseStudies(
   limit = 3
 ): Promise<readonly CaseStudyDocument[]> {
   const projects = await getPublishedCaseStudies()
-  return projects.slice(0, limit)
+  return selectCompletedCaseStudies(projects).slice(0, limit)
+}
+
+/** Published completed Réalisations, in seam order (featured first, then newest). */
+export async function getCompletedCaseStudies(): Promise<
+  readonly CaseStudyDocument[]
+> {
+  const projects = await getPublishedCaseStudies()
+  return selectCompletedCaseStudies(projects)
+}
+
+/**
+ * Published Chantiers en cours, newest first, optionally capped (the homepage
+ * passes 2; the index shows every ongoing record).
+ */
+export async function getOngoingCaseStudies(
+  limit?: number
+): Promise<readonly CaseStudyDocument[]> {
+  const projects = await getPublishedCaseStudies()
+  return selectOngoingCaseStudies(projects, limit)
+}
+
+/** The body keys of a fiche, in the decided order (#156 "Fiche Réalisation"). */
+export type ProjectBodyKey = "challenge" | "solution" | "results"
+
+/** One non-empty body section of a fiche. */
+export interface ProjectBodySection {
+  readonly key: ProjectBodyKey
+  readonly text: string
+}
+
+/**
+ * The body sections a fiche may show (#156/#162): an ongoing Chantier en cours
+ * never shows a Résultats body, even when the record carries text — a result is
+ * a completed-work claim. Missing sections stay omitted for any record.
+ */
+export function selectProjectBodySections(
+  project: CaseStudyDocument
+): readonly ProjectBodySection[] {
+  const body = project.body ?? {}
+  const keys: readonly ProjectBodyKey[] = isOngoingCaseStudy(project)
+    ? ["challenge", "solution"]
+    : ["challenge", "solution", "results"]
+  return keys.flatMap((key) => {
+    const text = body[key]
+    return text ? [{ key, text }] : []
+  })
 }
 
 /**
@@ -120,7 +211,11 @@ function projectPhrase(title: string): string {
  * scope supplies the substance; the approved positioning fills a short one.
  */
 function projectDescription(project: CaseStudyDocument): string {
-  const base = `Réalisation HAY2010 : ${project.title} à ${project.location}, ${project.year}. ${project.scope}`
+  // #156/#162: an en-cours record is a Chantier en cours, never a Réalisation.
+  const prefix = isOngoingCaseStudy(project)
+    ? "Chantier en cours HAY2010"
+    : "Réalisation HAY2010"
+  const base = `${prefix} : ${project.title} à ${project.location}, ${project.year}. ${project.scope}`
   if (base.length < 100) {
     return `${base} Études, travaux et mise en service.`
   }

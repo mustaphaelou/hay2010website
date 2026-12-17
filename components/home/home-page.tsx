@@ -16,6 +16,7 @@ import type {
 
 import { HomeClientLogos } from "@/components/home/home-client-logos"
 import { HomeHero } from "@/components/home/home-hero"
+import { ChantiersEnCours } from "@/components/realisations/chantiers-en-cours"
 import {
   HomeContactCta,
   HomeDomaines,
@@ -31,13 +32,16 @@ import {
  * count:
  *
  * - state A, zero published completed Réalisation:
- *   hero → logos → intro → domaines → proof → fallback → contact;
+ *   hero → logos → intro → domaines → proof → fallback → Chantiers en cours
+ *   (only when ongoing records are published) → contact;
  * - state B, one or more published completed Réalisation:
- *   hero → logos → tiles → intro → domaines → proof → contact.
+ *   hero → logos → tiles → Chantiers en cours (only when ongoing records are
+ *   published) → intro → domaines → proof → contact.
  *
- * The switch reads the published completed set only; a `Chantier en cours`
+ * The switch reads the published completed set only; a « Chantiers en cours »
  * band (spec #162) never promotes the page to the projects-first order. The
- * logo band is the only conditional band and is omitted when it is empty.
+ * logo band and the Chantiers en cours band are the conditional additions and
+ * are omitted when empty.
  */
 export function HomePage({
   page,
@@ -47,6 +51,8 @@ export function HomePage({
   clientLogos,
   projects,
   covers,
+  ongoingProjects,
+  ongoingCovers,
 }: {
   readonly page: PageDocument
   readonly domains: readonly DomainDocument[]
@@ -58,8 +64,12 @@ export function HomePage({
   readonly clientLogos: readonly ClientLogo[]
   /** Published completed Réalisations, at most three, in seam order. */
   readonly projects: readonly CaseStudyDocument[]
-  /** One resolved cover per project, in the same order. */
+  /** One resolved cover per completed project, in the same order. */
   readonly covers: readonly (MediaRecord | null)[]
+  /** Published ongoing Chantiers en cours, newest first, at most two (#162). */
+  readonly ongoingProjects: readonly CaseStudyDocument[]
+  /** One resolved cover per ongoing record, in the same order. */
+  readonly ongoingCovers: readonly (MediaRecord | null)[]
 }) {
   const hero =
     page.blocks.find((block): block is HeroBlock => block.kind === "hero") ??
@@ -89,6 +99,16 @@ export function HomePage({
     ) ?? null
 
   const hasProjects = projects.length > 0
+  // Renders nothing when no ongoing record is published; one component, one
+  // unique id per page, never a new content-block kind (#156/#162).
+  const ongoingBand = (
+    <ChantiersEnCours
+      id="accueil-chantiers"
+      projects={ongoingProjects}
+      covers={ongoingCovers}
+      domains={domains}
+    />
+  )
   const proof =
     reperes || engagements ? (
       <HomeProof
@@ -104,11 +124,14 @@ export function HomePage({
       <HomeClientLogos logos={clientLogos} />
 
       {hasProjects ? (
-        <HomeRealisations
-          projects={projects}
-          covers={covers}
-          fallback={credentials}
-        />
+        <>
+          <HomeRealisations
+            projects={projects}
+            covers={covers}
+            fallback={credentials}
+          />
+          {ongoingBand}
+        </>
       ) : null}
 
       {intro ? <HomeIntro block={intro} link={aProposLink} /> : null}
@@ -118,11 +141,14 @@ export function HomePage({
       {proof}
 
       {!hasProjects ? (
-        <HomeRealisations
-          projects={[]}
-          covers={[]}
-          fallback={credentials}
-        />
+        <>
+          <HomeRealisations
+            projects={[]}
+            covers={[]}
+            fallback={credentials}
+          />
+          {ongoingBand}
+        </>
       ) : null}
 
       {contactCta ? <HomeContactCta block={contactCta} /> : null}
