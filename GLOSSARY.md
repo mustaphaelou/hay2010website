@@ -88,6 +88,16 @@ _Avoid_: prestation, équipement générique, stock photo
 A structured company update published in the Actualités Rubrique in one of four formats: Chantier, Salon / Événement, Nouvel équipement or Partenariat. An Actualité is a corporate announcement, not journalism.
 _Avoid_: article de presse, blog post, communiqué de presse
 
+## Publication
+
+**Publication decision**:
+The answer to “may this content appear publicly now, and why not?” for a Rubrique (including a Page utilitaire), a Domaine d'activité, a Réalisation, an Actualité or an offre d'emploi. It is public when no condition blocks it; otherwise it is not public, with every unmet condition named as a blocker in a stable order. It is state required when the rules alone cannot decide because publication state is still needed; a failed state read is an error, not a decision.
+_Avoid_: visibility flag, published boolean, gate check, publish status
+
+**Published revision**:
+The revision of a CMS document that the Administrateur explicitly published. A draft is never it: saving a newer draft does not replace the Published revision, and public presence and public content both read the Published revision.
+_Avoid_: latest revision, live draft, current version
+
 ## Delivery phases
 
 **Phase 1**:
