@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import siteFixture from "../content/fixtures/site"
 import type { CaseStudyDocument } from "../lib/content/types"
 import {
   isOngoingCaseStudy,
@@ -121,5 +122,38 @@ describe("case-study status selection seam (#156/#162)", () => {
         })
       ).map((section) => section.key)
     ).toEqual(["challenge", "solution", "results"])
+  })
+})
+
+/**
+ * The fixture corpus really carries the three #162 states: completed records
+ * stay status-absent (completed) and the synthetic ongoing records carry no
+ * client name, result or testimonial, with distinct publication dates.
+ */
+describe("ongoing fixture corpus (#156/#162)", () => {
+  const ongoing = siteFixture.projects.filter(
+    (project) => project.status === "ongoing"
+  )
+
+  it("marks three synthetic ongoing Chantiers en cours with distinct dates and no client, result or testimonial claim", () => {
+    expect(ongoing.length).toBeGreaterThanOrEqual(3)
+    for (const project of ongoing) {
+      expect(project.clientName, "no client name on an ongoing fixture").toBeUndefined()
+      expect(project.body?.results, "no result on an ongoing fixture").toBeUndefined()
+    }
+    expect(
+      new Set(ongoing.map((project) => project.publishedAt)).size,
+      "distinct publishedAt dates drive the newest-first order"
+    ).toBe(ongoing.length)
+    expect(
+      ongoing.some((project) => project.expectedCompletion !== undefined),
+      "one ongoing fixture carries the optional evidenced completion year"
+    ).toBe(true)
+
+    for (const project of siteFixture.projects.filter(
+      (candidate) => candidate.status !== "ongoing"
+    )) {
+      expect(project.status, "completed fixtures rely on absent = completed").toBeUndefined()
+    }
   })
 })

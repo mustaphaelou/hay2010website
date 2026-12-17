@@ -1206,6 +1206,14 @@ describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
     expect(textOf(band)).not.toContain("Livraison prévue")
     expect(band.querySelectorAll("blockquote, q")).toHaveLength(0)
     expect(textOf(band)).not.toContain("Résultats")
+    for (const expected of HOME_ONGOING) {
+      if (expected.expectedCompletion !== undefined) {
+        expect(
+          textOf(band),
+          "expectedCompletion is never rendered as a public date"
+        ).not.toContain(String(expected.expectedCompletion))
+      }
+    }
   })
 
   it("keeps ongoing records out of the completed tiles and never flips state A", async () => {

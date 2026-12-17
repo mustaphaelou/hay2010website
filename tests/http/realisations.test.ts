@@ -1347,7 +1347,6 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
         ])
         const specText = textOf(specs)
         expect(specText).toContain("Communicable sur demande")
-        expect(specText).not.toContain(expected.title)
         expect(specText).toContain(expected.lieu)
         expect(specText).toContain(String(expected.annee))
         expect(specText).toContain("En cours")

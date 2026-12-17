@@ -894,6 +894,12 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       // (docs/analysis/portfolio-homepage-spec.md §8). Until then the live CMS
       // deployment keeps the approved fallback and the fiche family stays
       // closed; the fixture provider is the corpus under review.
+      //
+      // When that read lands (#156/#162): map `doc.projectStatus` through
+      // `toCaseStudyStatus` (lib/payload/project-eligibility.ts) onto the
+      // public `status` (`en-cours` → `ongoing`, `livre`/absent → `completed`)
+      // and carry `doc.expectedCompletion` as-is; the selection helpers own
+      // the completed/ongoing split.
       return []
     },
 

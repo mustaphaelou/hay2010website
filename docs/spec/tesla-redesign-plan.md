@@ -663,4 +663,4 @@ Only these strings enter the new composition; everything else is CMS content:
 - the legal line `© 2026 SOCIETE HAY 2010 — Tous droits réservés`
 - the section labels already code-owned: `Qui sommes-nous`, `Nos domaines d’activité`, `Repères`, `Nos engagements`, `Réalisations`.
 
-New interface labels proposed by this plan, all code-owned and reviewable in the PR: `Chantiers en cours`, `Réalisations livrées`, `Statut`, `Livraison prévue`, `En cours`, `Voir la réalisation`, `Toutes les réalisations`.
+New interface labels proposed by this plan, all code-owned and reviewable in the PR: `Chantiers en cours`, `Réalisations livrées`, `Statut`, `Livraison prévue`, `En cours`, `Année de démarrage`, `Voir la réalisation`, `Voir le chantier`, `Toutes les réalisations`.

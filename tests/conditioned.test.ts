@@ -879,7 +879,7 @@ describe("Réalisation publish eligibility (projects)", () => {
       expectedCompletionEvidence: {
         path: "expectedCompletion",
         message:
-          "Livraison prévue : réservée à un chantier en cours attesté par sa preuve d’engagement (bon de commande, ordre de service ou contrat).",
+          "Livraison prévue : année entière à quatre chiffres (2000–2100) réservée à un chantier en cours attesté par sa preuve d’engagement (bon de commande, ordre de service ou contrat).",
       },
       testimonialPermission: {
         path: "testimonialPermission",
@@ -1050,6 +1050,47 @@ describe("Réalisation publish eligibility (projects)", () => {
         expectedCompletion: 2027,
       })
     ).toEqual({ eligible: true, expiresAt: null })
+  })
+
+  it("refuses an expectedCompletion that is not a whole four-digit year", () => {
+    for (const expectedCompletion of [2026.5, 1999, 2101, "2027", 0]) {
+      expect(
+        missingIds({
+          ...anonymousCard,
+          projectStatus: "en-cours",
+          evidenceReference: "CONTRAT-2026-09",
+          expectedCompletion,
+        }),
+        `${String(expectedCompletion)} is not a valid completion year`
+      ).toEqual(["expectedCompletionEvidence"])
+    }
+  })
+
+  it("keeps the services, named-client and testimonial rules for an en-cours record", () => {
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        services: [],
+        evidenceReference: "BON-DE-COMMANDE-2026-07",
+      })
+    ).toEqual(["services"])
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        clientName: "Client de contrôle",
+        evidenceReference: "ORDRE-DE-SERVICE-2026-08",
+      })
+    ).toEqual(["clientPermission", "clientPermissionRef"])
+    expect(
+      missingIds({
+        ...anonymousCard,
+        projectStatus: "en-cours",
+        evidenceReference: "ORDRE-DE-SERVICE-2026-08",
+        testimonial: "Témoignage de contrôle.",
+      })
+    ).toEqual(["testimonialPermission"])
   })
 
   it("keeps results optional for an en-cours record", () => {

@@ -107,7 +107,7 @@ export const PROJECT_REQUIREMENT_ERRORS: Readonly<
   expectedCompletionEvidence: {
     path: "expectedCompletion",
     message:
-      "Livraison prévue : réservée à un chantier en cours attesté par sa preuve d’engagement (bon de commande, ordre de service ou contrat).",
+      "Livraison prévue : année entière à quatre chiffres (2000–2100) réservée à un chantier en cours attesté par sa preuve d’engagement (bon de commande, ordre de service ou contrat).",
   },
   testimonialPermission: {
     path: "testimonialPermission",
@@ -293,7 +293,9 @@ export function projectEligibility(
 
   if (
     hasExpectedCompletion(project.expectedCompletion) &&
-    (!ongoing || !hasEngagementEvidence)
+    (!ongoing ||
+      !hasEngagementEvidence ||
+      !isValidExpectedCompletionYear(project.expectedCompletion))
   ) {
     unmet.push(DECLARED_REQUIREMENTS.expectedCompletionEvidence)
   }
