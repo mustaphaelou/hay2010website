@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
   assertCanonicalDocument,
   elementDeclarations,
+  elementChildren,
   fetchPage,
   fetchSitemapPaths,
   fetchStylesheets,
@@ -15,6 +16,8 @@ import {
 } from "./helpers"
 import { scenario } from "./scenarios"
 import { internalHrefs, linksIn } from "./surfaces"
+import { selectRelatedCaseStudies } from "../../lib/site/domaines"
+import type { CaseStudyDocument } from "../../lib/content/types"
 
 /**
  * Domaine d'activité pages over HTTP — ticket #22 acceptance.
@@ -46,7 +49,8 @@ function domainPath(slug: string): string {
 const DOMAIN_TITLES: Readonly<Record<string, string>> = {
   "eclairage-public": "Éclairage public",
   "installations-electriques": "Installations électriques",
-  "infrastructures-reseaux-electriques": "Infrastructures et réseaux électriques",
+  "infrastructures-reseaux-electriques":
+    "Infrastructures et réseaux électriques",
   "energies-renouvelables": "Énergies renouvelables et solaire",
   "fourniture-equipements": "Fourniture d’équipements et de matériel",
 }
@@ -123,6 +127,48 @@ describe(`domaines d’activité — index (${scenario.name})`, () => {
   })
 })
 
+describe("domaine related Réalisations — selection seam", () => {
+  const caseStudy = (
+    slug: string,
+    domains?: readonly string[]
+  ): CaseStudyDocument => ({
+    slug,
+    title: slug,
+    service: "Service",
+    domains,
+    location: "Rabat",
+    year: 2024,
+    scope: "Scope",
+  })
+
+  it("keeps only the records of this Domaine, in seam order, capped at three", () => {
+    const projects = [
+      caseStudy("a", ["eclairage-public"]),
+      caseStudy("b", ["installations-electriques"]),
+      caseStudy("c", ["eclairage-public"]),
+      caseStudy("d", ["eclairage-public", "installations-electriques"]),
+      caseStudy("e", ["eclairage-public"]),
+      caseStudy("f"),
+    ]
+
+    expect(
+      selectRelatedCaseStudies(projects, "eclairage-public").map(
+        (project) => project.slug
+      ),
+      "the first three matches of the Domaine, in seam order — no more"
+    ).toEqual(["a", "c", "d"])
+    expect(
+      selectRelatedCaseStudies(projects, "installations-electriques").map(
+        (project) => project.slug
+      )
+    ).toEqual(["b", "d"])
+    expect(
+      selectRelatedCaseStudies(projects, "inconnu"),
+      "no Domaine match → the caller omits the band"
+    ).toEqual([])
+  })
+})
+
 /** The three P1 domains carrying the CDC trame (IA §Domaines d'activité). */
 const P1_CONTENT_DOMAINS = [
   "eclairage-public",
@@ -139,7 +185,9 @@ const TRAME_HEADINGS = [
 
 /** Content domains published in the active scenario. */
 function publishedContentDomains(): string[] {
-  return P1_CONTENT_DOMAINS.filter((slug) => scenario.publishedDomains.includes(slug))
+  return P1_CONTENT_DOMAINS.filter((slug) =>
+    scenario.publishedDomains.includes(slug)
+  )
 }
 
 /** Section elements of `<main>`, in document order. */
@@ -151,6 +199,212 @@ function sectionsOf(main: HTMLElement): HTMLElement[] {
 function headingsOf(element: HTMLElement, selector: "h2" | "h3"): string[] {
   return element.querySelectorAll(selector).map((heading) => textOf(heading))
 }
+
+/** The top-level Band surfaces of `<main>`, in document order (#156). */
+function bandsOf(main: HTMLElement): HTMLElement[] {
+  return elementChildren(main).filter(
+    (element) => element.getAttribute("data-slot") === "band"
+  )
+}
+
+/** The band whose SectionBand eyebrow is `eyebrow`, when it exists. */
+function bandByEyebrow(
+  main: HTMLElement,
+  eyebrow: string
+): HTMLElement | undefined {
+  return bandsOf(main).find((band) => {
+    const label = band.querySelector('[data-slot="section-band-eyebrow"]')
+    return label !== null && textOf(label) === eyebrow
+  })
+}
+
+/**
+ * The related Réalisation of each P1 domain in the `p1-portfolio` corpus —
+ * the three sample projects of content/fixtures/site.ts, one per domain.
+ */
+const RELATED_REALISATIONS: Readonly<Record<string, string>> = {
+  "eclairage-public": "eclairage-public-rabat-sale-2024",
+  "installations-electriques": "cfo-cfa-casablanca-2024",
+  "infrastructures-reseaux-electriques": "postes-transformation-kenitra-2023",
+}
+
+/**
+ * Expected related-fiche routes for one domain in the active scenario.
+ * `p1` publishes no completed Réalisation (the band must be omitted);
+ * `p1-portfolio` publishes the three sample records.
+ */
+function relatedRoutesFor(slug: string): string[] {
+  if (!scenario.hasPublishedRealisations) return []
+  const project = RELATED_REALISATIONS[slug]
+  return project ? [`/realisations/${project}`] : []
+}
+
+describe(`domaines d’activité — page-opening section header band (${scenario.name})`, () => {
+  it("opens the index with one SectionBand header on a paper band and no invented action", async () => {
+    const page = await fetchPage(DOMAINES_INDEX)
+    const { main } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+
+    const bands = bandsOf(main)
+    expect(
+      bands,
+      "the index is one paper band: its header and its row list"
+    ).toHaveLength(1)
+    const band = bands[0]
+    expect(
+      band.getAttribute("data-tone"),
+      "#156: the index rows sit on paper"
+    ).toBe("paper")
+
+    const sectionBands = band.querySelectorAll('[data-slot="section-band"]')
+    expect(
+      sectionBands,
+      "the index opens with one shared section header band"
+    ).toHaveLength(1)
+    const header = sectionBands[0]
+
+    const eyebrow = header.querySelector('[data-slot="section-band-eyebrow"]')
+    expect(eyebrow, "a band needs its eyebrow").not.toBeNull()
+    expect(textOf(eyebrow as HTMLElement)).toBe("Domaines d’activité")
+    expect(
+      elementDeclarations(css, eyebrow as HTMLElement).get("font-size"),
+      "the eyebrow uses the existing uppercase label token"
+    ).toBe("var(--text-label)")
+    expect(
+      elementDeclarations(css, eyebrow as HTMLElement).get("text-transform")
+    ).toBe("uppercase")
+
+    const claims = header.querySelectorAll('[data-slot="section-band-claim"]')
+    expect(claims, "one claim per header band").toHaveLength(1)
+    expect(claims[0].tagName).toBe("H1")
+    expect(textOf(claims[0])).toBe("Nos domaines d’activité")
+    expect(main.querySelectorAll("h1"), "one page h1").toHaveLength(1)
+
+    const proof = header.querySelector('[data-slot="section-band-proof"]')
+    expect(
+      proof,
+      "the page proof line comes from the approved intro copy"
+    ).not.toBeNull()
+    expect(textOf(proof as HTMLElement).length).toBeGreaterThan(0)
+    expect(
+      header.querySelectorAll('[data-slot="section-band-action"]'),
+      "the content carries no call to action; the band invents none"
+    ).toHaveLength(0)
+
+    expect(band.getAttribute("aria-labelledby")).toBe(
+      claims[0].getAttribute("id")
+    )
+    expect(
+      main.querySelectorAll('[data-slot="section-band"]'),
+      "no other band-header grammar competes with the page opener"
+    ).toHaveLength(1)
+
+    // #156 "Domaine d’activité detail" / index: numbered rows on paper — not a
+    // card grid and no domain icon set; the trailing row arrow is decoration.
+    expect(
+      band.querySelectorAll('[data-slot="tile"], [data-slot="tile-grid"]'),
+      "the index is a row list, not a card grid"
+    ).toHaveLength(0)
+    expect(band.querySelectorAll("img"), "no domain imagery").toHaveLength(0)
+    expect(
+      band.querySelectorAll('svg:not([data-icon="inline-end"])'),
+      "the only vector is the row arrow: no domain icons"
+    ).toHaveLength(0)
+    expect(
+      band.querySelector('[data-slot="row-list"]'),
+      "the index uses the shared numbered row list"
+    ).not.toBeNull()
+  })
+
+  it("opens every published domain page on the one shared h1 header band", async () => {
+    for (const slug of publishedContentDomains()) {
+      const page = await fetchPage(domainPath(slug))
+      const { main } = assertCanonicalDocument(page)
+      const css = (await fetchStylesheets(page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
+
+      const bands = bandsOf(main)
+      expect(
+        bands.length,
+        `${slug} must compose the Trame from Band surfaces`
+      ).toBeGreaterThan(1)
+      const header = bands[0]
+      const sectionBand = header.querySelector('[data-slot="section-band"]')
+      expect(
+        sectionBand,
+        `${slug} must open on the shared section header band`
+      ).not.toBeNull()
+      if (!sectionBand) throw new Error(`missing opening band on ${slug}`)
+
+      const eyebrow = sectionBand.querySelector(
+        '[data-slot="section-band-eyebrow"]'
+      )
+      expect(textOf(eyebrow as HTMLElement)).toBe("Domaine d’activité")
+      expect(
+        elementDeclarations(css, eyebrow as HTMLElement).get("font-size")
+      ).toBe("var(--text-label)")
+
+      const claims = sectionBand.querySelectorAll(
+        '[data-slot="section-band-claim"]'
+      )
+      expect(claims, `${slug} header band carries one claim`).toHaveLength(1)
+      expect(claims[0].tagName).toBe("H1")
+      expect(textOf(claims[0])).toBe(DOMAIN_TITLES[slug])
+      expect(main.querySelectorAll("h1"), `${slug} has one h1`).toHaveLength(1)
+
+      const proof = sectionBand.querySelector(
+        '[data-slot="section-band-proof"]'
+      )
+      expect(
+        proof,
+        `${slug} header band carries its approved summary as the proof line`
+      ).not.toBeNull()
+      expect(textOf(proof as HTMLElement).length).toBeGreaterThan(0)
+      expect(
+        sectionBand.querySelectorAll('[data-slot="section-band-proof"]')
+      ).toHaveLength(1)
+      expect(
+        sectionBand.querySelectorAll('[data-slot="section-band-action"]'),
+        `${slug} header band invents no call to action`
+      ).toHaveLength(0)
+      expect(header.getAttribute("aria-labelledby")).toBe(
+        claims[0].getAttribute("id")
+      )
+    }
+  })
+
+  it("caps every section-band claim at the band width and lets long words wrap", async () => {
+    const paths = [DOMAINES_INDEX, ...publishedContentDomains().map(domainPath)]
+
+    for (const path of paths) {
+      const page = await fetchPage(path)
+      const { main } = assertCanonicalDocument(page)
+      const css = (await fetchStylesheets(page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
+      const claims = main.querySelectorAll('[data-slot="section-band-claim"]')
+      expect(
+        claims.length,
+        `${path} serves a section-band claim`
+      ).toBeGreaterThan(0)
+
+      for (const claim of claims) {
+        const declarations = elementDeclarations(css, claim)
+        expect(
+          declarations.get("max-width"),
+          `${path}: ADR-0007 / #156 — the 20ch claim measure never exceeds the band at 390 px`
+        ).toMatch(/min\(20ch,\s*100%\)/)
+        expect(
+          declarations.get("overflow-wrap"),
+          `${path}: #156 "Responsive" — an unbreakable claim must break rather than widen the page`
+        ).toBe("anywhere")
+      }
+    }
+  })
+})
 
 describe(`domaine pages — CDC trame (${scenario.name})`, () => {
   it("serves each published content domain as a canonical document with its title as h1", async () => {
@@ -172,17 +426,34 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       const { main } = assertCanonicalDocument(page)
 
       const headings = headingsOf(main, "h2")
-      expect(headings, `${slug} must render exactly the CDC trame`).toHaveLength(4)
-      expect(headings.slice(0, TRAME_HEADINGS.length), `${slug} trame order`).toEqual([
+      const related = relatedRoutesFor(slug)
+      const expected = [
         ...TRAME_HEADINGS,
-      ])
+        ...(related.length > 0 ? ["Réalisations dans ce domaine"] : []),
+      ]
+      // #156 "Domaine d’activité detail": presentation → prestations → methods
+      // → related Réalisations (only when a published completed match exists,
+      // omitted without one) → the orange call-to-action band. The related
+      // band is a new state, not an empty placeholder, so the h2 sequence is
+      // scenario-dependent.
+      expect(headings.slice(0, expected.length), `${slug} trame order`).toEqual(
+        expected
+      )
+      expect(
+        headings,
+        `${slug} must render exactly the CDC trame and its conditional related band`
+      ).toHaveLength(expected.length + 1)
+
       // The last trame section is the contact CTA, phrased as a question.
-      expect(headings[3], `${slug} contact CTA must be phrased as a question`).toMatch(
-        /projet|installation|réseau/i
-      )
-      expect(headings[3], `${slug} contact CTA must end with a question mark`).toMatch(
-        /\?$/
-      )
+      const contactHeading = headings[headings.length - 1]
+      expect(
+        contactHeading,
+        `${slug} contact CTA must be phrased as a question`
+      ).toMatch(/projet|installation|réseau/i)
+      expect(
+        contactHeading,
+        `${slug} contact CTA must end with a question mark`
+      ).toMatch(/\?$/)
     }
   })
 
@@ -191,9 +462,16 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       const page = await fetchPage(domainPath(slug))
       const { main } = assertCanonicalDocument(page)
       const sections = sectionsOf(main)
-      expect(sections, `${slug} must render one section per trame block`).toHaveLength(4)
+      const hasRelated = relatedRoutesFor(slug).length > 0
+      // #156: the detail is the header band + the three content bands + the
+      // conditional related band + the closing CTA band.
+      expect(
+        sections,
+        `${slug} must render one band per trame block, plus only a non-empty related band`
+      ).toHaveLength(5 + (hasRelated ? 1 : 0))
 
-      const [presentation, prestations, methods, contact] = sections
+      const [, presentation, prestations, methods] = sections
+      const contact = sections[sections.length - 1]
 
       // 1. Presentation and needs: prose, not a placeholder.
       const presentationParagraphs = presentation.querySelectorAll("p")
@@ -225,10 +503,30 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       })
 
       // 3. Methods, means and competences: titled items, not one blob.
+      // #156 (the nine Blocs: `specs`) / #157 (shared SpecList): the methods
+      // use the shared definition-list spec grammar instead of a hand-rolled
+      // heading grid; the term is the method title, the definition its body.
+      const methodList = methods.querySelector('[data-slot="spec-list"]')
       expect(
-        headingsOf(methods, "h3").length,
+        methodList,
+        `${slug} methods must use the shared spec-list grammar`
+      ).not.toBeNull()
+      const methodTerms = methods.querySelectorAll('[data-slot="spec-item"] dt')
+      const methodBodies = methods.querySelectorAll(
+        '[data-slot="spec-item"] dd'
+      )
+      expect(
+        methodTerms.length,
         `${slug} must detail its methods, means and competences`
       ).toBeGreaterThanOrEqual(3)
+      expect(methodBodies).toHaveLength(methodTerms.length)
+      methodTerms.forEach((term, index) => {
+        expect(textOf(term), `${slug} every method has a title`).not.toBe("")
+        expect(
+          textOf(methodBodies[index]).length,
+          `${slug} every method carries its own description`
+        ).toBeGreaterThan(textOf(term).length)
+      })
 
       // 4. Contact CTA: the cleared contact route, once.
       const ctaLinks = contact.querySelectorAll('a[href="/contact"]')
@@ -238,17 +536,26 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
   })
 
   it("keeps CFO/CFA and postes de transformation inside their domain", async () => {
-    const installations = await fetchPage(domainPath("installations-electriques"))
+    const installations = await fetchPage(
+      domainPath("installations-electriques")
+    )
     if (scenario.publishedDomains.includes("installations-electriques")) {
       expect(installations.status).toBe(200)
-      const text = textOf(installations.document.querySelector("main") as HTMLElement)
-      expect(text, "CFO/CFA is a prestation of the installations domain").toContain(
-        "CFO/CFA"
+      const text = textOf(
+        installations.document.querySelector("main") as HTMLElement
       )
+      expect(
+        text,
+        "CFO/CFA is a prestation of the installations domain"
+      ).toContain("CFO/CFA")
     }
 
-    const infrastructures = await fetchPage(domainPath("infrastructures-reseaux-electriques"))
-    if (scenario.publishedDomains.includes("infrastructures-reseaux-electriques")) {
+    const infrastructures = await fetchPage(
+      domainPath("infrastructures-reseaux-electriques")
+    )
+    if (
+      scenario.publishedDomains.includes("infrastructures-reseaux-electriques")
+    ) {
       expect(infrastructures.status).toBe(200)
       const text = textOf(
         infrastructures.document.querySelector("main") as HTMLElement
@@ -284,17 +591,200 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       expect(
         textOf(main),
         `${slug} must not fill the omitted blocks with placeholder copy`
-      ).not.toMatch(/bientôt|à venir|prochainement|lorem ipsum|placeholder|en construction/i)
+      ).not.toMatch(
+        /bientôt|à venir|prochainement|lorem ipsum|placeholder|en construction/i
+      )
+    }
+  })
+})
+
+describe(`domaine pages — related Réalisations band (${scenario.name})`, () => {
+  /** The related band is the one whose SectionBand claim is this heading. */
+  function relatedBand(main: HTMLElement): HTMLElement | undefined {
+    return bandByEyebrow(main, "Réalisations")
+  }
+
+  it("shows the published completed Réalisations of this Domaine with the shared tile grid", async () => {
+    for (const slug of publishedContentDomains()) {
+      const page = await fetchPage(domainPath(slug))
+      const { main } = assertCanonicalDocument(page)
+      const expected = relatedRoutesFor(slug)
+      const band = relatedBand(main)
+
+      if (expected.length === 0) {
+        // #156 "Domaine d’activité detail": the band is omitted without a
+        // match — never an empty grid, never a placeholder.
+        expect(
+          band,
+          `${slug} must omit the related band without a match`
+        ).toBeUndefined()
+        expect(
+          main.querySelectorAll('[data-slot="tile-grid"]'),
+          `${slug} must not render an empty tile grid`
+        ).toHaveLength(0)
+        expect(
+          main.querySelectorAll('[data-slot="tile"]'),
+          `${slug} must not render a placeholder tile`
+        ).toHaveLength(0)
+        expect(
+          textOf(main),
+          `${slug} must not fill the absent related band with placeholder copy`
+        ).not.toMatch(
+          /Réalisations dans ce domaine|aucune réalisation|bientôt/i
+        )
+        continue
+      }
+
+      expect(
+        band,
+        `${slug} must render the related band when a match exists`
+      ).toBeDefined()
+      if (!band) throw new Error(`missing related band on ${slug}`)
+
+      const heading = band.querySelector('[data-slot="section-band-claim"]')
+      expect(
+        heading?.tagName,
+        "the related band is an h2 after the page h1"
+      ).toBe("H2")
+      expect(textOf(heading as HTMLElement)).toBe(
+        "Réalisations dans ce domaine"
+      )
+      expect(band.getAttribute("aria-labelledby")).toBe(
+        heading?.getAttribute("id")
+      )
+      expect(
+        band.querySelectorAll('[data-slot="section-band-eyebrow"]'),
+        "the related band uses the shared section header grammar"
+      ).toHaveLength(1)
+
+      const sections = sectionsOf(main)
+      const header = sections[0]
+      const methods = sections[3]
+      const contact = sections[sections.length - 1]
+      expect(
+        sections.indexOf(band),
+        "related band is after the methods band"
+      ).toBeGreaterThan(sections.indexOf(methods))
+      expect(
+        sections.indexOf(band),
+        "related band is before the closing CTA"
+      ).toBeLessThan(sections.indexOf(contact))
+      expect(sections.indexOf(header)).toBe(0)
+
+      const grid = band.querySelector('[data-slot="tile-grid"]')
+      expect(
+        grid,
+        `${slug} related band uses the shared TileGrid`
+      ).not.toBeNull()
+      const tiles = band.querySelectorAll('[data-slot="tile"]')
+      expect(
+        tiles.length,
+        `${slug} shows at most three related tiles`
+      ).toBeLessThanOrEqual(3)
+      expect(
+        tiles,
+        `${slug} shows exactly the matching related Réalisation(s)`
+      ).toHaveLength(expected.length)
+
+      tiles.forEach((tile, index) => {
+        const links = tile.querySelectorAll("a[href]")
+        expect(links, "a tile is one whole-tile link").toHaveLength(1)
+        expect(links[0].getAttribute("href")).toBe(expected[index])
+        expect(textOf(links[0]).length).toBeGreaterThan(0)
+
+        const field = tile.querySelector('[data-slot="tile-media"]')
+        expect(field, "the shared 3:2 tile field exists").not.toBeNull()
+        expect(classTokens(field as HTMLElement)).toContain("aspect-[3/2]")
+        expect(
+          field?.querySelector('[data-slot="tile-fallback"]'),
+          "the sample corpus has no cleared cover → the navy typographic field"
+        ).not.toBeNull()
+        expect(
+          field?.querySelectorAll("img"),
+          "no un-cleared image"
+        ).toHaveLength(0)
+        expect(
+          tile.querySelector('[data-slot="tile-meta"]'),
+          "meta line"
+        ).not.toBeNull()
+        expect(tile.querySelector("h3"), "tile title").not.toBeNull()
+        const description = tile.querySelector('[data-slot="tile-description"]')
+        expect(description, "tile description").not.toBeNull()
+        expect(classTokens(description as HTMLElement)).toContain(
+          "line-clamp-3"
+        )
+        expect(
+          tile
+            .querySelector('svg[data-icon="inline-end"]')
+            ?.getAttribute("aria-hidden")
+        ).toBe("true")
+      })
+
+      // The band is not an empty container: a heading claimed by the section,
+      // a non-empty grid, and copy that names the matches.
+      expect(textOf(band).length).toBeGreaterThan(40)
+      expect(
+        grid?.querySelectorAll('[data-slot="tile"]').length
+      ).toBeGreaterThan(0)
+    }
+  })
+
+  it("gives the related tile one whole-tile focus ring and never an empty band", async () => {
+    for (const path of [
+      DOMAINES_INDEX,
+      ...publishedContentDomains().map(domainPath),
+    ]) {
+      const page = await fetchPage(path)
+      const { main } = assertCanonicalDocument(page)
+      const css = (await fetchStylesheets(page))
+        .map((stylesheet) => stylesheet.text)
+        .join("\n")
+
+      for (const band of bandsOf(main)) {
+        // #156 "Fixed sequences": a Bloc whose content is absent is omitted.
+        expect(
+          textOf(band).trim().length,
+          `${path} must not render an empty band`
+        ).toBeGreaterThan(0)
+        const claim = band.querySelector('[data-slot="section-band-claim"]')
+        if (claim) {
+          expect(
+            textOf(claim).length,
+            `${path} band claim must not be empty`
+          ).toBeGreaterThan(0)
+        }
+        for (const grid of band.querySelectorAll('[data-slot="tile-grid"]')) {
+          expect(
+            grid.querySelectorAll('[data-slot="tile"]').length,
+            `${path} must not render an empty tile grid`
+          ).toBeGreaterThan(0)
+        }
+      }
+
+      for (const tile of main.querySelectorAll('[data-slot="tile"]')) {
+        const tokens = classTokens(tile)
+        expect(
+          tokens,
+          "the whole-tile keyboard ring is declared on the shared Tile root"
+        ).toContain("has-[a:focus-visible]:outline-2")
+        expect(tokens).toContain("has-[a:focus-visible]:outline-offset-2")
+        const link = tile.querySelector("h3 a[href]")
+        expect(link, "the tile link sits on the title").not.toBeNull()
+        expect(classTokens(link as HTMLElement)).toContain(
+          "focus-visible:outline-transparent"
+        )
+        expect(
+          css,
+          "the served CSS carries a :has(…:focus-visible) ring"
+        ).toMatch(/:has\([^{]*focus-visible[^{]*\{/)
+      }
     }
   })
 })
 
 describe(`domaines d’activité — gates, claims and metadata (${scenario.name})`, () => {
   it("gives the index and each published domain page a unique title, description and canonical URL", async () => {
-    const paths = [
-      DOMAINES_INDEX,
-      ...publishedContentDomains().map(domainPath),
-    ]
+    const paths = [DOMAINES_INDEX, ...publishedContentDomains().map(domainPath)]
     const titles: string[] = []
     const descriptions: string[] = []
     const canonicals: string[] = []
@@ -305,39 +795,55 @@ describe(`domaines d’activité — gates, claims and metadata (${scenario.name
       const document = assertCanonicalDocument(page)
 
       // One canonical, absolute, on the apex origin, without a trailing slash.
-      const canonicalLinks = page.document.querySelectorAll('link[rel="canonical"]')
-      expect(canonicalLinks, `${path} must carry exactly one canonical`).toHaveLength(1)
+      const canonicalLinks = page.document.querySelectorAll(
+        'link[rel="canonical"]'
+      )
+      expect(
+        canonicalLinks,
+        `${path} must carry exactly one canonical`
+      ).toHaveLength(1)
       const href = canonicalLinks[0].getAttribute("href") ?? ""
       expect(href, `${path} canonical must be the apex URL`).toBe(
         `${SITEMAP_ORIGIN}${path}`
       )
-      expect(href.endsWith("/"), `${path} canonical must not end with a slash`).toBe(
-        false
-      )
+      expect(
+        href.endsWith("/"),
+        `${path} canonical must not end with a slash`
+      ).toBe(false)
 
       // One HAY2010 suffix, French, within the SEO title bound (#32 completes).
-      expect(document.title, `${path} title must carry the brand`).toContain("HAY2010")
-      expect(document.title.length, `${path} title length`).toBeLessThanOrEqual(65)
-      expect(isFrench(document.title), `${path} title must be French`).toBe(true)
+      expect(document.title, `${path} title must carry the brand`).toContain(
+        "HAY2010"
+      )
+      expect(document.title.length, `${path} title length`).toBeLessThanOrEqual(
+        65
+      )
+      expect(isFrench(document.title), `${path} title must be French`).toBe(
+        true
+      )
 
       // Description: unique, French, within the SEO length bounds.
-      expect(document.description.length, `${path} description length`).toBeGreaterThanOrEqual(
-        100
-      )
+      expect(
+        document.description.length,
+        `${path} description length`
+      ).toBeGreaterThanOrEqual(100)
       expect(
         document.description.length,
         `${path} description length`
       ).toBeLessThanOrEqual(170)
-      expect(isFrench(document.description), `${path} description must be French`).toBe(
-        true
-      )
+      expect(
+        isFrench(document.description),
+        `${path} description must be French`
+      ).toBe(true)
 
       titles.push(document.title)
       descriptions.push(document.description)
       canonicals.push(href)
     }
 
-    expect(new Set(titles).size, "titles must be unique per page").toBe(paths.length)
+    expect(new Set(titles).size, "titles must be unique per page").toBe(
+      paths.length
+    )
     expect(
       new Set(descriptions).size,
       "descriptions must be unique per page"
@@ -368,17 +874,22 @@ describe(`domaines d’activité — gates, claims and metadata (${scenario.name
 
     // Every published content domain page is listed…
     for (const slug of publishedContentDomains()) {
-      expect(paths, `${slug} belongs in the sitemap`).toContain(domainPath(slug))
+      expect(paths, `${slug} belongs in the sitemap`).toContain(
+        domainPath(slug)
+      )
     }
     // …the index too…
-    expect(paths, "the domain index belongs in the sitemap").toContain(DOMAINES_INDEX)
+    expect(paths, "the domain index belongs in the sitemap").toContain(
+      DOMAINES_INDEX
+    )
 
     // …and a domain whose gate is closed is never listed.
     for (const slug of TIER_GATED_DOMAINS) {
       if (scenario.publishedDomains.includes(slug)) continue
-      expect(paths, `gated domain ${slug} must stay out of the sitemap`).not.toContain(
-        domainPath(slug)
-      )
+      expect(
+        paths,
+        `gated domain ${slug} must stay out of the sitemap`
+      ).not.toContain(domainPath(slug))
     }
   })
 
@@ -390,7 +901,10 @@ describe(`domaines d’activité — gates, claims and metadata (${scenario.name
     )
     if (!tierGatesClosed) return
 
-    const routes = [DOMAINES_INDEX, ...publishedContentDomains().map(domainPath)]
+    const routes = [
+      DOMAINES_INDEX,
+      ...publishedContentDomains().map(domainPath),
+    ]
     for (const route of routes) {
       const page = await fetchPage(route)
       const text = textOf(page.document.querySelector("main") as HTMLElement)
@@ -426,28 +940,16 @@ function baseUtility(token: string): string {
   return token.split(":").pop() ?? token
 }
 
-/** Declarations of the first rule whose selector matches, wherever it sits. */
-function ruleBody(css: string, selector: RegExp): string | null {
-  const match = selector.exec(css)
-  if (!match) return null
-  const open = css.indexOf("{", match.index)
-  if (open === -1) return null
-  let depth = 1
-  let index = open + 1
-  while (index < css.length && depth > 0) {
-    if (css[index] === "{") depth += 1
-    else if (css[index] === "}") depth -= 1
-    index += 1
-  }
-  return css.slice(open + 1, index - 1)
-}
-
 /** Class tokens of `<main>` that bypass the shared layout and type scale. */
 function legacyUtilities(main: HTMLElement): string[] {
   const legacy: string[] = []
   for (const element of main.querySelectorAll("[class]")) {
     // The shared Button primitive owns its own label size and hit area.
     if (element.closest('[data-slot="button"]')) continue
+    // The shared Tile primitive (#157, the `tile_grid` Bloc of #156) owns its
+    // own label size and spacing utilities (text-sm, mt-auto, pt-2); it is
+    // the shared grammar the related band reuses, not a page-local ladder.
+    if (element.closest('[data-slot="tile"]')) continue
     for (const token of classTokens(element)) {
       const utility = baseUtility(token)
       if (
@@ -476,7 +978,10 @@ describe(`domaines d’activité — index rows (${scenario.name})`, () => {
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    const rows = main.querySelectorAll('[data-slot="domaines-index-row"]')
+    // #156 "Domaine d’activité index" / #157: the index rows are the shared
+    // RowList (`domain-row`) on paper — the bespoke domaine-list.tsx markup
+    // and its `domaines-index-*` hooks are retired.
+    const rows = main.querySelectorAll('[data-slot="domain-row"]')
 
     expect(
       rows,
@@ -523,7 +1028,7 @@ describe(`domaines d’activité — index rows (${scenario.name})`, () => {
       ).not.toMatch(/[→➔➜⟶]/)
 
       // The index numeral is decorative but tabular, so the rows align.
-      const numeral = row.querySelector('[data-slot="domaines-index-numeral"]')
+      const numeral = row.querySelector('[data-slot="domain-row-numeral"]')
       expect(
         numeral,
         `the ${slug} row must carry its index numeral`
@@ -549,34 +1054,38 @@ describe(`domaines d’activité — index rows (${scenario.name})`, () => {
 
   it("compiles the row hover, press, focus ring and arrow motion as gated states", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
+    const { main } = assertCanonicalDocument(page)
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    const row = slotSelector("domaines-index-row")
+    // #156 "Domaine d’activité index" / #157: the index rows are the same
+    // shared RowList as the homepage's domain rows, on paper. The former
+    // bespoke `domaines-index-*` hooks are retired with domaine-list.tsx.
+    const row = slotSelector("domain-row")
 
     // The whole row is the target: the heading link's pseudo-element covers it.
-    const overlay = ruleBody(css, new RegExp(`${row}\\s+a:{1,2}after\\s*\\{`))
+    const rowLinkClassTokens = classTokens(
+      main.querySelector('[data-slot="domain-row"] a[href]') as HTMLElement
+    )
     expect(
-      overlay,
-      "the row link must paint an overlay pseudo-element"
-    ).not.toBeNull()
-    expect(overlay, "the overlay must be positioned").toMatch(
-      /position:\s*absolute/
-    )
-    expect(overlay, "the overlay must cover the whole row").toMatch(
-      /inset:\s*0/
-    )
-    expect(overlay, "the overlay must render").toMatch(/content:\s*["']{2}/)
+      rowLinkClassTokens,
+      "the row link paints the whole-row overlay pseudo-element"
+    ).toContain("after:absolute")
+    expect(rowLinkClassTokens).toContain("after:inset-0")
 
-    // A row-level keyboard ring, on the row rather than the link box.
-    const ring = ruleBody(
-      css,
-      new RegExp(`${row}\\s*:has\\(a:focus-visible\\)\\s*\\{`)
+    // A row-level keyboard ring, on the row rather than the link box. The
+    // shared RowList owns the ring through its `has-[a:focus-visible]` state
+    // utilities; the compiled CSS must declare the 2 px ring at 2 px offset.
+    const rowClassTokens = classTokens(
+      main.querySelector('[data-slot="domain-row"]') as HTMLElement
     )
-    expect(ring, "the row must draw its own keyboard focus ring").not.toBeNull()
-    expect(ring, "the row ring is 2 px").toMatch(/outline:\s*2px/)
-    expect(ring, "the row ring is offset by 2 px").toMatch(
-      /outline-offset:\s*2px/
+    expect(rowClassTokens).toContain("has-[a:focus-visible]:outline-2")
+    expect(rowClassTokens).toContain("has-[a:focus-visible]:outline-offset-2")
+    expect(css, "the served CSS carries the row's focus-visible ring").toMatch(
+      /:has\([^{]*focus-visible[^{]*\{[^}]*outline-width:\s*2px/
+    )
+    expect(css, "the row focus ring is offset by 2 px").toMatch(
+      /:has\([^{]*focus-visible[^{]*\{[^}]*outline-offset:\s*2px/
     )
 
     // Hover belongs to a fine pointer only, and tints the row plus the arrow.
@@ -722,24 +1231,32 @@ describe(`domaines d’activité — shared fluid shell (${scenario.name})`, () 
         .map((stylesheet) => stylesheet.text)
         .join("\n")
 
-      // One shared shell: the page width, the fluid gutter, the section rhythm.
-      // The element's compiled declarations are the contract; the utility names
-      // it happens to use are not.
-      const article = main.querySelector("article")
-      expect(article, `${path} must keep its page article`).not.toBeNull()
-      const shell = elementDeclarations(css, article as HTMLElement)
+      // #156 "Page grammar" / ADR-0007: the template is a stack of Band
+      // surfaces, not one wrapping article shell. Every band's inner shell
+      // carries the same page width, fluid gutter and section rhythm; the
+      // element's compiled declarations are the contract.
+      const bands = bandsOf(main)
       expect(
-        shell.get("max-width"),
-        `${path} must use the shared page width`
-      ).toBe("var(--container-page)")
-      expect(
-        shell.get("padding-inline"),
-        `${path} must use the fluid gutter`
-      ).toBe("var(--spacing-gutter)")
-      expect(
-        shell.get("padding-block"),
-        `${path} must use the section rhythm`
-      ).toBe("var(--spacing-section)")
+        bands.length,
+        `${path} composes the Trame from Band surfaces`
+      ).toBeGreaterThan(0)
+      for (const band of bands) {
+        const shellElement = elementChildren(band)[0]
+        expect(shellElement, `${path} band must carry its shell`).toBeDefined()
+        const shell = elementDeclarations(css, shellElement)
+        expect(
+          shell.get("max-width"),
+          `${path} must use the shared page width`
+        ).toBe("var(--container-page)")
+        expect(
+          shell.get("padding-inline"),
+          `${path} must use the fluid gutter`
+        ).toBe("var(--spacing-gutter)")
+        expect(
+          shell.get("padding-block"),
+          `${path} must use the section rhythm`
+        ).toBe("var(--spacing-section)")
+      }
 
       // The page title belongs to the shared display role.
       const h1 = main.querySelector("h1")

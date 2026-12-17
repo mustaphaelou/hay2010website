@@ -227,10 +227,13 @@ browser measurements and the red run on the old code.
 
 - the index serves a canonical document and links exactly the published domains
   in CDC order; a gated domain is absent from the list, the links and the copy;
-- each published domain page renders the CDC trame in order (presentation and
-  needs → prestations → methods/means/competences → contact CTA), with named
-  prestations and CFO/CFA / postes de transformation in their own domain;
-- the photo and associated-réalisations blocks are absent, not placeholders;
+- each published domain page renders the Trame in order (header band →
+  presentation and needs → prestations → methods/means/competences → related
+  Réalisations when a published completed match exists → contact CTA), with
+  named prestations and CFO/CFA / postes de transformation in their own domain;
+- the related « Réalisations dans ce domaine » band is present (up to three
+  shared tiles) in `p1-portfolio` and omitted in `p1` — never an empty grid;
+  the CDC photo block stays absent, not a placeholder;
 - no ONEE agrément wording on any published page while the certificate gate is
   closed, and no Solaire vocabulary while the P2 domains are gated;
 - the index and the three domain pages each carry a unique title, description

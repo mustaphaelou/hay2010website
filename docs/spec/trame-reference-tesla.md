@@ -64,14 +64,16 @@ The hero becomes `min-block-size: max(35rem, 90svh)` below 768 px and `max(35rem
 | `/a-propos` | `app/(frontend)/a-propos/sections.tsx` | Header band + existing chapters; ink/paper alternation kept |
 | `/carrieres` | `components/careers/careers-page.tsx` | Header band + sections; openings stay a typographic list |
 | `/contact` | `components/site/contact-page.tsx` | Header band → email-first mailto + copy fallback → guidance and next steps → `SpecList` of the cleared contact details (Siège social, Base, Courriel) → CNDP notice untouched |
-| `/domaines-activite` | `components/domaines/domaine-index.tsx` | Header band + full-width rows |
-| `/domaines-activite/[slug]` | `components/domaines/domaine-page.tsx` | Header band + sections + orange CTA band |
+| `/domaines-activite` | `components/domaines/domaine-index.tsx` | One paper band: header band (h1 claim + proof line) → numbered full-width rows — the shared `RowList`, no card grid, no icons, no invented action |
+| `/domaines-activite/[slug]` | `components/domaines/domaine-page.tsx` | Header band → presentation → prestations → methods (shared `SpecList`) → « Réalisations dans ce domaine » tile grid (at most three, only published completed matches; omitted without one) → orange CTA band (#159) |
 | `/realisations` | `components/realisations/project-index.tsx` | Header band → completed `tile_grid` with `tab_switch` at two Domaines (or the approved fallback) → closing CTA (#158) |
 | `/realisations/[slug]` | `components/realisations/project-fiche.tsx` | Breadcrumb → header band + meta `specs` → cleared cover → Contexte / Solution / Résultats as `text_with_media` → `gallery` → related fiches → closing CTA (#158) |
 | `/mentions-legales`, `/politique-de-confidentialite` | `components/site/legal-document.tsx` | Header band + numbered 62 ch prose; focusable table region; no tiles |
 | not-found | `components/site/not-found-content.tsx` | Header band + `RowList` of published rubriques; no illustration |
 
 **Homepage order is content-driven (#156):** with zero published completed Réalisation (state A) hero → client logos when present → intro → domaines rows → one ink proof band (repères as specs + engagements as an info-card group) → « Références sur demande » fallback → contact CTA. From the first published completed Réalisation (state B) hero → client logos → réalisations tile grid → intro → domaines rows → proof band → contact CTA. The logo band is the only conditional addition; the fixed band count is the same in both orders. Both orders are asserted from the served page in `tests/http/homepage.test.ts` (state A: `p1`; state B: `p1-portfolio`).
+
+**Domaine d'activité detail (#156/#159):** the related Réalisations band is content-computed, not a new content-block kind: the route reads the published domain and filters the seam's published case studies by `domains` (`selectRelatedCaseStudies`), at most three in seam order. A Domaine with no matching published completed Réalisation omits the band entirely — never an empty grid. The same scenario switch is asserted from the served page in `tests/http/domaines.test.ts`: `p1` has no published Réalisation (band absent), `p1-portfolio` has one per P1 Domaine (band present).
 
 ---
 

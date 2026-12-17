@@ -4,8 +4,13 @@ import { DomainePage } from "@/components/domaines/domaine-page"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { eligibleForPage } from "@/lib/content/conditioned"
 import { pageMetadata } from "@/lib/seo"
-import { domainPageSeo, getPublishedDomain } from "@/lib/site/domaines"
+import {
+  domainPageSeo,
+  getPublishedDomain,
+  getRelatedCaseStudies,
+} from "@/lib/site/domaines"
 import { requirePublishedDomain } from "@/lib/site/gates"
+import { resolveCaseStudyMedia } from "@/lib/site/projects"
 
 /**
  * A published domaine d'activité page (ticket #22).
@@ -51,10 +56,23 @@ export default async function Page({
   // reachability (ADR-0005).
   const claims = eligibleForPage({ kind: "domaine", slug })
 
+  // #156/#159: the related band is content-computed, not a content block.
+  // Only the published completed Réalisations of this Domaine leave the seam;
+  // an empty selection is passed through and the band is omitted.
+  const related = await getRelatedCaseStudies(domain.slug)
+  const relatedCovers = await Promise.all(
+    related.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
+  )
+
   return (
     <>
       <PageJsonLd seo={seo} />
-      <DomainePage domain={domain} claims={claims} />
+      <DomainePage
+        domain={domain}
+        claims={claims}
+        related={related}
+        relatedCovers={relatedCovers}
+      />
     </>
   )
 }

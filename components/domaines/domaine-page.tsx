@@ -3,37 +3,42 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import { Band } from "@/components/site/band"
+import { SectionBand } from "@/components/site/section-band"
+import { SpecList } from "@/components/site/spec-list"
 import { Button } from "@/components/ui/button"
 import type { EligibleConditionedElement } from "@/lib/content/conditioned"
 import type {
+  CaseStudyDocument,
   ContactCtaBlock,
   DomainDocument,
+  MediaRecord,
   MethodsBlock,
   PresentationBlock,
   PrestationsBlock,
 } from "@/lib/content/types"
+import { DomaineRelated } from "@/components/domaines/domaine-related"
 
 /**
- * A published domaine d'activité page body, built on the fixed CDC trame
- * (docs/spec/p1-website-build.md §"Domaines d'activité and prestations"):
+ * A published domaine d'activité page body on the Bloc Trame (#156/#159).
  *
- *   presentation and needs → confirmed prestations → methods/means/competences
- *   → contact CTA
+ * The fixed sequence is:
  *
- * The optional photo and associated-réalisations blocks of the CDC trame are
- * not modelled by the current content model (Phase 2 would re-add them
- * deliberately, union and inventory included): this renderer has nothing to
- * render for them — no placeholder, no empty frame. Blocks come from the
- * content source in their render order; a block whose content is absent is
- * omitted, never filled.
+ *   header band → presentation → prestations → methods
+ *   → related Réalisations (conditional) → approved claims → orange CTA
  *
- * Section headings come from the page content (`title`), with the CDC trame
- * wording as a code-owned fallback for interface labels.
+ * Every band is a shared `Band` surface opened by the shared `SectionBand`
+ * grammar; the methods use the shared `SpecList`, the related Réalisations use
+ * `Tile`/`TileGrid`, and the closing action is the shared Button. A block is
+ * read from the content source in its render order; an absent block or an
+ * empty related selection is omitted, never placeholdered (#156 "Fixed
+ * sequences").
  *
- * The page and every trame section use the shared fluid shell and type roles
- * (`max-w-page`, `px-gutter`, `py-section`, `text-*`); the closing contact CTA
- * is the shared orange band with the shared accent-surface Button, exactly like
- * Accueil, so the two pages never drift apart (#57).
+ * `claims` is the route's selection of the conditioned elements eligible on
+ * this page (`eligibleForPage`): the renderer never selects behind the gate.
+ * The section is structural — it renders after the content blocks and before
+ * the closing band, whether or not the document carries a `contact-cta` block,
+ * so a content edit cannot silence a compliance section.
  */
 const FALLBACK_LABELS = {
   presentation: "Présentation et besoins",
@@ -41,25 +46,29 @@ const FALLBACK_LABELS = {
   methods: "Méthode, moyens et compétences",
 } as const
 
-function TrameSection({
+const SECTION_EYEBROWS = {
+  presentation: "Présentation",
+  prestations: "Prestations",
+  methods: "Méthode",
+  contact: "Contact",
+} as const
+
+function DomaineSection({
   id,
-  label,
+  eyebrow,
+  claim,
   children,
 }: {
   readonly id: string
-  readonly label: string
+  readonly eyebrow: string
+  readonly claim: string
   readonly children: ReactNode
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="border-bs border-line pbs-8 lg:grid lg:grid-cols-12 lg:gap-6 lg:pbs-10"
-    >
-      <h2 id={id} className="text-label text-copper uppercase lg:col-span-3">
-        {label}
-      </h2>
-      <div className="mbs-5 lg:col-span-9 lg:mbs-0">{children}</div>
-    </section>
+    <Band tone="surface" labelledBy={id}>
+      <SectionBand id={id} eyebrow={eyebrow} claim={claim} size="title-sm" />
+      <div className="mbs-8">{children}</div>
+    </Band>
   )
 }
 
@@ -107,23 +116,27 @@ function Prestations({ block }: { readonly block: PrestationsBlock }) {
   )
 }
 
+/**
+ * Methods, means and competences — the shared `specs` grammar: a label/value
+ * definition list, the method title as the term and its description as the
+ * definition. No hand-rolled heading grid.
+ */
 function Methods({ block }: { readonly block: MethodsBlock }) {
   return (
-    <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
-      {block.items.map((item) => (
-        <li key={item.title} className="border-bs border-line/70 pbs-4">
-          <h3 className="text-heading text-ink">{item.title}</h3>
-          {item.body ? (
-            <p className="mbs-2 max-w-[48ch] text-copy text-body">
-              {item.body}
-            </p>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+    <SpecList
+      items={block.items.map((item) => ({
+        label: item.title,
+        value: item.body,
+      }))}
+    />
   )
 }
 
+/**
+ * Conditioned qualification elements: none is eligible at Phase 1. The route
+ * owns the selection; the renderer only prints the approved title and wording
+ * after the content blocks.
+ */
 function ApprovedClaims({
   claims,
 }: {
@@ -132,80 +145,77 @@ function ApprovedClaims({
   return (
     <>
       {claims.map((claim) => (
-        <TrameSection
+        <section
           key={claim.id}
-          id={`domaine-${claim.id}`}
-          label={claim.title}
+          aria-labelledby={`domaine-${claim.id}`}
+          className="border-bs border-line pbs-8 lg:grid lg:grid-cols-12 lg:gap-6 lg:pbs-10"
         >
-          <p className="max-w-[62ch] text-copy text-body">{claim.wording}</p>
-        </TrameSection>
+          <h2
+            id={`domaine-${claim.id}`}
+            className="text-label text-copper uppercase lg:col-span-3"
+          >
+            {claim.title}
+          </h2>
+          <p className="max-w-[62ch] text-copy text-body lg:col-span-9">
+            {claim.wording}
+          </p>
+        </section>
       ))}
     </>
   )
 }
 
 /**
- * The closing orange band. Full-bleed like the Accueil and Réalisations bands,
- * with the shared accent-surface pill: an ink field at rest, a white field with
- * ink label on a fine pointer, 44 px minimum height and a vector arrow. Its
- * label is a real link, never a page button.
+ * The closing orange call-to-action band: the shared band grammar on the
+ * accent tone, with the shared accent-surface Button. Its label is a real
+ * link, never a page button.
  */
 function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
-    <section aria-labelledby="domaine-contact" className="bg-orange text-ink">
-      <div className="mx-auto flex max-w-page flex-col gap-8 px-gutter py-section md:flex-row md:items-center md:justify-between">
-        <div>
-          <h2
-            id="domaine-contact"
-            className="max-w-[24ch] text-title-sm text-balance"
-          >
-            {block.title}
-          </h2>
-
-          {block.body ? (
-            <p className="mbs-4 max-w-[52ch] text-copy text-ink">
-              {block.body}
-            </p>
-          ) : null}
-        </div>
-
-        {block.link ? (
-          <Button
-            render={<Link href={block.link.href} />}
-            nativeButton={false}
-            variant="primary"
-            tone="on-accent"
-            className="w-fit"
-          >
-            {block.link.label}
-            <HugeiconsIcon
-              icon={ArrowRight02Icon}
-              strokeWidth={1.4}
-              aria-hidden="true"
-              data-icon="inline-end"
-            />
-          </Button>
-        ) : null}
-      </div>
-    </section>
+    <Band tone="accent" labelledBy="domaine-contact">
+      <SectionBand
+        id="domaine-contact"
+        eyebrow={SECTION_EYEBROWS.contact}
+        tone="accent"
+        size="title-sm"
+        claim={block.title}
+        proof={block.body}
+        action={
+          block.link ? (
+            <Button
+              render={<Link href={block.link.href} />}
+              nativeButton={false}
+              variant="primary"
+              tone="on-accent"
+              className="w-fit"
+            >
+              {block.link.label}
+              <HugeiconsIcon
+                icon={ArrowRight02Icon}
+                strokeWidth={1.4}
+                aria-hidden="true"
+                data-icon="inline-end"
+              />
+            </Button>
+          ) : undefined
+        }
+      />
+    </Band>
   )
 }
 
-/**
- * The published domain page body.
- *
- * `claims` is the route's selection of the conditioned elements eligible on
- * this page (`eligibleForPage`): the renderer never selects behind the gate.
- * The section is structural — it renders after the content blocks and before
- * the closing band, whether or not the document carries a `contact-cta` block,
- * so a content edit cannot silence a compliance section.
- */
 export function DomainePage({
   domain,
   claims,
+  related,
+  relatedCovers,
 }: {
   readonly domain: DomainDocument
   readonly claims: readonly EligibleConditionedElement[]
+  /** Published completed Réalisations of this Domaine, at most three. */
+  readonly related: readonly CaseStudyDocument[]
+  /** One resolved cover per related project, in the same order. */
+  readonly relatedCovers: readonly (MediaRecord | null)[]
 }) {
   const blocks: ReactNode[] = []
   let contactCta: ContactCtaBlock | null = null
@@ -214,40 +224,43 @@ export function DomainePage({
     switch (block.kind) {
       case "presentation":
         blocks.push(
-          <TrameSection
+          <DomaineSection
             key="presentation"
             id="domaine-presentation"
-            label={block.title ?? FALLBACK_LABELS.presentation}
+            eyebrow={SECTION_EYEBROWS.presentation}
+            claim={block.title ?? FALLBACK_LABELS.presentation}
           >
             <Presentation block={block} />
-          </TrameSection>
+          </DomaineSection>
         )
         break
       case "prestations":
         blocks.push(
-          <TrameSection
+          <DomaineSection
             key="prestations"
             id="domaine-prestations"
-            label={block.title ?? FALLBACK_LABELS.prestations}
+            eyebrow={SECTION_EYEBROWS.prestations}
+            claim={block.title ?? FALLBACK_LABELS.prestations}
           >
             <Prestations block={block} />
-          </TrameSection>
+          </DomaineSection>
         )
         break
       case "methods":
         blocks.push(
-          <TrameSection
+          <DomaineSection
             key="methods"
             id="domaine-methode"
-            label={block.title ?? FALLBACK_LABELS.methods}
+            eyebrow={SECTION_EYEBROWS.methods}
+            claim={block.title ?? FALLBACK_LABELS.methods}
           >
             <Methods block={block} />
-          </TrameSection>
+          </DomaineSection>
         )
         break
       case "contact-cta":
-        // The band itself closes the page full-bleed, outside the article
-        // shell; it never decides whether a conditioned section exists.
+        // The band itself closes the page full-bleed, outside the content
+        // sections; it never decides whether a conditioned section exists.
         contactCta = block
         break
       default:
@@ -259,16 +272,22 @@ export function DomainePage({
 
   return (
     <>
-      <article className="mx-auto max-w-page px-gutter py-section">
-        <h1 className="max-w-[20ch] text-display text-balance">
-          {domain.title}
-        </h1>
+      <Band tone="surface" labelledBy="domaine-titre">
+        <SectionBand
+          id="domaine-titre"
+          eyebrow="Domaine d’activité"
+          claim={domain.title}
+          proof={domain.summary}
+          level={1}
+          size="display"
+        />
+      </Band>
 
-        <div className="mbs-14 flex flex-col gap-14 lg:mbs-20 lg:gap-20">
-          {blocks}
-          <ApprovedClaims claims={claims} />
-        </div>
-      </article>
+      {blocks}
+
+      <DomaineRelated projects={related} covers={relatedCovers} />
+
+      <ApprovedClaims claims={claims} />
 
       {contactCta ? <ContactCta block={contactCta} /> : null}
     </>
