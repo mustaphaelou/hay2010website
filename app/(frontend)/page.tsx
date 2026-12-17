@@ -11,7 +11,7 @@ import { getPublishedRubriques } from "@/lib/site/rubriques"
 import {
   getFeaturedCaseStudies,
   getOngoingCaseStudies,
-  resolveCaseStudyMedia,
+  resolveCaseStudyCovers,
 } from "@/lib/site/projects"
 import { pageMetadata } from "@/lib/seo"
 
@@ -75,16 +75,8 @@ export default async function Page() {
   // typographic tile field instead of a placeholder image. Completed tiles and
   // ongoing Chantiers en cours are separate bands with their own cover lists.
   const [covers, ongoingCovers] = await Promise.all([
-    Promise.all(
-      projects.map(
-        async (project) => (await resolveCaseStudyMedia(project)).cover
-      )
-    ),
-    Promise.all(
-      ongoingProjects.map(
-        async (project) => (await resolveCaseStudyMedia(project)).cover
-      )
-    ),
+    resolveCaseStudyCovers(projects),
+    resolveCaseStudyCovers(ongoingProjects),
   ])
 
   return (

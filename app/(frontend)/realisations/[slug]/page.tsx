@@ -9,6 +9,7 @@ import {
   getCompletedCaseStudies,
   getPublishedCaseStudy,
   projectPageSeo,
+  resolveCaseStudyCovers,
   resolveCaseStudyMedia,
 } from "@/lib/site/projects"
 
@@ -68,11 +69,7 @@ export default async function Page({
         )
     )
     .slice(0, 3)
-  const relatedCovers = await Promise.all(
-    related.map(
-      async (other) => (await resolveCaseStudyMedia(other)).cover
-    )
-  )
+  const relatedCovers = await resolveCaseStudyCovers(related)
 
   return (
     <>

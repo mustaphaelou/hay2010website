@@ -10,7 +10,7 @@ import {
   getRelatedCaseStudies,
 } from "@/lib/site/domaines"
 import { requirePublishedDomain } from "@/lib/site/gates"
-import { resolveCaseStudyMedia } from "@/lib/site/projects"
+import { resolveCaseStudyCovers } from "@/lib/site/projects"
 
 /**
  * A published domaine d'activité page (ticket #22).
@@ -60,9 +60,7 @@ export default async function Page({
   // Only the published completed Réalisations of this Domaine leave the seam;
   // an empty selection is passed through and the band is omitted.
   const related = await getRelatedCaseStudies(domain.slug)
-  const relatedCovers = await Promise.all(
-    related.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
-  )
+  const relatedCovers = await resolveCaseStudyCovers(related)
 
   return (
     <>

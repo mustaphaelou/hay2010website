@@ -198,6 +198,19 @@ export async function resolveCaseStudyMedia(
   }
 }
 
+/**
+ * Resolve the rights-cleared cover of each project through the media seam, in
+ * input order. A project without a cleared cover resolves to `null`; callers
+ * keep the parallel `projects` / `covers` prop shape unchanged.
+ */
+export async function resolveCaseStudyCovers(
+  projects: readonly CaseStudyDocument[]
+): Promise<readonly (MediaRecord | null)[]> {
+  return Promise.all(
+    projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
+  )
+}
+
 /** A title phrase that fits the hard 65-character title bound. */
 function projectPhrase(title: string): string {
   if (title.length <= TITLE_PHRASE_MAX) return title

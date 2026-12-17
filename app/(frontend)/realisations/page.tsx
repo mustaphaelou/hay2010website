@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo"
 import { getPublishedDomains } from "@/lib/site/domaines"
 import {
   getPublishedCaseStudies,
-  resolveCaseStudyMedia,
+  resolveCaseStudyCovers,
   selectCompletedCaseStudies,
   selectOngoingCaseStudies,
 } from "@/lib/site/projects"
@@ -25,7 +25,7 @@ import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
  * The publication gate, copy guarantee and metadata resolution belong to the
  * rubrique-page module (docs/build/content-seam.md §5): the gate runs before
  * the document is read. Media covers go through the rights gate
- * (`resolveCaseStudyMedia`), never straight from the record.
+ * (`resolveCaseStudyCovers`), never straight from the record.
  */
 
 const KEY = "realisations" as const
@@ -85,14 +85,8 @@ export default async function Page({
   // Only cleared media leaves the seam: a project without a rights-cleared
   // cover gets `null` and renders the navy typographic tile field.
   const [covers, ongoingCovers] = await Promise.all([
-    Promise.all(
-      projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
-    ),
-    Promise.all(
-      ongoingProjects.map(
-        async (project) => (await resolveCaseStudyMedia(project)).cover
-      )
-    ),
+    resolveCaseStudyCovers(projects),
+    resolveCaseStudyCovers(ongoingProjects),
   ])
 
   return (
