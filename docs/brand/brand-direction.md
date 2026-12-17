@@ -136,8 +136,8 @@ The 60–80 % desaturation rule of Direction A is **retired**. Authenticity, not
 - **Treatment:** natural true colour. Honest white balance, no heavy grain, no HDR, no Instagram filter, no duotone (blue or otherwise), no monochrome grade. Skin tones stay natural if people appear. Night lighting — sodium/LED pools, lit masts against a dark sky — is kept as shot; it is not graded back to black and white.
 - **Subjects:** real HAY2010 sites and work — public lighting at dusk and at night, masts and luminaires, cable trenches and jointing, transformer stations, CFO/CFA panel rooms, tools and cable details, teams in PPE; **renewable equipment** (solar panels, inverters, renewable installations) and **physical fleet assets** (company vehicles, lifting and earthmoving machinery, specialised tools). Fleet and equipment frames follow the glossary term **Moyen**: show only assets HAY2010 owns or genuinely mobilises.
 - **Imagery guardrails:** **no stock photograph may be presented as a HAY2010 project or Réalisation.** No client names, logos or readable plates in frame; no identifiable worker without a signed release; no restricted infrastructure without written site authorisation (transformer stations are sensitive). Every published image requires its licence, model release, site authorisation or client permission to be recorded as a **Preuve documentaire** in the back-office media workflow before it can publish. The images currently on `hay2010.ma` are Porto demo stock — not licensed for HAY2010 and never usable here.
-- **Hero:** one static, verified, true-colour photograph — 16:9 desktop and a 4:5 mobile crop — with a navy gradient overlay on the copy side to hold AA contrast; optional 22 s Ken Burns at scale 1 → 1.08, disabled under `prefers-reduced-motion`. The hero photograph is published only once the **Administrateur** has uploaded it and cleared its rights.
-- **Hero fallback (launch state):** a **clean navy typographic hero** — a flat `#0F203F` field, the same Poppins 400 headline in white, and a thin badge-blue or orange rule. No photograph, no generated scene, no stock, no monochrome stand-in. This is the fallback until the Administrateur uploads a verified hero photograph, not a permanent alternative; it is retired when that photograph goes live.
+- **Hero:** one static, verified, true-colour photograph — 16:9 desktop and a 4:5 mobile crop — with a navy gradient overlay on the copy side to hold AA contrast. The hero is single and static: no carousel, no image zoom, no entrance animation ([#156](https://github.com/mustaphaelou/hay2010website/issues/156), amended brand direction). The hero photograph is published only once the **Administrateur** has uploaded it and cleared its rights.
+- **Hero fallback (launch state):** a **clean navy typographic hero** — a flat `#0F203F` field with one soft radial toward `--color-navy-deep` at the lower edge, the same Poppins 400 headline in white, and no glow blobs or badge-blue atmosphere. No photograph, no generated scene, no stock, no monochrome stand-in. This is the fallback until the Administrateur uploads a verified hero photograph, not a permanent alternative; it is retired when that photograph goes live.
 - **Alt text:** French, descriptive, no “image de…” prefixes; mention the place or operation only when verified against the Registre des faits.
 
 ### 2.6 Iconography
@@ -148,10 +148,10 @@ The 60–80 % desaturation rule of Direction A is **retired**. Authenticity, not
 
 ### 2.7 Motion
 
-- Hero: Ken Burns once on load (22 s), text fade-up 700 ms — only when a real hero photograph is published. No loop, no parallax, no scroll-jacking.
+- Hero: single and static — no carousel, no image zoom, no entrance animation ([#156](https://github.com/mustaphaelou/hay2010website/issues/156), amended brand direction). No loop, no parallax, no scroll-jacking.
 - Interface: 200–300 ms colour/opacity transitions on links and buttons. No entrance animations on every section.
-- `prefers-reduced-motion: reduce` disables Ken Burns and fades; content is visible immediately.
-- Motion is a consequence of the photograph, not a layer on top of it.
+- `prefers-reduced-motion: reduce` disables transitions and any remaining motion; content is visible immediately.
+- Motion is feedback on interaction, not a layer on top of the content.
 
 ### 2.8 Consistency across media
 

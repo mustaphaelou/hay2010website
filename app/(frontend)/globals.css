@@ -586,17 +586,16 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Accueil hero veils and fallback lighting.
+ * Accueil hero veil and fallback field.
  *
  * When a cleared photograph is published, `.accueil-hero-veil` layers a top
  * vignette that seats the sticky header's edge, a central radial veil for the
  * centered display copy, and a bottom transition into `--color-navy-deep` so
  * the hero and the client-logos band read as one stage.
  *
- * While no photograph is published yet, `.accueil-hero-atmosphere` paints the
- * approved navy fallback with subtle radial light derived from `--color-navy`,
- * `--color-badge-blue` and `--color-orange` in oklch, plus a faint masked
- * architectural grid — zero stock imagery, zero layout cost.
+ * While no photograph is published yet, `.accueil-hero-fallback` is a flat
+ * `--color-navy` field with one soft radial toward `--color-navy-deep` at the
+ * lower edge — no glow blobs, no grid, no badge-blue atmosphere (#156).
  */
 .accueil-hero-veil {
   background-image:
@@ -615,43 +614,14 @@ dialog.site-drawer .site-drawer-logo:active {
     );
 }
 
-.accueil-hero-atmosphere {
-  position: relative;
+.accueil-hero-fallback {
+  background-color: var(--color-navy);
   background-image:
-    linear-gradient(
-      to bottom,
-      transparent 62%,
-      var(--color-navy-deep) 100%
-    ),
     radial-gradient(
-      46% 32% at 50% 60%,
-      color-mix(in oklch, var(--color-orange) 12%, transparent) 0%,
-      transparent 75%
-    ),
-    radial-gradient(
-      82% 58% at 50% 22%,
-      color-mix(in oklch, var(--color-badge-blue) 42%, transparent) 0%,
+      120% 80% at 50% 100%,
+      var(--color-navy-deep) 0%,
       transparent 72%
     );
-}
-
-.accueil-hero-atmosphere::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(
-      to right,
-      color-mix(in oklch, var(--color-surface) 4%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in oklch, var(--color-surface) 4%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 4.5rem 4.5rem;
-  mask-image: radial-gradient(62% 52% at 50% 48%, black 10%, transparent 85%);
 }
 
 /*

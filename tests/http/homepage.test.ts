@@ -387,6 +387,11 @@ describe(`accueil — hero (${scenario.name})`, () => {
       /visuel provisoire|placeholder|image de|lorem ipsum/i
     )
 
+    expect(
+      hero.querySelector(".accueil-hero-fallback"),
+      "the no-photo hero fallback is the flat navy field (#156)"
+    ).not.toBeNull()
+
     // The accepted two actions: Réalisations and Contact.
     const hrefs = linksIn(hero).map((link) => link.href)
     expect(hrefs).toContain("/realisations")
@@ -461,6 +466,10 @@ describe(`accueil — hero (${scenario.name})`, () => {
     ).toHaveLength(0)
     expect(css).not.toMatch(/accueil-rise|accueil-ken-burns/u)
     expect(css).not.toMatch(/animation[^;}]*accueil|accueil[^;}]*animation/u)
+    expect(
+      css,
+      "the retired glow-blob atmosphere is deleted (#156)"
+    ).not.toContain("accueil-hero-atmosphere")
 
     for (const image of hero.querySelectorAll("img")) {
       const declarations = elementDeclarations(css, image)
@@ -473,6 +482,68 @@ describe(`accueil — hero (${scenario.name})`, () => {
         "the hero image must not zoom on hover"
       ).not.toMatch(/transform|scale/u)
     }
+  })
+
+  it("renders a plain text-label eyebrow and a text-lead proof line, with no glass pill", async () => {
+    const page = await fetchPage(HOMEPAGE)
+    const { main } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const hero = heroOf(main)
+
+    // #156 hero anatomy: a plain centred eyebrow on the existing uppercase
+    // label token — no glass pill, no blur, no border, no orange dot.
+    const eyebrow = hero.querySelector('[data-slot="hero-eyebrow"]')
+    expect(eyebrow, "the hero carries its approved eyebrow").not.toBeNull()
+    if (!eyebrow) throw new Error("missing hero eyebrow")
+    expect(textOf(eyebrow)).toBe("HAY2010 · Rabat — Maroc")
+    const eyebrowTokens = classTokens(eyebrow)
+    expect(eyebrowTokens).toContain("text-label")
+    expect(eyebrowTokens).toContain("uppercase")
+    expect(
+      eyebrowTokens.filter(
+        (token) =>
+          token === "inline-flex" ||
+          token.startsWith("rounded-full") ||
+          token.startsWith("backdrop-blur") ||
+          token === "border" ||
+          token.startsWith("border-") ||
+          token.startsWith("bg-surface") ||
+          token.startsWith("bg-orange") ||
+          token.startsWith("px-") ||
+          token.startsWith("py-") ||
+          token.startsWith("gap-")
+      ),
+      "the hero eyebrow is plain text: no glass pill, blur, border or orange dot"
+    ).toEqual([])
+    expect(
+      eyebrow.querySelectorAll("*"),
+      "the eyebrow is plain text with no orange-dot element"
+    ).toHaveLength(0)
+    expect(
+      elementDeclarations(css, eyebrow).get("font-size"),
+      "the eyebrow uses the existing uppercase label token"
+    ).toBe("var(--text-label)")
+    expect(
+      elementDeclarations(css, eyebrow).get("text-transform"),
+      "the eyebrow is uppercase"
+    ).toBe("uppercase")
+
+    // The proof line uses the trame lead role while keeping its approved copy
+    // and contrast-safe colour.
+    const proof = hero.querySelector('[data-slot="hero-proof"]')
+    expect(proof, "the hero carries its proof line").not.toBeNull()
+    if (!proof) throw new Error("missing hero proof line")
+    expect(textOf(proof)).toContain("Depuis plus de 10 ans")
+    expect(
+      elementDeclarations(css, proof).get("font-size"),
+      "the hero proof line uses the trame lead token"
+    ).toBe("var(--text-lead)")
+    expect(
+      classTokens(proof),
+      "the proof line keeps its contrast-safe colour"
+    ).toContain("text-surface/75")
   })
 
   it("keeps the hero actions non-inert from the first frame", async () => {

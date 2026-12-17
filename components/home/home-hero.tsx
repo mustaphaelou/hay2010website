@@ -8,19 +8,21 @@ import type { HeroBlock, MediaRecord } from "@/lib/content/types"
 import { COMPANY } from "@/lib/site/company"
 
 /**
- * Accueil hero — full-viewport dark stage in the tea-sarl layout, built on
- * HAY2010's institutional navy palette (brand direction §2.2, §2.5, §2.7).
+ * Accueil hero — single static dark opening band, built on HAY2010's
+ * institutional navy palette (brand direction §2.2, §2.5, §2.7; #156).
  *
  * Two content states, never a third:
  * - Cleared documentary photograph: full-bleed `<Image>` with explicit
- *   intrinsic dimensions (zero layout shift), 22 s single-pass Ken Burns
- *   (guarded by `prefers-reduced-motion: no-preference`), and a navy radial +
- *   vertical cinema veil that keeps the centered copy above WCAG AA contrast
- *   while melting into `--color-navy-deep` at the bottom edge.
- * - Approved navy fallback: when no cleared photograph is published yet, a pure
- *   CSS atmospheric lighting field (`--color-navy`, `--color-badge-blue`,
- *   `--color-orange`, `--color-navy-deep`) gives depth behind the centered
- *   typographic stage — no stock video, no generated imagery, no placeholder.
+ *   intrinsic dimensions (zero layout shift), and a navy radial + vertical
+ *   cinema veil that keeps the centered copy above WCAG AA contrast while
+ *   melting into `--color-navy-deep` at the bottom edge.
+ * - Approved navy fallback: when no cleared photograph is published yet, a
+ *   flat `--color-navy` field with one soft radial toward `--color-navy-deep`
+ *   at the lower edge sits behind the centered typographic stage — no stock
+ *   video, no generated imagery, no glow blobs, no placeholder.
+ *
+ * The hero is single and static: no carousel, no image zoom, no entrance
+ * animation (#156, amended brand direction).
  *
  * Every layer shares one CSS grid cell (`col-start-1 row-start-1`), so no
  * `z-index` ladder is needed inside the hero; the copy is the `hero-copy` slot
@@ -98,21 +100,18 @@ export function HomeHero({
         ) : (
           <div
             aria-hidden="true"
-            className="accueil-hero-atmosphere pointer-events-none col-start-1 row-start-1"
+            className="accueil-hero-fallback pointer-events-none col-start-1 row-start-1"
           />
         )}
 
         {/* The sticky header now sits above the hero in flow, so the copy's top
             padding no longer adds --header-height to clear an overlay. */}
         <div data-slot="hero-copy" className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-14 pbe-16 text-center lg:pbs-18 lg:pbe-24">
-          <p className="inline-flex items-center gap-2.5 rounded-full border border-surface/15 bg-surface/6 px-4 py-1.5 text-label text-surface/85 uppercase backdrop-blur-xs">
-            <span
-              aria-hidden="true"
-              className="size-1.5 shrink-0 rounded-full bg-orange"
-            />
-            <span>
-              {COMPANY.brand} · {COMPANY.base}
-            </span>
+          <p
+            data-slot="hero-eyebrow"
+            className="text-label text-surface/85 uppercase"
+          >
+            {COMPANY.brand} · {COMPANY.base}
           </p>
 
           <h1
@@ -123,7 +122,10 @@ export function HomeHero({
           </h1>
 
           {block?.tagline ? (
-            <p className="mbs-5 max-w-[48ch] text-copy text-pretty text-surface/75">
+            <p
+              data-slot="hero-proof"
+              className="mbs-5 max-w-[48ch] text-lead text-pretty text-surface/75"
+            >
               {block.tagline}
             </p>
           ) : null}
