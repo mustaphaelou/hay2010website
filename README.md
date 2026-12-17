@@ -21,3 +21,7 @@ merge gate.
 
 [docs/README.md](docs/README.md) is the index of every document — start with
 its task table.
+
+## License
+
+Released under the [MIT License](LICENSE).
