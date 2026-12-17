@@ -105,11 +105,20 @@ describe(`sitemap.xml (${scenario.name})`, () => {
           `gated family URL ${path} in sitemap`
         ).toBe(false)
       }
-      // #156/#156/#157: p1-portfolio publishes three fiches, so those are the only
-      // case-study detail URLs allowed in its sitemap; every other state has
-      // none because the family gate is closed.
-      if (!scenario.hasPublishedRealisations) {
+      // #156/#157/#162: every published fiche is listed — completed
+      // Réalisations and ongoing Chantiers en cours alike (the seam's published
+      // set). A state with no published case study has no fiche URL at all.
+      const publishedFicheRoutes = [
+        ...scenario.realisations.published,
+        ...scenario.realisations.ongoing,
+      ].map((fiche) => `/realisations/${fiche.slug}`)
+      if (publishedFicheRoutes.length === 0) {
         expect(path, "no case-study detail URL").not.toMatch(/^\/realisations\/.+/)
+      } else if (!publishedFicheRoutes.includes(path)) {
+        expect(
+          path,
+          "only a published completed or ongoing fiche URL may be listed"
+        ).not.toMatch(/^\/realisations\/.+/)
       }
       for (const forbidden of [
         "/en",

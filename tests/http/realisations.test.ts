@@ -43,12 +43,18 @@ const REALISATIONS = "/realisations"
 /** A member of the fiche family no scenario publishes. */
 const UNKNOWN_CASE_STUDY = "/realisations/un-autre-projet"
 
-/** Every fixture Réalisation slug (content/fixtures/site.ts). */
+/**
+ * Every fixture project slug (content/fixtures/site.ts): the four completed
+ * Réalisations and the three synthetic ongoing Chantiers en cours (#162).
+ */
 const ALL_PROJECT_SLUGS = [
   "eclairage-public-rabat-sale-2024",
   "postes-transformation-kenitra-2023",
   "cfo-cfa-casablanca-2024",
   "eclairage-public-temara-2022",
+  "renovation-eclairage-public-rabat-en-cours",
+  "distribution-electrique-batiment-en-cours",
+  "renforcement-reseau-hta-kenitra-en-cours",
 ] as const
 
 /** Fixed page metadata (docs/seo/seo-metadata.md §3.3). */
@@ -90,6 +96,13 @@ const GATED_REFERENCE_EVIDENCE =
 const PUBLISHED: readonly ExpectedRealisation[] = scenario.realisations.published
 const TABS: readonly string[] = scenario.realisations.tabs
 const STATE_B = scenario.hasPublishedRealisations
+/** Ongoing Chantiers en cours, newest first (#156/#162); the index shows all. */
+const ONGOING = scenario.realisations.ongoing
+const ONGOING_TITLES = ONGOING.map((ongoing) => ongoing.title)
+const HAS_ONGOING = ONGOING.length > 0
+/** Header → [Chantiers en cours] → completed grid/fallback → closing CTA. */
+const SECTION_COUNT = 3 + (HAS_ONGOING ? 1 : 0)
+const COMPLETED_BAND_ID = STATE_B ? "realisations-liste" : "realisations-references"
 
 /** Fetch /realisations and assert the shared shell; returns the observable parts. */
 async function fetchOpen(): Promise<CanonicalDocument> {
@@ -238,6 +251,18 @@ function sectionByLabel(main: HTMLElement, id: string): HTMLElement | null {
   return main.querySelector(`section[aria-labelledby="${id}"]`)
 }
 
+/** The completed grid or fallback band of the index. */
+function completedBand(main: HTMLElement): HTMLElement {
+  const band = sectionByLabel(main, COMPLETED_BAND_ID)
+  if (!band) throw new Error(`the index must render the ${COMPLETED_BAND_ID} band`)
+  return band
+}
+
+/** The conditional « Chantiers en cours » band, when the scenario has one. */
+function ongoingBand(main: HTMLElement): HTMLElement | null {
+  return sectionByLabel(main, "realisations-chantiers")
+}
+
 /** Index of an element in the document order of `<main>` (0-based). */
 function orderIn(main: HTMLElement, selector: string): number {
   const all = main.querySelectorAll("*")
@@ -288,28 +313,36 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
     ).toHaveLength(1)
   })
 
-  it("keeps the fixed three-band Trame and drops the retired credentials-led bands", async () => {
+  it("keeps the fixed Trame with the conditional Chantiers en cours band and drops the retired credentials-led bands", async () => {
     const { main } = await fetchOpen()
     const sections = sectionsOf(main)
 
-    // #156 "Réalisations index": header band → completed grid or fallback →
-    // closing call to action. No Chantiers en cours band before #162.
-    expect(sections).toHaveLength(3)
+    // #156 "Réalisations index" + #162: header band → « Chantiers en cours »
+    // band only when an ongoing record is published → completed grid or the
+    // approved fallback → closing call to action.
+    expect(sections).toHaveLength(SECTION_COUNT)
     expect(sections[0].getAttribute("aria-labelledby")).toBe(
       "realisations-titre"
     )
-    expect(sections[1].getAttribute("aria-labelledby")).toBe(
-      STATE_B ? "realisations-liste" : "realisations-references"
+    const contentIndex = HAS_ONGOING ? 2 : 1
+    if (HAS_ONGOING) {
+      expect(sections[1].getAttribute("aria-labelledby")).toBe(
+        "realisations-chantiers"
+      )
+    }
+    expect(sections[contentIndex].getAttribute("aria-labelledby")).toBe(
+      COMPLETED_BAND_ID
     )
-    expect(sections[2].getAttribute("data-tone")).toBe("accent")
-    expect(sections[2].getAttribute("aria-labelledby")).toBe("accueil-contact")
+    const closing = sections[sections.length - 1]
+    expect(closing.getAttribute("data-tone")).toBe("accent")
+    expect(closing.getAttribute("aria-labelledby")).toBe("accueil-contact")
 
     const h2s = main.querySelectorAll("h2").map((heading) => textOf(heading))
-    expect(h2s).toEqual(
-      STATE_B
-        ? ["Réalisations livrées", CLOSING_TITLE]
-        : [REFERENCES_STATEMENT, CLOSING_TITLE]
-    )
+    expect(h2s).toEqual([
+      ...(HAS_ONGOING ? ["Chantiers en cours"] : []),
+      ...(STATE_B ? ["Réalisations livrées"] : [REFERENCES_STATEMENT]),
+      CLOSING_TITLE,
+    ])
 
     for (const heading of main.querySelectorAll("h1, h2")) {
       const id = heading.getAttribute("id")
@@ -336,8 +369,8 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
     }
 
     // The closing band links only the published contact page.
-    expect(hrefsIn(sections[2])).toEqual(["/contact"])
-    expect(textOf(sections[2])).toContain("Nous contacter")
+    expect(hrefsIn(closing)).toEqual(["/contact"])
+    expect(textOf(closing)).toContain("Nous contacter")
   })
 
   it("is anchor-only and form-free: no button control reaches <main>", async () => {
@@ -407,18 +440,25 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
       expect(text).toContain(REFERENCES_STATEMENT)
       expect(text).toContain(REFERENCES_BODY)
 
-      const content = sectionsOf(main)[1]
-      expect(content.querySelector('[data-slot="tile-grid"]')).toBeNull()
-      expect(content.querySelectorAll('[data-slot="tile"], article')).toHaveLength(0)
+      // #156/#162: the fallback sits below the conditional ongoing band when
+      // one exists; read its own band, never assume a section index.
+      const content = sectionByLabel(main, "realisations-references")
+      expect(content, "the fallback band must render").not.toBeNull()
+      const fallback = content as HTMLElement
+      expect(fallback.querySelector('[data-slot="tile-grid"]')).toBeNull()
       expect(
-        main.querySelectorAll(
+        fallback.querySelectorAll('[data-slot="tile"], article')
+      ).toHaveLength(0)
+      expect(
+        fallback.querySelectorAll(
           "img, picture, figure, video, [data-slot='tile-grid'], [data-slot='tab-switch']"
         ),
         "the fallback renders no cards, photography, grid or tab switch"
       ).toHaveLength(0)
+      expect(main.querySelector('[data-slot="tab-switch"]')).toBeNull()
 
       // The approved reference-request detail stays in the SpecList fallback.
-      const specs = content.querySelector('[data-slot="spec-list"]')
+      const specs = fallback.querySelector('[data-slot="spec-list"]')
       expect(specs, "the fallback renders its approved items").not.toBeNull()
       for (const label of [
         "Objet et service",
@@ -432,7 +472,9 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
         "contrat ou procès-verbal de réception"
       )
 
-      const mailtos = hrefsIn(main).filter((href) => href.startsWith("mailto:"))
+      const mailtos = hrefsIn(fallback).filter((href) =>
+        href.startsWith("mailto:")
+      )
       expect(mailtos.length).toBeGreaterThan(0)
       for (const href of mailtos) {
         expect(href).toBe(REFERENCES_MAILTO)
@@ -444,10 +486,16 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
     "from the first published fiche: one typographic/no-photo tile per record, in seam order",
     async () => {
       const { main } = await fetchOpen()
-      const tiles = main.querySelectorAll('[data-slot="tile"]')
+      // #156/#162: the completed grid carries the completed Réalisations only;
+      // the ongoing band is a separate section with its own tiles.
+      const completed = completedBand(main)
+      const tiles = completed.querySelectorAll('[data-slot="tile"]')
       expect(tiles).toHaveLength(PUBLISHED.length)
       for (const expected of PUBLISHED) {
-        expect(tileFor(main, expected.slug), `${expected.slug} has a tile`).not.toBeNull()
+        expect(
+          tileFor(completed, expected.slug),
+          `${expected.slug} has a tile in the completed band`
+        ).not.toBeNull()
       }
 
       expect(
@@ -455,7 +503,7 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
         "titles follow the seam order (featured first, then newest)"
       ).toEqual(PUBLISHED.map((realisation) => realisation.title))
 
-      const grid = main.querySelector('[data-slot="tile-grid"]')
+      const grid = completed.querySelector('[data-slot="tile-grid"]')
       expect(grid, "the shared TileGrid renders the hairline grid").not.toBeNull()
       for (const token of [
         "grid",
@@ -505,8 +553,12 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
         }
       })
 
-      // #162 is a later change: no En cours state may render yet.
-      expect(textOf(main)).not.toMatch(/\bEn cours\b/)
+      // #162: the completed grid never carries the ongoing status word; the
+      // conditional band in its own section is where « En cours » belongs.
+      expect(textOf(completed)).not.toContain("En cours")
+      if (HAS_ONGOING) {
+        expect(textOf(main)).toContain("En cours")
+      }
     }
   )
 
@@ -514,7 +566,7 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
     "makes each tile one whole-tile link named by its title with one focus ring",
     async () => {
       const { main } = await fetchOpen()
-      const tiles = main.querySelectorAll('[data-slot="tile"]')
+      const tiles = completedBand(main).querySelectorAll('[data-slot="tile"]')
       expect(tiles.length).toBeGreaterThan(0)
 
       tiles.forEach((tile, index) => {
@@ -557,7 +609,9 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
     async () => {
       const { main } = await fetchOpen()
       const publishedRoutes = new Set(
-        PUBLISHED.map((realisation) => `${REALISATIONS}/${realisation.slug}`)
+        [...PUBLISHED, ...ONGOING].map(
+          (realisation) => `${REALISATIONS}/${realisation.slug}`
+        )
       )
       const ficheLinks = hrefsIn(main).filter((href) =>
         /^\/realisations\/.+/.test(href)
@@ -590,12 +644,17 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
       expect(queried.status).toBe(200)
       const queriedMain = assertCanonicalDocument(queried).main
       expect(
-        queriedMain.querySelectorAll('[data-slot="tile"]').length,
-        "the query must not filter without tabs"
+        completedBand(queriedMain).querySelectorAll('[data-slot="tile"]').length,
+        "the query must not filter the completed grid without tabs"
       ).toBe(PUBLISHED.length)
       expect(
         queriedMain.querySelector('[data-slot="tab-switch"]')
       ).toBeNull()
+      // #156/#162: the ongoing band is not filtered by ?domaine= either.
+      expect(
+        ongoingBand(queriedMain)?.querySelectorAll('[data-slot="tile"]').length ?? 0,
+        "the ongoing band stays unfiltered without tabs"
+      ).toBe(ONGOING.length)
     }
   )
 
@@ -616,6 +675,15 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
         REALISATIONS,
         ...TABS.map((slug) => `${REALISATIONS}?domaine=${slug}`),
       ])
+      // #162: a Domaine that carries an ongoing record only never becomes a tab.
+      for (const ongoing of ONGOING) {
+        if (!TABS.includes(ongoing.domaine)) {
+          expect(
+            links.map((link) => textOf(link)),
+            "tabs are generated from completed Réalisations only"
+          ).not.toContain(ongoing.domaineTitre)
+        }
+      }
 
       // Exactly the current tab carries aria-current=page; the default is Tous.
       const current = links.filter(
@@ -656,7 +724,7 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
           (realisation) => realisation.domaine === slug
         )
         expect(expected.length).toBeGreaterThan(0)
-        const filteredTiles = filteredMain.querySelectorAll(
+        const filteredTiles = completedBand(filteredMain).querySelectorAll(
           '[data-slot="tile"]'
         )
         expect(filteredTiles).toHaveLength(expected.length)
@@ -665,15 +733,30 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
             textOf(tile.querySelector("h3 a") as HTMLElement)
           )
         ).toEqual(expected.map((realisation) => realisation.title))
+
+        // #156/#162: the domain query filters the completed grid only; the
+        // ongoing band above it stays complete and newest first.
+        const ongoingTiles = ongoingBand(filteredMain)?.querySelectorAll(
+          '[data-slot="tile"]'
+        ) ?? []
+        expect(ongoingTiles).toHaveLength(ONGOING.length)
+        expect(
+          [...ongoingTiles].map((tile) =>
+            textOf(tile.querySelector("h3 a") as HTMLElement)
+          )
+        ).toEqual(ONGOING_TITLES)
       }
 
       // An unknown domaine is not a filter: the full set renders, Tous is current.
       const unknown = await fetchPage(`${REALISATIONS}?domaine=inconnu`)
       expect(unknown.status).toBe(200)
       const unknownMain = assertCanonicalDocument(unknown).main
-      expect(unknownMain.querySelectorAll('[data-slot="tile"]')).toHaveLength(
-        PUBLISHED.length
-      )
+      expect(
+        completedBand(unknownMain).querySelectorAll('[data-slot="tile"]')
+      ).toHaveLength(PUBLISHED.length)
+      expect(
+        ongoingBand(unknownMain)?.querySelectorAll('[data-slot="tile"]').length ?? 0
+      ).toBe(ONGOING.length)
       expect(
         textOf(
           unknownMain.querySelector(
@@ -1068,7 +1151,9 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
     "serves the branded 404 for every unpublished or unknown fiche",
     async () => {
       const unpublished = ALL_PROJECT_SLUGS.filter(
-        (slug) => !PUBLISHED.some((item) => item.slug === slug)
+        (slug) =>
+          !PUBLISHED.some((item) => item.slug === slug) &&
+          !ONGOING.some((item) => item.slug === slug)
       )
       const routes = [
         ...new Set([
@@ -1087,6 +1172,256 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
       }
     }
   )
+})
+
+/**
+ * /realisations and the fiche — the conditional « Chantiers en cours » band
+ * and the ongoing fiche (#156/#162).
+ *
+ * The band sits above the completed grid (or fallback), shows every ongoing
+ * record newest first, and is never filtered by ?domaine=. The fiche shows
+ * « En cours » as a word in its metadata, omits Résultats, and links related
+ * completed Réalisations only.
+ */
+describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, () => {
+  it("renders the ongoing band above the completed grid or fallback only when an ongoing record is published", async () => {
+    const { main } = await fetchOpen()
+    const band = ongoingBand(main)
+
+    if (!HAS_ONGOING) {
+      expect(
+        band,
+        "no ongoing record published → no Chantiers en cours band"
+      ).toBeNull()
+      expect(textOf(main)).not.toContain("Chantiers en cours")
+      return
+    }
+
+    expect(band, "the index renders the conditional band").not.toBeNull()
+    const ongoing = band as HTMLElement
+    const sections = sectionsOf(main)
+    expect(sections[1], "the band sits above the completed grid or fallback").toBe(
+      ongoing
+    )
+    expect(sections.indexOf(ongoing)).toBeLessThan(
+      sections.indexOf(completedBand(main))
+    )
+
+    expect(ongoing.getAttribute("data-tone")).toBe("surface")
+    expect(ongoing.getAttribute("aria-labelledby")).toBe(
+      "realisations-chantiers"
+    )
+    const eyebrow = ongoing.querySelector('[data-slot="section-band-eyebrow"]')
+    expect(textOf(eyebrow as HTMLElement)).toBe("Réalisations")
+    const claim = ongoing.querySelector('[data-slot="section-band-claim"]')
+    expect(claim?.tagName).toBe("H2")
+    expect(textOf(claim as HTMLElement)).toBe("Chantiers en cours")
+    expect(claim?.getAttribute("id")).toBe("realisations-chantiers")
+
+    const grid = ongoing.querySelector('[data-slot="tile-grid"]')
+    expect(grid, "the band uses the shared TileGrid").not.toBeNull()
+    const tiles = ongoing.querySelectorAll('[data-slot="tile"]')
+    expect(tiles).toHaveLength(ONGOING.length)
+    expect(
+      tiles.map((tile) =>
+        textOf(tile.querySelector("h3 a") as HTMLElement)
+      ),
+      "the index shows every ongoing record, newest first"
+    ).toEqual(ONGOING_TITLES)
+
+    tiles.forEach((tile, index) => {
+      const expected = ONGOING[index]
+      const anchor = tile.querySelector("a[href]")
+      expect(anchor?.getAttribute("href")).toBe(
+        `${REALISATIONS}/${expected.slug}`
+      )
+      expect(textOf(anchor as HTMLElement)).toBe(expected.title)
+      expect(
+        textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)
+      ).toContain("En cours")
+      expect(
+        textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)
+      ).toContain(String(expected.annee))
+      const cta = tile.querySelector('[data-slot="tile-cta"]')
+      expect(textOf(cta as HTMLElement)).toContain("Voir le chantier")
+      expect(textOf(cta as HTMLElement)).not.toContain("Voir la réalisation")
+      expect(tile.querySelector("progress, meter")).toBeNull()
+      expect(textOf(tile)).not.toMatch(/\d+\s*%|progression|avancement/i)
+    })
+
+    // No progress bar, percentage, unverified completion date, result or
+    // testimonial renders in the band.
+    expect(ongoing.querySelectorAll("progress, meter")).toHaveLength(0)
+    expect(textOf(ongoing)).not.toMatch(/\d+\s*%/)
+    expect(textOf(ongoing)).not.toContain("Livraison prévue")
+    expect(ongoing.querySelectorAll("blockquote, q")).toHaveLength(0)
+    expect(textOf(ongoing)).not.toContain("Résultats")
+    for (const expected of ONGOING) {
+      if (expected.expectedCompletion !== undefined) {
+        expect(
+          textOf(ongoing),
+          "expectedCompletion is never rendered as a public date"
+        ).not.toContain(String(expected.expectedCompletion))
+      }
+    }
+  })
+
+  it("keeps ?domaine= filtering on completed Réalisations only", async () => {
+    const { main } = await fetchOpen()
+    const nav = main.querySelector('nav[aria-label="Filtrer par domaine"]')
+
+    for (const ongoing of ONGOING) {
+      if (TABS.length < 2 || TABS.includes(ongoing.domaine)) continue
+      const filtered = assertCanonicalDocument(
+        await fetchPage(`${REALISATIONS}?domaine=${ongoing.domaine}`)
+      )
+      expect(
+        completedBand(filtered.main).querySelectorAll('[data-slot="tile"]'),
+        "an ongoing-only Domaine is not a filter: the completed set stays full"
+      ).toHaveLength(PUBLISHED.length)
+      expect(
+        textOf(
+          filtered.main.querySelector(
+            'nav[aria-label="Filtrer par domaine"] a[aria-current="page"]'
+          ) as HTMLElement
+        )
+      ).toBe("Tous")
+      expect(
+        ongoingBand(filtered.main)?.querySelectorAll('[data-slot="tile"]')
+      ).toHaveLength(ONGOING.length)
+    }
+
+    if (TABS.length < 2) {
+      for (const ongoing of ONGOING) {
+        const filtered = assertCanonicalDocument(
+          await fetchPage(`${REALISATIONS}?domaine=${ongoing.domaine}`)
+        )
+        expect(
+          ongoingBand(filtered.main)?.querySelectorAll('[data-slot="tile"]')
+        ).toHaveLength(ONGOING.length)
+      }
+      expect(nav).toBeNull()
+    }
+  })
+
+  it.runIf(HAS_ONGOING)(
+    "renders the ongoing fiche with Statut En cours, a start year, no Résultats, no progress figure and completed-only related fiches",
+    async () => {
+      for (const expected of ONGOING) {
+        const page = await fetchPage(`${REALISATIONS}/${expected.slug}`)
+        expect(page.status, `${expected.slug} must be served`).toBe(200)
+        const canonical = assertCanonicalDocument(page)
+        const main = canonical.main
+
+        expect(main.querySelectorAll("h1")).toHaveLength(1)
+        expect(textOf(main.querySelector("h1") as HTMLElement)).toBe(
+          expected.title
+        )
+        const breadcrumb = main.querySelector('[data-slot="breadcrumb"]')
+        expect(breadcrumb, "the ongoing fiche opens on its breadcrumb").not.toBeNull()
+
+        const header = sectionByLabel(main, "fiche-titre")
+        expect(header, "the fiche carries the section-band header").not.toBeNull()
+        expect(
+          textOf(
+            header!.querySelector(
+              '[data-slot="section-band-eyebrow"]'
+            ) as HTMLElement
+          )
+        ).toBe(expected.domaineTitre)
+
+        // Meta spec list: the four completed labels plus Statut → En cours,
+        // and the start-year label for an ongoing record.
+        const specs = header!.querySelector('[data-slot="spec-list"]') as HTMLElement
+        expect(specs, "the header band carries the meta spec list").not.toBeNull()
+        const specItems = specs.querySelectorAll('[data-slot="spec-item"]')
+        expect(specItems).toHaveLength(5)
+        expect(
+          specItems.map((item) => textOf(item.querySelector("dt") as HTMLElement))
+        ).toEqual([
+          "Maître d’ouvrage",
+          "Lieu",
+          "Année de démarrage",
+          "Statut",
+          "Domaines",
+        ])
+        const specText = textOf(specs)
+        expect(specText).toContain("Communicable sur demande")
+        expect(specText).not.toContain(expected.title)
+        expect(specText).toContain(expected.lieu)
+        expect(specText).toContain(String(expected.annee))
+        expect(specText).toContain("En cours")
+        expect(specText).toContain(expected.domaineTitre)
+
+        // Body: Contexte and Solution only; the Résultats body never renders
+        // for an ongoing record, even though the fiche has body sections.
+        const bodies = main.querySelectorAll('[data-slot="text-with-media"]')
+        expect(
+          [...bodies].map((body) =>
+            textOf(body.querySelector("h2") as HTMLElement)
+          )
+        ).toEqual(["Contexte", "Solution"])
+        expect(main.querySelector("#fiche-resultats")).toBeNull()
+        expect(main.querySelector("#fiche-contexte")).not.toBeNull()
+        expect(main.querySelector("#fiche-solution")).not.toBeNull()
+
+        // No progress bar, percentage, unverified completion date, result or
+        // testimonial ever renders for an en-cours record.
+        expect(main.querySelectorAll("progress, meter, blockquote, q")).toHaveLength(0)
+        const text = textOf(main)
+        expect(text).not.toMatch(/\d+\s*%|progression|avancement/i)
+        expect(text).not.toContain("Livraison prévue")
+        expect(text).not.toContain("Résultats")
+        if (expected.expectedCompletion !== undefined) {
+          expect(
+            text,
+            "expectedCompletion stays out of the public copy"
+          ).not.toContain(String(expected.expectedCompletion))
+        }
+
+        // SEO description names a Chantier en cours, never a Réalisation.
+        expect(canonical.description).toContain("Chantier en cours HAY2010")
+        expect(canonical.description).not.toContain("Réalisation HAY2010")
+
+        // Related fiches are completed Réalisations only.
+        const expectedRelated = PUBLISHED.filter(
+          (other) => other.domaine === expected.domaine
+        ).slice(0, 3)
+        const relatedBand = sectionByLabel(main, "fiche-liees")
+        if (expectedRelated.length === 0) {
+          expect(relatedBand, "no completed match → no related band").toBeNull()
+          expect(main.querySelector('[data-slot="tile-grid"]')).toBeNull()
+        } else {
+          expect(relatedBand).not.toBeNull()
+          const relatedTiles = relatedBand!.querySelectorAll('[data-slot="tile"]')
+          expect(
+            [...relatedTiles].map((tile) =>
+              textOf(tile.querySelector("h3 a") as HTMLElement)
+            )
+          ).toEqual(expectedRelated.map((item) => item.title))
+          expect(
+            [...relatedTiles].map((tile) =>
+              tile.querySelector("a[href]")?.getAttribute("href")
+            )
+          ).toEqual(
+            expectedRelated.map((item) => `${REALISATIONS}/${item.slug}`)
+          )
+          for (const other of ONGOING) {
+            expect(
+              textOf(relatedBand as HTMLElement),
+              "an ongoing record never appears as a related Réalisation"
+            ).not.toContain(other.title)
+          }
+        }
+      }
+    }
+  )
+
+  it("serves the branded 404 for /realisations/en-cours: no new route exists", async () => {
+    const page = await fetchPage("/realisations/en-cours")
+    expect(page.status, "/realisations/en-cours must not exist").toBe(404)
+    assertNotFoundDocument(page)
+  })
 })
 
 describe(`réalisations — metadata, sitemap and data (${scenario.name})`, () => {
@@ -1157,7 +1492,9 @@ describe(`réalisations — metadata, sitemap and data (${scenario.name})`, () =
       "the sitemap lists exactly the published fiche routes"
     ).toEqual(expectedFiches)
     expect(expectedFiches).toEqual(
-      PUBLISHED.map((item) => `${REALISATIONS}/${item.slug}`).sort()
+      [...PUBLISHED, ...ONGOING]
+        .map((item) => `${REALISATIONS}/${item.slug}`)
+        .sort()
     )
 
     for (const route of scenario.openRoutes) {
@@ -1225,7 +1562,10 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
     const sections = sectionsOf(canonical.main)
     const shells = bandShells(sections)
 
-    expect(sections, "the Trame keeps its three bands").toHaveLength(3)
+    expect(
+      sections,
+      "the Trame keeps its three fixed bands plus the conditional Chantiers en cours band (#156/#162)"
+    ).toHaveLength(SECTION_COUNT)
     expect(shells, "every band renders one inner shell").toHaveLength(
       sections.length
     )

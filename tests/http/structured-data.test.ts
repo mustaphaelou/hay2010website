@@ -208,9 +208,14 @@ describe(`structured data (${scenario.name})`, () => {
   it("carries no gated property or claim in any JSON-LD block", async () => {
     const forbiddenProperties =
       /"(?:sameAs|logo|telephone|foundingDate|areaServed|geo|openingHours|openingHoursSpecification|priceRange|numberOfEmployees|aggregateRating|review|awards|brand|slogan|contactPoint|vatID|taxID|duns|legalRepresentative)"\s*:/
-    // #156/#156/#157: p1-portfolio legitimately publishes fiche URLs (its own WebPage
-    // URL is not a gated reference). The retired family paths stay forbidden.
-    const gatedUrls = scenario.hasPublishedRealisations
+    // #156/#157/#162: a scenario that publishes any fiche — completed or
+    // ongoing — legitimately publishes its own fiche URL (a WebPage URL is not
+    // a gated reference). The retired family paths stay forbidden.
+    const hasPublishedFiche =
+      scenario.realisations.published.length +
+        scenario.realisations.ongoing.length >
+      0
+    const gatedUrls = hasPublishedFiche
       ? /"(?:https?:\/\/hay2010\.ma)?(?:\/moyens-et-competences|\/references-et-partenaires|\/actualites|\/en)(?:\/|")/
       : /"(?:https?:\/\/hay2010\.ma)?(?:\/moyens-et-competences|\/references-et-partenaires|\/actualites|\/realisations\/[^"]+|\/en)(?:\/|")/
 

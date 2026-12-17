@@ -27,6 +27,8 @@ import p1PortfolioScenario from "@/content/fixtures/scenarios/p1-portfolio"
 import p1RealisationsOneScenario from "@/content/fixtures/scenarios/p1-realisations-one"
 import p1RealisationsSameDomaineScenario from "@/content/fixtures/scenarios/p1-realisations-same-domaine"
 import p1RealisationsMediaScenario from "@/content/fixtures/scenarios/p1-realisations-media"
+import p1ChantiersEnCoursScenario from "@/content/fixtures/scenarios/p1-chantiers-en-cours"
+import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-mixte"
 
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
@@ -75,6 +77,11 @@ const SCENARIOS: Readonly<Record<string, FixtureScenario>> = {
   "p1-realisations-one": p1RealisationsOneScenario,
   "p1-realisations-same-domaine": p1RealisationsSameDomaineScenario,
   "p1-realisations-media": p1RealisationsMediaScenario,
+  // #162 Chantiers en cours states: one ongoing record only (homepage stays
+  // state A) and completed plus three ongoing records (homepage state B, band
+  // capped at two, index shows all three).
+  "p1-chantiers-en-cours": p1ChantiersEnCoursScenario,
+  "p1-chantiers-mixte": p1ChantiersMixteScenario,
 }
 
 /** The shared corpus: checked against `FixtureCorpus` by the module itself. */

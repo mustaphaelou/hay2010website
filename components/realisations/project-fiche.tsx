@@ -14,14 +14,18 @@ import type {
   DomainDocument,
   MediaRecord,
 } from "@/lib/content/types"
-import type { ResolvedCaseStudyGalleryImage } from "@/lib/site/projects"
+import {
+  isOngoingCaseStudy,
+  selectProjectBodySections,
+  type ResolvedCaseStudyGalleryImage,
+} from "@/lib/site/projects"
 
-/** The three body sections of a fiche, in the decided order (#156). */
-const BODY_SECTIONS = [
-  { key: "challenge", label: "Contexte", id: "fiche-contexte" },
-  { key: "solution", label: "Solution", id: "fiche-solution" },
-  { key: "results", label: "Résultats", id: "fiche-resultats" },
-] as const
+/** Display label and anchor id of each fiche body section (#156). */
+const BODY_SECTIONS = {
+  challenge: { label: "Contexte", id: "fiche-contexte" },
+  solution: { label: "Solution", id: "fiche-solution" },
+  results: { label: "Résultats", id: "fiche-resultats" },
+} as const
 
 const RELATED_TITLE = "Réalisations dans ce domaine"
 
@@ -34,7 +38,8 @@ const FICHE_CONTACT_CTA: ContactCtaBlock = {
 }
 
 /**
- * One Réalisation fiche on the Bloc Trame (#156/#158).
+ * One Réalisation fiche on the Bloc Trame (#156/#158), also serving an
+ * ongoing Chantier en cours (#162).
  *
  * The fixed code-owned order: breadcrumb → header band with the meta spec list
  * → the cleared cover (absent without a cleared right) → Contexte / Solution /
@@ -42,6 +47,10 @@ const FICHE_CONTACT_CTA: ContactCtaBlock = {
  * related published fiches of the same Domaine → closing call to action. The
  * fiche never renders an image the media seam did not clear and never shows a
  * placeholder for an absent band.
+ *
+ * An ongoing record adds `Statut` → « En cours » to the header metadata, labels
+ * its start year `Année de démarrage`, and never renders a Résultats body even
+ * when the record carries result text. No progress figure or date is invented.
  */
 export function ProjectFiche({
   project,
@@ -69,14 +78,11 @@ export function ProjectFiche({
   const projectDomains = (project.domains ?? [])
     .map((slug) => domainTitles.get(slug))
     .filter((title): title is string => Boolean(title))
-  const body = project.body ?? {}
-  const bodySections = BODY_SECTIONS.map((section) => ({
+  const ongoing = isOngoingCaseStudy(project)
+  const bodySections = selectProjectBodySections(project).map((section) => ({
     ...section,
-    text: body[section.key],
-  })).filter(
-    (section): section is (typeof BODY_SECTIONS)[number] & { text: string } =>
-      Boolean(section.text)
-  )
+    ...BODY_SECTIONS[section.key],
+  }))
   const clearedGallery = gallery.filter((image) => Boolean(image.src))
 
   const metaItems = [
@@ -85,7 +91,11 @@ export function ProjectFiche({
       value: project.clientName ?? "Communicable sur demande",
     },
     { label: "Lieu", value: project.location },
-    { label: "Année", value: String(project.year) },
+    {
+      label: ongoing ? "Année de démarrage" : "Année",
+      value: String(project.year),
+    },
+    ...(ongoing ? [{ label: "Statut", value: "En cours" }] : []),
     {
       label: "Domaines",
       value: projectDomains.length > 0 ? projectDomains.join(", ") : "Non précisé",
@@ -125,7 +135,9 @@ export function ProjectFiche({
           id="fiche-titre"
           level={1}
           size="display"
-          eyebrow={projectDomains[0] ?? "Réalisation"}
+          eyebrow={
+            projectDomains[0] ?? (ongoing ? "Chantier en cours" : "Réalisation")
+          }
           claim={project.title}
           proof={project.scope}
         />

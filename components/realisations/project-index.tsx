@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
 import { HomeContactCta } from "@/components/home/home-sections"
+import { ChantiersEnCours } from "@/components/realisations/chantiers-en-cours"
 import { ProjectTile } from "@/components/realisations/project-tile"
 import { Band } from "@/components/site/band"
 import { SectionBand } from "@/components/site/section-band"
@@ -25,16 +26,17 @@ import type {
 /**
  * `/realisations` — the single Réalisations index on the Bloc Trame (#156/#158).
  *
- * The fixed code-owned order is: header band → the completed grid with its
- * domain tab switch (or the approved fallback when no Réalisation is
- * published) → closing call to action. The « Chantiers en cours » band is a
- * later ticket (#162) and is not rendered here. No institutional block from
- * the retired credentials-led renderer survives: the page document supplies
- * copy and content, never the sequence.
+ * The fixed code-owned order is: header band → the conditional « Chantiers en
+ * cours » band when an ongoing record is published (#162) → the completed grid
+ * with its domain tab switch (or the approved fallback when no completed
+ * Réalisation is published) → closing call to action. No institutional block
+ * from the retired credentials-led renderer survives: the page document
+ * supplies copy and content, never the sequence.
  *
  * The tab switch exists only once two Domaines d'activité carry a published
- * Réalisation; it is the route's call from the full published set, never from
- * the filtered one. Filtering itself is server-side through `?domaine=`.
+ * completed Réalisation; it is the route's call from the completed set, never
+ * from the filtered one. Filtering itself is server-side through `?domaine=`
+ * and never filters the ongoing band.
  */
 
 const LABELS = {
@@ -75,14 +77,21 @@ export function ProjectIndex({
   page,
   projects,
   covers,
+  ongoingProjects,
+  ongoingCovers,
   domains,
   tabs,
   activeDomain,
 }: {
   readonly page: PageDocument & { readonly title: string }
+  /** Completed Réalisations after the optional `?domaine=` filter. */
   readonly projects: readonly CaseStudyDocument[]
-  /** One resolved cover per project, in the same order. */
+  /** One resolved cover per completed project, in the same order. */
   readonly covers: readonly (MediaRecord | null)[]
+  /** Every published ongoing Chantier en cours, newest first, never filtered. */
+  readonly ongoingProjects: readonly CaseStudyDocument[]
+  /** One resolved cover per ongoing record, in the same order. */
+  readonly ongoingCovers: readonly (MediaRecord | null)[]
   /** The published Domaines d'activité, for the tab labels and tile metadata. */
   readonly domains: readonly DomainDocument[]
   /**
@@ -142,6 +151,14 @@ export function ProjectIndex({
           }
         />
       </Band>
+
+      <ChantiersEnCours
+        id="realisations-chantiers"
+        projects={ongoingProjects}
+        covers={ongoingCovers}
+        domains={domains}
+        priority
+      />
 
       {hasProjects ? (
         <Band tone="surface" labelledBy="realisations-liste">

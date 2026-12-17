@@ -182,6 +182,8 @@ export interface ProjectEligibilityInput {
   readonly projectStatus?: unknown
   /** Optional completion year, only for an evidenced `en-cours` record. */
   readonly expectedCompletion?: unknown
+  /** Optional result body of a completed Réalisation; never a requirement. */
+  readonly results?: unknown
   readonly testimonial?: unknown
   readonly testimonialPermission?: unknown
   readonly testimonialPermissionRef?: unknown

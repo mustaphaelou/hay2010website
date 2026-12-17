@@ -82,6 +82,10 @@ const SCENARIOS = [
   "p1-realisations-one",
   "p1-realisations-same-domaine",
   "p1-realisations-media",
+  // #162 Chantiers en cours: one ongoing only (state A, no tabs) and one
+  // completed plus three ongoing (state B, newest-first band capped at two).
+  "p1-chantiers-en-cours",
+  "p1-chantiers-mixte",
 ]
 
 /**

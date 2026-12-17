@@ -7,6 +7,8 @@ import { getPublishedDomains } from "@/lib/site/domaines"
 import {
   getPublishedCaseStudies,
   resolveCaseStudyMedia,
+  selectCompletedCaseStudies,
+  selectOngoingCaseStudies,
 } from "@/lib/site/projects"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 
@@ -52,12 +54,18 @@ export default async function Page({
     searchParams,
   ])
 
-  // Tabs exist only at two Domaines d'activité with published Réalisations
-  // (#156 "Réalisations index"). The set is computed from the full published
-  // corpus, never from the filtered slice, so an active filter cannot remove
-  // the tab switch itself.
+  // #156/#162: completed Réalisations and ongoing Chantiers en cours are two
+  // distinct bands. Tabs, the `?domaine=` filter and the fallback key on the
+  // completed set only; the ongoing band is shown above them, unfiltered.
+  const completedProjects = selectCompletedCaseStudies(allProjects)
+  const ongoingProjects = selectOngoingCaseStudies(allProjects)
+
+  // Tabs exist only at two Domaines d'activité with published completed
+  // Réalisations (#156 "Réalisations index"). The set is computed from the full
+  // completed corpus, never from the filtered slice, so an active filter cannot
+  // remove the tab switch itself.
   const filterableDomains = domains.filter((domain) =>
-    allProjects.some((project) => project.domains?.includes(domain.slug))
+    completedProjects.some((project) => project.domains?.includes(domain.slug))
   )
   const requested =
     typeof query.domaine === "string" ? query.domaine.trim() : null
@@ -69,14 +77,23 @@ export default async function Page({
       : null
 
   const projects = activeDomain
-    ? allProjects.filter((project) => project.domains?.includes(activeDomain))
-    : allProjects
+    ? completedProjects.filter((project) =>
+        project.domains?.includes(activeDomain)
+      )
+    : completedProjects
 
   // Only cleared media leaves the seam: a project without a rights-cleared
   // cover gets `null` and renders the navy typographic tile field.
-  const covers = await Promise.all(
-    projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
-  )
+  const [covers, ongoingCovers] = await Promise.all([
+    Promise.all(
+      projects.map(async (project) => (await resolveCaseStudyMedia(project)).cover)
+    ),
+    Promise.all(
+      ongoingProjects.map(
+        async (project) => (await resolveCaseStudyMedia(project)).cover
+      )
+    ),
+  ])
 
   return (
     <>
@@ -85,6 +102,8 @@ export default async function Page({
         page={page}
         projects={projects}
         covers={covers}
+        ongoingProjects={ongoingProjects}
+        ongoingCovers={ongoingCovers}
         domains={domains}
         tabs={filterableDomains}
         activeDomain={activeDomain}

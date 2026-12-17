@@ -17,6 +17,7 @@ import type {
   DomainSlug,
 } from "@/lib/content/types"
 import { resolvePageSeo, type PageSeo } from "@/lib/seo"
+import { isOngoingCaseStudy } from "@/lib/site/projects"
 
 /** Route prefix of the domain child pages (code-owned). */
 export const DOMAINES_ROUTE = "/domaines-activite"
@@ -62,10 +63,10 @@ export const RELATED_REALISATIONS_LIMIT = 3
  * then newest); the band is capped at three. No match yields `[]`, and the
  * caller then omits the band — never an empty grid or a placeholder.
  *
- * `listPublishedCaseStudies()` is the published set; at this point in the
- * build every published case study is a completed Réalisation. Spec #156
- * adds the `en-cours` status in the separate #162 change, which is where the
- * completed filter must land (and the only place it may be added).
+ * `listPublishedCaseStudies()` is the whole published set, completed
+ * Réalisations and ongoing Chantiers en cours alike. Since #162 the related
+ * band selects completed Réalisations only: an en-cours record is never proof
+ * of a Réalisation and never displaces one.
  */
 export function selectRelatedCaseStudies(
   projects: readonly CaseStudyDocument[],
@@ -73,7 +74,11 @@ export function selectRelatedCaseStudies(
   limit: number = RELATED_REALISATIONS_LIMIT
 ): readonly CaseStudyDocument[] {
   return projects
-    .filter((project) => project.domains?.includes(slug) ?? false)
+    .filter(
+      (project) =>
+        !isOngoingCaseStudy(project) &&
+        (project.domains?.includes(slug) ?? false)
+    )
     .slice(0, Math.max(0, limit))
 }
 
