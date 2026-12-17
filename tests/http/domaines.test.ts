@@ -14,7 +14,7 @@ import {
   SITEMAP_ORIGIN,
   textOf,
 } from "./helpers"
-import { scenario } from "./scenarios"
+import { scenario, type ExpectedRealisation } from "./scenarios"
 import { internalHrefs, linksIn } from "./surfaces"
 import { selectRelatedCaseStudies } from "../../lib/site/domaines"
 import type { CaseStudyDocument } from "../../lib/content/types"
@@ -249,11 +249,16 @@ function bandByEyebrow(
  * that publishes only one or two records must not inherit the three-record
  * `p1-portfolio` fixture.
  */
-function relatedRoutesFor(slug: string): string[] {
+function relatedRealisationsFor(slug: string): readonly ExpectedRealisation[] {
   return scenario.realisations.published
     .filter((realisation) => realisation.domaine === slug)
     .slice(0, 3)
-    .map((realisation) => `/realisations/${realisation.slug}`)
+}
+
+function relatedRoutesFor(slug: string): string[] {
+  return relatedRealisationsFor(slug).map(
+    (realisation) => `/realisations/${realisation.slug}`
+  )
 }
 
 describe(`domaines d’activité — page-opening section header band (${scenario.name})`, () => {
@@ -584,16 +589,25 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
     }
   })
 
-  it("omits the photo and associated-réalisations blocks instead of faking them", async () => {
+  it("renders no photo block beyond a cleared related-Réalisation tile (#156/#159)", async () => {
     for (const slug of publishedContentDomains()) {
       const page = await fetchPage(domainPath(slug))
       const { main } = assertCanonicalDocument(page)
+      const relatedBand = bandByEyebrow(main, "Réalisations")
 
-      // DEV-006: no photo block and no associated-réalisations block at P1.
+      // #156 "Domaine d’activité detail" adds the related Réalisation band
+      // (#159): a rights-cleared cover inside a related tile is legitimate.
+      // Outside that band the Domaine page still has no photo block.
       for (const selector of ["img", "figure", "picture"]) {
+        const inRelated = new Set(
+          relatedBand?.querySelectorAll(selector) ?? []
+        )
+        const outsideRelated = [...main.querySelectorAll(selector)].filter(
+          (element) => !inRelated.has(element)
+        )
         expect(
-          main.querySelectorAll(selector),
-          `${slug} must not render a ${selector} block (DEV-006)`
+          outsideRelated,
+          `${slug} must not render a ${selector} block outside the related band`
         ).toHaveLength(0)
       }
 
@@ -694,6 +708,7 @@ describe(`domaine pages — related Réalisations band (${scenario.name})`, () =
         `${slug} related band uses the shared TileGrid`
       ).not.toBeNull()
       const tiles = band.querySelectorAll('[data-slot="tile"]')
+      const expectedRealisations = relatedRealisationsFor(slug)
       expect(
         tiles.length,
         `${slug} shows at most three related tiles`
@@ -712,14 +727,25 @@ describe(`domaine pages — related Réalisations band (${scenario.name})`, () =
         const field = tile.querySelector('[data-slot="tile-media"]')
         expect(field, "the shared 3:2 tile field exists").not.toBeNull()
         expect(classTokens(field as HTMLElement)).toContain("aspect-[3/2]")
-        expect(
-          field?.querySelector('[data-slot="tile-fallback"]'),
-          "the sample corpus has no cleared cover → the navy typographic field"
-        ).not.toBeNull()
-        expect(
-          field?.querySelectorAll("img"),
-          "no un-cleared image"
-        ).toHaveLength(0)
+        if (expectedRealisations[index].media) {
+          expect(
+            field?.querySelectorAll("img"),
+            "a rights-cleared cover renders in the shared 3:2 field"
+          ).toHaveLength(1)
+          expect(
+            field?.querySelector('[data-slot="tile-fallback"]'),
+            "a cleared cover replaces the navy typographic field"
+          ).toBeNull()
+        } else {
+          expect(
+            field?.querySelector('[data-slot="tile-fallback"]'),
+            "no cleared cover → the navy typographic field"
+          ).not.toBeNull()
+          expect(
+            field?.querySelectorAll("img"),
+            "no un-cleared image"
+          ).toHaveLength(0)
+        }
         expect(
           tile.querySelector('[data-slot="tile-meta"]'),
           "meta line"
