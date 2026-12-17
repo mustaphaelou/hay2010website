@@ -150,15 +150,16 @@ export function ProjectFiche({
       ) : null}
 
       {bodySections.map((section, index) => (
-        <Band
+        <TextWithMedia
           key={section.key}
+          id={section.id}
+          eyebrow={String(index + 1).padStart(2, "0")}
+          claim={section.label}
           tone={index % 2 === 0 ? "paper" : "surface"}
-          labelledBy={section.id}
+          size="title-sm"
         >
-          <TextWithMedia id={section.id} label={section.label}>
-            <p>{section.text}</p>
-          </TextWithMedia>
-        </Band>
+          <p>{section.text}</p>
+        </TextWithMedia>
       ))}
 
       {clearedGallery.length > 0 ? (

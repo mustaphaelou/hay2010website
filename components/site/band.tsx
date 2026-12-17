@@ -23,12 +23,15 @@ const TONES: Record<BandTone, string> = {
 export function Band({
   tone = "surface",
   labelledBy,
+  label,
   children,
   className,
 }: {
   readonly tone?: BandTone
   /** The id of the band's claim heading, when it has one. */
   readonly labelledBy?: string
+  /** An accessible name for a band whose section has no claim heading. */
+  readonly label?: string
   readonly children: ReactNode
   readonly className?: string
 }) {
@@ -37,6 +40,7 @@ export function Band({
       data-slot="band"
       data-tone={tone}
       aria-labelledby={labelledBy}
+      aria-label={label}
       className={cn(TONES[tone], className)}
     >
       <div className={cn(BAND_SHELL, "py-section")}>{children}</div>

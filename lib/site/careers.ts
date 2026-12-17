@@ -66,7 +66,7 @@ export const CAREERS_COPY = {
   spontaneousTitle: "Candidature spontanée",
   spontaneousBody:
     "Vous ne trouvez pas le poste qui correspond à votre profil\u00a0? Envoyez-nous votre CV et une courte présentation\u00a0; nous l’examinerons avec attention.",
-  /** Per-card questions link while the careers mailbox is still gated. */
+  /** Per-row questions link while the careers mailbox is still gated. */
   questionsLabel: "Nous contacter",
   /** §4.9 privacy link label (rendered only once the policy page is live). */
   privacyLinkLabel: "Politique de confidentialité",

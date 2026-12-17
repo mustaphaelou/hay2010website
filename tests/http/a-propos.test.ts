@@ -5,6 +5,7 @@ import {
   assertCanonicalDocument,
   assertNotFoundDocument,
   elementChildren,
+  elementDeclarations,
   fetchPage,
   fetchStylesheets,
   findAnalyticsSignals,
@@ -72,6 +73,11 @@ function declarationsOf(body: string): Map<string, string> {
     )
   }
   return declarations
+}
+
+/** The class tokens an element carries, as served. */
+function classTokens(element: HTMLElement): string[] {
+  return (element.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean)
 }
 
 // The production stylesheet is large; read its media blocks once per document.
@@ -742,9 +748,14 @@ describe.skipIf(A_PROPOS_GATED)(
       }
 
       // Brand §2.3: body copy never below 15 px. The aria-hidden chapter index
-      // is a meta numeral, not body copy, so it is excluded from the floor.
+      // is a meta numeral, and the section-band eyebrow is the uppercase
+      // --text-label token by trame §1/#156 — neither is body copy, so neither
+      // is subject to the 15 px floor.
       for (const paragraph of canonical.main.querySelectorAll("p")) {
         if (paragraph.getAttribute("aria-hidden") === "true") continue
+        if (paragraph.getAttribute("data-slot") === "section-band-eyebrow") {
+          continue
+        }
         const declared = inheritedDeclaration(css, paragraph, "font-size")
         expect(declared).toBeTruthy()
         const value = resolveValue(css, declared as string)
@@ -758,19 +769,40 @@ describe.skipIf(A_PROPOS_GATED)(
       }
     })
 
-    it("sets the chapter indices as tabular numerals in the meta scale", async () => {
+    it("sets each chapter index as the shared section-band eyebrow, tabular in the label token", async () => {
       const { canonical } = await fetchOpenAPropos()
       const css = await aProposCss()
 
-      const indices = canonical.main
-        .querySelectorAll('p[aria-hidden="true"]')
-        .filter((element) => /^\d{2}$/.test(textOf(element)))
+      // #156 / trame §4: a band header is one eyebrow + one claim, and trame §1
+      // keeps the eyebrow on the existing --text-label token. The chapter
+      // number is that eyebrow (no separate meta numeral); it stays tabular so
+      // the scanning index does not shift between chapters.
+      const chapterSections = sectionsOf(canonical.main).filter(
+        (section) =>
+          section.querySelector(
+            '[data-slot="basic-section"], [data-slot="text-with-media"]'
+          ) !== null
+      )
+      const indices = chapterSections
+        .map((section) =>
+          section.querySelector('[data-slot="section-band-eyebrow"]')
+        )
+        .filter((element): element is HTMLElement => element !== null)
       expect(
         indices,
         "the three chapters must each carry their two-digit index"
       ).toHaveLength(3)
+      expect(indices.map((element) => textOf(element))).toEqual([
+        "01",
+        "02",
+        "03",
+      ])
 
       for (const index of indices) {
+        expect(
+          baseDeclarations(css, index).get("font-size"),
+          "the eyebrow uses the existing label token (trame §1)"
+        ).toBe("var(--text-label)")
         // Resolve the public `font-variant-numeric` declaration the element's
         // compiled rules apply. Tailwind aliases the value through `--tw-*`
         // custom properties, so resolving them is what proves the browser sees
@@ -789,6 +821,242 @@ describe.skipIf(A_PROPOS_GATED)(
         expect(numeric, "chapter numerals must not shift between values").toBe(
           true
         )
+      }
+    })
+  }
+)
+
+describe.skipIf(A_PROPOS_GATED)(
+  `À propos — Bloc Trame (#160) (${scenario.name})`,
+  () => {
+    it("opens on one shared section header band and the 40 px rule tick is gone", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const { main } = canonical
+      const css = await aProposCss()
+      const opener = sectionsOf(main)[0]
+      if (!opener) throw new Error("the À propos trame must open on a band")
+
+      // #156 "Fixed sequences": every template opens with one section header
+      // band — eyebrow, one claim, one proof line, at most one action.
+      const bands = opener.querySelectorAll('[data-slot="section-band"]')
+      expect(bands, "the opener is one section header band").toHaveLength(1)
+      const band = bands[0]
+
+      const eyebrow = band.querySelector('[data-slot="section-band-eyebrow"]')
+      expect(eyebrow, "the band needs its eyebrow").not.toBeNull()
+      expect(textOf(eyebrow as HTMLElement)).toBe("À propos")
+
+      const claims = band.querySelectorAll('[data-slot="section-band-claim"]')
+      expect(claims, "one claim per band").toHaveLength(1)
+      expect(claims[0].tagName).toBe("H1")
+      expect(textOf(claims[0])).toBe("À propos")
+      expect(claims[0].getAttribute("id")).toBe("a-propos-titre")
+      expect(opener.getAttribute("aria-labelledby")).toBe("a-propos-titre")
+
+      const proof = band.querySelector('[data-slot="section-band-proof"]')
+      expect(proof, "the header band carries its one proof line").not.toBeNull()
+      expect(textOf(proof as HTMLElement)).toContain("Depuis plus de 10 ans")
+
+      expect(
+        band.querySelectorAll('[data-slot="section-band-action"]').length,
+        "at most one call to action"
+      ).toBeLessThanOrEqual(1)
+
+      // #156 "Section header alignment": start-aligned, never the centred hero.
+      expect(classTokens(band)).toContain("items-start")
+      expect(classTokens(band)).not.toContain("items-center")
+
+      // #156 / redesign plan §3.1: no decorative 40 px rule tick. The old
+      // identity block opened on a 1 px high, 40 px wide aria-hidden rule.
+      const ticks = [...opener.querySelectorAll("*")].filter(
+        (element) => baseDeclarations(css, element).get("height") === "1px"
+      )
+      expect(
+        ticks,
+        "the 40 px rule tick must not render in the header band"
+      ).toEqual([])
+    })
+
+    it("caps every section-band claim at three lines below 48rem and two from 48rem", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const css = await aProposCss()
+      const claims = canonical.main.querySelectorAll(
+        '[data-slot="section-band-claim"]'
+      )
+      expect(claims.length).toBeGreaterThanOrEqual(5)
+
+      for (const claim of claims) {
+        const rules = appliedRules(css, claim)
+        expect(
+          rules.some(
+            (rule) =>
+              rule.state === "base" &&
+              rule.condition === null &&
+              rule.declarations.get("-webkit-line-clamp") === "3"
+          ),
+          "the base clamp is three lines (390 px) — trame §4"
+        ).toBe(true)
+        expect(
+          rules.some(
+            (rule) =>
+              rule.state === "base" &&
+              rule.condition !== null &&
+              /min-width:\s*48rem/u.test(rule.condition) &&
+              rule.declarations.get("-webkit-line-clamp") === "2"
+          ),
+          "the wide clamp is two lines from 48rem (1440 px) — trame §4"
+        ).toBe(true)
+      }
+    })
+
+    it("renders the chapters through the shared text_with_media and basic_section grammar, ink/paper alternating", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const { main } = canonical
+      const css = await aProposCss()
+
+      const chapters = sectionsOf(main).filter((section) => {
+        const heading = section.querySelector(
+          '[data-slot="section-band-claim"]'
+        )
+        return (
+          heading !== null &&
+          (REQUIRED_SECTIONS as readonly string[]).includes(textOf(heading))
+        )
+      })
+      expect(chapters, "the three chapters must render").toHaveLength(3)
+
+      const compositionByTitle = new Map<string, string>()
+      for (const chapter of chapters) {
+        // #156 "The nine Blocs": a chapter is one shared composition — the
+        // asymmetric text_with_media split or the basic_section — never a
+        // bespoke chapter band.
+        const compositions = chapter.querySelectorAll(
+          '[data-slot="text-with-media"], [data-slot="basic-section"]'
+        )
+        expect(
+          compositions,
+          "each chapter is one shared Bloc composition"
+        ).toHaveLength(1)
+        expect(chapter.getAttribute("data-slot")).toBe("band")
+
+        const claim = chapter.querySelector('[data-slot="section-band-claim"]')
+        expect(claim?.tagName).toBe("H2")
+        const title = textOf(claim as HTMLElement)
+        compositionByTitle.set(
+          title,
+          compositions[0].getAttribute("data-slot") ?? ""
+        )
+        expect(chapter.getAttribute("aria-labelledby")).toBe(
+          claim?.getAttribute("id")
+        )
+
+        const eyebrow = chapter.querySelector(
+          '[data-slot="section-band-eyebrow"]'
+        )
+        expect(textOf(eyebrow as HTMLElement)).toMatch(/^\d{2}$/u)
+
+        // The chapter's numbered items survive as heading + short body.
+        expect(chapter.querySelectorAll("h3").length).toBeGreaterThan(0)
+      }
+
+      expect(compositionByTitle.get("Activité et périmètre")).toBe(
+        "text-with-media"
+      )
+      expect(compositionByTitle.get("Mission, vision et valeurs")).toBe(
+        "basic-section"
+      )
+      expect(compositionByTitle.get("Qualité, sécurité et conformité")).toBe(
+        "basic-section"
+      )
+
+      // #156 text_with_media: asymmetric split, copy never narrower than 4/12.
+      const split = main.querySelector('[data-slot="text-with-media"]')
+      const copy = split?.querySelector('[data-slot="text-with-media-copy"]')
+      expect(copy, "the split has a prose column").not.toBeNull()
+      const column = elementDeclarations(css, copy as HTMLElement).get(
+        "grid-column"
+      )
+      const span = Number(/span\s+(\d+)/u.exec(column ?? "")?.[1] ?? 0)
+      expect(
+        span,
+        "text_with_media copy is never narrower than 4 of 12 tracks"
+      ).toBeGreaterThanOrEqual(4)
+      expect(
+        split?.querySelector('[data-slot="text-with-media-media"]'),
+        "the split's optional second column carries the service list"
+      ).not.toBeNull()
+      expect(
+        split?.querySelectorAll('[data-slot="chapter-item"]').length,
+        "the four service items sit in the split's other column"
+      ).toBe(4)
+
+      // #156 "Other templates": À propos keeps its ink/paper chapter alternation.
+      expect(
+        chapters.map((chapter) => chapter.getAttribute("data-tone"))
+      ).toEqual(["ink", "paper", "ink"])
+      const backgrounds = chapters.map((chapter) =>
+        resolveValue(
+          css,
+          baseDeclarations(css, chapter).get("background-color") ?? ""
+        )
+      )
+      expect(backgrounds).toEqual(["#111217", "#f7f6f1", "#111217"])
+    })
+
+    it("renders the cleared proof as the shared specs list", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const { main } = canonical
+      const texts = textOf(main)
+
+      const specList = main.querySelector('[data-slot="spec-list"]')
+      expect(specList, "the proof is one shared spec list").not.toBeNull()
+      expect(specList?.tagName).toBe("DL")
+      const items = specList?.querySelectorAll('[data-slot="spec-item"]') ?? []
+      expect(
+        items,
+        "the four approved service words are the specs"
+      ).toHaveLength(4)
+
+      const values = items.map((item) =>
+        textOf(item.querySelector("dd") as HTMLElement)
+      )
+      for (const service of [
+        "Éclairage public",
+        "Réseaux HTA/MT & MT/BT",
+        "Postes de transformation",
+        "CFO/CFA",
+      ]) {
+        expect(values, `the proof list must carry « ${service} »`).toContain(
+          service
+        )
+      }
+      expect(
+        items.every(
+          (item) => textOf(item.querySelector("dt") as HTMLElement) === "Métier"
+        )
+      ).toBe(true)
+
+      // The other two cleared facts are the band's claim and proof line.
+      expect(texts).toContain("Plus de 10 ans d’expérience")
+      expect(texts).toContain("Rabat — Maroc")
+    })
+
+    it("keeps the shared keyboard focus ring on every À propos control", async () => {
+      const { canonical } = await fetchOpenAPropos()
+      const css = await aProposCss()
+
+      // ADR-0007 / trame §3: one 2 px ring at a 2 px offset, in currentColor.
+      expect(css, "the site focus ring is the brand 2 px ring").toMatch(
+        /:focus-visible\{[^}]*outline:\s*2px solid\b/u
+      )
+      expect(css).toMatch(/:focus-visible\{[^}]*outline-offset:\s*2px/u)
+
+      const controls = canonical.main.querySelectorAll("a[href], button")
+      expect(controls.length).toBeGreaterThan(0)
+      for (const control of controls) {
+        // Every control keeps the shared Button ring; none is a hand-rolled
+        // focusable element that would lose it.
+        expect(control.getAttribute("data-slot")).toBe("button")
       }
     })
   }

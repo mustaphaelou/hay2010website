@@ -95,7 +95,7 @@ export function SectionBand({
     >
       <p
         data-slot="section-band-eyebrow"
-        className={`text-label uppercase ${colors.eyebrow}`}
+        className={`text-label uppercase tabular-nums ${colors.eyebrow}`}
       >
         {eyebrow}
       </p>

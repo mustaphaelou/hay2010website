@@ -1,59 +1,117 @@
 import type { ReactNode } from "react"
 
-import { cn } from "@/lib/utils"
+import { Band, type BandTone } from "@/components/site/band"
+import {
+  SectionBand,
+  type SectionBandClaimSize,
+  type SectionBandTone,
+} from "@/components/site/section-band"
 
 /**
- * The text-with-media split (the `text_with_media` Bloc, #156).
+ * Text with media — the asymmetric split (the `text_with_media` Bloc, #156).
  *
- * Prose on one side (7/12 at `md` and above, so never narrower than 4/12)
- * and an optional media slot on the other. The mirrored variant alternates
- * the sides. A section without media is complete: the slot is simply absent,
- * never an empty frame.
+ * Prose on one side, an optional media slot on the other; the mirrored variant
+ * puts the media first. The copy column takes seven of the twelve tracks and
+ * never narrows below four, as the Bloc anatomy requires. Media is optional and
+ * the composition never invents one: a caller supplies cleared content or the
+ * slot stays absent.
  */
+const SECTION_BAND_TONE: Record<BandTone, SectionBandTone> = {
+  surface: "light",
+  paper: "light",
+  ink: "dark",
+  accent: "accent",
+}
+
+export interface TextWithMediaProps {
+  /** The claim heading id; the band's `aria-labelledby` points at it. */
+  readonly id: string
+  /** The code-owned section label. */
+  readonly eyebrow: string
+  /** The one claim of the band. */
+  readonly claim: ReactNode
+  /** The one proof line under the claim, when there is one. */
+  readonly proof?: ReactNode
+  /** At most one call to action. */
+  readonly action?: ReactNode
+  /** Band surface tone; the header tone follows it. */
+  readonly tone?: BandTone
+  readonly level?: 1 | 2 | 3
+  readonly size?: SectionBandClaimSize
+  /** The optional other column: a cleared photograph, a figure, a list… */
+  readonly media?: ReactNode
+  /** Mirror the split so the copy sits on the inline-end side. */
+  readonly mediaFirst?: boolean
+  readonly className?: string
+  /** The prose column under the claim. */
+  readonly children?: ReactNode
+}
+
 export function TextWithMedia({
   id,
-  label,
-  children,
+  eyebrow,
+  claim,
+  proof,
+  action,
+  tone = "surface",
+  level = 2,
+  size = "title",
   media,
-  mirrored = false,
+  mediaFirst = false,
   className,
-}: {
-  /** Id of the section heading; the fiche band points its aria-labelledby here. */
-  readonly id: string
-  readonly label: ReactNode
-  readonly children: ReactNode
-  /** Optional media slot; omitted when the content carries no cleared image. */
-  readonly media?: ReactNode
-  readonly mirrored?: boolean
-  readonly className?: string
-}) {
-  const proseColumn = mirrored
-    ? "md:col-span-7 md:col-start-6 md:row-start-1"
-    : "md:col-span-7 md:col-start-1 md:row-start-1"
-  const mediaColumn = mirrored
-    ? "md:col-span-5 md:col-start-1 md:row-start-1"
-    : "md:col-span-5 md:col-start-8 md:row-start-1"
+  children,
+}: TextWithMediaProps) {
+  const hasMedia = media !== undefined && media !== null
+  const mirrored = hasMedia && mediaFirst
 
-  return (
+  const copy = (
     <div
-      data-slot="text-with-media"
-      data-mirrored={mirrored ? "true" : undefined}
-      className={cn("grid gap-8 md:grid-cols-12", className)}
+      data-slot="text-with-media-copy"
+      className={`flex flex-col md:col-span-7 ${
+        mirrored ? "md:col-start-6" : "md:col-start-1"
+      }`}
     >
-      <div className={cn("flex flex-col gap-4", proseColumn)}>
-        <h2 id={id} className="text-title-sm text-ink">
-          {label}
-        </h2>
-        <div className="flex max-w-[62ch] flex-col gap-5 text-copy text-body">
-          {children}
-        </div>
-      </div>
+      <SectionBand
+        id={id}
+        eyebrow={eyebrow}
+        claim={claim}
+        proof={proof}
+        action={action}
+        tone={SECTION_BAND_TONE[tone]}
+        level={level}
+        size={size}
+      />
 
-      {media ? (
-        <div data-slot="text-with-media-media" className={mediaColumn}>
-          {media}
+      {children ? (
+        <div data-slot="text-with-media-body" className="mbs-8">
+          {children}
         </div>
       ) : null}
     </div>
+  )
+
+  const mediaColumn = hasMedia ? (
+    <div
+      data-slot="text-with-media-media"
+      className={`md:col-span-4 ${
+        mirrored ? "md:col-start-1" : "md:col-start-9"
+      }`}
+    >
+      {media}
+    </div>
+  ) : null
+
+  return (
+    <Band tone={tone} labelledBy={id} className={className}>
+      <div
+        data-slot="text-with-media"
+        data-media-side={hasMedia ? (mirrored ? "start" : "end") : "none"}
+        className="grid gap-10 md:grid-cols-12 md:gap-8"
+      >
+        {mirrored ? mediaColumn : null}
+        {copy}
+        {hasMedia && !mirrored ? mediaColumn : null}
+      </div>
+    </Band>
   )
 }

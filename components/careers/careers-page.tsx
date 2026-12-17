@@ -3,6 +3,10 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import { Band } from "@/components/site/band"
+import { BasicSection } from "@/components/site/basic-section"
+import { RowList } from "@/components/site/row-list"
+import { SectionBand } from "@/components/site/section-band"
 import { Button } from "@/components/ui/button"
 import type {
   ContentBlock,
@@ -24,23 +28,23 @@ import { CONTACT_MAILTO, COMPANY } from "@/lib/site/company"
 /**
  * Carrières body — one page, no detail routes (forms doc §4.1).
  *
- * Order of the decided page model: hero, culture intro, openings listed inline,
- * then the application section. The application section exists in two states
- * decided by the F-113 gate: while it is closed, the page only points to the
- * general mailbox for questions and never invites a CV; once it opens, the
- * spontaneous section, the `recrutement@` CTA and the approved email notice
- * render — the notice only with its real CNDP reference (§4.4/§4.9).
+ * The page opens on one shared section header band (eyebrow, H1, proof line);
+ * its culture intro follows in the same band, the optional content chapters use
+ * the shared `basic_section`, and the openings are the shared numbered
+ * `RowList` on paper. Order of the decided page model: hero, culture intro,
+ * openings listed inline, then the application section.
+ *
+ * The application section exists in two states decided by the F-113 gate:
+ * while it is closed, the page only points to the general mailbox for questions
+ * and never invites a CV; once it opens, the spontaneous section, the
+ * `recrutement@` CTA and the approved email notice render — the notice only
+ * with its real CNDP reference (§4.4/§4.9). The gate, the copy and the
+ * application path are untouched (#160).
  *
  * Everything visible here comes from the content source (hero, intro, openings)
  * or from the approved code-owned behaviour strings in `lib/site/careers.ts`.
  * No form, no upload and no `JobPosting` data: the mailbox is the CV record
  * (§4.3, §4.8).
- *
- * Presentation follows the site-wide polish (#66): one shell
- * (`max-w-page` + `px-gutter` + `py-section`), one type scale (`--text-*`),
- * logical spacing and hairlines, and the shared Button primitive for every
- * action — the primary application pill when the gate opens, an underlined
- * link for the job, question, privacy and mailbox actions.
  */
 
 export interface CareersPageProps {
@@ -49,12 +53,6 @@ export interface CareersPageProps {
   readonly application: CareersApplicationState
   readonly privacyPublished: boolean
 }
-
-/** The 1440 px page, the fluid gutter and the section rhythm, set once. */
-const SHELL = "mx-auto max-w-page px-gutter py-section"
-
-/** A section after the hero: page rhythm, a hairline and its own padding. */
-const SECTION = "mbs-section border-bs border-line pbs-8"
 
 /**
  * A decorative trailing arrow. The button owns the icon size and the hover
@@ -102,21 +100,36 @@ function isSections(block: ContentBlock): block is SectionsBlock {
   return block.kind === "sections"
 }
 
-function Hero({ document }: { readonly document: PageDocument }) {
+/**
+ * Header band — the trame §4 opener: eyebrow, the page claim (the h1), one
+ * proof line (the cleared hero tagline) and the culture intro in the same band.
+ * No call to action is invented. The band is the first content of the page
+ * article; the chapters, the openings and the application section follow.
+ */
+function HeaderBand({ document }: { readonly document: PageDocument }) {
   const hero = document.blocks.find((block) => block.kind === "hero")
   const headline =
     hero && hero.kind === "hero"
       ? hero.headline
       : (document.title ?? "Carrières")
   const tagline = hero && hero.kind === "hero" ? hero.tagline : undefined
+  const intros = document.blocks.filter(isIntro)
 
   return (
-    <div className="max-w-[62ch]">
-      <h1 className="font-heading text-title text-ink">{headline}</h1>
-      {tagline ? (
-        <p className="mbs-6 max-w-[52ch] text-lead text-body">{tagline}</p>
-      ) : null}
-    </div>
+    <Band tone="surface" labelledBy="carrieres-titre">
+      <SectionBand
+        id="carrieres-titre"
+        level={1}
+        size="display"
+        eyebrow="Carrières"
+        claim={headline}
+        proof={tagline}
+      />
+
+      {intros.map((block, index) => (
+        <Intro key={`intro-${index}`} block={block} />
+      ))}
+    </Band>
   )
 }
 
@@ -130,76 +143,52 @@ function Intro({ block }: { readonly block: IntroBlock }) {
   )
 }
 
-function TitledSections({ block }: { readonly block: SectionsBlock }) {
+/** One optional editorial chapter on the shared basic_section grammar. */
+function TitledSections({
+  block,
+  index,
+}: {
+  readonly block: SectionsBlock
+  readonly index: number
+}) {
+  if (!block.title) return null
+  const id = `carrieres-chapitre-${index + 1}`
+
   return (
-    <section className={SECTION}>
-      {block.title ? (
-        <h2 className="font-heading text-title text-ink">{block.title}</h2>
-      ) : null}
-      <div className="mbs-6 grid gap-8 sm:grid-cols-2">
+    <BasicSection
+      id={id}
+      eyebrow={String(index + 1).padStart(2, "0")}
+      claim={block.title}
+      tone="paper"
+    >
+      <ul className="flex flex-col gap-8">
         {block.items.map((item) => (
-          <div key={item.title}>
+          <li key={item.title} className="border-bs border-line pbs-5">
             <h3 className="font-heading text-heading text-ink">{item.title}</h3>
             {item.body ? (
               <p className="mbs-2 max-w-[62ch] text-copy text-body">
                 {item.body}
               </p>
             ) : null}
-          </div>
+          </li>
         ))}
-      </div>
-    </section>
+      </ul>
+    </BasicSection>
   )
 }
 
-/** One opening card: title, contract/location/…, summary, dates and CTA. */
-function OpeningCard({
-  job,
-  application,
-}: {
-  readonly job: JobOpening
-  readonly application: CareersApplicationState
-}) {
-  const meta = [
-    job.contractType,
-    job.location,
-    job.department,
-    job.experience,
-  ].filter((value): value is string => Boolean(value))
-
-  return (
-    <article className="border border-line bg-surface p-6 sm:p-8">
-      <h3 className="font-heading text-heading text-ink">{job.title}</h3>
-      <p className="mbs-2 text-copy font-medium text-copper">
-        {meta.join(" · ")}
-      </p>
-      <p className="mbs-4 max-w-[62ch] text-copy text-body">{job.summary}</p>
-      {job.postedAt || job.closingAt ? (
-        <p className="mbs-4 text-copy text-body">
-          {job.postedAt ? (
-            <>Publié le {formatFrenchDate(job.postedAt)}</>
-          ) : null}
-          {job.postedAt && job.closingAt ? " · " : null}
-          {job.closingAt ? (
-            <>Clôture le {formatFrenchDate(job.closingAt)}</>
-          ) : null}
-        </p>
-      ) : null}
-      <p className="mbs-6">
-        {application.mailboxLive ? (
-          <MailtoAction href={buildJobApplicationMailto(job)} arrow>
-            {CAREERS_COPY.liveCtaLabel}
-          </MailtoAction>
-        ) : (
-          <MailtoAction href={CONTACT_MAILTO} arrow>
-            {CAREERS_COPY.questionsLabel}
-          </MailtoAction>
-        )}
-      </p>
-    </article>
-  )
+/** The dates line of an opening: the French rendering, never a countdown. */
+function openingDates(job: JobOpening): string | undefined {
+  const parts: string[] = []
+  if (job.postedAt) parts.push(`Publié le ${formatFrenchDate(job.postedAt)}`)
+  if (job.closingAt) parts.push(`Clôture le ${formatFrenchDate(job.closingAt)}`)
+  return parts.length > 0 ? parts.join(" · ") : undefined
 }
 
+/**
+ * The opening rows: a numbered RowList — no detail route exists, so the title
+ * is plain text and the one action is the gate's mailto link (§4.3/§4.9).
+ */
 function Openings({
   jobs,
   application,
@@ -208,26 +197,50 @@ function Openings({
   readonly application: CareersApplicationState
 }) {
   return (
-    <section aria-labelledby="offres" className="mbs-section">
-      <h2 id="offres" className="font-heading text-title text-ink">
-        {CAREERS_COPY.openingsTitle}
-      </h2>
+    <Band tone="paper" labelledBy="offres">
+      <SectionBand
+        id="offres"
+        eyebrow="Recrutement"
+        claim={CAREERS_COPY.openingsTitle}
+      />
+
       {jobs.length === 0 ? (
-        // The honest empty state (§4.9): no card, no placeholder, no disabled
+        // The honest empty state (§4.9): no row, no placeholder, no disabled
         // apply button.
         <p className="mbs-6 max-w-[62ch] text-copy text-body">
           {CAREERS_COPY.emptyState}
         </p>
       ) : (
-        <ul className="mbs-8 grid gap-5 lg:grid-cols-2">
-          {jobs.map((job) => (
-            <li key={job.slug}>
-              <OpeningCard job={job} application={application} />
-            </li>
-          ))}
-        </ul>
+        <RowList
+          className="mbs-8"
+          label={CAREERS_COPY.openingsTitle}
+          items={jobs.map((job) => {
+            const meta = [
+              job.contractType,
+              job.location,
+              job.department,
+              job.experience,
+            ].filter((value): value is string => Boolean(value))
+
+            return {
+              title: job.title,
+              meta: meta.join(" · "),
+              summary: job.summary,
+              detail: openingDates(job),
+              action: application.mailboxLive ? (
+                <MailtoAction href={buildJobApplicationMailto(job)} arrow>
+                  {CAREERS_COPY.liveCtaLabel}
+                </MailtoAction>
+              ) : (
+                <MailtoAction href={CONTACT_MAILTO} arrow>
+                  {CAREERS_COPY.questionsLabel}
+                </MailtoAction>
+              ),
+            }
+          })}
+        />
       )}
-    </section>
+    </Band>
   )
 }
 
@@ -242,7 +255,7 @@ function ApplicationNotice({ notice }: { readonly notice: string }) {
 /** F-113 pending: applications are not open on the site; questions only. */
 function PendingApplication() {
   return (
-    <section aria-label="Candidatures" className={SECTION}>
+    <Band tone="surface" label="Candidatures" className="border-bs border-line">
       <p className="max-w-[62ch] text-copy text-body">
         {CAREERS_COPY.pendingBody}
       </p>
@@ -251,7 +264,7 @@ function PendingApplication() {
           {CAREERS_COPY.pendingCtaLabel}
         </MailtoAction>
       </p>
-    </section>
+    </Band>
   )
 }
 
@@ -266,7 +279,11 @@ function LiveApplication({
   readonly privacyPublished: boolean
 }) {
   return (
-    <section aria-labelledby="candidature" className={SECTION}>
+    <Band
+      tone="surface"
+      labelledBy="candidature"
+      className="border-bs border-line"
+    >
       <h2 id="candidature" className="font-heading text-title text-ink">
         {CAREERS_COPY.spontaneousTitle}
       </h2>
@@ -304,7 +321,7 @@ function LiveApplication({
           </Button>
         </p>
       ) : null}
-    </section>
+    </Band>
   )
 }
 
@@ -315,17 +332,14 @@ export function CareersPage({
   privacyPublished,
 }: CareersPageProps) {
   const notice = renderApplicationNotice(application)
+  const sections = document.blocks.filter(isSections)
 
   return (
-    <article className={SHELL}>
-      <Hero document={document} />
+    <article>
+      <HeaderBand document={document} />
 
-      {document.blocks.filter(isIntro).map((block, index) => (
-        <Intro key={`intro-${index}`} block={block} />
-      ))}
-
-      {document.blocks.filter(isSections).map((block, index) => (
-        <TitledSections key={`sections-${index}`} block={block} />
+      {sections.map((block, index) => (
+        <TitledSections key={`sections-${index}`} block={block} index={index} />
       ))}
 
       <Openings jobs={jobs} application={application} />
@@ -341,10 +355,12 @@ export function CareersPage({
       )}
 
       {/* Contact fallback: the cleared general mailbox is always reachable. */}
-      <p className="mbs-12 text-copy text-body">
-        {COMPANY.brand} · {COMPANY.base} ·{" "}
-        <MailtoAction href={CONTACT_MAILTO}>{COMPANY.email}</MailtoAction>
-      </p>
+      <Band tone="paper">
+        <p className="text-copy text-body">
+          {COMPANY.brand} · {COMPANY.base} ·{" "}
+          <MailtoAction href={CONTACT_MAILTO}>{COMPANY.email}</MailtoAction>
+        </p>
+      </Band>
     </article>
   )
 }
