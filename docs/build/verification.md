@@ -39,7 +39,8 @@ runtime environment:
    server);
 3. for each fixture scenario (`p1`, `p2`, `p3`, `p1-gates-closed`,
    `p1-recrutement`, `p1-hero-image`, `p1-portfolio`, the three
-   `p1-realisations-*` states), starts **that same build** with
+   `p1-realisations-*` states and the two `p1-chantiers-*` states), starts
+   **that same build** with
    `next start` on `127.0.0.1:$TEST_HTTP_PORT`, setting
    `CONTENT_SOURCE=fixture CONTENT_SCENARIO=<scenario>`;
 4. polls `/` until the server answers (60 s cap) and fails with the captured
@@ -112,6 +113,8 @@ silently.
 | `p1-realisations-one` | P1 plus one published Réalisation | one-Domaine state: no filter tab; the fiche is complete without a cover, gallery or related fiches |
 | `p1-realisations-same-domaine` | P1 plus two published Réalisations in the same Domaine | the tab switch keys on two Domaines, not two records: no tab; each fiche has one related published fiche |
 | `p1-realisations-media` | P1 plus two published Réalisations in two Domaines, one cleared cover with a two-image gallery and one pending-right cover | rights gating: only cleared media renders on the tile and fiche; captions and credits, 2-up gallery; the pending cover stays unseen |
+| `p1-chantiers-en-cours` | P1 plus one synthetic ongoing Chantier en cours and no completed Réalisation | #156/#162: homepage stays state A with the conditional « Chantiers en cours » band after the fallback; index shows the band above the fallback; the ongoing fiche says « En cours » and omits Résultats; no tab; sitemap keeps the published ongoing fiche; `/realisations/en-cours` is 404 |
+| `p1-chantiers-mixte` | P1 plus two completed Réalisations in two Domaines and three synthetic ongoing Chantiers en cours in three Domaines | #156/#162: homepage state B keeps completed tiles first and caps the newest-first ongoing band at two; the index shows all three above the completed grid; tabs and `?domaine=` key on completed Réalisations only and never filter the ongoing band; related fiches exclude ongoing records; no percentage, progress bar, unverified date, result or testimonial renders |
 
 The same test bodies run in every scenario, so a gate is always observed from
 both sides: `p1` asserts `/a-propos` 200 and present; `p1-gates-closed` asserts

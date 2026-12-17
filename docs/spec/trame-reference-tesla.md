@@ -59,19 +59,19 @@ The hero becomes `min-block-size: max(35rem, 90svh)` below 768 px and `max(35rem
 
 | Route | Template | Composition after |
 |---|---|---|
-| `/` | `components/home/home-page.tsx` | One renderer, two content-driven orders. **A (zero completed Réalisation):** hero → client logos (conditional) → intro → domaines rows → one ink proof band (repères specs + engagements info cards) → « Références sur demande » fallback → contact CTA. **B (first completed Réalisation):** hero → client logos → réalisations tile grid → intro → domaines rows → proof band → contact CTA. Same band count; logo band omitted when empty |
+| `/` | `components/home/home-page.tsx` | One renderer, two content-driven orders. **A (zero completed Réalisation):** hero → client logos (conditional) → intro → domaines rows → one ink proof band (repères specs + engagements info cards) → « Références sur demande » fallback → « Chantiers en cours » band when an ongoing record is published (#162) → contact CTA. **B (first completed Réalisation):** hero → client logos → réalisations tile grid → « Chantiers en cours » band when any → intro → domaines rows → proof band → contact CTA. Same fixed band count; logo and Chantiers en cours bands are conditional and omitted when empty |
 | `/` (portfolio) | — | **Retired** — `PORTFOLIO_HOMEPAGE`, `lib/site/homepage-variant.ts` and `components/home/portfolio-home-page.tsx` are deleted (#157); there is one homepage renderer |
 | `/a-propos` | `app/(frontend)/a-propos/sections.tsx` | Header band + chapters through the shared `text_with_media` / `basic_section` compositions (ink/paper alternation kept) + cleared proof `specs` list + contact CTA |
 | `/carrieres` | `components/careers/careers-page.tsx` | Header band + shared `basic_section` chapters; openings as the numbered `RowList`; application band per the F-113 gate |
 | `/contact` | `components/site/contact-page.tsx` | Header band → email-first mailto + copy fallback → guidance and next steps → `SpecList` of the cleared contact details (Siège social, Base, Courriel) → CNDP notice untouched |
 | `/domaines-activite` | `components/domaines/domaine-index.tsx` | One paper band: header band (h1 claim + proof line) → numbered full-width rows — the shared `RowList`, no card grid, no icons, no invented action |
 | `/domaines-activite/[slug]` | `components/domaines/domaine-page.tsx` | Header band → presentation → prestations → methods (shared `SpecList`) → « Réalisations dans ce domaine » tile grid (at most three, only published completed matches; omitted without one) → orange CTA band (#159) |
-| `/realisations` | `components/realisations/project-index.tsx` | Header band → completed `tile_grid` with `tab_switch` at two Domaines (or the approved fallback) → closing CTA (#158) |
-| `/realisations/[slug]` | `components/realisations/project-fiche.tsx` | Breadcrumb → header band + meta `specs` → cleared cover → Contexte / Solution / Résultats as `text_with_media` → `gallery` → related fiches → closing CTA (#158) |
+| `/realisations` | `components/realisations/project-index.tsx` | Header band → « Chantiers en cours » band above the completed grid when an ongoing record is published (#162) → completed `tile_grid` with `tab_switch` at two completed Domaines (or the approved fallback) → closing CTA (#158) |
+| `/realisations/[slug]` | `components/realisations/project-fiche.tsx` | Breadcrumb → header band + meta `specs` → cleared cover → Contexte / Solution / Résultats as `text_with_media` → `gallery` → completed-only related fiches → closing CTA (#158). An `en-cours` fiche adds `Statut` → « En cours » and omits the Résultats body (#162) |
 | `/mentions-legales`, `/politique-de-confidentialite` | `components/site/legal-document.tsx` | Header band + numbered 62 ch prose; focusable table region; no tiles |
 | not-found | `components/site/not-found-content.tsx` | Header band + `RowList` of published rubriques; no illustration |
 
-**Homepage order is content-driven (#156):** with zero published completed Réalisation (state A) hero → client logos when present → intro → domaines rows → one ink proof band (repères as specs + engagements as an info-card group) → « Références sur demande » fallback → contact CTA. From the first published completed Réalisation (state B) hero → client logos → réalisations tile grid → intro → domaines rows → proof band → contact CTA. The logo band is the only conditional addition; the fixed band count is the same in both orders. Both orders are asserted from the served page in `tests/http/homepage.test.ts` (state A: `p1`; state B: `p1-portfolio`).
+**Homepage order is content-driven (#156/#162):** with zero published completed Réalisation (state A) hero → client logos when present → intro → domaines rows → one ink proof band (repères as specs + engagements as an info-card group) → « Références sur demande » fallback → « Chantiers en cours » band when an ongoing record is published → contact CTA. From the first published completed Réalisation (state B) hero → client logos → réalisations tile grid → « Chantiers en cours » band when any → intro → domaines rows → proof band → contact CTA. The logo band and the Chantiers en cours band are the only conditional additions; the fixed band count is the same in both orders. The band shows ongoing records newest first, at most two, and an ongoing record alone never flips state A to the projects-first order. Both orders and the band are asserted from the served page in `tests/http/homepage.test.ts` (state A: `p1`; state B: `p1-portfolio`; ongoing states: `p1-chantiers-en-cours`, `p1-chantiers-mixte`).
 
 **Domaine d'activité detail (#156/#159):** the related Réalisations band is content-computed, not a new content-block kind: the route reads the published domain and filters the seam's published case studies by `domains` (`selectRelatedCaseStudies`), at most three in seam order. A Domaine with no matching published completed Réalisation omits the band entirely — never an empty grid. The same scenario switch is asserted from the served page in `tests/http/domaines.test.ts`: `p1` has no published Réalisation (band absent), `p1-portfolio` has one per P1 Domaine (band present).
 
@@ -85,20 +85,34 @@ Governed by [the strategy](../content/realisations-strategy.md) re-baselined und
 - **1+ published:** typographic cards and fiches; the card carries domaine, maître d'ouvrage (Mode permitting) and year.
 - **Images** appear only when the media right is cleared; the tile is a text card until then.
 - **Filter tabs** appear at two Domaines with published Réalisations, never before.
-- **Index (#158):** one renderer, in the code-owned order header band → completed
+- **Index (#158/#162):** one renderer, in the code-owned order header band →
+  « Chantiers en cours » band only when an ongoing record is published → completed
   `tile_grid` (3-up ≥1024, 2-up ≥640, 1-up below, hairline gaps, whole-tile link
   named by the title) → closing CTA. The `tab_switch` is real `?domaine=` links
   with `aria-current`, an ink underline, 44 px targets and a full-width stacked
-  list below 640 px; it exists only at two Domaines with published
-  Réalisations. With zero published records the approved
-  « Références sur demande. » fallback replaces the grid; no empty grid or
-  placeholder tile.
-- **Fiche (#158):** breadcrumb → header band → meta `specs` (maître d'ouvrage,
-  lieu, année, domaines) → cleared cover → the three body sections as
-  `text_with_media` → `gallery` (2-up ≥768, 1-up below, captions and credits,
-  no lightbox; omitted when empty) → related published fiches → closing CTA. An
+  list below 640 px; it exists only at two Domaines with published completed
+  Réalisations and filters the completed grid only. With zero published
+  completed records the approved « Références sur demande. » fallback replaces
+  the grid; no empty grid or placeholder tile. The ongoing band shows every
+  ongoing record, newest first, unfiltered by `?domaine=`.
+- **Fiche (#158/#162):** breadcrumb → header band → meta `specs` (maître
+  d'ouvrage, lieu, année — `Année de démarrage` for ongoing — statut when
+  ongoing, domaines) → cleared cover → the body sections as `text_with_media`
+  → `gallery` (2-up ≥768, 1-up below, captions and credits, no lightbox;
+  omitted when empty) → related published completed fiches → closing CTA. An
   image renders only through the media-rights seam; an uncleared cover never
-  reaches the server HTML.
+  reaches the server HTML. An `en-cours` fiche shows « En cours » as a word
+  (`Statut` → « En cours ») and never renders the Résultats body, even when the
+  record carries result text; no percentage, progress bar, unverified date,
+  unauthorised client name, result or testimonial is shown. No new route:
+  `/realisations/en-cours` stays 404.
+- **Chantier en cours (#156/#162):** an `en-cours` record is not a Réalisation.
+  It requires its engagement evidence (bon de commande, ordre de service or
+  contrat — never a PV de réception); optional `expectedCompletion` is a year
+  only, refused without that evidence or on a `livre` record, and never printed
+  publicly. The public seam record carries `status?: "completed" | "ongoing"`
+  (absent = completed); selection helpers keep it out of completed tiles,
+  related fiches, filter tabs and the state switch.
 
 ---
 
@@ -114,4 +128,4 @@ Doc updates ride with their code: §2.3 with the token PR, §2.4 with the header
 
 ## 7. Out of scope
 
-Photography commissioning and rights; content rewriting; CMS schema (frozen by #91); the English Phase 2 layer; the Payload admin; Tesla's mega-menu, palette, typeface or motion timings.
+Photography commissioning and rights; content rewriting; the English Phase 2 layer; the Payload admin; Tesla's mega-menu, palette, typeface or motion timings. The visual Trame adds no CMS schema change: `projectStatus` and `expectedCompletion` (#156/#162) are the one approved content-model change, landed as their own later change.
