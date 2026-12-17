@@ -219,24 +219,17 @@ function bandByEyebrow(
 }
 
 /**
- * The related Réalisation of each P1 domain in the `p1-portfolio` corpus —
- * the three sample projects of content/fixtures/site.ts, one per domain.
- */
-const RELATED_REALISATIONS: Readonly<Record<string, string>> = {
-  "eclairage-public": "eclairage-public-rabat-sale-2024",
-  "installations-electriques": "cfo-cfa-casablanca-2024",
-  "infrastructures-reseaux-electriques": "postes-transformation-kenitra-2023",
-}
-
-/**
  * Expected related-fiche routes for one domain in the active scenario.
- * `p1` publishes no completed Réalisation (the band must be omitted);
- * `p1-portfolio` publishes the three sample records.
+ * Derived from the scenario's own published completed set (#158/#159): the
+ * related band is capped at three and omitted without a match, so a scenario
+ * that publishes only one or two records must not inherit the three-record
+ * `p1-portfolio` fixture.
  */
 function relatedRoutesFor(slug: string): string[] {
-  if (!scenario.hasPublishedRealisations) return []
-  const project = RELATED_REALISATIONS[slug]
-  return project ? [`/realisations/${project}`] : []
+  return scenario.realisations.published
+    .filter((realisation) => realisation.domaine === slug)
+    .slice(0, 3)
+    .map((realisation) => `/realisations/${realisation.slug}`)
 }
 
 describe(`domaines d’activité — page-opening section header band (${scenario.name})`, () => {
