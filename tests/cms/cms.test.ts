@@ -737,6 +737,12 @@ describe("the seeded corpus renders on the P1 route matrix", () => {
       expect(gated.html).toContain("Page introuvable")
     }
 
+    // An unknown Domaine slug is validated against the code-owned enum before
+    // any CMS query: it answers the same 404, never a Postgres enum 500.
+    const unknownDomain = await page("/domaines-activite/domaine-inexistant")
+    expect(unknownDomain.status).toBe(404)
+    expect(unknownDomain.html).toContain("Page introuvable")
+
     // #32 builds absolute URLs from the build-time origin; in this test that is
     // the disposable server origin (production bakes https://hay2010.ma).
     const sitemap = await page("/sitemap.xml")

@@ -79,8 +79,9 @@ a database driver or `payload.config.ts`.
 | `getCaseStudy(slug)` | `CaseStudyDocument \| null` | One candidate record whatever its publication state; `null` when the source has no such record (an unknown slug is not a decision subject). Presence only, never a verdict. |
 | `getCaseStudyPublishState(slug)` | `{ published }` | State fact for one Réalisation: whether the source holds its **Published revision**. Not a verdict. |
 | `hasPublishedCaseStudy()` | `boolean` | State fact for the first-Réalisation family rule: whether a published case-study member exists (a completed Réalisation or an ongoing Chantier en cours). Not a verdict. |
-| `listPublishedDomains()` | `DomainDocument[]` | Candidate domain documents, CDC order. |
-| `getDomain(slug)` | `DomainDocument \| null` | `null` for an unknown slug; a non-public domain must not leak. Whether the document is public is the Publication decision's. |
+| `listPublishedDomains()` | `DomainDocument[]` | Candidate Domaine documents, CDC order. Like the rubrique list this is not a verdict: every public surface filters through the Publication decision. |
+| `getDomainPublishState(slug)` | `{ published, reason? }` | Whether a **Published revision** exists for the Domaine (stored main row, never the newest draft). The slug is validated against the code-owned registry before any query; the legacy `reason` is never the blocker message. |
+| `getDomain(slug)` | `DomainDocument \| null` | The Domaine document at the source's stored revision, or `null`; a document may exist while the decision is not public. Its presence is the required-page-document condition. Unknown slugs are rejected before any query. |
 | `listActualiteCandidates()` | `ActualiteCandidate[]` | Candidate Actualité documents with their state facts (`hasPublishedRevision`, `hasRequiredContent`); empty at P1 (the CMS candidate stub). Not a verdict: `getPublishedActualites()` (`lib/site/actualites.ts`) asks the Publication decision — the code-owned `actualitesLive` family gate, the Published revision and required content — so a closed family leaks no entry and no provider owns gate or reason text. |
 | `listJobOpeningCandidates()` | `JobOpeningCandidate[]` | Candidate job records with their state facts (`hasPublishedRevision`, `openingStatus`, `closingAt`), ordered `featured` first then `postedAt` descending (forms doc §4.2). No pre-filter: `getOpenJobs(asOf?)` (`lib/site/careers.ts`) asks the Publication decision for the Published-revision condition and the record conditions (opening state open, closing date absent or not past). Production passes the current date; tests pass an explicit `asOf`. Powers the inline `/carrieres` cards; no detail route exists. |
 | `getCareersChannel()` | `CareersChannel` | The F-113 channel state: `recruitmentMailboxLive` plus the CNDP reference. `lib/content/conditioned.ts` decides eligibility (`careersChannelEligibility`) and the site layer derives from it — Élément conditionné eligibility, outside the Publication decision (ADR-0008). Fails closed; never CMS-editable (#30). |
@@ -244,8 +245,13 @@ simulation cannot emit a 404 URL.
 ### Add a domain
 
 Domains are content documents, never navigation entries: add the object to
-`site.ts` and its publish state to each scenario. `listPublishedDomains()`
-and the sitemap pick it up; the `[slug]` route already exists.
+`site.ts` (and the code-owned slug registry) and its gate to each scenario.
+`getPublishedDomains()` filters the candidate documents through the one
+Publication decision — the code-owned Domaine gate, the stored **Published
+revision** and the required page document — and the index, homepage, related
+band and sitemap derive from that list; the `[slug]` route already exists. A
+scenario's Domaine gate map is test-only policy input; production never reads
+it.
 
 A domain document carries `title` (h1/metadata), `summary` (one-line row on the
 domain index) and `description` (120–160 character metadata). Its `blocks` are
@@ -439,8 +445,10 @@ simulation); neither is publication state.
 
 - exact rubrique route → its subject; a code-owned condition that closes it
   returns not public;
-- `/domaines-activite/{slug}` → domain subject (closed **and unknown** slugs
-  behave identically);
+- `/domaines-activite/{slug}` → Domaine slug subject → the rules-only
+  evaluation; the two code-gated slugs close from their code-owned condition.
+  An unknown slug is not a semantic subject: the route layer closes it to the
+  same branded 404 without asking the decision;
 - `/realisations/{slug}` → Réalisation subject; the first-published-Réalisation
   rule, the Published revision and the required page document are state
   conditions, so in production the rules-only result is state required and the

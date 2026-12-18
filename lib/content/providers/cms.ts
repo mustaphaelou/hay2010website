@@ -72,11 +72,8 @@ import { REPERES } from "@/lib/site/facts"
 import { readRuntimeConfig } from "@/lib/runtime-config"
 import {
   DOMAIN_KEYS,
-  DOMAIN_GATES,
   LEGAL_PAGE_KEYS,
   PAGE_GLOBALS,
-  domainGateOpen,
-  domainGateReason,
 } from "@/lib/payload/content-map"
 import { resolveLinkTarget } from "@/lib/payload/link-targets"
 import { richTextToParagraphs, richTextToPlainText } from "@/lib/payload/rich-text"
@@ -780,17 +777,42 @@ export function createCmsContentSource(payload: Payload): ContentSource {
     },
 
     async listPublishedDomains(): Promise<readonly DomainDocument[]> {
+      // Candidate documents only: the Publication decision filters them
+      // through the code-owned Domaine gate, the Published revision and the
+      // required page document. This read never decides and never repeats a
+      // gate reason.
       const result = await payload.find({
         collection: "domaines",
-        where: { _status: { equals: "published" } },
         depth: 0,
         limit: 0,
         pagination: false,
         sort: "createdAt",
         overrideAccess: true,
       })
-      const published = result.docs.filter((doc) => domainGateOpen(String(doc.slug)))
-      return Promise.all(published.map((doc) => mapDomain(payload, doc)))
+      return Promise.all(result.docs.map((doc) => mapDomain(payload, doc)))
+    },
+
+    async getDomainPublishState(slug: string): Promise<PublishState> {
+      // Validate the slug against the code-owned enum BEFORE querying: `slug`
+      // is a Postgres enum column, and an unknown value would make the query
+      // throw `invalid input value for enum` (500) instead of "unknown"
+      // (404). Unknown and closed slugs must be indistinguishable.
+      if (!DOMAIN_KEYS.some((domain) => domain.slug === slug)) {
+        return { published: false }
+      }
+      // State fact only: the stored main row is the **Published revision**
+      // when `_status` says so. No `draft: true` — a newer draft version never
+      // replaces it — and a failed read propagates (no false not-public).
+      const result = await payload.find({
+        collection: "domaines",
+        where: { slug: { equals: slug } },
+        depth: 0,
+        limit: 1,
+        pagination: false,
+        overrideAccess: true,
+      })
+      const doc = result.docs[0] as { _status?: string } | undefined
+      return { published: doc?._status === "published" }
     },
 
     async getDomain(slug: string): Promise<DomainDocument | null> {
@@ -799,17 +821,13 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       // `invalid input value for enum` (500) instead of returning "unknown"
       // (404). Unknown and closed slugs must be indistinguishable.
       if (!DOMAIN_KEYS.some((domain) => domain.slug === slug)) return null
-      // A code-owned gate hides the domain even when its CMS record exists and
-      // is published: publishing can never open a gate (ticket #30 acceptance).
-      if (!domainGateOpen(slug)) return null
+      // Document presence only (the source's stored main row, never the newest
+      // draft version with `draft: true`). Whether it is public is the
+      // Publication decision's answer, not this read's. A failed read
+      // propagates.
       const result = await payload.find({
         collection: "domaines",
-        where: {
-          and: [
-            { slug: { equals: slug } },
-            { _status: { equals: "published" } },
-          ],
-        },
+        where: { slug: { equals: slug } },
         depth: 0,
         limit: 1,
         pagination: false,
@@ -968,6 +986,3 @@ export async function getCmsContentSource(): Promise<ContentSource> {
 }
 
 let cmsSource: ContentSource | null = null
-
-/** Exposed for the gate-reason assertions of the admin/verification suite. */
-export { domainGateReason, DOMAIN_GATES }

@@ -2,19 +2,23 @@
  * The primary seam of ADR-0008: the pure Publication decision.
  *
  * Every case goes through the public interface with a semantic subject (a
- * rubrique key or a Réalisation slug), a policy, an optional state snapshot and
- * an explicit date. No database, no URL, no provider, no private helper. The
- * message text is read only to assert that a blocker carries the policy's
- * admin-facing wording; the stable code is the contract callers match on.
+ * rubrique key, a Domaine slug or a Réalisation slug), a policy, an optional
+ * state snapshot and an explicit date. No database, no URL, no provider, no
+ * private helper. The message text is read only to assert that a blocker
+ * carries the policy's admin-facing wording; the stable code is the contract
+ * callers match on.
  */
 import { describe, expect, it } from "vitest"
 
 import {
+  DOMAINE_BLOCKER_CODES,
   evaluatePublication,
+  PRODUCTION_DOMAINE_PUBLICATION_POLICY,
   PRODUCTION_REALISATION_PUBLICATION_POLICY,
   PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
   REALISATION_BLOCKER_CODES,
   realisationSubject,
+  scenarioDomainePublicationPolicy,
   scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
   type PublicationBlocker,
@@ -24,6 +28,7 @@ import {
   type RealisationSubject,
   type RubriqueSubject,
 } from "../lib/content/publication-decision"
+import { DOMAINE_KEYS } from "../lib/site/domaine-registry"
 import { RUBRIQUE_REGISTRY } from "../lib/site/rubrique-registry"
 import type { RubriqueKey } from "../lib/content/types"
 
@@ -560,6 +565,242 @@ describe("publication decision — réalisations and the first-published detail 
         subject: real(ONE),
         policy: PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
         state: R_PUBLIC,
+        asOf: AS_OF,
+      })
+    ).toThrow()
+  })
+})
+
+/**
+ * The Domaine d'activité family (#167) has its own semantic subject: a
+ * canonical Domaine slug, never a URL. The same evaluator, blocker ordering
+ * and state snapshot shape apply.
+ */
+const OPEN_DOMAIN_SLUGS = [
+  "eclairage-public",
+  "installations-electriques",
+  "infrastructures-reseaux-electriques",
+] as const
+
+const CODE_GATED_DOMAIN_SLUGS = [
+  "energies-renouvelables",
+  "fourniture-equipements",
+] as const
+
+function domaineSubject(slug: string) {
+  return { family: "domaine" as const, slug }
+}
+
+function decideDomaine(
+  slug: string,
+  state?: PublicationStateSnapshot,
+  policy: PublicationPolicy = PRODUCTION_DOMAINE_PUBLICATION_POLICY
+): PublicationDecision {
+  return evaluatePublication({
+    subject: domaineSubject(slug),
+    policy,
+    ...(state ? { state } : {}),
+    asOf: AS_OF,
+  })
+}
+
+describe("publication decision — domaines d’activité", () => {
+  it("is public for every allowed Domaine with a Published revision and its page document", () => {
+    for (const slug of OPEN_DOMAIN_SLUGS) {
+      expect(decideDomaine(slug, WITH_REVISION), slug).toEqual({ status: "public" })
+    }
+  })
+
+  it("keeps the code-owned Domaine gate: the two closed domains stay closed with their admin-facing reason", () => {
+    const expectedReasons: Readonly<Record<string, string>> = {
+      "energies-renouvelables":
+        "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3). Barrière code-owned : le palier solaire ne s’ouvre pas depuis l’admin.",
+      "fourniture-equipements":
+        "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5). Barrière code-owned : ne s’ouvre pas depuis l’admin.",
+    }
+
+    for (const slug of CODE_GATED_DOMAIN_SLUGS) {
+      const decision = decideDomaine(slug, WITH_REVISION)
+      expect(decision.status, slug).toBe("not-public")
+      expect(codes(decision), slug).toEqual([DOMAINE_BLOCKER_CODES.gateClosed])
+      expect(blockers(decision)[0]?.source, slug).toBe("code")
+      expect(blockers(decision)[0]?.message, slug).toBe(expectedReasons[slug])
+    }
+  })
+
+  it("names every unmet Domaine blocker in the stable order code gate → Published revision → required page document", () => {
+    for (const slug of CODE_GATED_DOMAIN_SLUGS) {
+      const decision = decideDomaine(slug, WITHOUT_BOTH)
+      expect(codes(decision), slug).toEqual([
+        DOMAINE_BLOCKER_CODES.gateClosed,
+        DOMAINE_BLOCKER_CODES.publishedRevisionMissing,
+        DOMAINE_BLOCKER_CODES.pageDocumentMissing,
+      ])
+      expect(
+        blockers(decision).map((blocker) => [blocker.code, blocker.source]),
+        slug
+      ).toEqual([
+        [DOMAINE_BLOCKER_CODES.gateClosed, "code"],
+        [DOMAINE_BLOCKER_CODES.publishedRevisionMissing, "state"],
+        [DOMAINE_BLOCKER_CODES.pageDocumentMissing, "state"],
+      ])
+    }
+
+    for (const slug of OPEN_DOMAIN_SLUGS) {
+      expect(codes(decideDomaine(slug, WITHOUT_BOTH)), slug).toEqual([
+        DOMAINE_BLOCKER_CODES.publishedRevisionMissing,
+        DOMAINE_BLOCKER_CODES.pageDocumentMissing,
+      ])
+      expect(codes(decideDomaine(slug, WITHOUT_REVISION)), slug).toEqual([
+        DOMAINE_BLOCKER_CODES.publishedRevisionMissing,
+      ])
+      expect(codes(decideDomaine(slug, WITHOUT_DOCUMENT)), slug).toEqual([
+        DOMAINE_BLOCKER_CODES.pageDocumentMissing,
+      ])
+    }
+  })
+
+  it("returns state required — never public or not public — when rules alone cannot decide", () => {
+    for (const slug of OPEN_DOMAIN_SLUGS) {
+      expect(decideDomaine(slug), slug).toEqual({ status: "state-required" })
+    }
+  })
+
+  it("returns not public from rules alone when the code-owned Domaine gate closes the slug", () => {
+    for (const slug of CODE_GATED_DOMAIN_SLUGS) {
+      const decision = decideDomaine(slug)
+      expect(decision.status, slug).toBe("not-public")
+      expect(codes(decision), slug).toEqual([DOMAINE_BLOCKER_CODES.gateClosed])
+    }
+  })
+
+  it("carries the admin-facing message for every blocker and a stable unique Domaine code", () => {
+    for (const slug of [...OPEN_DOMAIN_SLUGS, ...CODE_GATED_DOMAIN_SLUGS]) {
+      const decision = decideDomaine(slug, WITHOUT_BOTH)
+      expect(decision.status, slug).toBe("not-public")
+      const seen = new Set<string>()
+      for (const blocker of blockers(decision)) {
+        expect(blocker.code, slug).toMatch(/^domaine\.[a-z][a-z-]+$/)
+        expect(blocker.code).not.toMatch(/URL|https?:\/\//)
+        expect(seen.has(blocker.code), `${slug} repeats ${blocker.code}`).toBe(false)
+        seen.add(blocker.code)
+        expect(blocker.message.trim().length, `${slug} ${blocker.code}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it("names a Domaine by its semantic slug, never by a URL, and an unknown slug is not a subject", () => {
+    expect(DOMAINE_KEYS.map((domain) => domain.slug).sort()).toEqual(
+      [...OPEN_DOMAIN_SLUGS, ...CODE_GATED_DOMAIN_SLUGS].sort()
+    )
+    for (const slug of DOMAINE_KEYS.map((domain) => domain.slug)) {
+      expect(slug, "the subject is a slug, not a route").not.toContain("/")
+    }
+
+    expect(() =>
+      evaluatePublication({
+        subject: domaineSubject("/domaines-activite/eclairage-public"),
+        policy: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+        state: WITH_REVISION,
+        asOf: AS_OF,
+      })
+    ).toThrow()
+    expect(() =>
+      evaluatePublication({
+        subject: domaineSubject("domaine-inexistant"),
+        policy: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+        state: WITH_REVISION,
+        asOf: AS_OF,
+      })
+    ).toThrow()
+  })
+
+  it("lets the fixture adapter pass a scenario policy that opens a later phase — production cannot", () => {
+    // p2/p3 simulate a later phase: the scenario uses its gate map as policy and
+    // opens all five Domaine slugs, including the two code-gated ones.
+    const scenarioPolicy = scenarioDomainePublicationPolicy({
+      "eclairage-public": { open: true },
+      "installations-electriques": { open: true },
+      "infrastructures-reseaux-electriques": { open: true },
+      "energies-renouvelables": { open: true },
+      "fourniture-equipements": { open: true },
+    })
+
+    for (const slug of [...OPEN_DOMAIN_SLUGS, ...CODE_GATED_DOMAIN_SLUGS]) {
+      expect(decideDomaine(slug, WITH_REVISION, scenarioPolicy), slug).toEqual({
+        status: "public",
+      })
+      expect(decideDomaine(slug, undefined, scenarioPolicy), slug).toEqual({
+        status: "state-required",
+      })
+    }
+
+    // The scenario opens the gated domains for the fixture; the production
+    // policy remains the fixed default and still closes them.
+    expect(codes(decideDomaine("energies-renouvelables", WITH_REVISION))).toEqual([
+      DOMAINE_BLOCKER_CODES.gateClosed,
+    ])
+
+    // A scenario can also close an otherwise allowed Domaine with its own
+    // test-only reason; that rule lives in the scenario policy, never in state.
+    const closedScenarioPolicy = scenarioDomainePublicationPolicy({
+      "eclairage-public": {
+        open: false,
+        message: "Scénario de test : domaine fermé.",
+      },
+      "installations-electriques": { open: true },
+      "infrastructures-reseaux-electriques": { open: true },
+      "energies-renouvelables": { open: true },
+      "fourniture-equipements": { open: true },
+    })
+    const closed = decideDomaine("eclairage-public", WITH_REVISION, closedScenarioPolicy)
+    expect(codes(closed)).toEqual([DOMAINE_BLOCKER_CODES.scenarioClosed])
+    expect(blockers(closed)[0]?.source).toBe("code")
+    expect(blockers(closed)[0]?.message).toBe("Scénario de test : domaine fermé.")
+    expect(codes(decideDomaine("eclairage-public", undefined, closedScenarioPolicy))).toEqual([
+      DOMAINE_BLOCKER_CODES.scenarioClosed,
+    ])
+
+    // The scenario policy keeps the shared state conditions: a missing
+    // revision or document still closes a scenario-open Domaine.
+    expect(
+      codes(decideDomaine("energies-renouvelables", WITHOUT_DOCUMENT, scenarioPolicy))
+    ).toEqual([DOMAINE_BLOCKER_CODES.pageDocumentMissing])
+    expect(
+      codes(decideDomaine("energies-renouvelables", WITHOUT_REVISION, scenarioPolicy))
+    ).toEqual([DOMAINE_BLOCKER_CODES.publishedRevisionMissing])
+  })
+
+  it("ignores an explicit date for the Domaine family (no time-based rule yet)", () => {
+    const early = evaluatePublication({
+      subject: domaineSubject("eclairage-public"),
+      policy: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+      state: WITH_REVISION,
+      asOf: new Date("2020-01-01T00:00:00.000Z"),
+    })
+    const late = evaluatePublication({
+      subject: domaineSubject("eclairage-public"),
+      policy: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+      state: WITH_REVISION,
+      asOf: new Date("2030-01-01T00:00:00.000Z"),
+    })
+    expect(early).toEqual(late)
+  })
+
+  it("guards the policy family in both directions", () => {
+    expect(() =>
+      evaluatePublication({
+        subject: domaineSubject("eclairage-public"),
+        policy: PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+        state: WITH_REVISION,
+        asOf: AS_OF,
+      })
+    ).toThrow()
+    expect(() =>
+      evaluatePublication({
+        subject: subject("a-propos"),
+        policy: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+        state: WITH_REVISION,
         asOf: AS_OF,
       })
     ).toThrow()

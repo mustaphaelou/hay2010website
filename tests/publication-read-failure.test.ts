@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+  PRODUCTION_DOMAINE_PUBLICATION_POLICY,
   PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
   PRODUCTION_REALISATION_PUBLICATION_POLICY,
   PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
@@ -37,7 +38,14 @@ const state: {
   published: boolean
   failJobs: boolean
   failActualites: boolean
-} = { fail: true, published: true, failJobs: true, failActualites: true }
+  domainPublished: boolean
+} = {
+  fail: true,
+  published: true,
+  failJobs: true,
+  failActualites: true,
+  domainPublished: true,
+}
 
 const adapter = {
   async getPublishState() {
@@ -97,19 +105,36 @@ const adapter = {
     if (state.fail) throw failure
     return state.published
   },
+  async getDomainPublishState() {
+    if (state.fail) throw failure
+    return { published: state.domainPublished }
+  },
+  async getDomain(slug: string) {
+    return {
+      slug,
+      title: "Éclairage public",
+      summary: "Description factice du domaine pour le test de lecture en échec.",
+      description: "Description factice du domaine pour le test de lecture en échec.",
+      blocks: [],
+    }
+  },
 }
 
 vi.mock("@/lib/content", () => ({
   getContentSource: async () => adapter,
   getRubriquePublicationPolicy: () => PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
   getRealisationPublicationPolicy: () => PRODUCTION_REALISATION_PUBLICATION_POLICY,
+  getDomainePublicationPolicy: () => PRODUCTION_DOMAINE_PUBLICATION_POLICY,
   getOffreEmploiPublicationPolicy: () =>
     PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
   getActualitePublicationPolicy: () => PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
 }))
 
 import { getPublishedRubriquePage } from "../lib/site/rubrique-page"
-import { requirePublishedCaseStudy } from "../lib/site/gates"
+import {
+  requirePublishedCaseStudy,
+  requirePublishedDomain,
+} from "../lib/site/gates"
 import { getOpenJobs } from "../lib/site/careers"
 import { getPublishedActualites } from "../lib/site/actualites"
 import { onRequestError } from "../instrumentation"
@@ -182,6 +207,60 @@ describe("publication state read failure", () => {
 
     // A real not-public decision is the Next 404 interrupt; it is a different
     // outcome from the propagated read failure above.
+    expect(caught).toBeDefined()
+    expect(String((caught as { digest?: string }).digest ?? caught)).toContain(
+      "NEXT_HTTP_ERROR_FALLBACK;404"
+    )
+  })
+
+  it("propagates a Domaine state read failure (Next answers 500), never a false 404", async () => {
+    state.fail = true
+    state.domainPublished = true
+    const written = captureStderr()
+
+    let caught: unknown
+    try {
+      await requirePublishedDomain("eclairage-public")
+    } catch (error) {
+      caught = error
+    }
+
+    // The Domaine adapter's error comes out unchanged: not null/false, not a
+    // not-public decision, and not the notFound() interrupt that Next maps to
+    // a 404. The page render therefore answers 5xx.
+    expect(caught).toBe(failure)
+    expect((caught as { digest?: string }).digest ?? "").not.toContain(
+      "NEXT_HTTP_ERROR_FALLBACK"
+    )
+
+    onRequestError(failure, {} as never, {
+      routePath: "/domaines-activite/eclairage-public",
+    } as never)
+
+    expect(written, "one handled server failure writes exactly one line").toHaveLength(1)
+    const line = written[0]
+    expect(line.endsWith("\n")).toBe(true)
+    expect(JSON.parse(line)).toEqual({
+      route: "/domaines-activite/eclairage-public",
+      status: 500,
+      errorClass: "StateReadFailure",
+    })
+    for (const sensitive of [SECRET, EMAIL, TOKEN, "state read failed", "at "]) {
+      expect(line, `the log must not contain ${sensitive}`).not.toContain(sensitive)
+    }
+  })
+
+  it("still answers the Domaine 404 interrupt when the state read succeeds and says not public", async () => {
+    state.fail = false
+    state.domainPublished = false
+
+    let caught: unknown
+    try {
+      await requirePublishedDomain("eclairage-public")
+    } catch (error) {
+      caught = error
+    }
+
     expect(caught).toBeDefined()
     expect(String((caught as { digest?: string }).digest ?? caught)).toContain(
       "NEXT_HTTP_ERROR_FALLBACK;404"

@@ -8,6 +8,7 @@
  */
 import {
   PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+  PRODUCTION_DOMAINE_PUBLICATION_POLICY,
   PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
   PRODUCTION_REALISATION_PUBLICATION_POLICY,
   PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
@@ -16,6 +17,7 @@ import {
 import {
   getFixtureActualitePublicationPolicy,
   getFixtureContentSource,
+  getFixtureDomainePublicationPolicy,
   getFixtureOffreEmploiPublicationPolicy,
   getFixtureRealisationPublicationPolicy,
   getFixtureRubriquePublicationPolicy,
@@ -64,6 +66,21 @@ export function getRealisationPublicationPolicy(): PublicationPolicy {
   return getContentProviderName() === "fixture"
     ? getFixtureRealisationPublicationPolicy()
     : PRODUCTION_REALISATION_PUBLICATION_POLICY
+}
+
+/**
+ * The active Domaine d'activité Publication policy.
+ *
+ * Same rule as the rubrique policy: production gets the fixed declaration
+ * (including the code-owned Domaine gate); only the fixture adapter supplies
+ * the test-only scenario policy that can simulate a later phase. Resolves
+ * from the provider name alone — no CMS client, no publication state — so the
+ * database-free proxy can ask it on every request.
+ */
+export function getDomainePublicationPolicy(): PublicationPolicy {
+  return getContentProviderName() === "fixture"
+    ? getFixtureDomainePublicationPolicy()
+    : PRODUCTION_DOMAINE_PUBLICATION_POLICY
 }
 
 /**

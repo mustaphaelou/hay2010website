@@ -2,11 +2,12 @@
  * URL → semantic subject mapping for the Publication decision (route layer
  * only), and the rules-only gate the database-free proxy asks.
  *
- * For a rubrique or a Réalisation this module never reads publication state:
- * it maps the pathname to a semantic subject (a registry key or a fiche slug,
- * never a URL), gets the active policy — the fixed production policy, or the
- * fixture adapter's test-only scenario policy — and asks the pure decision
- * rules-only.
+ * For a rubrique, a Domaine or a Réalisation this module never reads
+ * publication state: it maps the pathname to the semantic subject (a registry
+ * key or a slug, never a URL), gets the active policy — the fixed production
+ * policy, or the fixture adapter's test-only scenario policy — and asks the
+ * pure decision rules-only. An unknown Domaine slug is not a subject: the
+ * route layer closes it to the same branded 404 without asking the decision.
  *
  * - `closed`   the rules alone prove the subject not public → the proxy serves
  *              the branded 404 document;
@@ -15,27 +16,24 @@
  *              the same module with the state snapshot;
  * - `unknown`  not a known subject → the router's own 404 (or a guarded page).
  *
- * Domaines d'activité keep their pre-migration branch here (#167), and the
- * job/actualité family is still #169. Rubriques, Pages utilitaires and
- * Réalisations go through the one decision.
+ * Rubriques and Pages utilitaires (#166), Domaines d'activité (#167) and
+ * Réalisations (#168) go through the one decision.
  *
  * No `next/navigation` import: the proxy bundle stays minimal.
  */
 import {
-  getContentProviderName,
+  getDomainePublicationPolicy,
   getRealisationPublicationPolicy,
   getRubriquePublicationPolicy,
 } from "@/lib/content"
 import {
+  domaineSubject,
   evaluatePublication,
   realisationSubject,
   rubriqueSubject,
 } from "@/lib/content/publication-decision"
-import {
-  DOMAIN_KEYS,
-  domainGateOpen,
-} from "@/lib/payload/content-map"
-import { getPublishedDomain, DOMAINES_ROUTE } from "@/lib/site/domaines"
+import { DOMAINES_ROUTE } from "@/lib/site/domaines"
+import { isDomaineSlug } from "@/lib/site/domaine-registry"
 import { REALISATIONS_ROUTE } from "@/lib/site/projects"
 import { normalisePathname } from "@/lib/site/paths"
 import { RUBRIQUES } from "@/lib/site/rubriques"
@@ -68,7 +66,8 @@ function isChildOf(pathname: string, route: string): boolean {
  * - exact rubrique route → its semantic subject → the Publication decision
  *   with the active policy and NO state: `not-public` is a code-owned closure
  *   (`closed`), everything else is deferred to the render guard;
- * - `/domaines-activite/{slug}` → pre-migration domain branch (#167);
+ * - `/domaines-activite/{slug}` → Domaine slug subject → the same rules-only
+ *   evaluation (unknown slugs are not a subject and close to the same 404);
  * - `/realisations/{slug}` → Réalisation subject → the Publication decision
  *   with the active policy and NO state: a scenario-policy closure (fixture)
  *   is `closed`, the production policy answers `state-required` and defers
@@ -89,6 +88,19 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
     return decision.status === "not-public" ? "closed" : "deferred"
   }
 
+  // Domaines d'activité: URL → semantic Domaine slug → rules-only evaluation.
+  if (isDomainChild(path)) {
+    const slug = domainSlugFromPath(path)
+    // The five slugs are a code-owned enum. An unknown slug is not a
+    // semantic subject and never reaches the decision or a content read.
+    if (!isDomaineSlug(slug)) return "closed"
+    const decision = evaluatePublication({
+      subject: domaineSubject(slug),
+      policy: getDomainePublicationPolicy(),
+    })
+    return decision.status === "not-public" ? "closed" : "deferred"
+  }
+
   // Réalisations: URL → semantic slug subject, then the rules-only decision.
   // The state-aware fiche guard asks the same module with the state snapshot.
   if (isChildOf(path, REALISATIONS_ROUTE)) {
@@ -104,29 +116,6 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
       policy: getRealisationPublicationPolicy(),
     })
     return decision.status === "not-public" ? "closed" : "deferred"
-  }
-
-  /**
-   * Pre-migration CMS branches for the other families: the code-owned gates
-   * still resolve without a query (they are literals in
-   * `lib/payload/content-map.ts`), while the CMS publish state is deferred to
-   * the render guard. This branch is replaced by #167.
-   */
-  if (getContentProviderName() === "cms") {
-    if (isDomainChild(path)) {
-      const slug = domainSlugFromPath(path)
-      // Unknown or code-gated domain slugs are closed at the code level
-      // (the five slugs are a code-owned enum, content-map.ts).
-      const known = DOMAIN_KEYS.some((domain) => domain.slug === slug)
-      return known && domainGateOpen(slug) ? "deferred" : "closed"
-    }
-
-    return "unknown"
-  }
-
-  if (isDomainChild(path)) {
-    const domain = await getPublishedDomain(domainSlugFromPath(path))
-    return domain ? "deferred" : "closed"
   }
 
   return "unknown"

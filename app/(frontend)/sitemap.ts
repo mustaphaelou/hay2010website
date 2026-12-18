@@ -24,10 +24,11 @@ export const dynamic = "force-dynamic"
  * public — the code-owned gate, the Published revision and the required page
  * document all met. A missing required page document means the rubrique is
  * not public, so no empty link enters the sitemap (`getPublishedRubriques`
- * already filters through that one decision). The Réalisation fiche set comes
- * from the same decision through `getPublishedCaseStudies()` (Published
- * revision, required page document, first-published family rule); the domain
- * read below keeps its pre-migration path until #167.
+ * already filters through that one decision). A Domaine enters only when the
+ * same decision returns it public with its required page document
+ * (`getPublishedDomains`); the Réalisation fiche set comes from the same
+ * decision through `getPublishedCaseStudies()` (Published revision, required
+ * page document, first-published family rule).
  *
  * Rule 2 is why the launch corpus ships skeletons for the P1 route pages: each
  * page ticket adds its document and the URL appears here on its own. A gated or
@@ -60,8 +61,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // render keeps the error (5xx) — only the sitemap degrades (ADR-0008).
   }
 
-  for (const domain of await getPublishedDomains()) {
-    entries.push({ url: absoluteUrl(getDomainPath(domain.slug)) })
+  try {
+    for (const domain of await getPublishedDomains()) {
+      entries.push({ url: absoluteUrl(getDomainPath(domain.slug)) })
+    }
+  } catch {
+    // Same deliberate sitemap choice as for rubriques: a failed Domaine state
+    // read omits the unavailable Domaine entries instead of turning the
+    // sitemap into a 500. The page render keeps the error (5xx) — only the
+    // sitemap degrades (ADR-0008).
   }
 
   try {
