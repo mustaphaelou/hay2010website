@@ -2,21 +2,29 @@
  * Domaine d'activité helpers — the domain children of `/domaines-activite`.
  *
  * Domains are content documents, not navigation entries (the flat row has no
- * dropdowns). Their five canonical slugs and CDC titles live in the content
- * source (`content/fixtures/site.ts` today, the CMS from #30), while the
- * route pattern is code-owned here.
- *
- * `listPublishedDomains` / `getDomain` already apply the gate inside the
- * content source: a closed domain is absent from listings and returns `null`,
- * so the domain index and the `[slug]` route cannot leak a gated page.
+ * dropdowns). Their five canonical slugs and CDC labels live in the pure
+ * Domaine registry; the content source supplies state facts and documents
+ * only, never a verdict. Every public surface goes through the one Publication
+ * decision (`lib/content/publication-decision.ts`, ADR-0008): the code-owned
+ * Domaine gate, the stored Published revision and the required page document.
+ * No surface here applies a second gate.
  */
-import { getContentSource } from "@/lib/content"
+import { cache } from "react"
+
+import { getContentSource, getDomainePublicationPolicy } from "@/lib/content"
+import {
+  domaineSubject,
+  evaluatePublication,
+  type PublicationDecision,
+  type PublicationStateSnapshot,
+} from "@/lib/content/publication-decision"
 import type {
   CaseStudyDocument,
   DomainDocument,
   DomainSlug,
 } from "@/lib/content/types"
 import { resolvePageSeo, type PageSeo } from "@/lib/seo"
+import { isDomaineSlug } from "@/lib/site/domaine-registry"
 import { isOngoingCaseStudy } from "@/lib/site/projects"
 
 /** Route prefix of the domain child pages (code-owned). */
@@ -27,20 +35,96 @@ export function getDomainPath(slug: DomainSlug): string {
   return `${DOMAINES_ROUTE}/${slug}`
 }
 
-/** Published domains, in the content source's CDC order. */
-export async function getPublishedDomains(): Promise<
-  readonly DomainDocument[]
-> {
-  const source = await getContentSource()
-  return source.listPublishedDomains()
+/**
+ * What the state-aware Domaine consumers receive: the Publication decision and
+ * the document the snapshot's presence fact came from.
+ */
+export interface DomainePublicationView {
+  readonly decision: PublicationDecision
+  readonly domain: DomainDocument | null
 }
 
-/** A published domain by slug, or `null` when the gate is closed/unknown. */
+/**
+ * The state-aware Publication decision for one Domaine.
+ *
+ * The content source supplies the state facts (`getDomainPublishState`: a
+ * Published revision exists; `getDomain`: the required page document exists)
+ * and the document. The active policy is the production declaration — with its
+ * code-owned Domaine gate — or the fixture adapter's test-only scenario policy.
+ * The pure module evaluates both; this function never builds a verdict. A
+ * state read error propagates. A slug outside the code-owned registry is not a
+ * semantic subject and is rejected before any read (`getPublishedDomain`
+ * answers `null` for it without calling this view).
+ *
+ * Cached for one React render pass only: the guard, metadata, the index list
+ * and the related band share one read per slug.
+ */
+export const getDomainePublicationView = cache(
+  async function getDomainePublicationView(
+    slug: DomainSlug
+  ): Promise<DomainePublicationView> {
+    if (!isDomaineSlug(slug)) {
+      throw new Error(`Unknown domaine slug "${slug}" is not a decision subject.`)
+    }
+    const source = await getContentSource()
+    const [publishState, domain] = await Promise.all([
+      source.getDomainPublishState(slug),
+      source.getDomain(slug),
+    ])
+    const state: PublicationStateSnapshot = {
+      hasPublishedRevision: publishState.published,
+      hasRequiredPageDocument: domain !== null,
+    }
+    return {
+      decision: evaluatePublication({
+        subject: domaineSubject(slug),
+        policy: getDomainePublicationPolicy(),
+        state,
+      }),
+      domain,
+    }
+  }
+)
+
+/** The state-aware Publication decision for one Domaine (no document payload). */
+export async function getDomaineDecision(
+  slug: DomainSlug
+): Promise<PublicationDecision> {
+  return (await getDomainePublicationView(slug)).decision
+}
+
+/**
+ * Domains the Publication decision returns public (code-owned gate, the
+ * Published revision and the required page document all met), in the source's
+ * CDC order. This is the one public list the index, homepage band, Réalisation
+ * tabs/tags and sitemap derive from.
+ */
+export const getPublishedDomains = cache(
+  async function getPublishedDomains(): Promise<readonly DomainDocument[]> {
+    const source = await getContentSource()
+    const candidates = await source.listPublishedDomains()
+    const views = await Promise.all(
+      candidates.map((candidate) => getDomainePublicationView(candidate.slug))
+    )
+    return views.flatMap((view) =>
+      view.decision.status === "public" && view.domain !== null ? [view.domain] : []
+    )
+  }
+)
+
+/**
+ * A published domain by slug, or `null` when the decision is not public.
+ *
+ * The code-owned slug validation runs BEFORE any content-source read: an
+ * unknown slug is not a decision subject (and must never become a Postgres
+ * enum query in CMS mode). A failed state read is not null: it propagates.
+ */
 export async function getPublishedDomain(
   slug: DomainSlug
 ): Promise<DomainDocument | null> {
-  const source = await getContentSource()
-  return source.getDomain(slug)
+  if (!isDomaineSlug(slug)) return null
+  const view = await getDomainePublicationView(slug)
+  return view.decision.status === "public" ? view.domain : null
 }
 
 /** Resolve a published domain document's metadata (no extra seam read). */
@@ -83,14 +167,18 @@ export function selectRelatedCaseStudies(
 }
 
 /**
- * Published completed Réalisations of one Domaine, at most three, in seam
- * order. Reads the content seam only — the route and sitemap gates stay the
- * page selector's (`getPublishedDomain`) and the seam's published list.
+ * Published completed Réalisations of one public Domaine, at most three, in
+ * seam order. The same Publication decision decides whether the Domaine is
+ * public; a non-public or unknown Domaine selects nothing, so the related band
+ * can never render from a hidden Domaine.
  */
 export async function getRelatedCaseStudies(
   slug: DomainSlug,
   limit: number = RELATED_REALISATIONS_LIMIT
 ): Promise<readonly CaseStudyDocument[]> {
+  if (!isDomaineSlug(slug)) return []
+  const view = await getDomainePublicationView(slug)
+  if (view.decision.status !== "public") return []
   const source = await getContentSource()
   const projects = await source.listPublishedCaseStudies()
   return selectRelatedCaseStudies(projects, slug, limit)

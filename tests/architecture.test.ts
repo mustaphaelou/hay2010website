@@ -349,15 +349,15 @@ describe("content seam architecture", () => {
 })
 
 /**
- * Publication decision boundary (#166, ADR-0008).
+ * Publication decision boundary (#166–#167, ADR-0008).
  *
  * The decision module is pure: no Next.js, Payload, React, content seam or
  * content adapter import, and no I/O. Its only imports are the type contract
- * and the code-owned registry (identity/structure). Only the fixture adapter
+ * and the code-owned registries (identity/structure). Only the fixture adapter
  * supplies the test-only scenario policy; production consumers get the fixed
  * production policy from the seam and cannot pass a policy of their own.
  */
-describe("publication decision boundary (#166)", () => {
+describe("publication decision boundary (#166–#167)", () => {
   const DECISION = path.join("lib", "content", "publication-decision.ts")
 
   it("keeps the decision module pure: no framework, seam, adapter or I/O import", () => {
@@ -365,7 +365,9 @@ describe("publication decision boundary (#166)", () => {
     const imports = [...source.matchAll(/\bfrom\s+["']([^"']+)["']/g)]
       .map((match) => match[1])
       .sort()
-    expect(imports).toEqual(["./types", "../site/rubrique-registry"].sort())
+    expect(imports).toEqual(
+      ["./types", "../site/rubrique-registry", "../site/domaine-registry"].sort()
+    )
     expect(source, "the decision must not touch the clock or the environment").not.toMatch(
       /\b(?:Date\.now|new Date|process\.|fetch\(|readFile|writeFile)/
     )
@@ -378,7 +380,7 @@ describe("publication decision boundary (#166)", () => {
     const users = allSourceFiles()
       .filter((file) => file !== DECISION)
       .filter((file) =>
-        /\bscenario(?:Rubrique|Actualite|OffreEmploi)PublicationPolicy\b|\bgetFixture(?:Rubrique|Actualite|OffreEmploi)PublicationPolicy\b/.test(
+        /\b(?:scenario|getFixture)(?:Rubrique|Domaine|Actualite|OffreEmploi)PublicationPolicy\b/.test(
           readFileSync(path.join(ROOT, file), "utf8")
         )
       )

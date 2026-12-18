@@ -23,6 +23,8 @@
  * from the admin because it is not part of the Payload schema at all.
  */
 import type { RubriqueKey, Tier } from "../content/types"
+import { DOMAINE_GATE_REASONS } from "../content/publication-decision"
+import { DOMAINE_KEYS } from "../site/domaine-registry"
 import { RUBRIQUE_REGISTRY } from "../site/rubrique-registry"
 
 /** Payload global slug that stores one page trame (content model §5.1). */
@@ -74,50 +76,31 @@ export function domainPath(slug: string): string {
   return `/domaines-activite/${slug}`
 }
 
-/** The five domain records the schema accepts (code-owned, developer-only slug). */
-export const DOMAIN_KEYS: ReadonlyArray<{ slug: string; label: string }> = [
-  { slug: "eclairage-public", label: "Éclairage public" },
-  { slug: "installations-electriques", label: "Installations électriques" },
-  {
-    slug: "infrastructures-reseaux-electriques",
-    label: "Infrastructures et réseaux électriques",
-  },
-  // Gated at launch — see DOMAIN_GATES below; the records exist so the owner
-  // can prepare them, but the adapter never serves them while the gate is shut.
-  { slug: "energies-renouvelables", label: "Énergies renouvelables et solaire" },
-  { slug: "fourniture-equipements", label: "Fourniture d’équipements et de matériel" },
-]
+/**
+ * The five domain records the schema accepts (code-owned, developer-only
+ * slug). Identity and structure live in the pure Domaine registry; this is a
+ * re-export so the schema and the admin keep their historical import.
+ */
+export { DOMAINE_KEYS as DOMAIN_KEYS }
 
 /**
  * Code-owned domain gate. A record may exist and even be published in the CMS;
- * the content adapter hides it anyway (spec: "gates are enforced by the schema
- * and the adapter, not by memory"; content model §6 `solaireLive`, IA).
+ * the Publication decision keeps it not public anyway (spec: "gates are
+ * enforced by the schema and the adapter, not by memory"; content model §6
+ * `solaireLive`, IA). Since #167 the policy and its admin-facing reasons live
+ * in the pure publication-decision module; this Record is the temporary
+ * admin-panel compatibility view derived from that one declaration (#170
+ * retires it with the dashboard migration). No public path reads it for a
+ * verdict.
  */
 export const DOMAIN_GATES: Readonly<
   Record<string, { readonly open: boolean; readonly reason: string }>
-> = {
-  "energies-renouvelables": {
-    open: false,
-    reason:
-      "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3). Barrière code-owned : le palier solaire ne s’ouvre pas depuis l’admin.",
-  },
-  "fourniture-equipements": {
-    open: false,
-    reason:
-      "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5). Barrière code-owned : ne s’ouvre pas depuis l’admin.",
-  },
-}
-
-/** Is a domain allowed to be public, whatever its CMS publish state? */
-export function domainGateOpen(slug: string): boolean {
-  return DOMAIN_GATES[slug]?.open ?? true
-}
-
-/** The code-owned reason a domain is gated, or `null` when it is open. */
-export function domainGateReason(slug: string): string | null {
-  const gate = DOMAIN_GATES[slug]
-  return gate && !gate.open ? gate.reason : null
-}
+> = Object.fromEntries(
+  Object.entries(DOMAINE_GATE_REASONS).map(([slug, reason]) => [
+    slug,
+    { open: false, reason } as const,
+  ])
+)
 
 /**
  * Gated rubriques — the tier gate is code-owned (content model §3/§6): P2 and
