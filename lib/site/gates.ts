@@ -10,8 +10,9 @@
  *    snapshot read through the content seam. A rubrique page obtains its
  *    `{ page, seo }` through `getPublishedRubriquePage()`
  *    (`lib/site/rubrique-page.ts`), which runs that full decision; the legal
- *    pages call this guard as their first line. Stage-dependent families keep
- *    their existing guards until their own migration tickets (#167–#169).
+ *    pages call this guard as their first line. `requirePublishedDomain()`
+ *    asks the same decision for a Domaine slug (#167); the Réalisation family
+ *    keeps its existing guard until its own migration ticket (#168).
  *
  * If a closed route ever reaches rendering (proxy bypassed, a future
  * transport), the guard interrupts with `notFound()` instead of rendering
@@ -42,7 +43,11 @@ export async function requirePublishedRubrique(key: RubriqueEntry["key"]): Promi
   return getRubrique(key)
 }
 
-/** Render-side gate (and document lookup) for a domain page. */
+/**
+ * Render-side gate (and document lookup) for a domain page: `getPublishedDomain`
+ * asks the one Publication decision with the Domaine state snapshot, validates
+ * the code-owned slug before any read and propagates read failures.
+ */
 export async function requirePublishedDomain(slug: string): Promise<DomainDocument> {
   const domain = await getPublishedDomain(slug)
   if (!domain) notFound()

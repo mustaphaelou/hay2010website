@@ -22,7 +22,8 @@
  * fixture scenario can simulate a later phase without weakening a production
  * gate: no production caller passes a policy to the seam.
  */
-import type { RubriqueKey, Tier } from "./types"
+import type { DomainSlug, RubriqueKey, Tier } from "./types"
+import { DOMAINE_KEYS, type DomaineEntry } from "../site/domaine-registry"
 import { RUBRIQUE_REGISTRY, type RubriqueEntry } from "../site/rubrique-registry"
 
 /**
@@ -43,8 +44,14 @@ export interface RubriqueSubject {
   readonly key: RubriqueKey
 }
 
+/** A Domaine d'activité named by its semantic slug, never by a URL. */
+export interface DomaineSubject {
+  readonly family: "domaine"
+  readonly slug: DomainSlug
+}
+
 /** The semantic identity handed to the decision. Never a URL or query string. */
-export type PublicationSubject = RubriqueSubject
+export type PublicationSubject = RubriqueSubject | DomaineSubject
 
 /**
  * The publication state a content adapter observed for one subject.
@@ -128,11 +135,38 @@ const RUBRIQUE_BY_KEY: ReadonlyMap<RubriqueKey, RubriqueEntry> = new Map(
   RUBRIQUE_REGISTRY.map((entry) => [entry.key, entry] as const)
 )
 
+const DOMAINE_BY_SLUG: ReadonlyMap<string, DomaineEntry> = new Map(
+  DOMAINE_KEYS.map((entry) => [entry.slug, entry] as const)
+)
+
 /** The registry entry of a semantic subject; an unknown key is a caller error. */
 function rubriqueEntry(key: RubriqueKey): RubriqueEntry {
   const entry = RUBRIQUE_BY_KEY.get(key)
   if (!entry) throw new Error(`Unknown rubrique key "${String(key)}" in publication decision.`)
   return entry
+}
+
+/** The registry entry of a Domaine slug; an unknown slug is a caller error. */
+function domaineEntry(slug: DomainSlug): DomaineEntry {
+  const entry = DOMAINE_BY_SLUG.get(slug)
+  if (!entry) throw new Error(`Unknown domaine slug "${String(slug)}" in publication decision.`)
+  return entry
+}
+
+/** Narrow a shared evaluator subject to the rubrique family. */
+function rubriqueKeyOf(subject: PublicationSubject): RubriqueKey {
+  if (subject.family !== "rubrique") {
+    throw new Error("A rubrique condition received a non-rubrique subject.")
+  }
+  return subject.key
+}
+
+/** Narrow a shared evaluator subject to the Domaine family. */
+function domaineSlugOf(subject: PublicationSubject): DomainSlug {
+  if (subject.family !== "domaine") {
+    throw new Error("A domaine condition received a non-domaine subject.")
+  }
+  return subject.slug
 }
 
 /**
@@ -148,6 +182,11 @@ export const CODE_OWNED_UTILITY_KEYS: readonly RubriqueKey[] = [
 /** Build the semantic subject of a rubrique key — the only shape the decision accepts. */
 export function rubriqueSubject(key: RubriqueKey): RubriqueSubject {
   return { family: "rubrique", key }
+}
+
+/** Build the semantic subject of a Domaine slug — never a URL. */
+export function domaineSubject(slug: DomainSlug): DomaineSubject {
+  return { family: "domaine", slug }
 }
 
 /** True when the rubrique is one of the code-owned legal utility pages. */
@@ -180,11 +219,11 @@ const TIER_CLOSED_FALLBACK =
   "Palier fermé (barrière code-owned) : l’admin ne peut pas ouvrir cette page."
 
 function tierClosedMessage(subject: PublicationSubject): string {
-  return TIER_CLOSED_MESSAGES[subject.key] ?? TIER_CLOSED_FALLBACK
+  return TIER_CLOSED_MESSAGES[rubriqueKeyOf(subject)] ?? TIER_CLOSED_FALLBACK
 }
 
 function revisionMissingMessage(subject: PublicationSubject): string {
-  const label = rubriqueEntry(subject.key).adminLabel
+  const label = rubriqueEntry(rubriqueKeyOf(subject)).adminLabel
   return (
     `Page non publiée dans le CMS (${label}). Publiez-la depuis sa fiche pour la ` +
     "rendre visible ; la dépublication la retire sans la supprimer."
@@ -192,7 +231,7 @@ function revisionMissingMessage(subject: PublicationSubject): string {
 }
 
 function pageDocumentMissingMessage(subject: PublicationSubject): string {
-  const label = rubriqueEntry(subject.key).adminLabel
+  const label = rubriqueEntry(rubriqueKeyOf(subject)).adminLabel
   return `Le document de page requis pour « ${label} » est absent : cette page ne peut pas être publique.`
 }
 
@@ -200,7 +239,8 @@ const TIER_CONDITION: PublicationCondition = {
   code: RUBRIQUE_BLOCKER_CODES.tierClosed,
   kind: "code",
   message: tierClosedMessage,
-  isMet: (subject) => rubriqueEntry(subject.key).tier === ("P1" satisfies Tier),
+  isMet: (subject) =>
+    rubriqueEntry(rubriqueKeyOf(subject)).tier === ("P1" satisfies Tier),
 }
 
 const PUBLISHED_REVISION_CONDITION: PublicationCondition = {
@@ -209,7 +249,7 @@ const PUBLISHED_REVISION_CONDITION: PublicationCondition = {
   message: revisionMissingMessage,
   // The utility rule: legal pages are code-owned and have no CMS revision to
   // publish. Carrières and the CMS-backed rubriques need a Published revision.
-  applies: (subject) => !isCodeOwnedUtility(subject.key),
+  applies: (subject) => !isCodeOwnedUtility(rubriqueKeyOf(subject)),
   isMet: (_subject, state) => state?.hasPublishedRevision === true,
 }
 
@@ -251,9 +291,10 @@ function scenarioClosedMessage(
   subject: PublicationSubject,
   gates: Readonly<Partial<Record<RubriqueKey, ScenarioRubriqueGate>>>
 ): string {
-  const message = gates[subject.key]?.message?.trim()
+  const key = rubriqueKeyOf(subject)
+  const message = gates[key]?.message?.trim()
   if (message) return message
-  return `La politique du scénario de test ferme la rubrique « ${rubriqueEntry(subject.key).adminLabel} ».`
+  return `La politique du scénario de test ferme la rubrique « ${rubriqueEntry(key).adminLabel} ».`
 }
 
 /**
@@ -276,9 +317,138 @@ export function scenarioRubriquePublicationPolicy(
         code: RUBRIQUE_BLOCKER_CODES.scenarioClosed,
         kind: "code",
         message: (subject) => scenarioClosedMessage(subject, gates),
-        isMet: (subject) => gates[subject.key]?.open === true,
+        isMet: (subject) => gates[rubriqueKeyOf(subject)]?.open === true,
       },
       ...RUBRIQUE_STATE_CONDITIONS,
+    ],
+  }
+}
+
+/* ------------------------------------------------------------------------- *
+ * Domaine d'activité policy (#167)
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Stable blocker codes for the Domaine family. They are the contract; the
+ * admin-facing wording may change without changing a code.
+ */
+export const DOMAINE_BLOCKER_CODES = {
+  gateClosed: "domaine.gate-closed",
+  scenarioClosed: "domaine.scenario-closed",
+  publishedRevisionMissing: "domaine.published-revision-missing",
+  pageDocumentMissing: "domaine.page-document-missing",
+} as const
+
+/**
+ * The code-owned Domaine gate: the two domains whose real scope, catalogue or
+ * authorisations are not confirmed stay closed whatever the CMS publishes.
+ * The value is the admin-facing reason; it is never rendered publicly.
+ * `lib/payload/content-map.ts` derives the temporary admin `DOMAIN_GATES`
+ * compatibility view from this one declaration (retired by #170).
+ */
+export const DOMAINE_GATE_REASONS: Readonly<Record<string, string>> = {
+  "energies-renouvelables":
+    "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3). Barrière code-owned : le palier solaire ne s’ouvre pas depuis l’admin.",
+  "fourniture-equipements":
+    "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5). Barrière code-owned : ne s’ouvre pas depuis l’admin.",
+}
+
+const DOMAINE_GATE_FALLBACK =
+  "Domaine fermé (barrière code-owned) : l’admin ne peut pas ouvrir cette page."
+
+function domaineGateClosedMessage(subject: PublicationSubject): string {
+  return DOMAINE_GATE_REASONS[domaineSlugOf(subject)] ?? DOMAINE_GATE_FALLBACK
+}
+
+function domaineRevisionMissingMessage(subject: PublicationSubject): string {
+  const label = domaineEntry(domaineSlugOf(subject)).label
+  return (
+    `Domaine non publié dans le CMS (${label}). Publiez-le depuis sa fiche pour le ` +
+    "rendre visible ; la dépublication le retire sans le supprimer."
+  )
+}
+
+function domaineDocumentMissingMessage(subject: PublicationSubject): string {
+  const label = domaineEntry(domaineSlugOf(subject)).label
+  return `Le document de page requis pour le domaine « ${label} » est absent : cette page ne peut pas être publique.`
+}
+
+const DOMAINE_GATE_CONDITION: PublicationCondition = {
+  code: DOMAINE_BLOCKER_CODES.gateClosed,
+  kind: "code",
+  message: domaineGateClosedMessage,
+  isMet: (subject) => DOMAINE_GATE_REASONS[domaineSlugOf(subject)] === undefined,
+}
+
+const DOMAINE_PUBLISHED_REVISION_CONDITION: PublicationCondition = {
+  code: DOMAINE_BLOCKER_CODES.publishedRevisionMissing,
+  kind: "revision",
+  message: domaineRevisionMissingMessage,
+  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+}
+
+const DOMAINE_PAGE_DOCUMENT_CONDITION: PublicationCondition = {
+  code: DOMAINE_BLOCKER_CODES.pageDocumentMissing,
+  kind: "document",
+  message: domaineDocumentMissingMessage,
+  isMet: (_subject, state) => state?.hasRequiredPageDocument === true,
+}
+
+/** State-owned Domaine conditions: the stored Published revision, then the page document. */
+const DOMAINE_STATE_CONDITIONS: readonly PublicationCondition[] = [
+  DOMAINE_PUBLISHED_REVISION_CONDITION,
+  DOMAINE_PAGE_DOCUMENT_CONDITION,
+]
+
+/**
+ * The production Domaine policy — the fixed default. The code-owned gate is
+ * evaluated first, then the Published revision and the required page document.
+ * No production consumer can pass another policy.
+ */
+export const PRODUCTION_DOMAINE_PUBLICATION_POLICY: PublicationPolicy = {
+  family: "domaine",
+  conditions: [DOMAINE_GATE_CONDITION, ...DOMAINE_STATE_CONDITIONS],
+}
+
+/** A scenario's gate for one Domaine: may the test corpus show it at all? */
+export interface ScenarioDomaineGate {
+  readonly open: boolean
+  /** Test-only admin wording; defaults to a generic phrase when omitted. */
+  readonly message?: string
+}
+
+function scenarioDomaineClosedMessage(
+  subject: PublicationSubject,
+  gates: Readonly<Partial<Record<DomainSlug, ScenarioDomaineGate>>>
+): string {
+  const slug = domaineSlugOf(subject)
+  const message = gates[slug]?.message?.trim()
+  if (message) return message
+  return `La politique du scénario de test ferme le domaine « ${domaineEntry(slug).label} ».`
+}
+
+/**
+ * Test-only Domaine scenario policy, supplied by the fixture adapter and
+ * nobody else. A scenario's gate map is policy input: it can simulate a later
+ * phase (all five Domaine slugs open, including the two code-gated ones) or
+ * close a scenario domain. The shared state conditions stay unchanged, so a
+ * scenario-open Domaine still needs its Published revision and page document
+ * from the state snapshot. No production consumer can build or pass this
+ * policy.
+ */
+export function scenarioDomainePublicationPolicy(
+  gates: Readonly<Partial<Record<DomainSlug, ScenarioDomaineGate>>>
+): PublicationPolicy {
+  return {
+    family: "domaine",
+    conditions: [
+      {
+        code: DOMAINE_BLOCKER_CODES.scenarioClosed,
+        kind: "code",
+        message: (subject) => scenarioDomaineClosedMessage(subject, gates),
+        isMet: (subject) => gates[domaineSlugOf(subject)]?.open === true,
+      },
+      ...DOMAINE_STATE_CONDITIONS,
     ],
   }
 }
@@ -311,6 +481,7 @@ export function evaluatePublication(input: PublicationInput): PublicationDecisio
   // An unknown key is not a decision: the route layer only maps registry keys
   // to a subject. Failing loudly keeps an invalid caller from being "closed".
   if (subject.family === "rubrique") rubriqueEntry(subject.key)
+  if (subject.family === "domaine") domaineEntry(subject.slug)
 
   const ordered = policy.conditions
     .map((condition, index) => ({ condition, index }))

@@ -17,9 +17,11 @@ import { resolveCaseStudyCovers } from "@/lib/site/projects"
  *
  * The route already existed as a gate-guarded stub from #21; this ticket adds
  * the CDC trame from content. `requirePublishedDomain` is the render guard and
- * resolves the document *through the seam*: a closed gate and an unknown slug
- * both return `null`, so the route cannot leak a gated page. The proxy layer
- * rewrites both to the branded 404 document before rendering
+ * asks the one Publication decision (code-owned Domaine gate, Published
+ * revision, required page document) through its state snapshot: a closed gate
+ * and an unknown slug both answer not public, so the route cannot leak a
+ * gated page. The proxy layer rewrites both to the branded 404 document before
+ * rendering
  * (docs/build/content-seam.md §5).
  *
  * Published domain pages are rendered per request from the runtime content
@@ -30,8 +32,11 @@ import { resolveCaseStudyCovers } from "@/lib/site/projects"
  */
 /**
  * Unique title, description and canonical URL per domain page (#32).
- * The domain document owns the phrase and the decided description; a document
- * without a description falls back to the generated metadata default.
+ * The metadata input is the same Publication decision as the guard
+ * (`getPublishedDomain`, via the shared render-pass view): only a public
+ * Domaine yields a document. The domain document owns the phrase and the
+ * decided description; a document without a description falls back to the
+ * generated metadata default.
  */
 export async function generateMetadata({
   params,

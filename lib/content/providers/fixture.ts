@@ -33,11 +33,14 @@ import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import {
+  scenarioDomainePublicationPolicy,
   scenarioRubriquePublicationPolicy,
   type PublicationPolicy,
+  type ScenarioDomaineGate,
   type ScenarioRubriqueGate,
 } from "@/lib/content/publication-decision"
 import { readRuntimeConfig } from "@/lib/runtime-config"
+import { DOMAINE_KEYS } from "@/lib/site/domaine-registry"
 import { RUBRIQUE_REGISTRY } from "@/lib/site/rubrique-registry"
 import type {
   FixtureCorpus,
@@ -95,6 +98,10 @@ const SITE: FixtureCorpus = siteFixture
 
 const RUBRIQUE_KEY_SET: ReadonlySet<RubriqueKey> = new Set(
   RUBRIQUE_REGISTRY.map((entry) => entry.key)
+)
+
+const DOMAINE_KEY_SET: ReadonlySet<string> = new Set(
+  DOMAINE_KEYS.map((entry) => entry.slug)
 )
 
 /** Resolved once per server process; scenarios never change at request time. */
@@ -250,15 +257,24 @@ const fixtureSource: ContentSource = {
   },
 
   async listPublishedDomains(): Promise<readonly DomainDocument[]> {
-    const domains = getScenario().domains
+    // Candidate documents only. The scenario gate map is policy input to the
+    // Publication decision, never a filter here: every public surface asks
+    // that decision (lib/site/domaines.ts).
     return SITE.domains
-      .filter((domain) => domains[domain.slug]?.published === true)
       .map((domain) => toDomainDocument(domain.slug))
       .filter((domain): domain is DomainDocument => domain !== null)
   },
 
+  async getDomainPublishState(slug: string): Promise<PublishState> {
+    // State fact only: the fixture corpus is the published revision (there is
+    // no draft revision history). The scenario's gate map is a test-only
+    // policy rule below, not this state fact.
+    return { published: DOMAINE_KEY_SET.has(slug) }
+  },
+
   async getDomain(slug: string): Promise<DomainDocument | null> {
-    if (getScenario().domains[slug]?.published !== true) return null
+    // Document presence only; whether the Domaine is public is the
+    // Publication decision's answer.
     return toDomainDocument(slug)
   },
 
@@ -345,4 +361,24 @@ export function getFixtureRubriquePublicationPolicy(): PublicationPolicy {
       : { open: false, message: state?.reason }
   }
   return scenarioRubriquePublicationPolicy(gates)
+}
+
+/**
+ * The fixture's test-only Domaine scenario policy, built from the active
+ * scenario's gate map. Only this adapter supplies it (ADR-0008): a scenario
+ * can open all five Domaine slugs (p2/p3 simulate a later phase, including the
+ * two code-gated ones) or close a scenario domain with its own reason, without
+ * weakening the production code-owned gate. The shared state conditions still
+ * apply: the fixture corpus is the Published revision and supplies the
+ * required page document.
+ */
+export function getFixtureDomainePublicationPolicy(): PublicationPolicy {
+  const scenario = getScenario()
+  const gates: Partial<Record<string, ScenarioDomaineGate>> = {}
+  for (const [slug, state] of Object.entries(scenario.domains)) {
+    gates[slug] = state?.published === true
+      ? { open: true }
+      : { open: false, message: state?.reason }
+  }
+  return scenarioDomainePublicationPolicy(gates)
 }

@@ -7,11 +7,13 @@
  * the build gate needs no database.
  */
 import {
+  PRODUCTION_DOMAINE_PUBLICATION_POLICY,
   PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
   type PublicationPolicy,
 } from "@/lib/content/publication-decision"
 import {
   getFixtureContentSource,
+  getFixtureDomainePublicationPolicy,
   getFixtureRubriquePublicationPolicy,
 } from "@/lib/content/providers/fixture"
 import type { ContentSource } from "@/lib/content/types"
@@ -44,6 +46,21 @@ export function getRubriquePublicationPolicy(): PublicationPolicy {
   return getContentProviderName() === "fixture"
     ? getFixtureRubriquePublicationPolicy()
     : PRODUCTION_RUBRIQUE_PUBLICATION_POLICY
+}
+
+/**
+ * The active Domaine d'activité Publication policy.
+ *
+ * Same rule as the rubrique policy: production gets the fixed declaration
+ * (including the code-owned Domaine gate); only the fixture adapter supplies
+ * the test-only scenario policy that can simulate a later phase. Resolves
+ * from the provider name alone — no CMS client, no publication state — so the
+ * database-free proxy can ask it on every request.
+ */
+export function getDomainePublicationPolicy(): PublicationPolicy {
+  return getContentProviderName() === "fixture"
+    ? getFixtureDomainePublicationPolicy()
+    : PRODUCTION_DOMAINE_PUBLICATION_POLICY
 }
 
 let sourcePromise: Promise<ContentSource> | null = null

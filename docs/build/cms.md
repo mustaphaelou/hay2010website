@@ -681,9 +681,11 @@ the state-aware guard", never as a 200.
 and runs the rules-only evaluation with the fixed production policy; it never
 reads CMS publication state:
 
-- P2/P3 rubrique routes, the two code-gated Domaine slugs and unknown domain
-  slugs → a code-owned condition closes them, so the rules-only result is not
-  public → rewritten to the branded `/_not-found` document (404);
+- P2/P3 rubrique routes and the two code-gated Domaine slugs → a code-owned
+  condition closes them, so the rules-only result is not public → rewritten to
+  the branded `/_not-found` document (404). An unknown domain slug is not a
+  semantic subject: the route layer closes it to the same branded 404 without
+  asking the decision or querying the database;
 - P1 rubrique routes and known open domain slugs → state required unless a
   code-owned condition closes them; passed to the state-aware render guard;
 - `/realisations/{slug}` → Réalisation subject; the first-published-Réalisation

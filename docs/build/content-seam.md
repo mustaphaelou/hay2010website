@@ -75,8 +75,9 @@ a database driver or `payload.config.ts`.
 | `getPublishState(key)` | `{ published, reason? }` | Whether a **Published revision** exists for the rubrique. The legacy `reason` is internal and never the blocker message: the policy owns the message. |
 | `listPublishedRubriques()` | `RubriqueKey[]` | Candidate rubrique keys; every public surface filters through the Publication decision rather than treating this list as the verdict. Order is the provider's; the registry imposes CDC order. |
 | `getPage(key)` | `PageDocument \| null` | A document may exist **while the decision is not public** (content complete, page hidden). Its presence is the required-page-document condition. |
-| `listPublishedDomains()` | `DomainDocument[]` | Candidate domain documents, CDC order. |
-| `getDomain(slug)` | `DomainDocument \| null` | `null` for an unknown slug; a non-public domain must not leak. Whether the document is public is the Publication decision's. |
+| `listPublishedDomains()` | `DomainDocument[]` | Candidate Domaine documents, CDC order. Like the rubrique list this is not a verdict: every public surface filters through the Publication decision. |
+| `getDomainPublishState(slug)` | `{ published, reason? }` | Whether a **Published revision** exists for the Domaine (stored main row, never the newest draft). The slug is validated against the code-owned registry before any query; the legacy `reason` is never the blocker message. |
+| `getDomain(slug)` | `DomainDocument \| null` | The Domaine document at the source's stored revision, or `null`; a document may exist while the decision is not public. Its presence is the required-page-document condition. Unknown slugs are rejected before any query. |
 | `getActualites()` | `ActualiteDocument[]` | Candidate Actualité documents; empty at P1. |
 | `getOpenJobs()` | `JobOpening[]` | Job records and their state facts (`openingStatus`, `closingAt`). The Publication decision applies the Published-revision and record conditions (open, closing date absent/future); the list is ordered `featured` first then `postedAt` descending (forms doc §4.2). Powers the inline `/carrieres` cards; no detail route exists. |
 | `getCareersChannel()` | `CareersChannel` | The F-113 channel state: `recruitmentMailboxLive` plus the CNDP reference. `lib/content/conditioned.ts` decides eligibility (`careersChannelEligibility`) and the site layer derives from it — Élément conditionné eligibility, outside the Publication decision (ADR-0008). Fails closed; never CMS-editable (#30). |
@@ -230,8 +231,13 @@ simulation cannot emit a 404 URL.
 ### Add a domain
 
 Domains are content documents, never navigation entries: add the object to
-`site.ts` and its publish state to each scenario. `listPublishedDomains()`
-and the sitemap pick it up; the `[slug]` route already exists.
+`site.ts` (and the code-owned slug registry) and its gate to each scenario.
+`getPublishedDomains()` filters the candidate documents through the one
+Publication decision — the code-owned Domaine gate, the stored **Published
+revision** and the required page document — and the index, homepage, related
+band and sitemap derive from that list; the `[slug]` route already exists. A
+scenario's Domaine gate map is test-only policy input; production never reads
+it.
 
 A domain document carries `title` (h1/metadata), `summary` (one-line row on the
 domain index) and `description` (120–160 character metadata). Its `blocks` are
@@ -421,8 +427,10 @@ simulation); neither is publication state.
 
 - exact rubrique route → its subject; a code-owned condition that closes it
   returns not public;
-- `/domaines-activite/{slug}` → domain subject (closed **and unknown** slugs
-  behave identically);
+- `/domaines-activite/{slug}` → Domaine slug subject → the rules-only
+  evaluation; the two code-gated slugs close from their code-owned condition.
+  An unknown slug is not a semantic subject: the route layer closes it to the
+  same branded 404 without asking the decision;
 - `/realisations/{slug}` → Réalisation subject; the first-published-Réalisation
   rule and the Published revision are state conditions, so the rules-only
   result is state required and the state-aware guard answers 404 while no

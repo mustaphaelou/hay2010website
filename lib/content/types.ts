@@ -14,13 +14,17 @@
  * - for a rubrique, `getPublishState` only answers whether a **Published
  *   revision** exists and `getPage` supplies the document — a document may
  *   exist while the decision is not public;
+ * - for a Domaine, `getDomainPublishState` is the Published-revision fact and
+ *   `getDomain` supplies the document at the source's stored revision; a
+ *   document may exist while the decision is not public;
  * - the candidate listings are not verdicts: every public surface filters
- *   through the Publication decision (`lib/site/rubriques.ts`) so navigation,
- *   footer, sitemap and internal links cannot disagree;
- * - the other families' legacy listings still exclude closed entries until
- *   their own migration tickets (#167–#169);
- * - `getDomain` returns `null` for a closed or unknown slug, so a domain route
- *   can `notFound()` without re-implementing the gate;
+ *   through the Publication decision (`lib/site/rubriques.ts`,
+ *   `lib/site/domaines.ts`) so navigation, footer, sitemap and internal links
+ *   cannot disagree;
+ * - the Réalisation, Actualité and offre d'emploi listings keep their legacy
+ *   paths until their own migration tickets (#168–#169);
+ * - an unknown Domaine slug is validated against the code-owned registry
+ *   before any content-source read and is never a decision subject;
  * - media is only returned when its rights are cleared.
  */
 
@@ -275,7 +279,7 @@ export interface PageDocument {
   readonly blocks: readonly ContentBlock[]
 }
 
-/** A published domaine d'activité document (route `/domaines-activite/{slug}`). */
+/** A domaine d'activité document (route `/domaines-activite/{slug}`). */
 export interface DomainDocument {
   readonly slug: DomainSlug
   /** Full CDC title, e.g. « Éclairage public ». */
@@ -441,9 +445,24 @@ export interface ContentSource {
    * for the required-page-document condition.
    */
   getPage(key: RubriqueKey): Promise<PageDocument | null>
-  /** Domains whose gate is open. */
+  /**
+   * Candidate Domaine documents in the source's CDC order. This is not a
+   * verdict: every public surface filters through the Publication decision
+   * (`lib/site/domaines.ts`). The source supplies documents, not gate reasons.
+   */
   listPublishedDomains(): Promise<readonly DomainDocument[]>
-  /** A published domain by slug; `null` when closed or unknown. */
+  /**
+   * State fact for a Domaine: does the source hold a **Published revision**?
+   * It is not a verdict — ask the Publication decision with the other facts.
+   * An unknown slug is validated before any CMS query.
+   */
+  getDomainPublishState(slug: DomainSlug): Promise<PublishState>
+  /**
+   * Domaine document by slug at the source's stored revision; `null` when it
+   * has none. Presence is the required-page-document state fact — a document
+   * may exist while the decision is not public. An unknown slug is validated
+   * before any CMS query.
+   */
   getDomain(slug: DomainSlug): Promise<DomainDocument | null>
   /** Published actualités (empty at P1). */
   getActualites(): Promise<readonly ActualiteDocument[]>
