@@ -712,6 +712,14 @@ reads CMS publication state:
   CMS publication state (the former content-seam lookup is gone);
 - any other pathname → not a known route (router 404 or state-aware guard).
 
+The CMS provider still has no project read (#168 keeps the documented
+project-import limitation): `listCaseStudies()` returns `[]`, `getCaseStudy()`
+returns `null`, and `getCaseStudyPublishState()` / `hasPublishedCaseStudy()`
+report no Published revision and no published family member. The guarded
+Réalisation decision therefore stays 404 in CMS mode; the fixture scenarios
+prove the detail family opening at its first published member. No fabricated
+project read is introduced by the publication-decision migration.
+
 The render guard asks the same module with the state snapshot (the **Published
 revision** for the gate and for the content read, the required page document,
 record conditions and the explicit current date). A public decision reads the
@@ -792,6 +800,14 @@ Réalisations, Contact, Carrières, both legal pages) and 7 gated (the two gated
 domains, the two P2 rubriques, Actualités, the named-case-study route and an
 unknown route) — plus the sitemap (11 URLs). The fixture and CMS documents are
 normalised and compared field by field.
+
+One route is the accepted state-required exception (#168, ADR-0008):
+`/realisations/projet-non-publie` is closed by the production policy only
+through its state conditions, so the database-free proxy defers it and the
+state-aware render guard answers 404 with Next's client-hydrated not-found
+shell. The fixture scenario policy closes the same path from rules and serves
+the branded proxy 404. Parity therefore compares the status (404 in both) for
+that route and the full document for every other route.
 
 ### `tests/cms/` assertions (HTTP unless noted)
 

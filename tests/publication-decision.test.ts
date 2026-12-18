@@ -1,11 +1,12 @@
 /**
  * The primary seam of ADR-0008: the pure Publication decision.
  *
- * Every case goes through the public interface with a semantic rubrique
- * subject, a policy, an optional state snapshot and an explicit date. No
- * database, no URL, no provider, no private helper. The message text is read
- * only to assert that a blocker carries the policy's admin-facing wording; the
- * stable code is the contract callers match on.
+ * Every case goes through the public interface with a semantic subject (a
+ * rubrique key, a Domaine slug or a Réalisation slug), a policy, an optional
+ * state snapshot and an explicit date. No database, no URL, no provider, no
+ * private helper. The message text is read only to assert that a blocker
+ * carries the policy's admin-facing wording; the stable code is the contract
+ * callers match on.
  */
 import { describe, expect, it } from "vitest"
 
@@ -13,13 +14,18 @@ import {
   DOMAINE_BLOCKER_CODES,
   evaluatePublication,
   PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+  PRODUCTION_REALISATION_PUBLICATION_POLICY,
   PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+  REALISATION_BLOCKER_CODES,
+  realisationSubject,
   scenarioDomainePublicationPolicy,
+  scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
   type PublicationBlocker,
   type PublicationDecision,
   type PublicationPolicy,
   type PublicationStateSnapshot,
+  type RealisationSubject,
   type RubriqueSubject,
 } from "../lib/content/publication-decision"
 import { DOMAINE_KEYS } from "../lib/site/domaine-registry"
@@ -296,6 +302,274 @@ describe("publication decision — rubriques and pages utilitaires", () => {
   })
 })
 
+/** The four state facts of a Réalisation; a real adapter supplies all of them. */
+const R_PUBLIC: PublicationStateSnapshot = {
+  hasPublishedRevision: true,
+  hasRequiredPageDocument: true,
+  hasPublishedFamilyMember: true,
+}
+
+const R_NO_FAMILY: PublicationStateSnapshot = {
+  ...R_PUBLIC,
+  hasPublishedFamilyMember: false,
+}
+
+const R_NO_REVISION: PublicationStateSnapshot = {
+  ...R_PUBLIC,
+  hasPublishedRevision: false,
+}
+
+const R_NO_DOCUMENT: PublicationStateSnapshot = {
+  ...R_PUBLIC,
+  hasRequiredPageDocument: false,
+}
+
+const R_WITHOUT_BOTH_RECORD_FACTS: PublicationStateSnapshot = {
+  hasPublishedRevision: false,
+  hasRequiredPageDocument: false,
+  hasPublishedFamilyMember: true,
+}
+
+const R_ALL_MISSING: PublicationStateSnapshot = {
+  hasPublishedRevision: false,
+  hasRequiredPageDocument: false,
+  hasPublishedFamilyMember: false,
+}
+
+const real = (slug: string): RealisationSubject => realisationSubject(slug)
+
+function decideRealisation(
+  slug: string,
+  state?: PublicationStateSnapshot,
+  policy: PublicationPolicy = PRODUCTION_REALISATION_PUBLICATION_POLICY
+): PublicationDecision {
+  return evaluatePublication({
+    subject: real(slug),
+    policy,
+    ...(state ? { state } : {}),
+    asOf: AS_OF,
+  })
+}
+
+describe("publication decision — réalisations and the first-published detail family", () => {
+  const ONE = "eclairage-public-rabat-sale-2024"
+  const TWO = "postes-transformation-kenitra-2023"
+  const ONGOING = "renovation-eclairage-public-rabat-en-cours"
+
+  it("keeps every fiche not public while the family has no published member", () => {
+    for (const slug of [ONE, TWO, ONGOING]) {
+      const decision = decideRealisation(slug, R_NO_FAMILY)
+      expect(decision.status, slug).toBe("not-public")
+      expect(codes(decision), slug).toEqual(["realisation.family-closed"])
+      expect(blockers(decision)[0]?.source, slug).toBe("state")
+    }
+  })
+
+  it("opens the detail family at exactly the FIRST published Réalisation — one member is enough", () => {
+    // No count or three-project threshold exists: the family fact is a boolean
+    // "a published member exists". One published member is public.
+    expect(decideRealisation(ONE, R_PUBLIC)).toEqual({ status: "public" })
+    expect(decideRealisation(ONE, { ...R_PUBLIC, hasPublishedFamilyMember: true })).toEqual(
+      { status: "public" }
+    )
+    // The same rule applies to an ongoing Chantier en cours: it is a published
+    // case-study member and opens the fiche family on its own.
+    expect(decideRealisation(ONGOING, R_PUBLIC)).toEqual({ status: "public" })
+    // The family rule never demands a second published member.
+    expect(
+      decideRealisation(TWO, R_PUBLIC)
+    ).toEqual({ status: "public" })
+    // And the family rule never opens a record whose own revision is missing.
+    expect(codes(decideRealisation(TWO, R_NO_REVISION))).toEqual([
+      "realisation.published-revision-missing",
+    ])
+  })
+
+  it("keeps a same-family unpublished or draft record not public even though the family is open", () => {
+    const decision = decideRealisation(TWO, R_NO_REVISION)
+    expect(decision.status).toBe("not-public")
+    expect(codes(decision)).toEqual(["realisation.published-revision-missing"])
+    expect(blockers(decision)[0]?.source).toBe("state")
+    expect(blockers(decision)[0]?.message).toContain("publiée")
+  })
+
+  it("names the missing Published revision and the missing required page document separately", () => {
+    expect(codes(decideRealisation(ONE, R_NO_REVISION))).toEqual([
+      REALISATION_BLOCKER_CODES.publishedRevisionMissing,
+    ])
+    expect(codes(decideRealisation(ONE, R_NO_DOCUMENT))).toEqual([
+      REALISATION_BLOCKER_CODES.pageDocumentMissing,
+    ])
+  })
+
+  it("returns EVERY unmet condition in the stable order code gate → Published revision → required page document → family rule", () => {
+    expect(codes(decideRealisation(ONE, R_WITHOUT_BOTH_RECORD_FACTS))).toEqual([
+      "realisation.published-revision-missing",
+      "realisation.page-document-missing",
+    ])
+    expect(codes(decideRealisation(ONE, R_ALL_MISSING))).toEqual([
+      "realisation.published-revision-missing",
+      "realisation.page-document-missing",
+      "realisation.family-closed",
+    ])
+    expect(
+      blockers(decideRealisation(ONE, R_ALL_MISSING)).map((blocker) => blocker.source)
+    ).toEqual(["state", "state", "state"])
+
+    // A scenario-closed code gate precedes every state condition.
+    const scenarioPolicy = scenarioRealisationPublicationPolicy({
+      [ONE]: { open: false, message: "Scénario de test : réalisation fermée." },
+    })
+    const all = decideRealisation(ONE, R_ALL_MISSING, scenarioPolicy)
+    expect(codes(all)).toEqual([
+      REALISATION_BLOCKER_CODES.scenarioClosed,
+      "realisation.published-revision-missing",
+      "realisation.page-document-missing",
+      "realisation.family-closed",
+    ])
+    expect(
+      blockers(all).map((blocker) => [blocker.source, blocker.code])
+    ).toEqual([
+      ["code", "realisation.scenario-closed"],
+      ["state", "realisation.published-revision-missing"],
+      ["state", "realisation.page-document-missing"],
+      ["state", "realisation.family-closed"],
+    ])
+  })
+
+  it("returns state required — never public or not public — from rules alone", () => {
+    for (const slug of [ONE, TWO, ONGOING]) {
+      expect(decideRealisation(slug)).toEqual({ status: "state-required" })
+    }
+  })
+
+  it("lets only the fixture adapter pass a scenario policy; its closed gates apply before state", () => {
+    const scenarioPolicy = scenarioRealisationPublicationPolicy({
+      [ONE]: { open: true },
+      [TWO]: { open: false, message: "Scénario de test : autre réalisation fermée." },
+      [ONGOING]: { open: true },
+    })
+
+    // The scenario opens one published member: that fiche defers to state, the
+    // closed one is a code rule, and an unlisted slug is closed as well.
+    expect(decideRealisation(ONE, R_PUBLIC, scenarioPolicy)).toEqual({ status: "public" })
+    expect(decideRealisation(ONGOING, R_PUBLIC, scenarioPolicy)).toEqual({
+      status: "public",
+    })
+    expect(decideRealisation(ONE, undefined, scenarioPolicy)).toEqual({
+      status: "state-required",
+    })
+    expect(codes(decideRealisation(TWO, R_PUBLIC, scenarioPolicy))).toEqual([
+      "realisation.scenario-closed",
+    ])
+    expect(codes(decideRealisation("slug-hors-scenario", R_PUBLIC, scenarioPolicy))).toEqual([
+      "realisation.scenario-closed",
+    ])
+    expect(decideRealisation(TWO, undefined, scenarioPolicy).status).toBe("not-public")
+
+    // An empty scenario gate map closes the whole detail family from rules.
+    const closedFamily = scenarioRealisationPublicationPolicy({})
+    for (const slug of [ONE, TWO, ONGOING]) {
+      expect(codes(decideRealisation(slug, undefined, closedFamily))).toEqual([
+        "realisation.scenario-closed",
+      ])
+    }
+
+    // The production policy is still the fixed default: the scenario has
+    // opened ONE, but production with an all-met state is the only authority.
+    expect(decideRealisation(ONE, R_PUBLIC)).toEqual({ status: "public" })
+    expect(codes(decideRealisation(ONE, R_NO_FAMILY))).toEqual([
+      "realisation.family-closed",
+    ])
+
+    // The shared state conditions still apply to a scenario-open realisation.
+    expect(codes(decideRealisation(ONE, R_NO_REVISION, scenarioPolicy))).toEqual([
+      "realisation.published-revision-missing",
+    ])
+    expect(codes(decideRealisation(ONE, R_NO_DOCUMENT, scenarioPolicy))).toEqual([
+      "realisation.page-document-missing",
+    ])
+  })
+
+  it("fails closed when the family fact is absent from a supplied state snapshot", () => {
+    const withoutFamilyFact: PublicationStateSnapshot = {
+      hasPublishedRevision: true,
+      hasRequiredPageDocument: true,
+    }
+    expect(codes(decideRealisation(ONE, withoutFamilyFact))).toEqual([
+      "realisation.family-closed",
+    ])
+  })
+
+  it("names a réalisation by its semantic slug, never by a URL", () => {
+    expect(real(ONE)).toEqual({ family: "realisation", slug: ONE })
+    expect(decideRealisation(ONE, R_PUBLIC)).toEqual(
+      decideRealisation(ONE, R_PUBLIC, PRODUCTION_REALISATION_PUBLICATION_POLICY)
+    )
+    for (const url of [
+      "/realisations/eclairage-public-rabat-sale-2024",
+      "https://hay2010.ma/realisations/eclairage-public-rabat-sale-2024",
+      "eclairage-public-rabat-sale-2024?draft=true",
+      "",
+    ]) {
+      expect(() => real(url), url).toThrow()
+      expect(
+        () =>
+          evaluatePublication({
+            subject: { family: "realisation", slug: url },
+            policy: PRODUCTION_REALISATION_PUBLICATION_POLICY,
+            state: R_PUBLIC,
+            asOf: AS_OF,
+          }),
+        url
+      ).toThrow()
+    }
+  })
+
+  it("carries an admin-facing message and a stable unique code for every realisation blocker", () => {
+    const seen = new Set<string>()
+    for (const blocker of blockers(decideRealisation(ONE, R_ALL_MISSING))) {
+      expect(blocker.code).toMatch(/^realisation\.[a-z][a-z-]+$/)
+      expect(blocker.code).not.toMatch(/URL|https?:\/\//)
+      expect(seen.has(blocker.code)).toBe(false)
+      seen.add(blocker.code)
+      expect(blocker.message.trim().length).toBeGreaterThan(0)
+      expect(blocker.message).not.toMatch(/trois|three/i)
+    }
+    expect(blockers(decideRealisation(ONE, R_ALL_MISSING)).map((blocker) => blocker.code)).toEqual([
+      REALISATION_BLOCKER_CODES.publishedRevisionMissing,
+      REALISATION_BLOCKER_CODES.pageDocumentMissing,
+      REALISATION_BLOCKER_CODES.familyClosed,
+    ])
+  })
+
+  it("accepts an explicit evaluation date and ignores it for the date-free realisation family", () => {
+    const early = evaluatePublication({
+      subject: real(ONE),
+      policy: PRODUCTION_REALISATION_PUBLICATION_POLICY,
+      state: R_PUBLIC,
+      asOf: new Date("2020-01-01T00:00:00.000Z"),
+    })
+    const late = evaluatePublication({
+      subject: real(ONE),
+      policy: PRODUCTION_REALISATION_PUBLICATION_POLICY,
+      state: R_PUBLIC,
+      asOf: new Date("2030-01-01T00:00:00.000Z"),
+    })
+    expect(early).toEqual(late)
+  })
+
+  it("guards the policy family: a réalisation subject is never evaluated by a rubrique policy", () => {
+    expect(() =>
+      evaluatePublication({
+        subject: real(ONE),
+        policy: PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+        state: R_PUBLIC,
+        asOf: AS_OF,
+      })
+    ).toThrow()
+  })
+})
 
 /**
  * The Domaine d'activité family (#167) has its own semantic subject: a

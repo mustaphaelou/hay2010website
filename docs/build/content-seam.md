@@ -75,6 +75,10 @@ a database driver or `payload.config.ts`.
 | `getPublishState(key)` | `{ published, reason? }` | Whether a **Published revision** exists for the rubrique. The legacy `reason` is internal and never the blocker message: the policy owns the message. |
 | `listPublishedRubriques()` | `RubriqueKey[]` | Candidate rubrique keys; every public surface filters through the Publication decision rather than treating this list as the verdict. Order is the provider's; the registry imposes CDC order. |
 | `getPage(key)` | `PageDocument \| null` | A document may exist **while the decision is not public** (content complete, page hidden). Its presence is the required-page-document condition. |
+| `listCaseStudies()` | `CaseStudyDocument[]` | Candidate case-study documents — completed Réalisations and ongoing Chantiers en cours, `featured` first then newest (#156/#162). Not a verdict: every public surface filters through the Publication decision (`lib/site/projects.ts`). |
+| `getCaseStudy(slug)` | `CaseStudyDocument \| null` | One candidate record whatever its publication state; `null` when the source has no such record (an unknown slug is not a decision subject). Presence only, never a verdict. |
+| `getCaseStudyPublishState(slug)` | `{ published }` | State fact for one Réalisation: whether the source holds its **Published revision**. Not a verdict. |
+| `hasPublishedCaseStudy()` | `boolean` | State fact for the first-Réalisation family rule: whether a published case-study member exists (a completed Réalisation or an ongoing Chantier en cours). Not a verdict. |
 | `listPublishedDomains()` | `DomainDocument[]` | Candidate Domaine documents, CDC order. Like the rubrique list this is not a verdict: every public surface filters through the Publication decision. |
 | `getDomainPublishState(slug)` | `{ published, reason? }` | Whether a **Published revision** exists for the Domaine (stored main row, never the newest draft). The slug is validated against the code-owned registry before any query; the legacy `reason` is never the blocker message. |
 | `getDomain(slug)` | `DomainDocument \| null` | The Domaine document at the source's stored revision, or `null`; a document may exist while the decision is not public. Its presence is the required-page-document condition. Unknown slugs are rejected before any query. |
@@ -180,7 +184,7 @@ content/fixtures/
     p1-chantiers-mixte.ts    P1 + completed Réalisations and three ongoing Chantiers en cours (#162)
 ```
 
-**Case-study status in the seam (#156/#162).** `CaseStudyDocument` carries `status?: "completed" | "ongoing"` mapped from the CMS `projectStatus` (`livre` default → `completed`, `en-cours` → `ongoing`); absent means `completed`, so every pre-#162 record and fixture stays valid. `listPublishedCaseStudies()` returns the whole published set (completed and ongoing). `lib/site/projects.ts` owns the selection: `getFeaturedCaseStudies()` / `getCompletedCaseStudies()` return completed Réalisations only (featured-first seam order, then newest); `getOngoingCaseStudies(limit?)` returns ongoing Chantiers en cours newest first (`publishedAt` descending, slug tie-break) and the homepage caps it at two. `selectRelatedCaseStudies()` (`lib/site/domaines.ts`) excludes ongoing records; filter tabs and `?domaine=` key on completed records only; the sitemap keeps every published fiche, ongoing included. The deterministic ongoing ordering and the completed/ongoing filters are asserted at the pure seam in `tests/projects-selection.test.ts` and over HTTP in `tests/http/homepage.test.ts` and `tests/http/realisations.test.ts`.
+**Case-study status in the seam (#156/#162, publication decision #168).** `CaseStudyDocument` carries `status?: "completed" | "ongoing"` mapped from the CMS `projectStatus` (`livre` default → `completed`, `en-cours` → `ongoing`); absent means `completed`, so every pre-#162 record and fixture stays valid. `listCaseStudies()` returns the candidate records (completed and ongoing); `getPublishedCaseStudies()` is the public set the one Publication decision returns for them (`lib/site/projects.ts`), from the record's Published revision, its required page document and the first-published-Réalisation family fact. `lib/site/projects.ts` owns the selection: `getFeaturedCaseStudies()` / `getCompletedCaseStudies()` return completed Réalisations only (featured-first seam order, then newest); `getOngoingCaseStudies(limit?)` returns ongoing Chantiers en cours newest first (`publishedAt` descending, slug tie-break) and the homepage caps it at two. `selectRelatedCaseStudies()` (`lib/site/domaines.ts`) excludes ongoing records; filter tabs and `?domaine=` key on completed records only; the sitemap keeps every published fiche, ongoing included. The deterministic ongoing ordering and the completed/ongoing filters are asserted at the pure seam in `tests/projects-selection.test.ts` and over HTTP in `tests/http/homepage.test.ts` and `tests/http/realisations.test.ts`.
 
 The corpus modules are TypeScript data whose default exports are checked with
 `satisfies FixtureCorpus` / `satisfies FixtureScenario` from
@@ -203,6 +207,15 @@ export default {
 
 The fixture adapter is the only caller allowed to pass a scenario policy; the
 production policy is the fixed default (ADR-0008).
+
+For Réalisations the scenario's `projects` gate map is that test-only scenario
+policy (`getFixtureRealisationPublicationPolicy`): a scenario-published member
+opens the detail family and a gated or absent slug is closed from rules; an
+empty gate map closes every fiche, so the database-free proxy still serves the
+branded 404. The fixture corpus supplies the state facts (`getCaseStudyPublishState`,
+`hasPublishedCaseStudy`): the corpus is the Published revision and there is no
+draft revision history. The production policy evaluates the same facts for the
+CMS provider, whose project read is still a documented stub (#168).
 
 `CONTENT_SCENARIO` selects the module; `scripts/test-http.mjs` builds and starts
 the production app once per scenario. Unknown scenario names throw at startup —
@@ -437,9 +450,12 @@ simulation); neither is publication state.
   An unknown slug is not a semantic subject: the route layer closes it to the
   same branded 404 without asking the decision;
 - `/realisations/{slug}` → Réalisation subject; the first-published-Réalisation
-  rule and the Published revision are state conditions, so the rules-only
-  result is state required and the state-aware guard answers 404 while no
-  family member is published;
+  rule, the Published revision and the required page document are state
+  conditions, so in production the rules-only result is state required and the
+  state-aware guard answers 404 while no family member is published. The
+  fixture adapter's test-only scenario policy closes a scenario-gated slug (or
+  the whole family when the scenario publishes no member) from rules, so the
+  proxy still serves the branded 404 for the fixture scenarios;
 - anything else → `unknown` (router 404 / state-aware guard handles it).
 
 A **not public** rules-only result is **rewritten to `/_not-found`**, which
@@ -524,9 +540,15 @@ Worked example — `/realisations/{slug}` (#24): the detail family opens at the
 first published Réalisation, never at a three-project threshold (ADR-0007). The
 family rule, the Published revision and the required page document are state
 conditions of the **Publication decision**. The proxy's rules-only evaluation
-of a one-level child of `/realisations` therefore returns state required and
-the state-aware guard answers 404 while no Réalisation is published; the route
-file calls `requirePublishedCaseStudy()` first as that state-aware consumer.
+of a one-level child of `/realisations` therefore returns state required in
+production and the state-aware guard answers 404 while no Réalisation is
+published; the fixture adapter's scenario policy may close the slug (or the
+whole family from an empty gate map) from rules, so the fixture scenarios keep
+the branded proxy 404. The route file calls `requirePublishedCaseStudy()` first
+as that state-aware consumer. The state snapshot's three facts are
+`hasPublishedRevision`, `hasRequiredPageDocument` and `hasPublishedFamilyMember`;
+the family condition sorts last, after the revision and the page document, and
+one published member — completed or ongoing — opens the family.
 `GATED_CASE_STUDY_ROUTES` in `tests/http/scenarios.ts` asserts the family is
 404 and absent from nav, footer, sitemap and internal links in every closure
 scenario. The seam types carry the record model (`CaseStudyDocument`) so #30 can
@@ -710,7 +732,11 @@ seam methods that still return empty (domains, actualités).
 - **Parity:** `scripts/parity.mjs` captures the P1 route matrix under both
   providers (statuses, metadata, normalised `<main>` structure/text, header and
   footer links, sitemap) and `scripts/test-cms.mjs` compares them on every CMS
-  acceptance run. #33 reuses that comparison for the final audit.
+  acceptance run. #33 reuses that comparison for the final audit. One
+  state-required route is compared by its 404 status only (#168, ADR-0008):
+  `/realisations/projet-non-publie` is answered by the CMS render boundary
+  (Next's hydrated not-found shell) and by the fixture scenario policy's
+  branded proxy 404.
 - **Gate visibility (ADR-0008):** the admin asks the same Publication decision
   as every public surface and renders its blocker messages — every unmet
   condition, in the stable order code-owned gate, Published revision, required

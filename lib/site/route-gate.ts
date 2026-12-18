@@ -2,12 +2,12 @@
  * URL → semantic subject mapping for the Publication decision (route layer
  * only), and the rules-only gate the database-free proxy asks.
  *
- * For a rubrique or a Domaine this module never reads publication state: it
- * maps the pathname to the registry key or Domaine slug (a semantic subject,
- * never a URL), gets the active policy — the fixed production policy, or the
- * fixture adapter's test-only scenario policy — and asks the pure decision
- * rules-only. An unknown Domaine slug is not a subject: the route layer closes
- * it to the same branded 404 without asking the decision.
+ * For a rubrique, a Domaine or a Réalisation this module never reads
+ * publication state: it maps the pathname to the semantic subject (a registry
+ * key or a slug, never a URL), gets the active policy — the fixed production
+ * policy, or the fixture adapter's test-only scenario policy — and asks the
+ * pure decision rules-only. An unknown Domaine slug is not a subject: the
+ * route layer closes it to the same branded 404 without asking the decision.
  *
  * - `closed`   the rules alone prove the subject not public → the proxy serves
  *              the branded 404 document;
@@ -16,25 +16,25 @@
  *              the same module with the state snapshot;
  * - `unknown`  not a known subject → the router's own 404 (or a guarded page).
  *
- * Réalisations keep their pre-migration branch here (#168). Rubriques and
- * Pages utilitaires (#166) and Domaines d'activité (#167) go through the
- * decision.
+ * Rubriques and Pages utilitaires (#166), Domaines d'activité (#167) and
+ * Réalisations (#168) go through the one decision.
  *
  * No `next/navigation` import: the proxy bundle stays minimal.
  */
 import {
-  getContentProviderName,
   getDomainePublicationPolicy,
+  getRealisationPublicationPolicy,
   getRubriquePublicationPolicy,
 } from "@/lib/content"
 import {
   domaineSubject,
   evaluatePublication,
+  realisationSubject,
   rubriqueSubject,
 } from "@/lib/content/publication-decision"
 import { DOMAINES_ROUTE } from "@/lib/site/domaines"
 import { isDomaineSlug } from "@/lib/site/domaine-registry"
-import { getPublishedCaseStudy, REALISATIONS_ROUTE } from "@/lib/site/projects"
+import { REALISATIONS_ROUTE } from "@/lib/site/projects"
 import { normalisePathname } from "@/lib/site/paths"
 import { RUBRIQUES } from "@/lib/site/rubriques"
 
@@ -68,7 +68,10 @@ function isChildOf(pathname: string, route: string): boolean {
  *   (`closed`), everything else is deferred to the render guard;
  * - `/domaines-activite/{slug}` → Domaine slug subject → the same rules-only
  *   evaluation (unknown slugs are not a subject and close to the same 404);
- * - `/realisations/{slug}` → pre-migration case-study branch (#168);
+ * - `/realisations/{slug}` → Réalisation subject → the Publication decision
+ *   with the active policy and NO state: a scenario-policy closure (fixture)
+ *   is `closed`, the production policy answers `state-required` and defers
+ *   to the state-aware fiche guard;
  * - anything else → `unknown` (the router's own 404).
  */
 export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
@@ -98,27 +101,21 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
     return decision.status === "not-public" ? "closed" : "deferred"
   }
 
-  /**
-   * Pre-migration branch for the Réalisation family: the CMS project read and
-   * its database-backed gate ship with the import phase. Until then the family
-   * stays closed here (#168).
-   */
-  if (getContentProviderName() === "cms") {
-    if (isChildOf(path, REALISATIONS_ROUTE)) {
-      // The CMS project read and its database-backed gate ship with the
-      // import phase. Until then the family stays closed here.
-      return "closed"
-    }
-
-    return "unknown"
-  }
-
+  // Réalisations: URL → semantic slug subject, then the rules-only decision.
+  // The state-aware fiche guard asks the same module with the state snapshot.
   if (isChildOf(path, REALISATIONS_ROUTE)) {
-    // The family opens on the first published project (pre-migration fixture
-    // branch, #168).
     const slug = path.slice(REALISATIONS_ROUTE.length + 1)
-    const project = await getPublishedCaseStudy(slug)
-    return project === null ? "closed" : "deferred"
+    let subject: ReturnType<typeof realisationSubject>
+    try {
+      subject = realisationSubject(slug)
+    } catch {
+      return "unknown"
+    }
+    const decision = evaluatePublication({
+      subject,
+      policy: getRealisationPublicationPolicy(),
+    })
+    return decision.status === "not-public" ? "closed" : "deferred"
   }
 
   return "unknown"

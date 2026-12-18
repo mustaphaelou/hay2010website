@@ -26,8 +26,9 @@ export const dynamic = "force-dynamic"
  * not public, so no empty link enters the sitemap (`getPublishedRubriques`
  * already filters through that one decision). A Domaine enters only when the
  * same decision returns it public with its required page document
- * (`getPublishedDomains`); the case-study read below keeps its pre-migration
- * path until #168.
+ * (`getPublishedDomains`); the Réalisation fiche set comes from the same
+ * decision through `getPublishedCaseStudies()` (Published revision, required
+ * page document, first-published family rule).
  *
  * Rule 2 is why the launch corpus ships skeletons for the P1 route pages: each
  * page ticket adds its document and the URL appears here on its own. A gated or
@@ -71,10 +72,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // sitemap degrades (ADR-0008).
   }
 
-  // Published fiches: a project enters the sitemap only when the seam returns
-  // it, so a draft or an anonymous record can never be advertised.
-  for (const project of await getPublishedCaseStudies()) {
-    entries.push({ url: absoluteUrl(getProjectPath(project.slug)) })
+  try {
+    // Published fiches: a project enters the sitemap only when the one
+    // Publication decision returns it public, so a draft, an unpublished or
+    // an unknown record can never be advertised.
+    for (const project of await getPublishedCaseStudies()) {
+      entries.push({ url: absoluteUrl(getProjectPath(project.slug)) })
+    }
+  } catch {
+    // Deliberate sitemap choice (ADR-0008): a failed Réalisation state read
+    // omits the unavailable fiche entries instead of turning the sitemap into
+    // a 500. The page render keeps the error (5xx).
   }
 
   return entries

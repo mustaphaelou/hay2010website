@@ -14,17 +14,20 @@
  * - for a rubrique, `getPublishState` only answers whether a **Published
  *   revision** exists and `getPage` supplies the document — a document may
  *   exist while the decision is not public;
+ * - for a Réalisation, `getCaseStudyPublishState` answers whether that
+ *   record's **Published revision** exists, `getCaseStudy` supplies the
+ *   candidate document and `hasPublishedCaseStudy` is the family fact of the
+ *   first-published-Réalisation rule; none of them is a verdict;
  * - for a Domaine, `getDomainPublishState` is the Published-revision fact and
  *   `getDomain` supplies the document at the source's stored revision; a
  *   document may exist while the decision is not public;
  * - the candidate listings are not verdicts: every public surface filters
  *   through the Publication decision (`lib/site/rubriques.ts`,
- *   `lib/site/domaines.ts`) so navigation, footer, sitemap and internal links
- *   cannot disagree;
+ *   `lib/site/domaines.ts`, `lib/site/projects.ts`) so navigation, footer,
+ *   sitemap and internal links cannot disagree;
  * - candidate listings (jobs, actualités) carry state facts only and never a
  *   verdict: the site layer filters every candidate through the Publication
- *   decision; the Réalisation listing still excludes closed entries until its
- *   own migration ticket (#168);
+ *   decision;
  * - an unknown Domaine slug is validated against the code-owned registry
  *   before any content-source read and is never a decision subject;
  * - media is only returned when its rights are cleared.
@@ -341,12 +344,14 @@ export interface CaseStudyImage {
 }
 
 /**
- * A published named case study — the `/realisations/{slug}` detail record.
+ * A named case study — the `/realisations/{slug}` detail record (a completed
+ * Réalisation, or `status: "ongoing"` for an ongoing Chantier en cours).
  *
- * The model exists before the family opens (realisations strategy §4, content
- * model §5 `projects`): the route and its links stay gated until
- * `CASE_STUDIES_LIVE` is true **and** at least three approved named case
- * studies exist. Nothing is exposed at P1.
+ * Its public presence is the one Publication decision's answer
+ * (`lib/content/publication-decision.ts`): the record's stored Published
+ * revision, its required page document and the family rule — the detail
+ * family opens at the first published Réalisation (a completed record or an
+ * ongoing Chantier en cours), never at a project-count threshold.
  *
  * The fields mirror the decided publish rules, so the permission gates are
  * structural: `clientName` appears only with a signed client authorisation,
@@ -518,13 +523,27 @@ export interface ContentSource {
    */
   getClientLogos(): Promise<readonly ClientLogo[]>
   /**
-   * The whole published case-study set: completed Réalisations and ongoing
-   * Chantiers en cours, `featured` first then newest (#156/#162). `[]` while no
-   * project is published: the homepage then prints the approved fallback and
-   * the fiche family stays closed. Callers select the completed/ongoing subset
-   * through `lib/site/projects.ts`.
+   * Candidate case-study records — completed Réalisations and ongoing
+   * Chantiers en cours, `featured` first then newest (#156/#162). A candidate
+   * list is not a verdict: every public surface filters it through the
+   * Publication decision (`lib/site/projects.ts`). Callers select the
+   * completed/ongoing subset through the same module.
    */
-  listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]>
-  /** A published case study by slug; `null` when closed or unknown. */
-  getPublishedCaseStudy(slug: string): Promise<CaseStudyDocument | null>
+  listCaseStudies(): Promise<readonly CaseStudyDocument[]>
+  /**
+   * One candidate case-study document by slug, whatever its publication state;
+   * `null` when the source has no such record. Presence only — never a verdict.
+   */
+  getCaseStudy(slug: string): Promise<CaseStudyDocument | null>
+  /**
+   * State fact for one Réalisation: does the source hold its **Published
+   * revision**? It is not a verdict — ask the Publication decision.
+   */
+  getCaseStudyPublishState(slug: string): Promise<PublishState>
+  /**
+   * State fact for the first-Réalisation family rule: does a published
+   * case study exist (completed Réalisation or ongoing Chantier en cours)?
+   * It is not a verdict — ask the Publication decision.
+   */
+  hasPublishedCaseStudy(): Promise<boolean>
 }

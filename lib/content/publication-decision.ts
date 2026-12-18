@@ -28,8 +28,9 @@ import { RUBRIQUE_REGISTRY, type RubriqueEntry } from "../site/rubrique-registry
 
 /**
  * The content families the decision covers. Rubriques and Pages utilitaires
- * are the first migrated family (#166); #167 adds Domaines d'activité and
- * #169 adds offres d'emploi and Actualités, without changing this evaluator.
+ * (#166), Domaines d'activité (#167), Réalisations (#168) and offres d'emploi
+ * / Actualités (#169) have their policy declarations below; the later tickets
+ * add their own family declarations without changing this evaluator.
  */
 export type PublicationFamily =
   | "rubrique"
@@ -42,6 +43,12 @@ export type PublicationFamily =
 export interface RubriqueSubject {
   readonly family: "rubrique"
   readonly key: RubriqueKey
+}
+
+/** A Réalisation (case study) named by its semantic slug — never a URL. */
+export interface RealisationSubject {
+  readonly family: "realisation"
+  readonly slug: string
 }
 
 /** An Actualité named by its slug — never a URL or query string. */
@@ -65,6 +72,7 @@ export interface DomaineSubject {
 /** The semantic identity handed to the decision. Never a URL or query string. */
 export type PublicationSubject =
   | RubriqueSubject
+  | RealisationSubject
   | DomaineSubject
   | ActualiteSubject
   | OffreEmploiSubject
@@ -76,6 +84,10 @@ export type PublicationSubject =
  *   (never a newer draft), or the content is code-owned;
  * - `hasRequiredPageDocument`: the required page document exists in the
  *   content source (rubriques and Pages utilitaires);
+ * - `hasPublishedFamilyMember`: the Réalisation family has at least one
+ *   published member (a completed Réalisation or an ongoing Chantier en
+ *   cours). It is a family fact of the snapshot, so every Réalisation subject
+ *   shares it. A supplied snapshot without it fails closed for the family rule;
  * - `hasRequiredContent`: the Actualité carries its required content;
  * - `openingStatus` / `closingAt`: the offre d'emploi record conditions. The
  *   closing date is an ISO day (`YYYY-MM-DD`), valid through 23:59:59Z of that
@@ -84,6 +96,7 @@ export type PublicationSubject =
 export interface PublicationStateSnapshot {
   readonly hasPublishedRevision: boolean
   readonly hasRequiredPageDocument?: boolean
+  readonly hasPublishedFamilyMember?: boolean
   readonly hasRequiredContent?: boolean
   readonly openingStatus?: "open" | "closed"
   readonly closingAt?: string
@@ -207,6 +220,24 @@ export const CODE_OWNED_UTILITY_KEYS: readonly RubriqueKey[] = [
 /** Build the semantic subject of a rubrique key — the only shape the decision accepts. */
 export function rubriqueSubject(key: RubriqueKey): RubriqueSubject {
   return { family: "rubrique", key }
+}
+
+/**
+ * Build the semantic subject of a Réalisation slug. A slug is a content
+ * identity, not a URL: an empty value or one carrying a URL delimiter is a
+ * caller error, never a subject.
+ */
+export function realisationSubject(slug: string): RealisationSubject {
+  assertRealisationSlug(slug)
+  return { family: "realisation", slug }
+}
+
+function assertRealisationSlug(slug: string): void {
+  if (slug.trim() === "" || slug !== slug.trim() || /[/?#\s]/.test(slug)) {
+    throw new Error(
+      `"${slug}" is not a Réalisation slug: the subject is a semantic identity, not a URL.`
+    )
+  }
 }
 
 /** Build the semantic subject of a Domaine slug — never a URL. */
@@ -358,6 +389,122 @@ export function scenarioRubriquePublicationPolicy(
         isMet: (subject) => gates[rubriqueKeyOf(subject)]?.open === true,
       },
       ...RUBRIQUE_STATE_CONDITIONS,
+    ],
+  }
+}
+
+/**
+ * Stable blocker codes for the Réalisation family. They are the contract; the
+ * admin-facing wording may change without changing a code.
+ */
+export const REALISATION_BLOCKER_CODES = {
+  scenarioClosed: "realisation.scenario-closed",
+  publishedRevisionMissing: "realisation.published-revision-missing",
+  pageDocumentMissing: "realisation.page-document-missing",
+  familyClosed: "realisation.family-closed",
+} as const
+
+function realisationSlugOf(subject: PublicationSubject): string {
+  if (subject.family !== "realisation") {
+    throw new Error("A Réalisation condition received a non-Réalisation subject.")
+  }
+  return subject.slug
+}
+
+function realisationRevisionMissingMessage(subject: PublicationSubject): string {
+  return (
+    `Réalisation non publiée dans le CMS (« ${realisationSlugOf(subject)} ») : elle n’a pas de ` +
+    "révision publiée. Publiez-la pour la rendre visible ; une version brouillon ne la remplace jamais."
+  )
+}
+
+function realisationPageDocumentMissingMessage(
+  subject: PublicationSubject
+): string {
+  return (
+    `Le document de la réalisation « ${realisationSlugOf(subject)} » est absent : ` +
+    "cette fiche ne peut pas être publique."
+  )
+}
+
+const REALISATION_FAMILY_CLOSED_MESSAGE =
+  "La famille des fiches Réalisation est fermée : aucune Réalisation publiée n’existe encore. " +
+  "La première Réalisation publiée ouvre la famille des fiches."
+
+const REALISATION_REVISION_CONDITION: PublicationCondition = {
+  code: REALISATION_BLOCKER_CODES.publishedRevisionMissing,
+  kind: "revision",
+  message: realisationRevisionMissingMessage,
+  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+}
+
+const REALISATION_PAGE_DOCUMENT_CONDITION: PublicationCondition = {
+  code: REALISATION_BLOCKER_CODES.pageDocumentMissing,
+  kind: "document",
+  message: realisationPageDocumentMissingMessage,
+  isMet: (_subject, state) => state?.hasRequiredPageDocument === true,
+}
+
+/**
+ * The family rule: the detail family is open when at least one published
+ * Réalisation (completed, or an ongoing Chantier en cours) exists. It is a
+ * boolean record condition — there is no project-count threshold, and one
+ * published member is enough. It sorts after the Published revision and the
+ * required page document (ADR-0008 blocker order).
+ */
+const REALISATION_FAMILY_CONDITION: PublicationCondition = {
+  code: REALISATION_BLOCKER_CODES.familyClosed,
+  kind: "record",
+  message: REALISATION_FAMILY_CLOSED_MESSAGE,
+  isMet: (_subject, state) => state?.hasPublishedFamilyMember === true,
+}
+
+const REALISATION_STATE_CONDITIONS: readonly PublicationCondition[] = [
+  REALISATION_REVISION_CONDITION,
+  REALISATION_PAGE_DOCUMENT_CONDITION,
+  REALISATION_FAMILY_CONDITION,
+]
+
+/**
+ * The production Réalisation policy — the fixed default. It has no code-owned
+ * gate: the stored Published revision, the required page document and the
+ * first-published-Réalisation family rule are the whole decision.
+ */
+export const PRODUCTION_REALISATION_PUBLICATION_POLICY: PublicationPolicy = {
+  family: "realisation",
+  conditions: REALISATION_STATE_CONDITIONS,
+}
+
+/** A scenario's gate for one Réalisation slug: may the test corpus show it? */
+export type ScenarioRealisationGate = ScenarioGate
+
+/**
+ * Test-only scenario policy for Réalisations, supplied by the fixture adapter
+ * and nobody else. The scenario gate map is policy, not production state: an
+ * unpublished scenario slug becomes one code rule with the stable
+ * `realisation.scenario-closed` code. An empty gate map closes the whole detail
+ * family from rules alone, so the database-free proxy can still serve the
+ * branded 404 while no scenario member is published. The shared state
+ * conditions stay unchanged: a scenario-open Réalisation still needs its
+ * Published revision, its required page document and a published family member.
+ */
+export function scenarioRealisationPublicationPolicy(
+  gates: Readonly<Partial<Record<string, ScenarioRealisationGate>>>
+): PublicationPolicy {
+  return {
+    family: "realisation",
+    conditions: [
+      {
+        code: REALISATION_BLOCKER_CODES.scenarioClosed,
+        kind: "code",
+        message: (subject) => {
+          const message = gates[realisationSlugOf(subject)]?.message?.trim()
+          if (message) return message
+          return `La politique du scénario de test ferme la réalisation « ${realisationSlugOf(subject)} ».`
+        },
+        isMet: (subject) => gates[realisationSlugOf(subject)]?.open === true,
+      },
+      ...REALISATION_STATE_CONDITIONS,
     ],
   }
 }
@@ -737,6 +884,7 @@ export function evaluatePublication(input: PublicationInput): PublicationDecisio
   // to a subject. Failing loudly keeps an invalid caller from being "closed".
   if (subject.family === "rubrique") rubriqueEntry(subject.key)
   else if (subject.family === "domaine") domaineEntry(subject.slug)
+  else if (subject.family === "realisation") assertRealisationSlug(subject.slug)
   else if (subject.slug.trim().length === 0) {
     throw new Error(
       `A ${subject.family} publication subject needs a non-empty semantic slug.`
