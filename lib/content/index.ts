@@ -7,12 +7,16 @@
  * the build gate needs no database.
  */
 import {
+  PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+  PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
   PRODUCTION_REALISATION_PUBLICATION_POLICY,
   PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
   type PublicationPolicy,
 } from "@/lib/content/publication-decision"
 import {
+  getFixtureActualitePublicationPolicy,
   getFixtureContentSource,
+  getFixtureOffreEmploiPublicationPolicy,
   getFixtureRealisationPublicationPolicy,
   getFixtureRubriquePublicationPolicy,
 } from "@/lib/content/providers/fixture"
@@ -60,6 +64,28 @@ export function getRealisationPublicationPolicy(): PublicationPolicy {
   return getContentProviderName() === "fixture"
     ? getFixtureRealisationPublicationPolicy()
     : PRODUCTION_REALISATION_PUBLICATION_POLICY
+}
+
+/**
+ * The active offre d'emploi Publication policy: the fixed production policy,
+ * or the fixture adapter's test-only scenario gate map. Never reads state and
+ * never initialises the CMS client.
+ */
+export function getOffreEmploiPublicationPolicy(): PublicationPolicy {
+  return getContentProviderName() === "fixture"
+    ? getFixtureOffreEmploiPublicationPolicy()
+    : PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY
+}
+
+/**
+ * The active Actualité Publication policy: the fixed production policy (whose
+ * code-owned family gate is closed at launch), or the fixture adapter's
+ * test-only family gate for a later-phase scenario.
+ */
+export function getActualitePublicationPolicy(): PublicationPolicy {
+  return getContentProviderName() === "fixture"
+    ? getFixtureActualitePublicationPolicy()
+    : PRODUCTION_ACTUALITE_PUBLICATION_POLICY
 }
 
 let sourcePromise: Promise<ContentSource> | null = null

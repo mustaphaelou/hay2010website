@@ -27,9 +27,9 @@ import { RUBRIQUE_REGISTRY, type RubriqueEntry } from "../site/rubrique-registry
 
 /**
  * The content families the decision covers. Rubriques and Pages utilitaires
- * (#166) and Réalisations (#168) have their policy declarations below; the
- * later tickets add their own family declarations without changing this
- * evaluator.
+ * (#166), Réalisations (#168) and offres d'emploi / Actualités (#169) have
+ * their policy declarations below; the later tickets add their own family
+ * declarations without changing this evaluator.
  */
 export type PublicationFamily =
   | "rubrique"
@@ -50,8 +50,24 @@ export interface RealisationSubject {
   readonly slug: string
 }
 
+/** An Actualité named by its slug — never a URL or query string. */
+export interface ActualiteSubject {
+  readonly family: "actualite"
+  readonly slug: string
+}
+
+/** An offre d'emploi named by its slug — never a URL or query string. */
+export interface OffreEmploiSubject {
+  readonly family: "offre-emploi"
+  readonly slug: string
+}
+
 /** The semantic identity handed to the decision. Never a URL or query string. */
-export type PublicationSubject = RubriqueSubject | RealisationSubject
+export type PublicationSubject =
+  | RubriqueSubject
+  | RealisationSubject
+  | ActualiteSubject
+  | OffreEmploiSubject
 
 /**
  * The publication state a content adapter observed for one subject.
@@ -59,16 +75,23 @@ export type PublicationSubject = RubriqueSubject | RealisationSubject
  * - `hasPublishedRevision`: the CMS holds the stored **Published revision**
  *   (never a newer draft), or the content is code-owned;
  * - `hasRequiredPageDocument`: the required page document exists in the
- *   content source;
+ *   content source (rubriques and Pages utilitaires);
  * - `hasPublishedFamilyMember`: the Réalisation family has at least one
  *   published member (a completed Réalisation or an ongoing Chantier en
  *   cours). It is a family fact of the snapshot, so every Réalisation subject
- *   shares it. A supplied snapshot without it fails closed for the family rule.
+ *   shares it. A supplied snapshot without it fails closed for the family rule;
+ * - `hasRequiredContent`: the Actualité carries its required content;
+ * - `openingStatus` / `closingAt`: the offre d'emploi record conditions. The
+ *   closing date is an ISO day (`YYYY-MM-DD`), valid through 23:59:59Z of that
+ *   day, exactly as the former provider check read it.
  */
 export interface PublicationStateSnapshot {
   readonly hasPublishedRevision: boolean
-  readonly hasRequiredPageDocument: boolean
+  readonly hasRequiredPageDocument?: boolean
   readonly hasPublishedFamilyMember?: boolean
+  readonly hasRequiredContent?: boolean
+  readonly openingStatus?: "open" | "closed"
+  readonly closingAt?: string
 }
 
 /** Whether a blocker comes from a code-owned rule or from publication state. */
@@ -147,10 +170,12 @@ function rubriqueEntry(key: RubriqueKey): RubriqueEntry {
   return entry
 }
 
-/** The rubrique key of a subject; another family reaching this helper is a caller error. */
+/** The semantic key of a rubrique subject; a rubrique-only rule never sees another family. */
 function rubriqueKeyOf(subject: PublicationSubject): RubriqueKey {
   if (subject.family !== "rubrique") {
-    throw new Error("A rubrique condition received a non-rubrique subject.")
+    throw new Error(
+      `A rubrique publication condition cannot evaluate a ${subject.family} subject.`
+    )
   }
   return subject.key
 }
@@ -186,6 +211,16 @@ function assertRealisationSlug(slug: string): void {
       `"${slug}" is not a Réalisation slug: the subject is a semantic identity, not a URL.`
     )
   }
+}
+
+/** Build the semantic subject of an Actualité (by slug, never a URL). */
+export function actualiteSubject(slug: string): ActualiteSubject {
+  return { family: "actualite", slug }
+}
+
+/** Build the semantic subject of an offre d'emploi (by slug, never a URL). */
+export function offreEmploiSubject(slug: string): OffreEmploiSubject {
+  return { family: "offre-emploi", slug }
 }
 
 /** True when the rubrique is one of the code-owned legal utility pages. */
@@ -238,7 +273,8 @@ const TIER_CONDITION: PublicationCondition = {
   code: RUBRIQUE_BLOCKER_CODES.tierClosed,
   kind: "code",
   message: tierClosedMessage,
-  isMet: (subject) => rubriqueEntry(rubriqueKeyOf(subject)).tier === ("P1" satisfies Tier),
+  isMet: (subject) =>
+    rubriqueEntry(rubriqueKeyOf(subject)).tier === ("P1" satisfies Tier),
 }
 
 const PUBLISHED_REVISION_CONDITION: PublicationCondition = {
@@ -278,12 +314,15 @@ export const PRODUCTION_RUBRIQUE_PUBLICATION_POLICY: PublicationPolicy = {
   conditions: [TIER_CONDITION, ...RUBRIQUE_STATE_CONDITIONS],
 }
 
-/** A scenario's gate for one rubrique: may the test corpus show it at all? */
-export interface ScenarioRubriqueGate {
+/** A scenario's gate for one subject or family: may the test corpus show it at all? */
+export interface ScenarioGate {
   readonly open: boolean
   /** Test-only admin wording; defaults to a generic phrase when omitted. */
   readonly message?: string
 }
+
+/** A scenario's gate for one rubrique. */
+export type ScenarioRubriqueGate = ScenarioGate
 
 function scenarioClosedMessage(
   subject: PublicationSubject,
@@ -405,11 +444,7 @@ export const PRODUCTION_REALISATION_PUBLICATION_POLICY: PublicationPolicy = {
 }
 
 /** A scenario's gate for one Réalisation slug: may the test corpus show it? */
-export interface ScenarioRealisationGate {
-  readonly open: boolean
-  /** Test-only admin wording; defaults to a generic phrase when omitted. */
-  readonly message?: string
-}
+export type ScenarioRealisationGate = ScenarioGate
 
 /**
  * Test-only scenario policy for Réalisations, supplied by the fixture adapter
@@ -442,6 +477,222 @@ export function scenarioRealisationPublicationPolicy(
   }
 }
 
+/* ------------------------------------------------------------------------- *
+ * Offres d'emploi (#169)
+ * ------------------------------------------------------------------------- */
+
+/** Stable blocker codes for the offre d'emploi family. */
+export const OFFRE_EMPLOI_BLOCKER_CODES = {
+  scenarioClosed: "offre-emploi.scenario-closed",
+  publishedRevisionMissing: "offre-emploi.published-revision-missing",
+  openingClosed: "offre-emploi.opening-closed",
+  closingDatePassed: "offre-emploi.closing-date-passed",
+} as const
+
+/** The semantic slug of an offre d'emploi subject; job rules never see another family. */
+function offreEmploiSlugOf(subject: PublicationSubject): string {
+  if (subject.family !== "offre-emploi") {
+    throw new Error(
+      `An offre d'emploi publication condition cannot evaluate a ${subject.family} subject.`
+    )
+  }
+  return subject.slug
+}
+
+/**
+ * Whether the closing date still admits the opening.
+ *
+ * A record without `closingAt` has no closing condition. A closing day
+ * (`YYYY-MM-DD`) stays valid through 23:59:59Z of that day — the behavior the
+ * former provider check encoded (`closingAt + "T23:59:59Z"` with `>=`). The
+ * explicit date comes from the caller: this module never reads a clock. An
+ * invalid date fails closed, exactly like the former check.
+ */
+function closingDateMet(
+  state: PublicationStateSnapshot | undefined,
+  asOf: Date | undefined
+): boolean {
+  if (!state?.closingAt) return true
+  if (!asOf) {
+    throw new Error(
+      "The offre d'emploi closing-date condition requires an explicit asOf date."
+    )
+  }
+  const closing = Date.parse(`${state.closingAt.slice(0, 10)}T23:59:59Z`)
+  return Number.isFinite(closing) && closing >= asOf.getTime()
+}
+
+const OFFRE_EMPLOI_PUBLISHED_REVISION_CONDITION: PublicationCondition = {
+  code: OFFRE_EMPLOI_BLOCKER_CODES.publishedRevisionMissing,
+  kind: "revision",
+  message:
+    "Offre d’emploi non publiée dans le CMS : publiez sa fiche pour la rendre visible sur Carrières.",
+  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+}
+
+const OFFRE_EMPLOI_OPENING_CONDITION: PublicationCondition = {
+  code: OFFRE_EMPLOI_BLOCKER_CODES.openingClosed,
+  kind: "record",
+  message:
+    "L’offre d’emploi est fermée (openingStatus n’est pas « open ») : elle n’apparaît plus sur Carrières.",
+  isMet: (_subject, state) => state?.openingStatus === "open",
+}
+
+const OFFRE_EMPLOI_CLOSING_DATE_CONDITION: PublicationCondition = {
+  code: OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
+  kind: "record",
+  message:
+    "La date de clôture de l’offre d’emploi est dépassée (ou invalide) : elle n’apparaît plus sur Carrières.",
+  isMet: (_subject, state, asOf) => closingDateMet(state, asOf),
+}
+
+/**
+ * The state-owned offre d'emploi conditions, in stable order: the stored
+ * Published revision, the opening state, then the closing date. There is no
+ * page-document condition: an offre is rendered inline on Carrières and has no
+ * detail route (forms doc §4.8).
+ */
+const OFFRE_EMPLOI_STATE_CONDITIONS: readonly PublicationCondition[] = [
+  OFFRE_EMPLOI_PUBLISHED_REVISION_CONDITION,
+  OFFRE_EMPLOI_OPENING_CONDITION,
+  OFFRE_EMPLOI_CLOSING_DATE_CONDITION,
+]
+
+/**
+ * The production offre d'emploi policy — the fixed default. Only the fixture
+ * adapter supplies a scenario policy on top of the same state conditions.
+ */
+export const PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY: PublicationPolicy = {
+  family: "offre-emploi",
+  conditions: [...OFFRE_EMPLOI_STATE_CONDITIONS],
+}
+
+/**
+ * Test-only scenario policy for offres d'emploi, supplied by the fixture
+ * adapter and nobody else. A scenario gate is a code-owned test rule: a closed
+ * entry is not public from rules alone, while an open entry still needs its
+ * Published revision, opening state and closing date from the state snapshot.
+ */
+export function scenarioOffreEmploiPublicationPolicy(
+  gates: Readonly<Record<string, ScenarioGate>>
+): PublicationPolicy {
+  return {
+    family: "offre-emploi",
+    conditions: [
+      {
+        code: OFFRE_EMPLOI_BLOCKER_CODES.scenarioClosed,
+        kind: "code",
+        message: (subject) => {
+          const slug = offreEmploiSlugOf(subject)
+          return (
+            gates[slug]?.message?.trim() ||
+            `La politique du scénario de test ferme l’offre d’emploi « ${slug} ».`
+          )
+        },
+        isMet: (subject) => gates[offreEmploiSlugOf(subject)]?.open === true,
+      },
+      ...OFFRE_EMPLOI_STATE_CONDITIONS,
+    ],
+  }
+}
+
+/* ------------------------------------------------------------------------- *
+ * Actualités (#169)
+ * ------------------------------------------------------------------------- */
+
+/**
+ * The code-owned Actualités family gate. It is false at launch (Phase 3):
+ * no admin action can open it, and only a fixture scenario policy may
+ * simulate the later phase.
+ */
+export const ACTUALITES_LIVE = false
+
+/** Stable blocker codes for the Actualité family. */
+export const ACTUALITE_BLOCKER_CODES = {
+  scenarioClosed: "actualite.scenario-closed",
+  familyClosed: "actualite.family-closed",
+  publishedRevisionMissing: "actualite.published-revision-missing",
+  requiredContentMissing: "actualite.content-missing",
+} as const
+
+const ACTUALITE_FAMILY_CLOSED_MESSAGE =
+  "Palier P3 — les Actualités sont fermées par la barrière code-owned `actualitesLive` (false) : l’admin ne peut pas ouvrir cette famille."
+
+/** The semantic slug of an Actualité subject; Actualité rules never see another family. */
+function actualiteSlugOf(subject: PublicationSubject): string {
+  if (subject.family !== "actualite") {
+    throw new Error(
+      `An Actualité publication condition cannot evaluate a ${subject.family} subject.`
+    )
+  }
+  return subject.slug
+}
+
+const ACTUALITE_FAMILY_CONDITION: PublicationCondition = {
+  code: ACTUALITE_BLOCKER_CODES.familyClosed,
+  kind: "code",
+  message: ACTUALITE_FAMILY_CLOSED_MESSAGE,
+  isMet: () => ACTUALITES_LIVE,
+}
+
+const ACTUALITE_PUBLISHED_REVISION_CONDITION: PublicationCondition = {
+  code: ACTUALITE_BLOCKER_CODES.publishedRevisionMissing,
+  kind: "revision",
+  message: (subject) =>
+    `Actualité « ${actualiteSlugOf(subject)} » non publiée dans le CMS : publiez sa fiche pour la rendre visible.`,
+  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+}
+
+const ACTUALITE_REQUIRED_CONTENT_CONDITION: PublicationCondition = {
+  code: ACTUALITE_BLOCKER_CODES.requiredContentMissing,
+  kind: "document",
+  message: (subject) =>
+    `L’actualité « ${actualiteSlugOf(subject)} » est dépourvue du contenu requis : elle ne peut pas être publique.`,
+  isMet: (_subject, state) => state?.hasRequiredContent === true,
+}
+
+/** The state-owned Actualité conditions: Published revision, then required content. */
+const ACTUALITE_STATE_CONDITIONS: readonly PublicationCondition[] = [
+  ACTUALITE_PUBLISHED_REVISION_CONDITION,
+  ACTUALITE_REQUIRED_CONTENT_CONDITION,
+]
+
+/**
+ * The production Actualité policy — the fixed default. The family gate is
+ * code-owned and false at launch, so no publication state or admin action can
+ * open an Actualité; only the fixture adapter's scenario policy can simulate
+ * the later phase.
+ */
+export const PRODUCTION_ACTUALITE_PUBLICATION_POLICY: PublicationPolicy = {
+  family: "actualite",
+  conditions: [ACTUALITE_FAMILY_CONDITION, ...ACTUALITE_STATE_CONDITIONS],
+}
+
+/**
+ * Test-only Actualités family policy, supplied by the fixture adapter and
+ * nobody else. The scenario gate replaces the code-owned family rule: it can
+ * close the family as a test rule or open it for a later-phase simulation,
+ * while the Published-revision and required-content conditions stay shared.
+ */
+export function scenarioActualitePublicationPolicy(
+  gate: ScenarioGate
+): PublicationPolicy {
+  return {
+    family: "actualite",
+    conditions: [
+      {
+        code: ACTUALITE_BLOCKER_CODES.scenarioClosed,
+        kind: "code",
+        message:
+          gate.message?.trim() ||
+          "La politique du scénario de test ferme la famille Actualités.",
+        isMet: () => gate.open === true,
+      },
+      ...ACTUALITE_STATE_CONDITIONS,
+    ],
+  }
+}
+
 function messageOf(
   condition: PublicationCondition,
   subject: PublicationSubject
@@ -455,9 +706,10 @@ function messageOf(
  * Evaluate the Publication decision. With a state snapshot this is the full
  * evaluation (public, or not public with every unmet blocker); without one it
  * is the rules-only evaluation (not public when a code rule closes, otherwise
- * state required). The evaluator never reads a clock: time-based conditions
- * receive the explicit `asOf` (or undefined, in which case they default to
- * now) and only those conditions may use it.
+ * state required). The evaluator never reads a clock: a time-based condition
+ * receives the caller's explicit `asOf` and throws when it needs the date and
+ * none was supplied. The production caller passes the current date; tests
+ * always pass one.
  */
 export function evaluatePublication(input: PublicationInput): PublicationDecision {
   const { subject, policy, state, asOf } = input
@@ -470,7 +722,12 @@ export function evaluatePublication(input: PublicationInput): PublicationDecisio
   // An unknown key is not a decision: the route layer only maps registry keys
   // to a subject. Failing loudly keeps an invalid caller from being "closed".
   if (subject.family === "rubrique") rubriqueEntry(subject.key)
-  if (subject.family === "realisation") assertRealisationSlug(subject.slug)
+  else if (subject.family === "realisation") assertRealisationSlug(subject.slug)
+  else if (subject.slug.trim().length === 0) {
+    throw new Error(
+      `A ${subject.family} publication subject needs a non-empty semantic slug.`
+    )
+  }
 
   const ordered = policy.conditions
     .map((condition, index) => ({ condition, index }))

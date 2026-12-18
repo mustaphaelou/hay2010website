@@ -81,8 +81,8 @@ a database driver or `payload.config.ts`.
 | `hasPublishedCaseStudy()` | `boolean` | State fact for the first-Réalisation family rule: whether a published case-study member exists (a completed Réalisation or an ongoing Chantier en cours). Not a verdict. |
 | `listPublishedDomains()` | `DomainDocument[]` | Candidate domain documents, CDC order. |
 | `getDomain(slug)` | `DomainDocument \| null` | `null` for an unknown slug; a non-public domain must not leak. Whether the document is public is the Publication decision's. |
-| `getActualites()` | `ActualiteDocument[]` | Candidate Actualité documents; empty at P1. |
-| `getOpenJobs()` | `JobOpening[]` | Job records and their state facts (`openingStatus`, `closingAt`). The Publication decision applies the Published-revision and record conditions (open, closing date absent/future); the list is ordered `featured` first then `postedAt` descending (forms doc §4.2). Powers the inline `/carrieres` cards; no detail route exists. |
+| `listActualiteCandidates()` | `ActualiteCandidate[]` | Candidate Actualité documents with their state facts (`hasPublishedRevision`, `hasRequiredContent`); empty at P1 (the CMS candidate stub). Not a verdict: `getPublishedActualites()` (`lib/site/actualites.ts`) asks the Publication decision — the code-owned `actualitesLive` family gate, the Published revision and required content — so a closed family leaks no entry and no provider owns gate or reason text. |
+| `listJobOpeningCandidates()` | `JobOpeningCandidate[]` | Candidate job records with their state facts (`hasPublishedRevision`, `openingStatus`, `closingAt`), ordered `featured` first then `postedAt` descending (forms doc §4.2). No pre-filter: `getOpenJobs(asOf?)` (`lib/site/careers.ts`) asks the Publication decision for the Published-revision condition and the record conditions (opening state open, closing date absent or not past). Production passes the current date; tests pass an explicit `asOf`. Powers the inline `/carrieres` cards; no detail route exists. |
 | `getCareersChannel()` | `CareersChannel` | The F-113 channel state: `recruitmentMailboxLive` plus the CNDP reference. `lib/content/conditioned.ts` decides eligibility (`careersChannelEligibility`) and the site layer derives from it — Élément conditionné eligibility, outside the Publication decision (ADR-0008). Fails closed; never CMS-editable (#30). |
 | `getMedia(id)` | `MediaRecord \| null` | Only rights-cleared records leave the seam; Droits sur l'image stays its own module and outside the Publication decision. |
 | `getClientLogos()` | `ClientLogo[]` | Active **Logos client** only, in display order (`_order` ascending, `createdAt` fallback). `[]` in fixture mode and on a fresh database, so the Accueil band is omitted. |
@@ -95,8 +95,9 @@ an absent block, it never fills a placeholder (DEV-006). Page tickets may add
 block kinds, but must keep the existing ones working. The total list lives in
 `CONTENT_BLOCK_KINDS` (`lib/content/model.ts`), asserted both ways against the
 union: adding a kind without inventorying it fails the build in one named
-place. Jobs are content documents returned by `getOpenJobs()` and rendered
-inline (below), never a page-document block: there is no `openings` kind.
+place. Jobs are content documents supplied by `listJobOpeningCandidates()`,
+filtered by `getOpenJobs()` and rendered inline (below), never a
+page-document block: there is no `openings` kind.
 
 `PageDocument` / `DomainDocument` carry `title` and `description` for the page
 h1 and metadata; page tickets add the decided copy, #32 wires metadata.
@@ -339,8 +340,12 @@ through the seam, never from a page branch:
   decision** says so: a **Published revision** exists and the record-specific
   conditions hold — `openingStatus` open and `closingAt` absent or in the
   future. The decision module owns those conditions and messages; the content
-  source supplies the state facts and orders (`featured` first, then
-  `postedAt` descending), and the page renders the public openings inline.
+  source supplies candidate records, their state facts and the order
+  (`featured` first, then `postedAt` descending) and never pre-filters or
+  duplicates the policy. `getOpenJobs(asOf?)` applies the decision: production
+  passes the current date at call time, tests pass an explicit `asOf`; the
+  module itself reads no clock. A closing day (`YYYY-MM-DD`) is valid through
+  23:59:59Z of that day. The page renders the public openings inline.
   There is **no** detail route and no `JobPosting` data at launch (forms doc
   §4.8).
 - **The careers application channel** is the F-113 gate (forms doc §4.4):

@@ -21,9 +21,9 @@
  *   contact      → Contact document (intro, email band, sections, steps)
  *   carrieres    → Carrières document (hero + culture intro)
  *   domaines     → domain documents (presentation, prestations, methods, CTA)
- *   jobs         → open job openings (published + open + not past `closingAt`)
- *   communiques  → actualités (none while the code-owned `actualitesLive` gate
- *                  is false)
+ *   jobs         → candidate job openings + their state facts (the Publication
+ *                  decision applies revision, opening state and closing date)
+ *   communiques  → actualités (candidate stub: no CMS communiqué read exists)
  *
  * Gate semantics are the seam's contract (docs/build/content-seam.md §5): the
  * provider applies the code-owned tier gates BEFORE the CMS publish state —
@@ -51,7 +51,7 @@ import {
 import type { Payload } from "payload"
 import type { Config } from "@/payload-types"
 import type {
-  ActualiteDocument,
+  ActualiteCandidate,
   CareersChannel,
   CaseStudyDocument,
   ClientLogo,
@@ -60,7 +60,7 @@ import type {
   ContentSource,
   DomainDocument,
   HeroBlock,
-  JobOpening,
+  JobOpeningCandidate,
   MediaRecord,
   PageDocument,
   PublishState,
@@ -84,9 +84,6 @@ import { RUBRIQUE_ROUTES } from "@/lib/payload/revalidate"
 
 /** A global slug of the generated config (page trames + gated listing). */
 type PageGlobal = keyof Config["globals"]
-
-/** `actualitesLive` is code-owned and false at launch (content model §6). */
-const ACTUALITES_LIVE = false
 
 /** One Payload client per server process (it owns the Postgres pool). */
 let payloadPromise: Promise<Payload> | null = null
@@ -823,35 +820,32 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       return mapDomain(payload, doc)
     },
 
-    async getActualites(): Promise<readonly ActualiteDocument[]> {
-      // Code-owned gate: the listing route and its entries stay hidden until
-      // the developer opens `actualitesLive` (content model §6). The model and
-      // the admin content exist; nothing leaves the seam while it is false.
-      if (!ACTUALITES_LIVE) return []
+    async listActualiteCandidates(): Promise<readonly ActualiteCandidate[]> {
+      // Documented candidate-data stub: the CMS communiqué read does not exist
+      // yet. This provider owns no gate and no reason text — the Actualités
+      // family gate, Published revision and required-content policy live in
+      // the pure Publication decision (closed at launch, content model §6).
       return []
     },
 
-    async getOpenJobs(): Promise<readonly JobOpening[]> {
+    async listJobOpeningCandidates(): Promise<readonly JobOpeningCandidate[]> {
+      // Candidate records + state facts only: no `where _status = published`
+      // pre-filter and no opening/closing test here. Reading without
+      // `draft: true` returns the stored main rows (the Published revision);
+      // `_status` tells whether that revision exists. The site listing
+      // (`lib/site/careers.ts`) asks the one Publication decision.
       const result = await payload.find({
         collection: "jobs",
-        where: { _status: { equals: "published" } },
         depth: 0,
         limit: 0,
         pagination: false,
         overrideAccess: true,
       })
-      const now = Date.now()
-      const open = result.docs.filter((job) => {
-        if (job.openingStatus !== "open") return false
-        if (!job.closingAt) return true
-        const closing = Date.parse(`${job.closingAt.slice(0, 10)}T23:59:59Z`)
-        return Number.isFinite(closing) && closing >= now
-      })
-      open.sort((a, b) => {
+      const ordered = [...result.docs].sort((a, b) => {
         if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
         return (b.postedAt ?? "").localeCompare(a.postedAt ?? "")
       })
-      return open.map((job) => ({
+      return ordered.map((job) => ({
         slug: job.slug,
         title: job.title,
         contractType: job.contractType,
@@ -861,6 +855,8 @@ export function createCmsContentSource(payload: Payload): ContentSource {
         summary: job.summary,
         postedAt: text(job.postedAt)?.slice(0, 10),
         closingAt: text(job.closingAt)?.slice(0, 10),
+        hasPublishedRevision: job._status === "published",
+        openingStatus: job.openingStatus === "open" ? "open" : "closed",
       }))
     },
 

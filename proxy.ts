@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-import { getContentSource } from "@/lib/content"
+import { getRubriquePublicationPolicy } from "@/lib/content"
+import {
+  evaluatePublication,
+  rubriqueSubject,
+} from "@/lib/content/publication-decision"
 import { inspectRuntimeConfig, RuntimeConfigError } from "@/lib/runtime-config"
 import {
   applyDocumentSecurityHeaders,
@@ -233,19 +237,21 @@ function goneResponse(staging: boolean): NextResponse {
 }
 
 /**
- * Are Actualités live? The `/blog/` family 410s until the new rubrique is
- * published **and** has a page document (`actualitesLive`, SEO §7.3/§8.6), then
- * it 301s to `/actualites`. The publish state comes from the content seam, so
- * #30 opens it with content, not with code.
+ * Are Actualités live for the legacy `/blog/` redirect? The rules-only
+ * Publication decision for the Actualités rubrique answers (ADR-0008): the
+ * database-free proxy never reads publication state. Only a rules-only
+ * `public` result may redirect; `not-public` and `state-required` keep the
+ * retired URL at 410 (SEO §7.3/§8.6). A fixture scenario still supplies the
+ * only test-only policy.
  */
-async function actualitesLive(): Promise<boolean> {
+function actualitesLive(): boolean {
   try {
-    const source = await getContentSource()
-    const [state, page] = await Promise.all([
-      source.getPublishState("actualites"),
-      source.getPage("actualites"),
-    ])
-    return state.published && page !== null
+    return (
+      evaluatePublication({
+        subject: rubriqueSubject("actualites"),
+        policy: getRubriquePublicationPolicy(),
+      }).status === "public"
+    )
   } catch (error) {
     // A configuration error must not crash the proxy; the retired URL stays a
     // 410 and the page build fails closed elsewhere.
@@ -325,7 +331,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // `/blog/` and children: 410 until Actualités is live, then 301 (§7.3).
   const path = normalisePathname(pathname)
   if (path === "/blog" || path.startsWith("/blog/")) {
-    if (await actualitesLive())
+    if (actualitesLive())
       return withBaselineHeaders(
         permanentRedirect(request, "/actualites"),
         staging,

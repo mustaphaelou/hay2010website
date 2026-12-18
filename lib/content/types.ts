@@ -19,11 +19,13 @@
  *   candidate document and `hasPublishedCaseStudy` is the family fact of the
  *   first-published-Réalisation rule; none of them is a verdict;
  * - the candidate listings are not verdicts: every public surface filters
- *   through the Publication decision (`lib/site/rubriques.ts` and
+ *   through the Publication decision (`lib/site/rubriques.ts`,
  *   `lib/site/projects.ts`) so navigation, footer, sitemap and internal links
  *   cannot disagree;
- * - the other families' legacy listings still exclude closed entries until
- *   their own migration tickets (#167, #169);
+ * - candidate listings (jobs, actualités) carry state facts only and never a
+ *   verdict: the site layer filters every candidate through the Publication
+ *   decision; the Domaine family's legacy listings still exclude closed
+ *   entries until #167;
  * - `getDomain` returns `null` for a closed or unknown slug, so a domain route
  *   can `notFound()` without re-implementing the gate;
  * - media is only returned when its rights are cleared.
@@ -215,6 +217,20 @@ export interface JobOpening {
 }
 
 /**
+ * Candidate offre d'emploi with its publication state facts (#169).
+ *
+ * The content source never decides public presence and never pre-filters: the
+ * site listing (`lib/site/careers.ts`) asks the Publication decision with
+ * these facts. `hasPublishedRevision` is the stored **Published revision**
+ * (never a newer draft); `openingStatus` and `closingAt` are the record
+ * conditions the decision evaluates.
+ */
+export interface JobOpeningCandidate extends JobOpening {
+  readonly hasPublishedRevision: boolean
+  readonly openingStatus: "open" | "closed"
+}
+
+/**
  * Careers application channel — the F-113 gate (forms doc §4.4).
  *
  * `recrutement@hay2010.ma` is an approved but gated channel: it may not be
@@ -299,6 +315,19 @@ export interface ActualiteDocument {
   /** ISO date of publication, when the content source records one. */
   readonly publishedAt?: string
   readonly blocks: readonly ContentBlock[]
+}
+
+/**
+ * Candidate Actualité with its publication state facts (#169).
+ *
+ * `hasPublishedRevision` is the stored **Published revision** (never a newer
+ * draft); `hasRequiredContent` is the required-content condition fact. The
+ * content source supplies these facts; the Publication decision owns the
+ * family gate and the verdict.
+ */
+export interface ActualiteCandidate extends ActualiteDocument {
+  readonly hasPublishedRevision: boolean
+  readonly hasRequiredContent: boolean
 }
 
 /**
@@ -452,15 +481,20 @@ export interface ContentSource {
   listPublishedDomains(): Promise<readonly DomainDocument[]>
   /** A published domain by slug; `null` when closed or unknown. */
   getDomain(slug: DomainSlug): Promise<DomainDocument | null>
-  /** Published actualités (empty at P1). */
-  getActualites(): Promise<readonly ActualiteDocument[]>
   /**
-   * Published, currently open job openings, already filtered and ordered:
-   * a record renders only when its publish gate is open and it is still open
-   * (status open, closing date absent or in the future); order is `featured`
-   * first, then `postedAt` descending (forms doc §4.2).
+   * Candidate Actualité documents with their state facts (#169). Not a
+   * verdict: `lib/site/actualites.ts` filters every candidate through the
+   * Publication decision. Empty while no CMS Actualité read exists.
    */
-  getOpenJobs(): Promise<readonly JobOpening[]>
+  listActualiteCandidates(): Promise<readonly ActualiteCandidate[]>
+  /**
+   * Candidate offre d'emploi records with their state facts, ordered
+   * `featured` first, then `postedAt` descending (forms doc §4.2). Not a
+   * verdict and never pre-filtered: `lib/site/careers.ts` asks the Publication
+   * decision for the Published revision, the opening state and the closing
+   * date (with the caller's explicit date).
+   */
+  listJobOpeningCandidates(): Promise<readonly JobOpeningCandidate[]>
   /** F-113 careers application channel state; fails closed when unknown. */
   getCareersChannel(): Promise<CareersChannel>
   /** A media record whose rights are cleared; `null` otherwise. */
