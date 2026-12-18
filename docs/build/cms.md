@@ -226,8 +226,21 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 **Job-opening decision.** An offre d'emploi is public only when the
 **Publication decision** says so: a **Published revision** exists and the
 record conditions hold — `openingStatus` open, `closingAt` absent or in the
-future. The content source supplies those facts; the page does not filter by a
-second check. The same decision applies to every content family in §11.
+future (a closing day is valid through 23:59:59Z of that day). The content
+source supplies candidate records with those state facts and never pre-filters;
+`getOpenJobs(asOf?)` in `lib/site/careers.ts` asks the decision with the
+current date in production (tests pass an explicit `asOf`), and the page does
+not filter by a second check. The same decision applies to every content
+family in §11.
+
+**Actualités decision.** The Actualités family gate (`actualitesLive`, false at
+launch) is one code-owned condition of the pure Actualité policy, followed by
+the **Published revision** and the required-content conditions. The CMS
+provider keeps only the documented candidate-data stub (`[]`: no communiqué
+read exists) and owns no gate or reason text. While the family is closed no
+Actualité or listing entry leaks; a test-only fixture scenario policy may
+simulate the later phase without weakening production. There is no
+`/actualites` page route at P1.
 
 The `projects` publish chain is `lib/payload/project-eligibility.ts` →
 `projectEligibility`, which returns the shared `Eligibility` decision of
@@ -659,8 +672,9 @@ slug, Réalisation slug, Actualité slug or offre d'emploi identifier — never 
 URL, hostname or query string; the route layer maps a pathname to it), the
 family **policy** (code-owned conditions, state conditions, record conditions,
 stable blocker codes and admin-facing messages), an optional **publication state
-snapshot** and an optional **explicit date** (production defaults to now; tests
-always pass a date). The content adapter supplies the snapshot facts — a
+snapshot** and an optional **explicit date** (the production caller passes the
+current date at call time; tests always pass a date; the module reads no
+clock). The content adapter supplies the snapshot facts — a
 Published revision exists, the required page document exists, record conditions
 such as `openingStatus` and `closingAt`, and whether a published family member
 exists for the first-Réalisation rule — and the module evaluates them; it never
@@ -690,6 +704,10 @@ reads CMS publication state:
   rule and the Published revision are state conditions, so rules-only returns
   state required and the state-aware guard answers 404 while no Réalisation is
   published (never a three-project threshold);
+- `/blog` and its children → the rules-only decision for the Actualités
+  rubrique. Only a `public` result redirects to `/actualites`; `not-public`
+  and `state-required` keep the retired URL at 410. The proxy still reads no
+  CMS publication state (the former content-seam lookup is gone);
 - any other pathname → not a known route (router 404 or state-aware guard).
 
 The render guard asks the same module with the state snapshot (the **Published
@@ -800,7 +818,7 @@ normalised and compared field by field.
 | owner clears restricted media | refused; stored status unchanged |
 | developer clears rights, owner publishes, then revokes | image renders, then disappears (revalidation) |
 | publish a code-gated domain | CMS write succeeds, public route/index/sitemap stay closed |
-| publish the `actualites` global | route stays 404 (`actualitesLive` false) |
+| publish the `actualites` global | route stays 404 (the code-owned Actualités family gate in the Publication decision is closed) |
 | publish a communiqué without `legalReviewed` | 400; with review 200, route still 404 |
 | publish a named case study without permissions | 400; with permissions 200, detail route still 404 |
 | owner/developer admin `/admin/collections/client-logos` | 200 with the French label; editor → 404 (no access) |

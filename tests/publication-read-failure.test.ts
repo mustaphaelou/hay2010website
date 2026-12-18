@@ -13,7 +13,11 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { PRODUCTION_RUBRIQUE_PUBLICATION_POLICY } from "../lib/content/publication-decision"
+import {
+  PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+  PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
+  PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+} from "../lib/content/publication-decision"
 
 class StateReadFailure extends Error {
   override name = "StateReadFailure"
@@ -27,7 +31,12 @@ const failure = new StateReadFailure(
   `state read failed: password=${SECRET} email=${EMAIL} authorization=${TOKEN}`
 )
 
-const state: { fail: boolean; published: boolean } = { fail: true, published: true }
+const state: {
+  fail: boolean
+  published: boolean
+  failJobs: boolean
+  failActualites: boolean
+} = { fail: true, published: true, failJobs: true, failActualites: true }
 
 const adapter = {
   async getPublishState() {
@@ -42,14 +51,45 @@ const adapter = {
       blocks: [],
     }
   },
+  async listJobOpeningCandidates() {
+    if (state.failJobs) throw failure
+    return [
+      {
+        slug: "electricien-hta-bt",
+        title: "Électricien HTA-BT",
+        contractType: "CDI",
+        location: "Rabat",
+        summary: "Offre de test.",
+        hasPublishedRevision: true,
+        openingStatus: "open" as const,
+      },
+    ]
+  },
+  async listActualiteCandidates() {
+    if (state.failActualites) throw failure
+    return [
+      {
+        slug: "actualite-test",
+        title: "Actualité de test",
+        blocks: [],
+        hasPublishedRevision: true,
+        hasRequiredContent: true,
+      },
+    ]
+  },
 }
 
 vi.mock("@/lib/content", () => ({
   getContentSource: async () => adapter,
   getRubriquePublicationPolicy: () => PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+  getOffreEmploiPublicationPolicy: () =>
+    PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
+  getActualitePublicationPolicy: () => PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
 }))
 
 import { getPublishedRubriquePage } from "../lib/site/rubrique-page"
+import { getOpenJobs } from "../lib/site/careers"
+import { getPublishedActualites } from "../lib/site/actualites"
 import { onRequestError } from "../instrumentation"
 
 function captureStderr(): string[] {
@@ -124,5 +164,65 @@ describe("publication state read failure", () => {
     expect(String((caught as { digest?: string }).digest ?? caught)).toContain(
       "NEXT_HTTP_ERROR_FALLBACK;404"
     )
+  })
+
+  it("propagates an offre d'emploi candidate read failure — never an empty listing", async () => {
+    state.failJobs = true
+    const written = captureStderr()
+
+    let caught: unknown
+    try {
+      await getOpenJobs(new Date("2026-12-15T12:00:00.000Z"))
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toBe(failure)
+    expect((caught as { digest?: string }).digest ?? "").not.toContain(
+      "NEXT_HTTP_ERROR_FALLBACK"
+    )
+
+    onRequestError(failure, {} as never, { routePath: "/carrieres" } as never)
+
+    expect(written, "one handled server failure writes exactly one line").toHaveLength(1)
+    const line = written[0]
+    expect(JSON.parse(line)).toEqual({
+      route: "/carrieres",
+      status: 500,
+      errorClass: "StateReadFailure",
+    })
+    for (const sensitive of [SECRET, EMAIL, TOKEN, "state read failed", "at "]) {
+      expect(line, `the log must not contain ${sensitive}`).not.toContain(sensitive)
+    }
+  })
+
+  it("propagates an Actualités candidate read failure — never a closed/empty decision", async () => {
+    state.failActualites = true
+    const written = captureStderr()
+
+    let caught: unknown
+    try {
+      await getPublishedActualites()
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toBe(failure)
+    expect((caught as { digest?: string }).digest ?? "").not.toContain(
+      "NEXT_HTTP_ERROR_FALLBACK"
+    )
+
+    onRequestError(failure, {} as never, { routePath: "/actualites" } as never)
+
+    expect(written, "one handled server failure writes exactly one line").toHaveLength(1)
+    const line = written[0]
+    expect(JSON.parse(line)).toEqual({
+      route: "/actualites",
+      status: 500,
+      errorClass: "StateReadFailure",
+    })
+    for (const sensitive of [SECRET, EMAIL, TOKEN, "state read failed", "at "]) {
+      expect(line, `the log must not contain ${sensitive}`).not.toContain(sensitive)
+    }
   })
 })
