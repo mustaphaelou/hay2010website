@@ -32,7 +32,13 @@ import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-
 
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
+import {
+  scenarioRubriquePublicationPolicy,
+  type PublicationPolicy,
+  type ScenarioRubriqueGate,
+} from "@/lib/content/publication-decision"
 import { readRuntimeConfig } from "@/lib/runtime-config"
+import { RUBRIQUE_REGISTRY } from "@/lib/site/rubrique-registry"
 import type {
   FixtureCorpus,
   FixtureJob,
@@ -86,6 +92,10 @@ const SCENARIOS: Readonly<Record<string, FixtureScenario>> = {
 
 /** The shared corpus: checked against `FixtureCorpus` by the module itself. */
 const SITE: FixtureCorpus = siteFixture
+
+const RUBRIQUE_KEY_SET: ReadonlySet<RubriqueKey> = new Set(
+  RUBRIQUE_REGISTRY.map((entry) => entry.key)
+)
 
 /** Resolved once per server process; scenarios never change at request time. */
 let resolvedScenario: FixtureScenario | null = null
@@ -222,19 +232,16 @@ function toJobOpening(job: FixtureJob): JobOpening {
 
 const fixtureSource: ContentSource = {
   async getPublishState(key: RubriqueKey): Promise<PublishState> {
-    return (
-      getScenario().rubriques[key] ?? {
-        published: false,
-        reason: "Rubrique inconnue du scénario.",
-      }
-    )
+    // State fact only: the fixture corpus is the published revision (there is
+    // no draft revision history). The scenario's gate map is a test-only
+    // policy rule below, not this state fact.
+    return { published: RUBRIQUE_KEY_SET.has(key) }
   },
 
   async listPublishedRubriques(): Promise<readonly RubriqueKey[]> {
-    const rubriques = getScenario().rubriques
-    return Object.keys(rubriques)
-      .filter((key) => rubriques[key as RubriqueKey]?.published === true)
-      .map((key) => key as RubriqueKey)
+    // Candidate keys only. Every public surface filters through the one
+    // Publication decision (lib/site/rubriques.ts); this list is not a verdict.
+    return [...RUBRIQUE_KEY_SET]
   },
 
   async getPage(key: RubriqueKey): Promise<PageDocument | null> {
@@ -319,4 +326,23 @@ const fixtureSource: ContentSource = {
 /** The fixture implementation of the seam — a process-wide singleton. */
 export function getFixtureContentSource(): ContentSource {
   return fixtureSource
+}
+
+/**
+ * The fixture's test-only scenario policy, built from the active scenario's
+ * gate map. Only this adapter supplies it (ADR-0008): a scenario can close a
+ * rubric (the scenario's own reason is the staff-facing wording) or open a
+ * later-phase rubric without weakening the production policy. The shared
+ * state conditions still apply: a scenario-open rubrique needs its Published
+ * revision and its page document from the state snapshot.
+ */
+export function getFixtureRubriquePublicationPolicy(): PublicationPolicy {
+  const scenario = getScenario()
+  const gates: Partial<Record<RubriqueKey, ScenarioRubriqueGate>> = {}
+  for (const [key, state] of Object.entries(scenario.rubriques)) {
+    gates[key as RubriqueKey] = state?.published === true
+      ? { open: true }
+      : { open: false, message: state?.reason }
+  }
+  return scenarioRubriquePublicationPolicy(gates)
 }

@@ -27,7 +27,7 @@ import {
   CONTACT_MAILTO,
   RECRUITMENT_EMAIL,
 } from "@/lib/site/company"
-import { getPublishState } from "@/lib/site/rubriques"
+import { getRubriqueDecision } from "@/lib/site/rubriques"
 
 /** Canonical route of the utility page (code-owned, registry source of truth). */
 export const CAREERS_ROUTE = "/carrieres"
@@ -135,8 +135,11 @@ export async function getCareersApplicationState(): Promise<CareersApplicationSt
 
 /** Is the privacy policy published? The notice links it only when it is. */
 export async function isPrivacyPolicyPublished(): Promise<boolean> {
-  const state = await getPublishState("politique-de-confidentialite")
-  return state.published
+  // The one Publication decision: the code-owned legal page's document is
+  // required and it needs no CMS Published revision.
+  return (
+    (await getRubriqueDecision("politique-de-confidentialite")).status === "public"
+  )
 }
 
 /** Approved metadata description for the effective gate state. */

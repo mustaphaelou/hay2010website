@@ -150,15 +150,11 @@ export const GATED_RUBRIQUES: ReadonlyArray<{
   },
 ]
 
-/** The code-owned tier gate: only P1 rubriques may be public at launch. */
-export function tierAllowsPublication(key: RubriqueKey): boolean {
-  return RUBRIQUE_TIERS[key] === "P1"
-}
-
-/** Reason shown to the owner for a rubrique the code keeps closed. */
-export function rubriqueGateReason(key: RubriqueKey): string | null {
-  return GATED_RUBRIQUES.find((entry) => entry.key === key)?.reason ?? null
-}
+// #166 moved the rubrique publication policy (tier rule, utility rule, stable
+// blocker codes and admin-facing messages) to the pure Publication decision
+// (`lib/content/publication-decision.ts`). GATED_RUBRIQUES above is the
+// temporary admin-panel copy that #170 retires with the dashboard migration;
+// no content source, guard or route reads it for a verdict any more.
 
 /**
  * Gated families and switches the admin dashboard lists read-only. They are not

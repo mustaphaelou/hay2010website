@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next"
 
-import { getContentSource } from "@/lib/content"
 import { absoluteUrl } from "@/lib/seo"
 import { getDomainPath, getPublishedDomains } from "@/lib/site/domaines"
 import {
@@ -21,11 +20,12 @@ export const dynamic = "force-dynamic"
  * Sitemap derived from the published set — never a hardcoded URL list, never a
  * gated URL (ticket #32, docs/seo/seo-metadata.md §6.2).
  *
- * A URL is listed only when both conditions hold:
- * 1. its gate is open in the content source, and
- * 2. the page is actually built, i.e. the content source returns a page
- *    document for the rubrique (the domain routes are built by construction
- *    once a domain publishes).
+ * A rubrique URL is listed only when the Publication decision returns it
+ * public — the code-owned gate, the Published revision and the required page
+ * document all met. A missing required page document means the rubrique is
+ * not public, so no empty link enters the sitemap (`getPublishedRubriques`
+ * already filters through that one decision; the domain and case-study reads
+ * below keep their pre-migration paths until their own tickets).
  *
  * Rule 2 is why the launch corpus ships skeletons for the P1 route pages: each
  * page ticket adds its document and the URL appears here on its own. A gated or
@@ -46,13 +46,16 @@ export const dynamic = "force-dynamic"
  * code-owned routes being absent, never to a 500 (§6.2).
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const source = await getContentSource()
   const entries: MetadataRoute.Sitemap = []
 
-  for (const rubrique of await getPublishedRubriques()) {
-    const page = await source.getPage(rubrique.key)
-    if (!page) continue
-    entries.push({ url: absoluteUrl(rubrique.href) })
+  try {
+    for (const rubrique of await getPublishedRubriques()) {
+      entries.push({ url: absoluteUrl(rubrique.href) })
+    }
+  } catch {
+    // A deliberate sitemap choice: a failed state read omits the unavailable
+    // rubrique entries rather than turning the sitemap into a 500. The page
+    // render keeps the error (5xx) — only the sitemap degrades (ADR-0008).
   }
 
   for (const domain of await getPublishedDomains()) {

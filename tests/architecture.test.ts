@@ -349,6 +349,48 @@ describe("content seam architecture", () => {
 })
 
 /**
+ * Publication decision boundary (#166, ADR-0008).
+ *
+ * The decision module is pure: no Next.js, Payload, React, content seam or
+ * content adapter import, and no I/O. Its only imports are the type contract
+ * and the code-owned registry (identity/structure). Only the fixture adapter
+ * supplies the test-only scenario policy; production consumers get the fixed
+ * production policy from the seam and cannot pass a policy of their own.
+ */
+describe("publication decision boundary (#166)", () => {
+  const DECISION = path.join("lib", "content", "publication-decision.ts")
+
+  it("keeps the decision module pure: no framework, seam, adapter or I/O import", () => {
+    const source = readFileSync(path.join(ROOT, DECISION), "utf8")
+    const imports = [...source.matchAll(/\bfrom\s+["']([^"']+)["']/g)]
+      .map((match) => match[1])
+      .sort()
+    expect(imports).toEqual(["./types", "../site/rubrique-registry"].sort())
+    expect(source, "the decision must not touch the clock or the environment").not.toMatch(
+      /\b(?:Date\.now|new Date|process\.|fetch\(|readFile|writeFile)/
+    )
+    expect(source, "the decision must stay synchronous and I/O-free").not.toMatch(
+      /\b(?:async|await)\b/
+    )
+  })
+
+  it("lets only the fixture adapter supply the scenario policy", () => {
+    const users = allSourceFiles()
+      .filter((file) => file !== DECISION)
+      .filter((file) =>
+        /\bscenarioRubriquePublicationPolicy\b|\bgetFixtureRubriquePublicationPolicy\b/.test(
+          readFileSync(path.join(ROOT, file), "utf8")
+        )
+      )
+      .sort()
+    expect(users, "the scenario policy is fixture-adapter-only").toEqual([
+      path.join("lib", "content", "index.ts"),
+      path.join("lib", "content", "providers", "fixture.ts"),
+    ])
+  })
+})
+
+/**
  * Dependency upkeep (#121).
  *
  * Dependabot opens one grouped pull request per ecosystem each week, and the

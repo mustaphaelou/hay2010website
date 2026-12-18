@@ -1,22 +1,30 @@
 /**
- * The rubrique registry's seam half — published derivations over the one
+ * The rubrique registry's seam half — the Publication decision over the one
  * code-owned registry (`lib/site/rubrique-registry.ts`).
  *
- * The registry itself is pure data (keys, CDC titles, nav/admin labels, routes,
- * tiers) so the Payload content map can derive from it without importing this
- * module or the content seam. This file adds the published derivations every
- * surface uses: they read the gate through the content source
- * (`getPublishState` / `listPublishedRubriques`), so a fixture scenario or the
- * CMS can close a page without touching the registry.
+ * The registry itself stays pure structure (key, title, label, route, tier);
+ * the publication policy, its conditions and its blocker messages live in the
+ * pure module `lib/content/publication-decision.ts` (ADR-0008). This file reads
+ * the state facts and the page document from the content source, asks that
+ * module for the decision, and exposes the public derivations every surface
+ * uses (navigation, footer, 404 links, sitemap, metadata inputs).
  *
  * Rendering code must never read `RUBRIQUES` directly to build a menu: use the
- * published derivations below (or `requirePublishedRubrique` from
- * `lib/site/gates.ts`). They are the only functions that apply the gate.
+ * public derivations below or `requirePublishedRubrique` from
+ * `lib/site/gates.ts`. Every surface asks the same decision — no surface
+ * applies a second gate.
  */
 import { cache } from "react"
 
-import { getContentSource } from "@/lib/content"
-import type { PublishState, RubriqueKey } from "@/lib/content/types"
+import { getContentSource, getRubriquePublicationPolicy } from "@/lib/content"
+import {
+  evaluatePublication,
+  rubriqueSubject,
+  type PublicationDecision,
+  type PublicationStateSnapshot,
+  type RubriqueSubject,
+} from "@/lib/content/publication-decision"
+import type { PageDocument, RubriqueKey } from "@/lib/content/types"
 import {
   RUBRIQUE_REGISTRY,
   type RubriqueEntry,
@@ -47,33 +55,85 @@ export function getRubrique(key: RubriqueKey): RubriqueEntry {
   return rubrique
 }
 
-/**
- * Publish gate of a rubrique, read through the content seam.
- *
- * Cached for one React render pass only: the gate, the page and the careers
- * privacy check share one read per key. No result survives into another
- * request/render pass, and calls outside a render pass run straight through.
- */
-export const getPublishState = cache(async function getPublishState(
-  key: RubriqueKey
-): Promise<PublishState> {
-  const source = await getContentSource()
-  return source.getPublishState(key)
-})
+/** The semantic subject of a rubrique key; the route layer maps URLs to this. */
+export function rubriquePublicationSubject(key: RubriqueKey): RubriqueSubject {
+  return rubriqueSubject(key)
+}
 
 /**
- * Rubriques whose gate is open, in registry (CDC) order.
+ * What the state-aware page guard receives for one rubrique: the Publication
+ * decision and the page document the snapshot's presence fact came from.
+ */
+export interface RubriquePublicationView {
+  readonly decision: PublicationDecision
+  readonly page: PageDocument | null
+}
+
+/**
+ * The state-aware Publication decision for one rubrique.
  *
- * This is the published set every surface derives from: desktop row, drawer,
- * footer, 404 links, sitemap and metadata. The render-pass memo lets the header,
- * footer, 404 and sitemap share one gate loop; it never spans requests.
+ * The content source supplies the state facts (`getPublishState`: a Published
+ * revision exists; `getPage`: the required page document exists) and the page
+ * document. The active policy is the production policy, or the fixture
+ * adapter's test-only scenario policy. The pure module evaluates both; this
+ * function never builds a verdict. A state read error propagates.
+ *
+ * Cached for one React render pass only: the gate, `getPublishedRubriques`,
+ * metadata and the page share one read per key. Nothing survives into another
+ * request/render pass; outside a render pass the read goes straight through.
+ */
+export const getRubriquePublicationView = cache(
+  async function getRubriquePublicationView(
+    key: RubriqueKey
+  ): Promise<RubriquePublicationView> {
+    const source = await getContentSource()
+    const [publishState, page] = await Promise.all([
+      source.getPublishState(key),
+      source.getPage(key),
+    ])
+    const state: PublicationStateSnapshot = {
+      hasPublishedRevision: publishState.published,
+      hasRequiredPageDocument: page !== null,
+    }
+    return {
+      decision: evaluatePublication({
+        subject: rubriqueSubject(key),
+        policy: getRubriquePublicationPolicy(),
+        state,
+      }),
+      page,
+    }
+  }
+)
+
+/** The state-aware Publication decision for one rubrique (no document payload). */
+export async function getRubriqueDecision(
+  key: RubriqueKey
+): Promise<PublicationDecision> {
+  return (await getRubriquePublicationView(key)).decision
+}
+
+/**
+ * Rubriques the Publication decision returns public (code-owned rule, the
+ * Published revision and the required page document all met), in registry
+ * (CDC) order.
+ *
+ * This is the one public set every surface derives from: desktop row, drawer,
+ * footer, 404 links, internal links, sitemap and metadata inputs. The
+ * render-pass memo lets them share one decision loop; it never spans requests.
  */
 export const getPublishedRubriques = cache(async function getPublishedRubriques(): Promise<
   RubriqueEntry[]
 > {
-  const source = await getContentSource()
-  const publishedKeys = new Set(await source.listPublishedRubriques())
-  return RUBRIQUES.filter((rubrique) => publishedKeys.has(rubrique.key))
+  const decisions = await Promise.all(
+    RUBRIQUES.map(async (rubrique) => ({
+      rubrique,
+      decision: await getRubriqueDecision(rubrique.key),
+    }))
+  )
+  return decisions
+    .filter(({ decision }) => decision.status === "public")
+    .map(({ rubrique }) => rubrique)
 })
 
 /** Published rubriques that belong in the desktop row / drawer navigation. */

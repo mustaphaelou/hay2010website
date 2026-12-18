@@ -1188,6 +1188,73 @@ describe("the owner edits, publishes and unpublishes content", () => {
     )
     expect(stored.seo.title ?? "").not.toBe("Édition contributeur interdite")
   })
+
+  it("serves the Published revision while a newer draft exists, then publishes that draft", async () => {
+    // The previous test left the stored contact global published and a newer
+    // owner draft pending ("Brouillon propriétaire — page publiée"). That is
+    // the literal draft-over-published state of #164: the public page must
+    // still serve the stored Published revision, not the draft and not 404.
+    const original = await getGlobal<GlobalSeo>(developer, "contact")
+    const originalTitle = original.seo?.title ?? ""
+    const originalDescription = original.seo?.description ?? ""
+    const draftMarker = "Brouillon propriétaire — page publiée"
+
+    const publicWithDraft = await page("/contact")
+    expect(
+      publicWithDraft.status,
+      "a newer draft must not close the Published revision"
+    ).toBe(200)
+    expect(
+      publicWithDraft.html,
+      "the draft must not leak into the public page"
+    ).not.toContain(draftMarker)
+
+    // The stored main row is still the Published revision (the defect was the
+    // draft-mode read that replaced it with the newest draft version).
+    const stored = await getGlobal<GlobalSeo & { _status?: string }>(
+      developer,
+      "contact"
+    )
+    expect(stored._status, "the stored global must stay published").toBe(
+      "published"
+    )
+    expect(stored.seo?.title ?? "").toBe(originalTitle)
+
+    // Publishing the pending draft is the cutover: the new revision becomes
+    // public without a rebuild, and the page answers 200.
+    const publishDraft = await rest(owner, "/api/globals/contact?draft=true", {
+      method: "POST",
+      body: { _status: "published" },
+    })
+    expect([200, 201]).toContain(publishDraft.status)
+    const republished = await waitForPage(
+      "/contact",
+      (result) => result.status === 200 && result.html.includes(draftMarker)
+    )
+    expect(republished.status).toBe(200)
+    expect(republished.html).toContain(draftMarker)
+
+    // Restore the seeded contact SEO group so later tests see the launch corpus.
+    const restore = await patchGlobal(owner, "contact", {
+      seo: { title: originalTitle, description: originalDescription },
+      _status: "published",
+    })
+    expect(restore.status).toBe(200)
+    const restored = await waitForPage(
+      "/contact",
+      (result) => result.status === 200 && !result.html.includes(draftMarker)
+    )
+    expect(restored.status).toBe(200)
+    expect(restored.html).not.toContain(draftMarker)
+    const after = await getGlobal<GlobalSeo & { _status?: string }>(
+      developer,
+      "contact"
+    )
+    expect(after._status, "the restored global must be published").toBe(
+      "published"
+    )
+    expect(after.seo?.title ?? "").toBe(originalTitle)
+  })
 })
 
 describe("a deactivated account loses sign-in and its live session", () => {

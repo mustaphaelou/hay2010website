@@ -7,10 +7,12 @@
  * called `notFound()`. A page file now declares only its rubrique key; this
  * module owns the decisions that must not depend on a page author's discipline:
  *
- * 1. the existing render-side gate (`lib/site/gates.ts`) runs first, so a
- *    closed rubrique interrupts before anything is read for rendering;
- * 2. a published rubrique without a document answers `notFound()` rather than
- *    throwing (the sitemap already omits such a route);
+ * 1. the state-aware Publication decision runs first (via
+ *    `getRubriquePublicationView`, one call per render pass): a not-public
+ *    rubrique — including one whose required page document is missing —
+ *    answers `notFound()` before any document is handed to a renderer;
+ * 2. the decision's required-page-document condition is the sitemap's too, so
+ *    a published rubrique without a document is omitted from both places;
  * 3. the title is guaranteed non-empty and narrowed in the returned page;
  * 4. the description is resolved from the explicit override, the page document
  *    or the route's code-owned approved default — and a missing one fails the
@@ -26,9 +28,7 @@
  * as before.
  */
 import { notFound } from "next/navigation"
-import { cache } from "react"
 
-import { getContentSource } from "@/lib/content"
 import type { PageDocument, RubriqueKey } from "@/lib/content/types"
 import {
   resolvePageSeo,
@@ -36,8 +36,7 @@ import {
   TITLE_PHRASE_MAX,
   type PageSeo,
 } from "@/lib/seo"
-import { requirePublishedRubrique } from "@/lib/site/gates"
-import { getRubrique } from "@/lib/site/rubriques"
+import { getRubrique, getRubriquePublicationView } from "@/lib/site/rubriques"
 
 /** A rubrique page: the document with a usable title, plus its resolved SEO. */
 export interface RubriquePage {
@@ -58,31 +57,17 @@ function fail(key: RubriqueKey, detail: string): never {
 }
 
 /**
- * The page document for a rubrique key, or `null` when none exists.
- *
- * `cache()` memoizes this read for one React render pass only: the page body
- * and the metadata pass share a single seam read. It is not a cross-request
- * cache — outside a render pass the read goes straight through, and a new
- * render pass starts with an empty memo.
- */
-const getPageDocument = cache(async function getPageDocument(
-  key: RubriqueKey
-): Promise<PageDocument | null> {
-  const source = await getContentSource()
-  return source.getPage(key)
-})
-
-/**
- * Obtain a published rubrique page, or interrupt. The gate runs before the
- * document is read; a complete page or an interruption, never a nullable one.
+ * Obtain a public rubrique page, or interrupt. The Publication decision (with
+ * the Published revision and the required-page-document state facts) is the
+ * only gate; a public result hands back the document it proved exists, so a
+ * complete page or an interruption, never a nullable one.
  */
 export async function getPublishedRubriquePage(
   key: RubriqueKey,
   options: RubriquePageOptions = {}
 ): Promise<RubriquePage> {
-  await requirePublishedRubrique(key)
-
-  const document = await getPageDocument(key)
+  const { decision, page: document } = await getRubriquePublicationView(key)
+  if (decision.status !== "public") notFound()
   if (!document) notFound()
 
   if (!document.title?.trim()) {

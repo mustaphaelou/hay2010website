@@ -414,7 +414,10 @@ are outside the module and unchanged.
 `proxy.ts` (Next 16's renamed middleware) maps a pathname to the decision's
 semantic subject (`resolveRouteGate(pathname)` in `lib/site/route-gate.ts
 today`) and asks the module with the policy only — no state, no database. It
-never reads CMS publication state.
+never reads CMS publication state. The active policy is the fixed production
+declaration, or — from the fixture adapter only — the test-only scenario policy
+whose gate map closes a scenario's rubriques (a later-phase or gate-regression
+simulation); neither is publication state.
 
 - exact rubrique route → its subject; a code-owned condition that closes it
   returns not public;

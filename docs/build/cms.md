@@ -678,7 +678,8 @@ not public from missing state; a caller treats state required as "continue to
 the state-aware guard", never as a 200.
 
 **The proxy stays database-free.** It maps the pathname to a semantic subject
-and runs the rules-only evaluation; it never reads CMS publication state:
+and runs the rules-only evaluation with the fixed production policy; it never
+reads CMS publication state:
 
 - P2/P3 rubrique routes, the two code-gated Domaine slugs and unknown domain
   slugs → a code-owned condition closes them, so the rules-only result is not

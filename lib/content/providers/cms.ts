@@ -38,8 +38,16 @@
  * - the F-113 careers channel and the legal pages' publish state;
  * - link destinations (the admin stores a target enum, `lib/payload/link-targets.ts`).
  */
+import { AsyncLocalStorage } from "node:async_hooks"
+
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
+import {
+  evaluatePublication,
+  PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+  rubriqueSubject,
+  type PublicationDecision,
+} from "@/lib/content/publication-decision"
 import type { Payload } from "payload"
 import type { Config } from "@/payload-types"
 import type {
@@ -67,11 +75,8 @@ import {
   DOMAIN_GATES,
   LEGAL_PAGE_KEYS,
   PAGE_GLOBALS,
-  RUBRIQUE_LABELS,
   domainGateOpen,
   domainGateReason,
-  rubriqueGateReason,
-  tierAllowsPublication,
 } from "@/lib/payload/content-map"
 import { resolveLinkTarget } from "@/lib/payload/link-targets"
 import { richTextToParagraphs, richTextToPlainText } from "@/lib/payload/rich-text"
@@ -243,8 +248,11 @@ async function publishedLink(
   }
   const key = ROUTE_TO_KEY.get(href)
   if (key) {
-    const state = await publishStateOf(payload, key)
-    if (!state.published) return null
+    // One Publication decision, with the CMS state snapshot: a target that is
+    // not public (code gate, missing Published revision or document) is
+    // omitted from the link set.
+    const decision = await rubriqueDecisionOf(payload, key)
+    if (decision.status !== "public") return null
   }
   return { label: linkLabel, href }
 }
@@ -554,17 +562,14 @@ async function getPageFromGlobal(
   key: RubriqueKey,
   global: PageGlobal
 ): Promise<PageDocument | null> {
-  let doc: unknown
-  try {
-    doc = await payload.findGlobal({
-      slug: global,
-      depth: 0,
-      draft: true,
-      overrideAccess: true,
-    })
-  } catch {
-    return null
-  }
+  // No `draft: true`: Payload's stored main row is the **Published revision**.
+  // A newer draft version never replaces it, and a failed read is not caught
+  // here — it stays an error so the page render answers 5xx instead of 404.
+  const doc: unknown = await payload.findGlobal({
+    slug: global,
+    depth: 0,
+    overrideAccess: true,
+  })
   if (!doc) return null
 
   let draft: PageDraft
@@ -658,56 +663,97 @@ async function mapDomain(
 }
 
 /* ------------------------------------------------------------------------- *
- * Publish state
+ * Publication state facts and the one decision
  * ------------------------------------------------------------------------- */
 
-/** Does the CMS hold a published version of the global behind a rubrique? */
+/**
+ * Does the CMS hold a **Published revision** of the global behind a rubrique?
+ *
+ * No `draft: true`: Payload's stored main row is the Published revision. A
+ * newer draft version never replaces it, and a failed read is not caught —
+ * it propagates so the page render answers 5xx instead of a false 404.
+ */
 async function globalIsPublished(payload: Payload, global: PageGlobal): Promise<boolean> {
-  try {
-    const doc = await payload.findGlobal({
-      slug: global,
-      depth: 0,
-      draft: true,
-      overrideAccess: true,
-    })
-    return (doc as { _status?: string } | null)?._status === "published"
-  } catch {
-    return false
-  }
+  const doc = await payload.findGlobal({
+    slug: global,
+    depth: 0,
+    overrideAccess: true,
+  })
+  return (doc as { _status?: string } | null)?._status === "published"
 }
 
 /**
- * Publish state of one rubrique. The code-owned tier gate wins over the CMS
- * publish state: a P2/P3 page (and any future record for one) can never be
- * opened from the admin. The legal utility pages are code-owned and always
- * published at P1 (#28).
+ * The Published-revision state fact for one rubrique. The legal utility pages
+ * are code-owned: they have no CMS revision (the policy's utility rule knows
+ * they need none). This function never decides public presence.
  */
-async function publishStateOf(payload: Payload, key: RubriqueKey): Promise<PublishState> {
-  if (!tierAllowsPublication(key)) {
-    return {
-      published: false,
-      reason:
-        rubriqueGateReason(key) ??
-        "Palier fermé (barrière code-owned) : l’admin ne peut pas ouvrir cette page.",
-    }
-  }
-
-  if (LEGAL_PAGE_KEYS.includes(key)) {
-    // Code-owned prose and identity block (#28): nothing to publish in the CMS.
-    return { published: true }
-  }
-
+async function rubriqueHasPublishedRevision(
+  payload: Payload,
+  key: RubriqueKey
+): Promise<boolean> {
+  if (LEGAL_PAGE_KEYS.includes(key)) return false
   const global = PAGE_GLOBALS[key]
-  if (!global) {
-    return { published: false, reason: "Aucune page CMS pour cette rubrique." }
-  }
+  if (!global) return false
+  return globalIsPublished(payload, global)
+}
 
-  if (await globalIsPublished(payload, global)) return { published: true }
-
-  return {
-    published: false,
-    reason: `Page non publiée dans le CMS (${RUBRIQUE_LABELS[key]}). Publiez-la depuis sa fiche pour la rendre visible ; la dépublication la retire sans la supprimer.`,
+/**
+ * The page document at the Published revision, or `null` when the source has
+ * none (a P2/P3 key has no CMS global). Presence only: whether the document is
+ * public is the Publication decision's answer, never this read's.
+ */
+async function readRubriquePage(
+  payload: Payload,
+  key: RubriqueKey
+): Promise<PageDocument | null> {
+  if (LEGAL_PAGE_KEYS.includes(key)) {
+    // Code-owned prose and identity block (#28): the legal page registers its
+    // route only, with no CMS document.
+    return { key, blocks: [] }
   }
+  const global = PAGE_GLOBALS[key]
+  if (!global) return null
+  return getPageFromGlobal(payload, key, global)
+}
+
+/**
+ * The rubriques whose page document is being mapped in this async call chain.
+ * `publishedLink` asks the decision for its target while a page is mapped; a
+ * target whose own document is already being mapped (a self-link, or a cycle
+ * between page globals) is known to exist, so the decision still applies the
+ * policy and Published revision without re-entering the mapping forever.
+ */
+const mappingRubriques = new AsyncLocalStorage<ReadonlySet<RubriqueKey>>()
+
+/**
+ * The one Publication decision for a rubrique in CMS mode: read the state
+ * facts (Published revision, page-document presence) and ask the pure module
+ * with the fixed production policy. Read errors propagate.
+ */
+async function rubriqueDecisionOf(
+  payload: Payload,
+  key: RubriqueKey
+): Promise<PublicationDecision> {
+  const active = mappingRubriques.getStore()
+  const documentBeingMapped = active?.has(key) === true
+  const next = new Set(active)
+  next.add(key)
+  return mappingRubriques.run(next, async () => {
+    const [hasPublishedRevision, page] = documentBeingMapped
+      ? [await rubriqueHasPublishedRevision(payload, key), null]
+      : await Promise.all([
+          rubriqueHasPublishedRevision(payload, key),
+          readRubriquePage(payload, key),
+        ])
+    return evaluatePublication({
+      subject: rubriqueSubject(key),
+      policy: PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+      state: {
+        hasPublishedRevision,
+        hasRequiredPageDocument: documentBeingMapped || page !== null,
+      },
+    })
+  })
 }
 
 /* ------------------------------------------------------------------------- *
@@ -722,30 +768,18 @@ export function createCmsContentSource(payload: Payload): ContentSource {
 
   return {
     async getPublishState(key: RubriqueKey): Promise<PublishState> {
-      return publishStateOf(payload, key)
+      // A state fact (Published revision exists), never the verdict.
+      return { published: await rubriqueHasPublishedRevision(payload, key) }
     },
 
     async listPublishedRubriques(): Promise<readonly RubriqueKey[]> {
-      const keys = Object.keys(RUBRIQUE_ROUTES) as RubriqueKey[]
-      const published: RubriqueKey[] = []
-      for (const key of keys) {
-        const state = await publishStateOf(payload, key)
-        if (state.published) published.push(key)
-      }
-      // Registry order (the literal map above is written in CDC order).
-      return published
+      // Candidate keys only: every public surface filters through the one
+      // Publication decision (lib/site/rubriques.ts).
+      return Object.keys(RUBRIQUE_ROUTES) as RubriqueKey[]
     },
 
     async getPage(key: RubriqueKey): Promise<PageDocument | null> {
-      // The legal utility pages are code-owned: they have no CMS document but
-      // do have a published route (the sitemap needs the route marker).
-      if (LEGAL_PAGE_KEYS.includes(key)) {
-        return { key, blocks: [] }
-      }
-      if (!tierAllowsPublication(key)) return null
-      const global = PAGE_GLOBALS[key]
-      if (!global) return null
-      return getPageFromGlobal(payload, key, global)
+      return readRubriquePage(payload, key)
     },
 
     async listPublishedDomains(): Promise<readonly DomainDocument[]> {

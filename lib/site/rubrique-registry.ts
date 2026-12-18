@@ -9,15 +9,19 @@
  * either graph:
  * - `lib/site/rubriques.ts` adds the seam-backed published derivations the
  *   rendering code uses;
- * - `lib/payload/content-map.ts` derives the admin labels and tier gates that
- *   `payload.config.ts` needs, without importing the content seam.
+ * - `lib/payload/content-map.ts` derives the admin labels and tier snapshot
+ *   that `payload.config.ts` needs, without importing the content seam.
  *
  * `tests/architecture.test.ts` asserts this is the one definition: neither
  * consumer may reintroduce a literal mirror of the keys, labels or tiers.
  *
- * What is *not* code-owned here: the open/closed state of a gate. That comes
- * from the content source (`getPublishState` / `listPublishedRubriques`), so a
- * fixture scenario or the CMS can close a page without touching this file.
+ * The registry is identity and structure only — key, label, route, tier. The
+ * publication rules (the code-owned tier and utility conditions, the blocker
+ * codes and the admin-facing messages) live in the pure Publication decision
+ * `lib/content/publication-decision.ts` (ADR-0008); whether a page is public
+ * is that decision's answer from the state snapshot the content source
+ * supplies. A fixture scenario or the CMS can close a page without touching
+ * this file.
  */
 import type { RubriqueKey, Tier } from "../content/types"
 

@@ -5,13 +5,10 @@ import { NOT_FOUND_TITLE } from "@/lib/site/site"
 
 /**
  * Not-found boundary of the site route group — rendered inside the normal
- * `(frontend)` layout when a page calls `notFound()` at render time.
- *
- * This is the CMS gate path (#29): a page whose CMS document is not published
- * calls `requirePublishedRubrique()` → `notFound()`. The proxy cannot resolve
- * CMS gates itself without querying the database on every request, so the
- * branded 404 comes from this boundary instead of the `/_not-found` rewrite
- * that serves the fixture path (`app/global-not-found.tsx`, same content).
+ * `(frontend)` layout when a page calls `notFound()` at render time, for
+ * example a state-aware guard whose Publication decision is not public.
+ * Unknown URLs and rules-only code-closed routes are served by
+ * `app/global-not-found.tsx` instead (the `/_not-found` rewrite).
  */
 export const metadata: Metadata = {
   title: `${NOT_FOUND_TITLE} — HAY2010`,

@@ -46,12 +46,15 @@ import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
  *    canonical, `X-Robots-Tag: noindex`, a minimal branded body with a home
  *    link. The 301 equivalents live in `next.config.ts` because redirects run
  *    before the proxy.
- * 5. Publication gates (#21): a closed rubrique/domain is rewritten to the
- *    site's 404 document and served with a 404 status — the real branded 404,
- *    not a redirect and not a hollow shell. Page files keep
- *    `requirePublishedRubrique()` as the render guard
- *    (docs/build/content-seam.md §5). Keep the gate lookup cheap: one content
- *    source call per known route, no rendering.
+ * 5. Publication gates (#21, ADR-0008): for a rubrique, the route layer maps
+ *    the pathname to its semantic subject and runs the rules-only Publication
+ *    decision with the active policy (no state read). A proven code-closed
+ *    route is rewritten to the site's 404 document and served with a 404
+ *    status — the real branded 404, not a redirect and not a hollow shell.
+ *    `state-required` is passed to the state-aware render guard
+ *    (`requirePublishedRubrique` / `getPublishedRubriquePage`,
+ *    docs/build/content-seam.md §5). The other families keep their
+ *    pre-migration branches until #167–#169.
  */
 const STAGING_ROBOTS_TAG = "noindex, nofollow"
 
