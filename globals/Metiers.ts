@@ -2,9 +2,10 @@
  * `metiers` global — the domain-index trame `/domaines-activite`
  * (content model §5.1 `metiers`, ticket #22 trame, #30 schema).
  *
- * The index is short: an introduction plus the published-domain list. The list
+ * The index is short: an introduction plus the public-domain list. The list
  * itself is NOT a field — it is derived from the `domaines` collection through
- * the published gate, so a gated domain cannot be listed by editing content.
+ * the one Publication decision, so editing content cannot list a domain the
+ * decision keeps closed.
  */
 import type { GlobalConfig } from "payload"
 
@@ -54,7 +55,7 @@ export const Metiers: GlobalConfig = {
         richTextField(
           "body",
           "Texte d’introduction",
-          "Présente les domaines ; ne cite jamais un domaine fermé."
+          "Présente les domaines ; ne cite que des domaines publiés."
         ),
       ],
     },

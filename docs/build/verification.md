@@ -550,7 +550,9 @@ visitor-facing byte changed.
   (`lib/site/route-gate.ts`), add the route's render-side `requirePublished*()`
   guard, and add the closed paths to `gatedRoutes` in
   `tests/http/scenarios.ts`. #24's `/realisations/{slug}` family is the worked
-  example: a code-owned `CASE_STUDIES_LIVE` gate, a route that calls
+  example: a policy declaration in `lib/content/publication-decision.ts` (state
+  conditions: Published revision, required page document and the
+  first-published family member), a route that calls
   `requirePublishedCaseStudy()` first, and `GATED_CASE_STUDY_ROUTES` asserted in
   every scenario.
 - **New scenario**: JSON file + provider map + `SCENARIOS` in the orchestrator +

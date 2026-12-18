@@ -301,7 +301,7 @@ export interface ClientLogo {
   focalY?: number | null;
 }
 /**
- * Fiches des domaines d’activité (route /domaines-activite/{slug}). La clé de route est code-owned ; deux domaines restent fermés par une barrière code-owned.
+ * Fiches des domaines d’activité (route /domaines-activite/{slug}). La clé de route est code-owned. La visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "domaines".
@@ -309,7 +309,7 @@ export interface ClientLogo {
 export interface Domaine {
   id: number;
   /**
-   * Identifiant code-owned de la route et de la barrière de publication : le changer est un changement de code, pas une édition de contenu.
+   * Identifiant code-owned de la route : le changer est un changement de code, pas une édition de contenu.
    */
   slug:
     | 'eclairage-public'
@@ -428,7 +428,7 @@ export interface Domaine {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Études de cas nommées, famille fermée par la barrière code-owned `caseStudiesLive`. Une étude nommée n’est publiable qu’avec l’autorisation écrite du client ; une carte anonymisée exige une référence de preuve.
+ * Études de cas nommées. Une étude nommée n’est publiable qu’avec l’autorisation écrite du client ; une carte anonymisée exige une référence de preuve. La visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "projects".
@@ -440,11 +440,11 @@ export interface Project {
    */
   title: string;
   /**
-   * Réservé à la future route de fiche ; la famille /realisations/{slug} reste fermée.
+   * Identifiant de la fiche Réalisation (/realisations/{slug}).
    */
   slug: string;
   /**
-   * Un ou plusieurs domaines publiés.
+   * Domaines d’activité associés à la réalisation.
    */
   services: (number | Domaine)[];
   /**
@@ -562,7 +562,7 @@ export interface Project {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Offres affichées en ligne sur /carrieres (aucune fiche détail, aucun formulaire, aucun CV stocké). Publier rend l’offre visible ; fermer ou dépublier la retire.
+ * Offres affichées en ligne sur /carrieres (aucune fiche détail, aucun formulaire, aucun CV stocké). La visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "jobs".
@@ -575,7 +575,7 @@ export interface Job {
    */
   slug: string;
   /**
-   * Une offre fermée n’est jamais listée, même publiée. Le brouillon Payload (« Enregistrer comme brouillon ») est l’autre état.
+   * État de l’offre : « Ouverte » ou « Fermée ». Le brouillon Payload (« Enregistrer comme brouillon ») est l’autre état.
    */
   openingStatus: 'open' | 'closed';
   contractType: 'CDI' | 'CDD' | 'Stage' | 'Alternance';
@@ -618,7 +618,7 @@ export interface Job {
     | null;
   postedAt?: string | null;
   /**
-   * Au-delà de cette date, l’offre disparaît du site automatiquement.
+   * Date de clôture de l’offre. La visibilité publique est décrite par la décision de publication (tableau de bord).
    */
   closingAt?: string | null;
   /**
@@ -648,7 +648,7 @@ export interface Job {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Communiqués d’entreprise (rubrique publique « Actualités »). La route /actualites et le lien de navigation restent fermés par la barrière code-owned `actualitesLive` : le contenu est éditable, pas publiable publiquement depuis l’admin.
+ * Communiqués d’entreprise (rubrique publique « Actualités »). Le contenu est éditable ici ; sa visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "communiques".
@@ -1222,13 +1222,13 @@ export interface Homepage {
   };
   servicesBand?: {
     /**
-     * La liste elle-même vient des domaines publiés : un domaine fermé n’apparaît jamais.
+     * La liste elle-même est dérivée de la décision de publication ; elle ne s’édite pas ici.
      */
     title?: string | null;
   };
   referencesTeaser?: {
     /**
-     * Formulation approuvée tant qu’aucune étude de cas n’est publiée.
+     * Formulation approuvée pour la section Références sur demande.
      */
     fallbackText?: {
       root: {
@@ -1459,7 +1459,7 @@ export interface Metier {
   title: string;
   intro?: {
     /**
-     * Présente les domaines ; ne cite jamais un domaine fermé.
+     * Présente les domaines ; ne cite que des domaines publiés.
      */
     body?: {
       root: {
@@ -1590,7 +1590,7 @@ export interface Realisation {
   };
   servicesBand?: {
     /**
-     * Les lignes viennent des domaines publiés.
+     * Les lignes sont dérivées des domaines d’activité.
      */
     title?: string | null;
   };
@@ -1877,7 +1877,7 @@ export interface Carriere {
   createdAt?: string | null;
 }
 /**
- * Modèle de la page Actualités. La rubrique est au palier P3 et `actualitesLive` est false (code-owned) : ce contenu est éditable mais ne peut pas être rendu publiquement depuis l’admin.
+ * Modèle de la page Actualités. Le contenu est éditable ici ; sa visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "actualites".

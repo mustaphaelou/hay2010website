@@ -231,9 +231,10 @@ until Actualités is live.
 The 410 response is a minimal branded HTML document (ink/paper, French), status
 410, `X-Robots-Tag: noindex` (staging also `nofollow`), `Cache-Control:
 no-store`, **no** `Location`, **no** canonical, no navigation beyond the home
-link, and no structured data. `/blog/` becomes a 301 to `/actualites` as soon as
-the rubrique is published **and** has a page document (`actualitesLive`), read
-through the content seam — #30 opens it with content, not code.
+link, and no structured data. `/blog/` becomes a 301 to `/actualites` only
+when the rules-only **Publication decision** for the Actualités rubrique says
+`public` (ADR-0008) — the database-free proxy never reads publication state, so
+a `state-required` result keeps the retired URL at 410.
 
 WordPress internals (`/wp-admin*`, `/wp-json*`, `/xmlrpc.php`, `/wp-login.php`)
 are **404 at the Cloudflare edge** (SEO §7.4, operator action for #16); if a

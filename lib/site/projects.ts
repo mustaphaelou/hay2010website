@@ -1,5 +1,6 @@
 /**
- * Réalisations — the published case-study helpers (portfolio prototype).
+ * Réalisations — the state-aware half of the Publication decision for the
+ * case-study family (ADR-0008, #168), and the public-set selection helpers.
  *
  * The seam owns the records; this module owns the route shape, the featured
  * selection, the ongoing Chantier en cours selection and the metadata the fiche
@@ -7,16 +8,31 @@
  * goes through `getContentSource()`, so a fixture build and the CMS share one
  * door.
  *
- * The fiche family is no longer a code-owned constant: it opens on the first
- * published project (`getPublishedCaseStudies().length > 0`), which is the
- * strategy's post-2026-11-28 rule (`docs/content/realisations-strategy.md`).
+ * The content source supplies state facts only (the record's Published
+ * revision, its document presence, whether the family has a published member);
+ * the pure module `lib/content/publication-decision.ts` owns the verdict and
+ * its blocker messages. The family opens on the first published case study —
+ * a completed Réalisation or an ongoing Chantier en cours — never on a count
+ * threshold (`docs/content/realisations-strategy.md`). Every public surface
+ * derives its set from `getPublishedCaseStudies()`; no surface re-applies a
+ * gate.
  *
  * #156/#162: the seam now returns completed Réalisations and ongoing Chantiers
  * en cours together. `status: "ongoing"` is a project being delivered, never a
  * Réalisation; absent means completed. Completed surfaces use the completed
  * selection and the band uses the newest-first ongoing selection.
  */
-import { getContentSource } from "@/lib/content"
+import { cache } from "react"
+
+import {
+  getContentSource,
+  getRealisationPublicationPolicy,
+} from "@/lib/content"
+import {
+  evaluatePublication,
+  realisationSubject,
+  type PublicationDecision,
+} from "@/lib/content/publication-decision"
 import type {
   CaseStudyDocument,
   MediaRecord,
@@ -35,21 +51,97 @@ export function getProjectPath(slug: string): string {
   return `${REALISATIONS_ROUTE}/${slug}`
 }
 
-/** Published projects, `featured` first then newest (the seam orders them). */
-export async function getPublishedCaseStudies(): Promise<
-  readonly CaseStudyDocument[]
-> {
-  const source = await getContentSource()
-  return source.listPublishedCaseStudies()
+/**
+ * What the state-aware fiche guard receives for one Réalisation slug: the
+ * Publication decision and, only when it is public, the document it renders.
+ */
+export interface RealisationPublicationView {
+  readonly decision: PublicationDecision
+  readonly project: CaseStudyDocument | null
 }
 
-/** A published project by slug, or `null` when the gate is closed/unknown. */
+/**
+ * The state-aware Publication decision for one Réalisation slug.
+ *
+ * The content source supplies the facts — whether this record has its
+ * Published revision, whether its required document exists, and whether the
+ * family has at least one published member. The active policy is the
+ * production declaration, or the fixture adapter's test-only scenario policy.
+ * The pure module evaluates them; this function never builds a verdict. A
+ * state read error propagates (the page render answers 5xx).
+ *
+ * An unknown slug — no candidate document and no Published revision — is not
+ * a decision: the return is `null`, so the guard answers 404 before
+ * evaluating. Cached for one React render pass only, so the guard, metadata
+ * and page share one read.
+ */
+export const getRealisationPublicationView = cache(
+  async function getRealisationPublicationView(
+    slug: string
+  ): Promise<RealisationPublicationView | null> {
+    let subject: ReturnType<typeof realisationSubject>
+    try {
+      subject = realisationSubject(slug)
+    } catch {
+      // A path segment that is not a semantic slug is an unknown route, not a
+      // decision subject.
+      return null
+    }
+    const source = await getContentSource()
+    const [document, publishState, hasPublishedFamilyMember] = await Promise.all([
+      source.getCaseStudy(slug),
+      source.getCaseStudyPublishState(slug),
+      source.hasPublishedCaseStudy(),
+    ])
+    // No candidate and no Published revision: the source has no such record.
+    // An unknown slug is not a Publication decision.
+    if (document === null && !publishState.published) return null
+    const decision = evaluatePublication({
+      subject,
+      policy: getRealisationPublicationPolicy(),
+      state: {
+        hasPublishedRevision: publishState.published,
+        hasRequiredPageDocument: document !== null,
+        hasPublishedFamilyMember,
+      },
+    })
+    return {
+      decision,
+      project: decision.status === "public" ? document : null,
+    }
+  }
+)
+
+/**
+ * A public fiche by slug, or `null` when the Publication decision is closed
+ * or the slug is unknown. Metadata inputs and the guard both come through
+ * this one decision; no surface applies another gate.
+ */
 export async function getPublishedCaseStudy(
   slug: string
 ): Promise<CaseStudyDocument | null> {
-  const source = await getContentSource()
-  return source.getPublishedCaseStudy(slug)
+  const view = await getRealisationPublicationView(slug)
+  return view?.project ?? null
 }
+
+/** Published projects, `featured` first then newest (the seam orders them). */
+export const getPublishedCaseStudies = cache(
+  async function getPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]> {
+    const source = await getContentSource()
+    const candidates = await source.listCaseStudies()
+    const views = await Promise.all(
+      candidates.map(async (candidate) => ({
+        candidate,
+        view: await getRealisationPublicationView(candidate.slug),
+      }))
+    )
+    // The candidate list is never a verdict: only the records the one
+    // Publication decision returns public leave this function.
+    return views.flatMap(({ view }) =>
+      view?.decision.status === "public" && view.project ? [view.project] : []
+    )
+  }
+)
 
 /** Is this record an ongoing Chantier en cours? Absent means completed. */
 export function isOngoingCaseStudy(project: CaseStudyDocument): boolean {

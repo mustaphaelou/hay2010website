@@ -3,7 +3,7 @@
 > **Read this first if** you are changing a collection, a migration, the seed or the media gate — §4, §6 and §9.
 > **Sections:** 1 Packages · 2 Files · 3 Environment · 4 Content model · 5 Clean database
 > · 6 Migrations workflow · 7 Roles and access · 8 The seed · 9 Media rights gate
-> · 10 Revalidation · 11 Gate resolution in CMS mode · 12 Verification · 13 Known limitations
+> · 10 Revalidation · 11 Publication decision and gate resolution in CMS mode · 12 Verification · 13 Known limitations
 
 Status: established by ticket **#29** (foundation); content types, seed,
 fixture parity, gate visibility and revalidation added by ticket **#30**.
@@ -15,6 +15,18 @@ split, §4 roles, §5 content types, §6 relationships/gates, §7 media rights,
 §10.2 seed, §11 build notes), `docs/spec/p1-website-build.md` "Admin and
 editorial rules", `docs/hosting/deployment-decision.md` (§env, §migrations) and
 `docs/build/content-seam.md` §9–§10.
+
+> **Publication decision contract
+> ([ADR-0008](../adr/0008-one-publication-decision-owns-public-presence.md),
+> #164).** One pure publication-decision module owns public presence; it takes a
+> semantic subject, the family policy, a publication-state snapshot and an
+> explicit date and returns public, not public with every blocker in a stable
+> order, or rules-only state required. The CMS adapter supplies the state facts
+> from the **Published revision** (never a newer draft) and keeps read errors as
+> errors; the database-free proxy uses the rules-only evaluation and defers
+> state required to the state-aware render guard; the admin renders the module's
+> blockers. Gate ownership and the current Phase 1 gate set are unchanged. §4.4
+> and §11 describe the split; the copy migration lands in #166–#170.
 
 ```
 /admin                 embedded Payload admin, same origin (app/(payload))
@@ -88,9 +100,9 @@ globals/Carrieres.ts               Carrières trame (openings come from `jobs`)
 globals/Actualites.ts              gated Actualités listing trame (model only)
 access/roles.ts                    Access/FieldAccess predicates (the role matrix)
 lib/payload/media-rights.ts        rights validation + publish media gate (collections & globals)
-lib/site/rubrique-registry.ts      pure rubrique registry: key, title, nav/admin label, route, tier
-lib/payload/content-map.ts         code-owned map: rubrique→global, gate reasons, domain keys; derives
-                                   labels/tiers from the registry
+lib/site/rubrique-registry.ts      pure rubrique registry: identity and structure — key, title, label, route, tier
+lib/payload/content-map.ts         code-owned map: rubrique→global, domain keys; derives labels/tiers
+                                   from the registry (gate reasons move to the Publication decision policy, ADR-0008)
 lib/payload/link-targets.ts        code-owned internal-link enum (no free URLs in the CMS)
 lib/payload/fields.ts              shared field builders (seo group, rich text, CTA, items)
 lib/payload/rich-text.ts           Lexical paragraphs ⇄ plain paragraphs (seed/provider)
@@ -104,8 +116,9 @@ lib/payload/seed-accounts.ts       dev/test account identities (shared with test
 lib/site/facts.ts                  code-owned « repères » (approved facts, never CMS)
 lib/site/client-logos.ts           Accueil trust strip seam read (#69, one read per render pass)
 components/home/home-client-logos.tsx  the Accueil Logo client band (static row, code-owned heading)
-lib/content/providers/cms.ts       the ContentSource implementation (only Payload client)
-components/admin/dashboard-panels.tsx  read-only gate + code-owned constants panels
+lib/content/providers/cms.ts       the ContentSource implementation (only Payload client); reads the
+                                   Published revision for the gate and public content
+components/admin/dashboard-panels.tsx  read-only Publication decision blockers + constants panels
 scripts/seed.ts                    idempotent seed reproducing the fixture corpus
 scripts/test-cms.mjs               `npm run test:cms` (disposable Postgres + parity + HTTP + S3 suite)
 scripts/s3-test-server.mjs         loopback in-memory S3 server for the CMS storage proof
@@ -185,6 +198,13 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
   the record is never deleted by them. The editor role is draft-only; a
   `beforeChange` hook throws `Forbidden` on any publish attempt (a query
   constraint alone does not block an API PATCH).
+- **Published revision (ADR-0008).** The gate and every public content read
+  select the stored **Published revision** — the one the Administrateur
+  explicitly published — for globals and collections alike; a newer draft never
+  replaces it. Saving a draft cannot close a live page or leak into public
+  content, and publishing the draft is the cutover. A record with no Published
+  revision is a not-public decision; a failed state read is an error (5xx, one
+  safe log line), not a not-public decision.
 - `seo.description` is the page meta description; `seo.title` is mapped to the
   seam's `PageDocument.metadataTitle` and, when filled, overrides the title
   phrase of the P1 rubrique page without changing its heading. An empty title
@@ -202,6 +222,26 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | `media` | rights-cleared files only | #29 rights evidence; the owner may clear only company-owned images with no people/marks |
 | `client-logos` | Accueil trust strip | #69 operational Logo client: `name` (required, admin title + image `alt`), `isActive` (default `true`, indexed), native `orderable` `_order`; uploads limited to SVG, PNG and WebP and served as uploaded (no `imageSizes`), capped at 500 KB with Payload's magic-byte and SVG-safety rejection (#70); `owner` + `developer` full CRUD **including delete** (ADR-0003); `editor` has no access; anonymous reads return active records only |
 | `users` | none | #29 roles: `developer` / `owner` / `editor` |
+
+**Job-opening decision.** An offre d'emploi is public only when the
+**Publication decision** says so: a **Published revision** exists and the
+record conditions hold — `openingStatus` open, `closingAt` absent or in the
+future (a closing day is valid through 23:59:59Z of that day). The content
+source supplies candidate records with those state facts and never pre-filters;
+`getOpenJobs(asOf?)` in `lib/site/careers.ts` asks the decision with the
+current date in production (tests pass an explicit `asOf`), and the page does
+not filter by a second check. The same decision applies to every content
+family in §11.
+
+**Actualités decision.** The Actualités family gate (the canonical
+`ACTUALITES_LIVE` constant, false at launch) is one code-owned condition of the
+pure Actualité policy, followed by the **Published revision** and the
+required-content conditions. The CMS
+provider keeps only the documented candidate-data stub (`[]`: no communiqué
+read exists) and owns no gate or reason text. While the family is closed no
+Actualité or listing entry leaks; a test-only fixture scenario policy may
+simulate the later phase without weakening production. There is no
+`/actualites` page route at P1.
 
 The `projects` publish chain is `lib/payload/project-eligibility.ts` →
 `projectEligibility`, which returns the shared `Eligibility` decision of
@@ -269,53 +309,68 @@ Modelled nowhere in Payload, therefore impossible to edit from the admin:
   become CMS adapters; eligibility is derived from recorded Preuves and the
   admin cannot edit it;
 - the homepage « repères » band (`lib/site/facts.ts`, injected by the provider);
-- the qualification position and the case-study gate (`lib/site/realisations.ts`);
-  the Réalisations qualifications section title itself is code-owned (ADR-0005);
-- navigation labels/order, routes, tiers and gate reasons
+- the qualification position (`lib/site/realisations.ts`); the Réalisations
+  qualifications section title itself is code-owned (ADR-0005);
+- the publication policy, conditions, blocker order and admin-facing messages,
+  and the pure **Publication decision** itself (ADR-0008) — never modelled in
+  Payload;
+- navigation labels/order, routes and tiers
   (`lib/site/rubrique-registry.ts`, re-exported by `lib/site/rubriques.ts`;
-  `lib/payload/content-map.ts` derives its labels/tiers from it);
+  `lib/payload/content-map.ts` derives its labels/tiers from it). The registry
+  keeps identity and structure only; the gate reasons live only in the policy.
+  The admin dashboard's staff view renders that policy through
+  `publicationStaffRules()`; the content map keeps no gate array, gate note or
+  compatibility view;
 - SEO patterns/defaults (`lib/seo/*`: canonical origin, title template, launch
   metadata table — #32 delivered the system, the CMS stores no default);
 - the F-113 careers mailbox state: one closed constant and the
   `careersChannelEligibility` adapter in `lib/content/conditioned.ts`, imported
   by both content providers; `lib/site/careers.ts` keeps the approved copy and
-  derives the page state from that adapter. The internal-link destinations
-  (`lib/payload/link-targets.ts`) are code-owned too;
+  derives the page state from that adapter. Élément conditionné eligibility is
+  its own module, outside the Publication decision. The internal-link
+  destinations (`lib/payload/link-targets.ts`) are code-owned too;
 - `domaines.slug`, `jobs.applicationEmail` and every permission/review reference
   are developer-only **fields** (verified over HTTP: an owner write is dropped
   or rejected). `jobs.applicationEmail` carries no default: its `beforeChange`
   hook derives it from the same F-113 state on create and update, so a submitted
   address is replaced by `contact@hay2010.ma` while the channel is closed.
 
-### 4.4 Gate visibility in the admin (#30)
+### 4.4 Gate visibility in the admin (#30, ADR-0008)
 
-`admin.components.beforeDashboard` renders two read-only panels above the
-dashboard, from code literals only (no database, so a CMS record can never
-change them):
+The admin asks the same **Publication decision** as every public surface. The
+dashboard's static publication panel calls `publicationStaffRules()` in the
+pure publication-decision module and renders those rows verbatim: for every
+family — Rubriques and Pages utilitaires, Domaines d'activité, Réalisations,
+offres d'emploi and Actualités — each stable blocker code and the policy's own
+admin-facing message, produced by the same evaluator and message functions as
+the public decision. Two labelled bands per family separate **code-owned**
+blockers a developer must open from **publication-state** conditions the
+Administrateur's publish action affects. The panel writes no gate text and
+reads no provider, content seam or runtime state for those rows; it keeps no
+gate array or compatibility view. The Réalisation family rule is the policy's
+first-published-Réalisation message. Blockers are staff-only: they never
+appear in a public response or header.
 
-1. **Barrières de publication (code-owned)** — every gated P2/P3 page, the two
-   code-gated domains, the named-case-study family, with the reason and the
-   plain statement that the admin cannot open them;
-2. **Barrières et interrupteurs associés** — `caseStudiesLive`, `actualitesLive`,
-   `mapLive`, `formLive`, with state and reason. The F-113 careers mailbox is no
-   longer a code-gate row: it is a conditioned element and renders in the audit
-   subsection below;
-3. **Constantes code-owned (référence en lecture seule)** — identity block,
-   navigation labels/tiers and SEO defaults, for copying only. The conditioned
-   elements are a subsection fed by the module: the ONEE agréments from the
-   registry audit (`auditConditionedElements`) and the F-113 careers mailbox from
-   `careersChannelEligibility(CAREERS_CHANNEL_CLOSED)` — the same computation
-   the public careers page and the jobs hook use. It shows the derived state,
-   the missing requirement labels, the declared validity ends and the recorded
-   Preuves, never a second verdict. There is no `agrementLive` or
-   `recrutementMailboxLive` flag to read, and the `qualifications.title` field of
-   the `realisations` global is kept for schema compatibility and no longer read.
+The dashboard's read-only code-owned constants panel (identity block,
+navigation labels/tiers, SEO defaults) stays a reference for copying. The
+conditioned-element audit stays a subsection fed by its own module: the ONEE
+agréments from the registry audit (`auditConditionedElements`) and the F-113
+careers mailbox from `careersChannelEligibility(CAREERS_CHANNEL_CLOSED)` — the
+same computation the public careers page and the jobs hook use. It shows the
+derived state, the missing requirement labels, the declared validity ends and
+the recorded Preuves, never a second verdict. Élément conditionné eligibility
+(ADR-0005) and **Droits sur l'image** are not part of the Publication decision.
+There is no `agrementLive` or `recrutementMailboxLive` flag to read, and the
+`qualifications.title` field of the `realisations` global is kept for schema
+compatibility and no longer read.
 
-Opening a gate is always a code change (and, for a conditioned element, a
-Preuve recorded in the registry — a Phase 1 exception, ADR-0005). Publishing a record for a code-gated page or domain is allowed and has
-no public effect: the content adapter checks the code-owned gate before the CMS
-publish state (`npm run test:cms` asserts this for a published
-`energies-renouvelables` record).
+Opening a code-owned gate is always a code change (and, for a conditioned
+element, a Preuve recorded in the registry — a Phase 1 exception, ADR-0005).
+Publishing a record for a code-gated page or domain is allowed and has no
+public effect: the Publication decision applies the code-owned condition before
+the publication state, so it returns not public with the code-owned blocker
+even when a Published revision exists (`npm run test:cms` asserts this for a
+published `energies-renouvelables` record).
 
 ---
 
@@ -507,7 +562,7 @@ types:
 3. The content adapter only returns cleared media, and anonymous media reads are
    filtered to `rightsStatus: cleared`.
 
-The visibility verdict is also expressed once as the shared decision:
+The image-rights verdict is also expressed once as the shared decision:
 `lib/content/media-rights.ts` keeps `mediaRightsCleared` as its only predicate
 and exports `mediaEligibility(rights)` beside it, which delegates to that
 predicate and returns the module's `Eligibility` type — the same type §4.2's
@@ -515,7 +570,9 @@ project requirements use. The Payload hook consumes that decision
 (`mediaIsCleared`) instead of re-deriving the boolean, so the admin, the publish
 gate and the rendered site speak one vocabulary; the predicate itself and the
 save-time coherence rules (`mediaRightsProblems`) are intentionally unchanged
-(ADR-0005). `seo.ogImage` is still validated by the publish gate though nothing
+(ADR-0005). **Droits sur l'image** is a separate module outside the Publication
+decision (ADR-0008); neither its predicate nor its save-time rules change.
+`seo.ogImage` is still validated by the publish gate though nothing
 renders it: that discrepancy is recorded as out of scope (§13), not resolved
 here.
 
@@ -605,38 +662,100 @@ revocation removes a published image; publishing a job makes it appear on
 `/carrieres`.
 
 Draft preview (signed preview URLs, Next draft mode) is **not** implemented at
-P1; it stays a #34 handover note.
+P1; it stays a #34 handover note and outside the Publication decision
+(ADR-0008): the admin edits drafts and public pages read only the **Published
+revision**.
 
 ---
 
-## 11. Gate resolution in CMS mode
+## 11. Publication decision and gate resolution in CMS mode
 
-In fixture mode `proxy.ts` resolves the publication gate per request and
-rewrites a closed route to the branded `/_not-found` document without touching a
-database.
+**The contract —
+[ADR-0008](../adr/0008-one-publication-decision-owns-public-presence.md),
+#164.** One **pure publication-decision module** owns public presence for
+Rubriques (including Pages utilitaires), Domaines d'activité, Réalisations,
+Actualités and offres d'emploi. It does not import Next.js, Payload, React, the
+content seam or a content adapter and performs no I/O. Its inputs are a
+**semantic subject** (rubrique key incl. Page utilitaire, Domaine d'activité
+slug, Réalisation slug, Actualité slug or offre d'emploi identifier — never a
+URL, hostname or query string; the route layer maps a pathname to it), the
+family **policy** (code-owned conditions, state conditions, record conditions,
+stable blocker codes and admin-facing messages), an optional **publication state
+snapshot** and an optional **explicit date** (the production caller passes the
+current date at call time; tests always pass a date; the module reads no
+clock). The content adapter supplies the snapshot facts — a
+Published revision exists, the required page document exists, record conditions
+such as `openingStatus` and `closingAt`, and whether a published family member
+exists for the first-Réalisation rule — and the module evaluates them; it never
+fetches. Only the fixture adapter may pass a scenario policy; the production
+policy is the fixed default.
 
-In CMS mode the proxy stays **database-free** and resolves only the
-**code-owned** gates, whose constants live in `lib/payload/content-map.ts`
-(labels and tiers derived from the pure `lib/site/rubrique-registry.ts`):
+A full evaluation returns **public** when no blocker remains, otherwise **not
+public** with every unmet condition it can name: a stable blocker code and
+admin-facing message, ordered code-owned gate, Published revision, required page
+document, then record-specific conditions, and only for blockers the inputs
+prove. A rules-only evaluation (no state) returns not public with its blockers
+when the policy already closes the subject, and **state required** when no code
+rule closes it but publication state is still needed. It never returns public or
+not public from missing state; a caller treats state required as "continue to
+the state-aware guard", never as a 200.
 
-- P2/P3 rubrique routes → closed (a CMS record could never open a tier);
-- `/domaines-activite/{slug}` → closed for a code-gated domain or an unknown
-  slug (the five slugs are a code-owned enum), open (render-side) otherwise;
-- `/realisations/{slug}` → closed while `caseStudiesLive` is false;
-- P1 page routes (and legal utilities) → `unknown`, resolved by the render-side
-  guards (`requirePublishedRubrique` / `requirePublishedDomain`) because their
-  publish state lives in the database.
+**The proxy stays database-free.** It maps the pathname to a semantic subject
+and runs the rules-only evaluation with the fixed production policy; it never
+reads CMS publication state:
 
-This split means every code-gated route gets the same real, server-rendered
-branded 404 in both providers — which is what makes the fixture-vs-CMS parity
-comparison possible — while the proxy never queries Postgres.
+- P2/P3 rubrique routes and the two code-gated Domaine slugs → a code-owned
+  condition closes them, so the rules-only result is not public → rewritten to
+  the branded `/_not-found` document (404). An unknown domain slug is not a
+  semantic subject: the route layer closes it to the same branded 404 without
+  asking the decision or querying the database;
+- P1 rubrique routes and known open domain slugs → state required unless a
+  code-owned condition closes them; passed to the state-aware render guard;
+- `/realisations/{slug}` → Réalisation subject; the first-published-Réalisation
+  rule and the Published revision are state conditions, so rules-only returns
+  state required and the state-aware guard answers 404 while no Réalisation is
+  published (never a three-project threshold);
+- `/blog` and its children → the rules-only decision for the Actualités
+  rubrique. Only a `public` result redirects to `/actualites`; `not-public`
+  and `state-required` keep the retired URL at 410. The proxy still reads no
+  CMS publication state (the former content-seam lookup is gone);
+- any other pathname → not a known route (router 404 or state-aware guard).
 
-Trade-off (unchanged from #29, documented): a P1 page or domain the owner
-**unpublishes** answers 404 through the render boundary. The status is correct;
-the document for that case is Next's client-hydrated not-found shell rather than
-the pre-rendered 404 page. Revalidation (#30) makes the change visible
-immediately; making the rendered body identical for CMS-unpublished routes
-would need a database lookup in the proxy or a second gate, both rejected.
+The CMS provider still has no project read (#168 keeps the documented
+project-import limitation): `listCaseStudies()` returns `[]`, `getCaseStudy()`
+returns `null`, and `getCaseStudyPublishState()` / `hasPublishedCaseStudy()`
+report no Published revision and no published family member. The guarded
+Réalisation decision therefore stays 404 in CMS mode; the fixture scenarios
+prove the detail family opening at its first published member. No fabricated
+project read is introduced by the publication-decision migration.
+
+The render guard asks the same module with the state snapshot (the **Published
+revision** for the gate and for the content read, the required page document,
+record conditions and the explicit current date). A public decision reads the
+Published revision; not public answers 404 through the render boundary. A failed
+state read propagates: the page render answers 5xx, not 404, and the existing
+safe error log writes one line with route, status and error class only — never a
+message, stack, credential or personal data. A newer draft never replaces the
+Published revision. Unknown, invalid and not-public subjects produce the same
+public 404; blockers reach only staff.
+
+**Trade-off, unchanged:** a P1 page or domain the owner unpublishes, or whose
+only remaining blocker is a state condition, cannot be judged by the
+database-free proxy. It answers 404 at the render boundary, whose body is Next's
+client-hydrated not-found shell rather than the pre-rendered 404 page. The
+status is correct. Revalidation (#30) makes the change visible immediately.
+Making the body identical would need a database lookup in the proxy or a second
+state-aware gate, both rejected by ADR-0008.
+
+**Gate ownership and scope are unchanged.** Code-owned tier, Domaine and family
+limits stay policy in code; the Administrateur's CMS publication remains the
+content decision. This changes how public presence is decided and read, not
+which gates exist, who owns them, or the current Phase 1 gate set; no gate is
+opened or closed and ADR-0002's eventual Administrateur-owned gates are not
+settled. Outside the module: Élément conditionné eligibility (ADR-0005),
+**Droits sur l'image**, the CNDP channel gates, draft preview, the page-shaped
+content read, route-registry cleanup and the literal route mirror,
+write-invalidation cleanup, and upload admission, validation and media storage.
 
 ---
 
@@ -675,6 +794,13 @@ port **5530**, the fixture server on **3129** and the CMS server on **3130**. It
    success) the builds.
    On failure it keeps `.next` (including `.next/parity/*.json`) for debugging.
 
+ADR-0008 adds the pure publication-decision matrix (primary seam: every family,
+condition and outcome with explicit dates and no database), the CMS
+draft-over-published regression (publish, save a newer draft, public page still
+200 with the Published revision; publish the draft, new revision public) and a
+read-failure seam (5xx, not 404, one safe log line). They land with #166–#170;
+existing HTTP acceptance remains the outer contract.
+
 ### Parity evidence (#30)
 
 The parity phase asserts the launch state on the P1 route matrix: 18 routes —
@@ -683,6 +809,14 @@ Réalisations, Contact, Carrières, both legal pages) and 7 gated (the two gated
 domains, the two P2 rubriques, Actualités, the named-case-study route and an
 unknown route) — plus the sitemap (11 URLs). The fixture and CMS documents are
 normalised and compared field by field.
+
+One route is the accepted state-required exception (#168, ADR-0008):
+`/realisations/projet-non-publie` is closed by the production policy only
+through its state conditions, so the database-free proxy defers it and the
+state-aware render guard answers 404 with Next's client-hydrated not-found
+shell. The fixture scenario policy closes the same path from rules and serves
+the branded proxy 404. Parity therefore compares the status (404 in both) for
+that route and the full document for every other route.
 
 ### `tests/cms/` assertions (HTTP unless noted)
 
@@ -711,7 +845,7 @@ normalised and compared field by field.
 | owner clears restricted media | refused; stored status unchanged |
 | developer clears rights, owner publishes, then revokes | image renders, then disappears (revalidation) |
 | publish a code-gated domain | CMS write succeeds, public route/index/sitemap stay closed |
-| publish the `actualites` global | route stays 404 (`actualitesLive` false) |
+| publish the `actualites` global | route stays 404 (the code-owned Actualités family gate in the Publication decision is closed) |
 | publish a communiqué without `legalReviewed` | 400; with review 200, route still 404 |
 | publish a named case study without permissions | 400; with permissions 200, detail route still 404 |
 | owner/developer admin `/admin/collections/client-logos` | 200 with the French label; editor → 404 (no access) |

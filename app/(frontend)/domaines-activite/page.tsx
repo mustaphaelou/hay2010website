@@ -21,8 +21,9 @@ export async function generateMetadata(): Promise<Metadata> {
  *
  * The gate is enforced by the rubrique-page module before the document is read.
  * The presentation and the list are content: the page document supplies the copy
- * and the ordering block, the seam supplies exactly the published domains, so
- * a gated domain is absent from the index by construction.
+ * and the ordering block, the one Publication decision supplies exactly the
+ * public domains (`getPublishedDomains`), so a gated domain is absent from the
+ * index by construction.
  */
 export default async function Page() {
   const [{ page, seo }, domains] = await Promise.all([

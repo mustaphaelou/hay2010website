@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next"
 
-import { getContentSource } from "@/lib/content"
 import { absoluteUrl } from "@/lib/seo"
 import { getDomainPath, getPublishedDomains } from "@/lib/site/domaines"
 import {
@@ -21,11 +20,15 @@ export const dynamic = "force-dynamic"
  * Sitemap derived from the published set — never a hardcoded URL list, never a
  * gated URL (ticket #32, docs/seo/seo-metadata.md §6.2).
  *
- * A URL is listed only when both conditions hold:
- * 1. its gate is open in the content source, and
- * 2. the page is actually built, i.e. the content source returns a page
- *    document for the rubrique (the domain routes are built by construction
- *    once a domain publishes).
+ * A rubrique URL is listed only when the Publication decision returns it
+ * public — the code-owned gate, the Published revision and the required page
+ * document all met. A missing required page document means the rubrique is
+ * not public, so no empty link enters the sitemap (`getPublishedRubriques`
+ * already filters through that one decision). A Domaine enters only when the
+ * same decision returns it public with its required page document
+ * (`getPublishedDomains`); the Réalisation fiche set comes from the same
+ * decision through `getPublishedCaseStudies()` (Published revision, required
+ * page document, first-published family rule).
  *
  * Rule 2 is why the launch corpus ships skeletons for the P1 route pages: each
  * page ticket adds its document and the URL appears here on its own. A gated or
@@ -46,23 +49,40 @@ export const dynamic = "force-dynamic"
  * code-owned routes being absent, never to a 500 (§6.2).
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const source = await getContentSource()
   const entries: MetadataRoute.Sitemap = []
 
-  for (const rubrique of await getPublishedRubriques()) {
-    const page = await source.getPage(rubrique.key)
-    if (!page) continue
-    entries.push({ url: absoluteUrl(rubrique.href) })
+  try {
+    for (const rubrique of await getPublishedRubriques()) {
+      entries.push({ url: absoluteUrl(rubrique.href) })
+    }
+  } catch {
+    // A deliberate sitemap choice: a failed state read omits the unavailable
+    // rubrique entries rather than turning the sitemap into a 500. The page
+    // render keeps the error (5xx) — only the sitemap degrades (ADR-0008).
   }
 
-  for (const domain of await getPublishedDomains()) {
-    entries.push({ url: absoluteUrl(getDomainPath(domain.slug)) })
+  try {
+    for (const domain of await getPublishedDomains()) {
+      entries.push({ url: absoluteUrl(getDomainPath(domain.slug)) })
+    }
+  } catch {
+    // Same deliberate sitemap choice as for rubriques: a failed Domaine state
+    // read omits the unavailable Domaine entries instead of turning the
+    // sitemap into a 500. The page render keeps the error (5xx) — only the
+    // sitemap degrades (ADR-0008).
   }
 
-  // Published fiches: a project enters the sitemap only when the seam returns
-  // it, so a draft or an anonymous record can never be advertised.
-  for (const project of await getPublishedCaseStudies()) {
-    entries.push({ url: absoluteUrl(getProjectPath(project.slug)) })
+  try {
+    // Published fiches: a project enters the sitemap only when the one
+    // Publication decision returns it public, so a draft, an unpublished or
+    // an unknown record can never be advertised.
+    for (const project of await getPublishedCaseStudies()) {
+      entries.push({ url: absoluteUrl(getProjectPath(project.slug)) })
+    }
+  } catch {
+    // Deliberate sitemap choice (ADR-0008): a failed Réalisation state read
+    // omits the unavailable fiche entries instead of turning the sitemap into
+    // a 500. The page render keeps the error (5xx).
   }
 
   return entries

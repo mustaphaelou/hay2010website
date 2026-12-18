@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-import { getContentSource } from "@/lib/content"
+import { getRubriquePublicationPolicy } from "@/lib/content"
+import {
+  evaluatePublication,
+  rubriqueSubject,
+} from "@/lib/content/publication-decision"
 import { inspectRuntimeConfig, RuntimeConfigError } from "@/lib/runtime-config"
 import {
   applyDocumentSecurityHeaders,
@@ -46,12 +50,14 @@ import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
  *    canonical, `X-Robots-Tag: noindex`, a minimal branded body with a home
  *    link. The 301 equivalents live in `next.config.ts` because redirects run
  *    before the proxy.
- * 5. Publication gates (#21): a closed rubrique/domain is rewritten to the
+ * 5. Publication gates (#21, ADR-0008): the route layer maps the pathname to
+ *    its semantic subject (rubrique, Domaine, Réalisation, Actualité or offre
+ *    d'emploi) and runs the rules-only Publication decision with the active
+ *    policy (no state read). A proven code-closed route is rewritten to the
  *    site's 404 document and served with a 404 status — the real branded 404,
- *    not a redirect and not a hollow shell. Page files keep
- *    `requirePublishedRubrique()` as the render guard
- *    (docs/build/content-seam.md §5). Keep the gate lookup cheap: one content
- *    source call per known route, no rendering.
+ *    not a redirect and not a hollow shell. `state-required` is passed to the
+ *    state-aware render guard (docs/build/content-seam.md §5). There is no
+ *    per-family gate branch left in this file.
  */
 const STAGING_ROBOTS_TAG = "noindex, nofollow"
 
@@ -230,19 +236,21 @@ function goneResponse(staging: boolean): NextResponse {
 }
 
 /**
- * Are Actualités live? The `/blog/` family 410s until the new rubrique is
- * published **and** has a page document (`actualitesLive`, SEO §7.3/§8.6), then
- * it 301s to `/actualites`. The publish state comes from the content seam, so
- * #30 opens it with content, not with code.
+ * May the Actualités rules-only decision redirect the legacy `/blog/` URL? The
+ * Publication decision for the Actualités rubrique answers (ADR-0008): the
+ * database-free proxy never reads publication state. Only a rules-only
+ * `public` result may redirect; `not-public` and `state-required` keep the
+ * retired URL at 410 (SEO §7.3/§8.6). A fixture scenario still supplies the
+ * only test-only policy.
  */
-async function actualitesLive(): Promise<boolean> {
+function actualitesRoutePublic(): boolean {
   try {
-    const source = await getContentSource()
-    const [state, page] = await Promise.all([
-      source.getPublishState("actualites"),
-      source.getPage("actualites"),
-    ])
-    return state.published && page !== null
+    return (
+      evaluatePublication({
+        subject: rubriqueSubject("actualites"),
+        policy: getRubriquePublicationPolicy(),
+      }).status === "public"
+    )
   } catch (error) {
     // A configuration error must not crash the proxy; the retired URL stays a
     // 410 and the page build fails closed elsewhere.
@@ -322,7 +330,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // `/blog/` and children: 410 until Actualités is live, then 301 (§7.3).
   const path = normalisePathname(pathname)
   if (path === "/blog" || path.startsWith("/blog/")) {
-    if (await actualitesLive())
+    if (actualitesRoutePublic())
       return withBaselineHeaders(
         permanentRedirect(request, "/actualites"),
         staging,

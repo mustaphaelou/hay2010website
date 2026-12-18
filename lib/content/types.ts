@@ -8,13 +8,28 @@
  * the same blocks, and no renderer renegotiates the union.
  *
  * Invariants the provider must keep (docs/build/content-seam.md):
- * - a document may exist while its gate is closed — gates are resolved by
- *   `getPublishState`, never by silently dropping documents;
- * - published listings (`listPublishedRubriques`, `listPublishedDomains`,
- *   `getActualites`) already exclude closed entries, so navigation, footer,
- *   sitemap and internal links cannot leak a gated route;
- * - `getDomain` returns `null` for a closed or unknown slug, so a domain route
- *   can `notFound()` without re-implementing the gate;
+ * - content sources supply state facts and documents, never the policy verdict:
+ *   the pure Publication decision (`lib/content/publication-decision.ts`) owns
+ *   public presence (ADR-0008);
+ * - for a rubrique, `getPublishState` only answers whether a **Published
+ *   revision** exists and `getPage` supplies the document — a document may
+ *   exist while the decision is not public;
+ * - for a Réalisation, `getCaseStudyPublishState` answers whether that
+ *   record's **Published revision** exists, `getCaseStudy` supplies the
+ *   candidate document and `hasPublishedCaseStudy` is the family fact of the
+ *   first-published-Réalisation rule; none of them is a verdict;
+ * - for a Domaine, `getDomainPublishState` is the Published-revision fact and
+ *   `getDomain` supplies the document at the source's stored revision; a
+ *   document may exist while the decision is not public;
+ * - the candidate listings are not verdicts: every public surface filters
+ *   through the Publication decision (`lib/site/rubriques.ts`,
+ *   `lib/site/domaines.ts`, `lib/site/projects.ts`) so navigation, footer,
+ *   sitemap and internal links cannot disagree;
+ * - candidate listings (jobs, actualités) carry state facts only and never a
+ *   verdict: the site layer filters every candidate through the Publication
+ *   decision;
+ * - an unknown Domaine slug is validated against the code-owned registry
+ *   before any content-source read and is never a decision subject;
  * - media is only returned when its rights are cleared.
  */
 
@@ -39,10 +54,14 @@ export type RubriqueKey =
   | "politique-de-confidentialite"
 
 /**
- * Publication gate of a rubrique or document.
+ * Publication state of a rubrique or document.
  *
- * `reason` is editorial context for the admin (#30 shows the owner why a page
- * is closed). It is never rendered on the public site.
+ * For a rubrique, `published` is the state fact "a Published revision exists"
+ * (never the policy verdict). Production providers return state only; the
+ * optional `reason` carries a fixture scenario's own test-only message (the
+ * fixture adapter passes it to the scenario policy). The pure Publication
+ * decision owns every production blocker message, and no reason is rendered on
+ * the public site.
  */
 export interface PublishState {
   readonly published: boolean
@@ -202,6 +221,20 @@ export interface JobOpening {
 }
 
 /**
+ * Candidate offre d'emploi with its publication state facts (#169).
+ *
+ * The content source never decides public presence and never pre-filters: the
+ * site listing (`lib/site/careers.ts`) asks the Publication decision with
+ * these facts. `hasPublishedRevision` is the stored **Published revision**
+ * (never a newer draft); `openingStatus` and `closingAt` are the record
+ * conditions the decision evaluates.
+ */
+export interface JobOpeningCandidate extends JobOpening {
+  readonly hasPublishedRevision: boolean
+  readonly openingStatus: "open" | "closed"
+}
+
+/**
  * Careers application channel — the F-113 gate (forms doc §4.4).
  *
  * `recrutement@hay2010.ma` is an approved but gated channel: it may not be
@@ -267,7 +300,7 @@ export interface PageDocument {
   readonly blocks: readonly ContentBlock[]
 }
 
-/** A published domaine d'activité document (route `/domaines-activite/{slug}`). */
+/** A domaine d'activité document (route `/domaines-activite/{slug}`). */
 export interface DomainDocument {
   readonly slug: DomainSlug
   /** Full CDC title, e.g. « Éclairage public ». */
@@ -289,6 +322,19 @@ export interface ActualiteDocument {
 }
 
 /**
+ * Candidate Actualité with its publication state facts (#169).
+ *
+ * `hasPublishedRevision` is the stored **Published revision** (never a newer
+ * draft); `hasRequiredContent` is the required-content condition fact. The
+ * content source supplies these facts; the Publication decision owns the
+ * family gate and the verdict.
+ */
+export interface ActualiteCandidate extends ActualiteDocument {
+  readonly hasPublishedRevision: boolean
+  readonly hasRequiredContent: boolean
+}
+
+/**
  * One rights-cleared image of a named case study (content model §5 `projects`
  * gallery item). Only cleared media may be referenced; the provider applies
  * the rights gate before a record leaves the seam.
@@ -300,12 +346,14 @@ export interface CaseStudyImage {
 }
 
 /**
- * A published named case study — the `/realisations/{slug}` detail record.
+ * A named case study — the `/realisations/{slug}` detail record (a completed
+ * Réalisation, or `status: "ongoing"` for an ongoing Chantier en cours).
  *
- * The model exists before the family opens (realisations strategy §4, content
- * model §5 `projects`): the route and its links stay gated until
- * `CASE_STUDIES_LIVE` is true **and** at least three approved named case
- * studies exist. Nothing is exposed at P1.
+ * Its public presence is the one Publication decision's answer
+ * (`lib/content/publication-decision.ts`): the record's stored Published
+ * revision, its required page document and the family rule — the detail
+ * family opens at the first published Réalisation (a completed record or an
+ * ongoing Chantier en cours), never at a project-count threshold.
  *
  * The fields mirror the decided publish rules, so the permission gates are
  * structural: `clientName` appears only with a signed client authorisation,
@@ -417,25 +465,55 @@ export interface ClientLogo {
  * seam"). Fixture and CMS providers implement exactly this interface.
  */
 export interface ContentSource {
-  /** Publish gate of a rubrique — the routing/navigation gate. */
-  getPublishState(key: RubriqueKey): Promise<PublishState>
-  /** Rubriques whose gate is open, in the provider's order. */
-  listPublishedRubriques(): Promise<readonly RubriqueKey[]>
-  /** Page document by rubrique key; a closed page may still have a document. */
-  getPage(key: RubriqueKey): Promise<PageDocument | null>
-  /** Domains whose gate is open. */
-  listPublishedDomains(): Promise<readonly DomainDocument[]>
-  /** A published domain by slug; `null` when closed or unknown. */
-  getDomain(slug: DomainSlug): Promise<DomainDocument | null>
-  /** Published actualités (empty at P1). */
-  getActualites(): Promise<readonly ActualiteDocument[]>
   /**
-   * Published, currently open job openings, already filtered and ordered:
-   * a record renders only when its publish gate is open and it is still open
-   * (status open, closing date absent or in the future); order is `featured`
-   * first, then `postedAt` descending (forms doc §4.2).
+   * State fact for a rubrique: does the source hold a **Published revision**?
+   * It is not a verdict — ask the Publication decision with the other facts.
    */
-  getOpenJobs(): Promise<readonly JobOpening[]>
+  getPublishState(key: RubriqueKey): Promise<PublishState>
+  /**
+   * Candidate rubrique keys, in the provider's order. A candidate list is not
+   * a verdict: filters through the Publication decision.
+   */
+  listPublishedRubriques(): Promise<readonly RubriqueKey[]>
+  /**
+   * Page document by rubrique key at the **Published revision**; a page that
+   * is not public may still have a document. Its presence is the state fact
+   * for the required-page-document condition.
+   */
+  getPage(key: RubriqueKey): Promise<PageDocument | null>
+  /**
+   * Candidate Domaine documents in the source's CDC order. This is not a
+   * verdict: every public surface filters through the Publication decision
+   * (`lib/site/domaines.ts`). The source supplies documents, not gate reasons.
+   */
+  listPublishedDomains(): Promise<readonly DomainDocument[]>
+  /**
+   * State fact for a Domaine: does the source hold a **Published revision**?
+   * It is not a verdict — ask the Publication decision with the other facts.
+   * An unknown slug is validated before any CMS query.
+   */
+  getDomainPublishState(slug: DomainSlug): Promise<PublishState>
+  /**
+   * Domaine document by slug at the source's stored revision; `null` when it
+   * has none. Presence is the required-page-document state fact — a document
+   * may exist while the decision is not public. An unknown slug is validated
+   * before any CMS query.
+   */
+  getDomain(slug: DomainSlug): Promise<DomainDocument | null>
+  /**
+   * Candidate Actualité documents with their state facts (#169). Not a
+   * verdict: `lib/site/actualites.ts` filters every candidate through the
+   * Publication decision. Empty while no CMS Actualité read exists.
+   */
+  listActualiteCandidates(): Promise<readonly ActualiteCandidate[]>
+  /**
+   * Candidate offre d'emploi records with their state facts, ordered
+   * `featured` first, then `postedAt` descending (forms doc §4.2). Not a
+   * verdict and never pre-filtered: `lib/site/careers.ts` asks the Publication
+   * decision for the Published revision, the opening state and the closing
+   * date (with the caller's explicit date).
+   */
+  listJobOpeningCandidates(): Promise<readonly JobOpeningCandidate[]>
   /** F-113 careers application channel state; fails closed when unknown. */
   getCareersChannel(): Promise<CareersChannel>
   /** A media record whose rights are cleared; `null` otherwise. */
@@ -447,13 +525,27 @@ export interface ContentSource {
    */
   getClientLogos(): Promise<readonly ClientLogo[]>
   /**
-   * The whole published case-study set: completed Réalisations and ongoing
-   * Chantiers en cours, `featured` first then newest (#156/#162). `[]` while no
-   * project is published: the homepage then prints the approved fallback and
-   * the fiche family stays closed. Callers select the completed/ongoing subset
-   * through `lib/site/projects.ts`.
+   * Candidate case-study records — completed Réalisations and ongoing
+   * Chantiers en cours, `featured` first then newest (#156/#162). A candidate
+   * list is not a verdict: every public surface filters it through the
+   * Publication decision (`lib/site/projects.ts`). Callers select the
+   * completed/ongoing subset through the same module.
    */
-  listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]>
-  /** A published case study by slug; `null` when closed or unknown. */
-  getPublishedCaseStudy(slug: string): Promise<CaseStudyDocument | null>
+  listCaseStudies(): Promise<readonly CaseStudyDocument[]>
+  /**
+   * One candidate case-study document by slug, whatever its publication state;
+   * `null` when the source has no such record. Presence only — never a verdict.
+   */
+  getCaseStudy(slug: string): Promise<CaseStudyDocument | null>
+  /**
+   * State fact for one Réalisation: does the source hold its **Published
+   * revision**? It is not a verdict — ask the Publication decision.
+   */
+  getCaseStudyPublishState(slug: string): Promise<PublishState>
+  /**
+   * State fact for the first-Réalisation family rule: does a published
+   * case study exist (completed Réalisation or ongoing Chantier en cours)?
+   * It is not a verdict — ask the Publication decision.
+   */
+  hasPublishedCaseStudy(): Promise<boolean>
 }

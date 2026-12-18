@@ -6,11 +6,10 @@
  * domains). #23 delivered the homepage trame (hero typographic fallback,
  * intro, domain blocks, repères, réalisations teaser, engagements, contact
  * CTA). #24 delivered the credentials-led Réalisations page (références sur
- * demande, qualification position, method; no cards, no published detail
- * routes) and its gated named-case-study family: `/realisations/{slug}` is
- * closed at every tier by the code-owned CASE_STUDIES_LIVE gate, absent from
- * navigation, footer, sitemap and every internal link; its page block set is
- * hero, intro, domaines, credentials, sections, steps and contact-cta (the
+ * demande, qualification position, method; no cards at launch) and the
+ * named-case-study family `/realisations/{slug}`, whose public presence is the
+ * Publication decision's answer (ADR-0008); its page block set is hero, intro,
+ * domaines, credentials, sections, steps and contact-cta (the
  * qualifications section is structural and code-owned, never a block). #25
  * delivered the À propos page (identity, perimeter,
  * mission/vision/values, compliance). #26 delivered the email-first Contact
