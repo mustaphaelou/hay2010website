@@ -9,7 +9,7 @@
  *
  * Code-owned and absent from this schema: `contactNotice`/`formNotice` (the
  * CNDP wording — developer-owned in code), the mailbox, the registered address,
- * the map/phone/social channels while they are gated (`mapLive`).
+ * the map/phone/social channels while they stay code-owned.
  */
 import type { GlobalConfig } from "payload"
 

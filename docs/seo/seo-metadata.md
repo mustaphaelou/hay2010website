@@ -112,7 +112,7 @@ The root homepage canonical resolves to `https://hay2010.ma` (no trailing slash)
 | Layer | Owner | Contents |
 |---|---|---|
 | `lib/company.ts` | Developer | Legal identity, address, `contact@hay2010.ma`, ONEE wording via the conditioned-element registry (ADR-0005). |
-| `lib/flags.ts` | Developer | `actualitesLive`, `mediathequeLive`, `solaireLive`, `mapLive`, `formLive`, `applicationFormLive`, `cvUploadLive`, `caseStudiesLive`, `analyticsLive`. |
+| `lib/content/publication-decision.ts` | Developer | Code-owned Rubrique, Domaine, Réalisation, offre d’emploi and Actualités publication policies and their admin-facing messages; fixture scenario policies are test-only. |
 | `lib/seo.ts` | Developer | `SITE`, title/description defaults, canonical builder, OG defaults, JSON-LD builders, robots/sitemap values. |
 | Page copy | Owner (Payload) | Body copy, headings, service copy, images with rights. |
 | Payload `seo` group | Owner (`seo.title` on the six P1 page globals), Developer (defaults) | Optional `title`, `description`, `ogImage`; no canonical, robots, keywords or free-form suffix. The owner's title replaces the launch phrase; code still adds the brand suffix. |
@@ -576,9 +576,9 @@ Launch URLs (8):
 
 When the gates open:
 
-- `/actualites` + each published `/actualites/[slug]` when `actualitesLive` and the record is published/legal-reviewed.
+- `/actualites` + each published `/actualites/[slug]` when the Actualités family is public through the Publication decision (Published revision and required content).
 - `/mediatheque` when `mediathequeLive` and at least one approved photo.
-- `/realisations/[slug]` when `caseStudiesLive` and at least three approved named case studies.
+- `/realisations/[slug]` when the Publication decision makes it public (Published revision, page document and the first-published-Réalisation family rule).
 - Never `/mot-du-gerant` (dropped), `/blog`, `/solaire` (anchor), `/admin`, `/api`, `/preview`, 404s, 410s, redirects, anchors or query URLs.
 - Never a `noindex` page. A page is in the sitemap **only if** its canonical route returns 200 and is indexable.
 
@@ -696,13 +696,13 @@ Implement in `proxy.ts`; `next.config.ts` cannot return 410. The response is HTT
 | Search | `?s=*` on any path other than `/`; `/search/*` | No site search |
 | Pagination | `/page/2/` and `/page/:n/` at the root | Duplicate homepage; 301 to `/` is also acceptable, but 410 is simpler |
 | WP query params | `?p=*` (except `?p=143`), `?page_id=*`, `?cat=*`, `?author=*`, `?m=*`, `?attachment_id=*`, `?preview=*`, `?wc-ajax=*`, `?replytocom=*`, `?share=*`, `?customize_changeset_uuid=*` | Old WP routing |
-| Blog | `/blog/`, `/blog/*` | 410 until `actualitesLive`, then 301 to `/actualites` |
+| Blog | `/blog/`, `/blog/*` | 410 until the Actualités rules-only Publication decision is public, then 301 to `/actualites` |
 | Actualités | `/actualites/` old 404 | The new route is gated; it returns 404 until live. No redirect. |
 
 Rules:
 
 - `/project/` (the archive) is 301 to `/realisations`; `/project/:slug/` (the six demo items) is 410. Match the exact archive before the wildcard.
-- `/blog/` is currently 404 but linked from the old footer; the 410 is intentional. When `actualitesLive` opens, change the rule to 301 `/actualites` and add the new page to the sitemap.
+- `/blog/` is currently 404 but linked from the old footer; the 410 is intentional. When the Actualités family gate opens, change the rule to 301 `/actualites` and add the new page to the sitemap.
 - `/page/2/` can be 301 `/` (consolidates the duplicate) instead of 410; choose one and test. The table recommends 410 for consistency with "no pagination at launch"; a 301 is also defensible.
 - `/?p=143` is the old home shortlink; 301 to `/`. Other `?p=` values are demo posts; 410.
 - Tracking parameters (`utm_*`, `fbclid`, `gclid`, `msclkid`, `igshid`) are **not** 410: return 200, canonical strips the query.
@@ -829,7 +829,7 @@ Not targeted at launch:
 ### 8.6 No blog / news section at launch
 
 - **No blog, no news index, no RSS, no author/category/tag archives, no comments.**
-- `Actualités` is a gated `communiques` stream (max six a year, no journalistic editorial line) and stays 404 until `actualitesLive` and the first counsel-reviewed article ([#5](https://github.com/mustaphaelou/hay2010website/issues/5) §5.2, §9.1).
+- `Actualités` is a gated `communiques` stream (max six a year, no journalistic editorial line) and stays 404 until the Actualités family gate opens and the first counsel-reviewed article ([#5](https://github.com/mustaphaelou/hay2010website/issues/5) §5.2, §9.1).
 - The old `/blog/` 404 is not an SEO opportunity; it is a broken demo link. It 410s until Actualités opens, then 301s to `/actualites`.
 - A blog is not needed to rank a seven-page corporate site; it adds loi 88-13 and CNDP review burden and thin-content risk. If the owner later wants a real news operation, reopen [#5](https://github.com/mustaphaelou/hay2010website/issues/5) and take counsel before publishing.
 - No "Derniers articles" homepage slot at launch; the homepage order in [#2](https://github.com/mustaphaelou/hay2010website/issues/2) has no news teaser.

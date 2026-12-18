@@ -1,14 +1,11 @@
 /**
- * `actualites` global — the gated Actualités listing trame (content model
- * §5.1 `actualites`; ticket #30 acceptance: the model exists while its route
- * and navigation entry stay gated).
+ * `actualites` global — the Actualités listing trame (content model §5.1
+ * `actualites`; ticket #30 schema).
  *
- * The gate is code-owned: `actualitesLive` is false at launch and the P3 tier
- * cannot be opened from the admin (there is no CMS publish state that could
- * open it — the provider's tier gate is authoritative). The owner may prepare
- * the listing copy here, and the `communiques` collection is editable, but no
- * public route, navigation entry or sitemap entry exists until the developer
- * opens the gate in code.
+ * The owner may prepare the listing copy here and the `communiques` collection.
+ * Public visibility follows the one Publication decision (ADR-0008); its
+ * canonical blockers are shown on the admin dashboard, and this file describes
+ * editing only.
  */
 import type { GlobalConfig } from "payload"
 
@@ -31,7 +28,7 @@ export const Actualites: GlobalConfig = {
   admin: {
     group: "Contenu (fermé)",
     description:
-      "Modèle de la page Actualités. La rubrique est au palier P3 et `actualitesLive` est false (code-owned) : ce contenu est éditable mais ne peut pas être rendu publiquement depuis l’admin.",
+      "Modèle de la page Actualités. Le contenu est éditable ici ; sa visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.",
   },
   versions: {
     drafts: { autosave: false },

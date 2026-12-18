@@ -592,7 +592,7 @@ The direction is a reference, not a clone. These differences are decided by the 
 | **Q12** | Card hover: none (Tesla) or arrow nudge? | Arrow nudge only, `motion-safe` | The tile is one large target; a 2 px arrow move is feedback, an image zoom is decoration |
 | **Q13** | Adopt Tesla's 12 → 8 → 2 track collapse? | 12 → 1 below 768 for this pass | Re-spanning every component for 8 tracks is a rewrite with no visible gain at 768–1024 px |
 
-Known doc drift to fix during the work: `CaseStudyDocument`'s comment still says the family opens at "three approved case studies" and cites `CASE_STUDIES_LIVE`; both were retired by the 2026-11-28 strategy. Fix it in PR 4, not in a docs-only PR, so the comment and the code agree.
+Resolved: `CaseStudyDocument` and the publication policy now state the first-published-Réalisation rule (ADR-0008); the old threshold text and flag are gone.
 
 ---
 

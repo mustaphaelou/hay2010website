@@ -233,9 +233,10 @@ current date in production (tests pass an explicit `asOf`), and the page does
 not filter by a second check. The same decision applies to every content
 family in §11.
 
-**Actualités decision.** The Actualités family gate (`actualitesLive`, false at
-launch) is one code-owned condition of the pure Actualité policy, followed by
-the **Published revision** and the required-content conditions. The CMS
+**Actualités decision.** The Actualités family gate (the canonical
+`ACTUALITES_LIVE` constant, false at launch) is one code-owned condition of the
+pure Actualité policy, followed by the **Published revision** and the
+required-content conditions. The CMS
 provider keeps only the documented candidate-data stub (`[]`: no communiqué
 read exists) and owns no gate or reason text. While the family is closed no
 Actualité or listing entry leaks; a test-only fixture scenario policy may
@@ -316,7 +317,10 @@ Modelled nowhere in Payload, therefore impossible to edit from the admin:
 - navigation labels/order, routes and tiers
   (`lib/site/rubrique-registry.ts`, re-exported by `lib/site/rubriques.ts`;
   `lib/payload/content-map.ts` derives its labels/tiers from it). The registry
-  keeps identity and structure only; the old gate reasons move into the policy;
+  keeps identity and structure only; the gate reasons live only in the policy.
+  The admin dashboard's staff view renders that policy through
+  `publicationStaffRules()`; the content map keeps no gate array, gate note or
+  compatibility view;
 - SEO patterns/defaults (`lib/seo/*`: canonical origin, title template, launch
   metadata table — #32 delivered the system, the CMS stores no default);
 - the F-113 careers mailbox state: one closed constant and the
@@ -333,14 +337,19 @@ Modelled nowhere in Payload, therefore impossible to edit from the admin:
 
 ### 4.4 Gate visibility in the admin (#30, ADR-0008)
 
-The admin asks the same **Publication decision** as every public surface and
-renders the module's own admin-facing blocker messages: every unmet condition,
-in the module's stable order — code-owned gate, Published revision, required
-page document, then record-specific conditions — and says which are code-owned
-and which follow from the publication state. It does not write a second gate
-explanation; the stale "three projects" text is corrected by the policy message
-(the Réalisation detail family opens at the first published Réalisation).
-Blockers are staff-only: they never appear in a public response or header.
+The admin asks the same **Publication decision** as every public surface. The
+dashboard's static publication panel calls `publicationStaffRules()` in the
+pure publication-decision module and renders those rows verbatim: for every
+family — Rubriques and Pages utilitaires, Domaines d'activité, Réalisations,
+offres d'emploi and Actualités — each stable blocker code and the policy's own
+admin-facing message, produced by the same evaluator and message functions as
+the public decision. Two labelled bands per family separate **code-owned**
+blockers a developer must open from **publication-state** conditions the
+Administrateur's publish action affects. The panel writes no gate text and
+reads no provider, content seam or runtime state for those rows; it keeps no
+gate array or compatibility view. The Réalisation family rule is the policy's
+first-published-Réalisation message. Blockers are staff-only: they never
+appear in a public response or header.
 
 The dashboard's read-only code-owned constants panel (identity block,
 navigation labels/tiers, SEO defaults) stays a reference for copying. The

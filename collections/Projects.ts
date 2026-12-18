@@ -2,9 +2,8 @@
  * `projects` — named case studies behind `/realisations/{slug}` (content model
  * §5.2 `projects`, realisations strategy §4, ticket #30 schema).
  *
- * The family is gated at P1 (`CASE_STUDIES_LIVE` is false in code), so nothing
- * here is rendered publicly. The *model* and its publish rules are what this
- * ticket delivers:
+ * The *model* and its publish rules are what this ticket delivers; public
+ * presence is the one Publication decision's answer (ADR-0008):
  *
  * - a named case study is publishable only when the permission fields are
  *   recorded: a `clientName` requires the written client authorisation and its
@@ -115,7 +114,7 @@ export const Projects: CollectionConfig = {
     defaultColumns: ["title", "slug", "projectStatus", "clientName", "_status", "updatedAt"],
     group: "Contenu (fermé)",
     description:
-      "Études de cas nommées, famille fermée par la barrière code-owned `caseStudiesLive`. Une étude nommée n’est publiable qu’avec l’autorisation écrite du client ; une carte anonymisée exige une référence de preuve.",
+      "Études de cas nommées. Une étude nommée n’est publiable qu’avec l’autorisation écrite du client ; une carte anonymisée exige une référence de preuve. La visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.",
   },
   versions: {
     drafts: { autosave: false },
@@ -148,7 +147,7 @@ export const Projects: CollectionConfig = {
     textField(
       "slug",
       "Identifiant (slug)",
-      "Réservé à la future route de fiche ; la famille /realisations/{slug} reste fermée.",
+      "Identifiant de la fiche Réalisation (/realisations/{slug}).",
       true
     ),
     {
@@ -158,7 +157,7 @@ export const Projects: CollectionConfig = {
       hasMany: true,
       label: "Domaines d’activité",
       required: true,
-      admin: { description: "Un ou plusieurs domaines publiés." },
+      admin: { description: "Domaines d’activité associés à la réalisation." },
     },
     textField("location", "Lieu", "Région par défaut ; une ville seulement si elle n’identifie pas le client."),
     {

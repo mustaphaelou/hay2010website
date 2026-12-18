@@ -50,15 +50,14 @@ import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
  *    canonical, `X-Robots-Tag: noindex`, a minimal branded body with a home
  *    link. The 301 equivalents live in `next.config.ts` because redirects run
  *    before the proxy.
- * 5. Publication gates (#21, ADR-0008): for a rubrique, the route layer maps
- *    the pathname to its semantic subject and runs the rules-only Publication
- *    decision with the active policy (no state read). A proven code-closed
- *    route is rewritten to the site's 404 document and served with a 404
- *    status — the real branded 404, not a redirect and not a hollow shell.
- *    `state-required` is passed to the state-aware render guard
- *    (`requirePublishedRubrique` / `getPublishedRubriquePage`,
- *    docs/build/content-seam.md §5). The other families keep their
- *    pre-migration branches until #167–#169.
+ * 5. Publication gates (#21, ADR-0008): the route layer maps the pathname to
+ *    its semantic subject (rubrique, Domaine, Réalisation, Actualité or offre
+ *    d'emploi) and runs the rules-only Publication decision with the active
+ *    policy (no state read). A proven code-closed route is rewritten to the
+ *    site's 404 document and served with a 404 status — the real branded 404,
+ *    not a redirect and not a hollow shell. `state-required` is passed to the
+ *    state-aware render guard (docs/build/content-seam.md §5). There is no
+ *    per-family gate branch left in this file.
  */
 const STAGING_ROBOTS_TAG = "noindex, nofollow"
 
@@ -237,14 +236,14 @@ function goneResponse(staging: boolean): NextResponse {
 }
 
 /**
- * Are Actualités live for the legacy `/blog/` redirect? The rules-only
+ * May the Actualités rules-only decision redirect the legacy `/blog/` URL? The
  * Publication decision for the Actualités rubrique answers (ADR-0008): the
  * database-free proxy never reads publication state. Only a rules-only
  * `public` result may redirect; `not-public` and `state-required` keep the
  * retired URL at 410 (SEO §7.3/§8.6). A fixture scenario still supplies the
  * only test-only policy.
  */
-function actualitesLive(): boolean {
+function actualitesRoutePublic(): boolean {
   try {
     return (
       evaluatePublication({
@@ -331,7 +330,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // `/blog/` and children: 410 until Actualités is live, then 301 (§7.3).
   const path = normalisePathname(pathname)
   if (path === "/blog" || path.startsWith("/blog/")) {
-    if (actualitesLive())
+    if (actualitesRoutePublic())
       return withBaselineHeaders(
         permanentRedirect(request, "/actualites"),
         staging,

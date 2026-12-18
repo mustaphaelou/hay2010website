@@ -2323,12 +2323,50 @@ describe("conditioned-element architecture (#97)", () => {
     const contentMap = read(CONTENT_MAP)
     expect(
       contentMap,
-      "the ONEE gate row leaves CODE_GATE_NOTES: the dashboard derives it"
-    ).not.toMatch(/agrementLive/)
+      "the content map carries no conditioned-element code gate"
+    ).not.toMatch(/agrementLive|recrutementMailboxLive/)
+  })
+
+  it("renders the publication policy through the one decision, never local gate copy", () => {
+    const dashboard = code(DASHBOARD)
     expect(
-      contentMap,
-      "the F-113 row leaves CODE_GATE_NOTES: the dashboard derives it too"
-    ).not.toMatch(/recrutementMailboxLive/)
+      dashboard,
+      "the dashboard must ask the pure publication module for its rows"
+    ).toMatch(/from\s+["']@\/lib\/content\/publication-decision["']/)
+    expect(dashboard).toMatch(/\bpublicationStaffRules\b/)
+    for (const legacy of [
+      "DOMAIN_GATES",
+      "GATED_RUBRIQUES",
+      "CODE_GATE_NOTES",
+      "caseStudiesLive",
+      "actualitesLive",
+      "trois études",
+      "trois projets",
+      "Palier P2",
+      "Palier P3",
+    ]) {
+      expect(
+        dashboard,
+        `the dashboard must not carry its own gate text (${legacy})`
+      ).not.toContain(legacy)
+    }
+
+    const contentMap = code(CONTENT_MAP)
+    for (const retired of [
+      "DOMAIN_GATES",
+      "GATED_RUBRIQUES",
+      "CODE_GATE_NOTES",
+      "CodeGateNote",
+      "tierAllowsPublication",
+      "rubriqueGateReason",
+      "domainGateOpen",
+      "domainGateReason",
+    ]) {
+      expect(
+        contentMap,
+        `the content map keeps no old publication gate helper (${retired})`
+      ).not.toContain(retired)
+    }
   })
 })
 
