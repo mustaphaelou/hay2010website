@@ -7,7 +7,6 @@ import {
   AProposProof,
 } from "./sections"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
-import { getContentSource } from "@/lib/content"
 import type {
   ContactCtaBlock,
   ContentLink,
@@ -17,7 +16,7 @@ import type {
 } from "@/lib/content/types"
 import { pageMetadata } from "@/lib/seo"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
-import { getRubrique } from "@/lib/site/rubriques"
+import { getRubrique, getRubriqueDecision } from "@/lib/site/rubriques"
 
 /**
  * À propos — the institutional page (ticket #25), on the Bloc Trame (#156, #160).
@@ -50,13 +49,11 @@ const KEY = "a-propos" as const
  * href), not a CMS field, so the owner can never point it somewhere else.
  */
 async function getCertificationsLink(): Promise<ContentLink | null> {
-  const source = await getContentSource()
-  const [state, document] = await Promise.all([
-    source.getPublishState("references-et-partenaires"),
-    source.getPage("references-et-partenaires"),
-  ])
-
-  if (!state.published || !document) return null
+  // One Publication decision, including the required page document: a closed
+  // rubrique, a missing Published revision or a missing document all mean no
+  // link. While the gate is closed this returns null and renders no link.
+  const decision = await getRubriqueDecision("references-et-partenaires")
+  if (decision.status !== "public") return null
 
   const rubrique = getRubrique("references-et-partenaires")
   return { label: rubrique.title, href: rubrique.href }

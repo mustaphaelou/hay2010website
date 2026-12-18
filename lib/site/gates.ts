@@ -1,30 +1,27 @@
 /**
- * Gate enforcement — the only place routing decides that a page is closed.
+ * Gate enforcement — the state-aware consumers of the one Publication
+ * decision (ADR-0008, docs/build/content-seam.md §5).
  *
- * Two layers, on purpose (see docs/build/content-seam.md §"Gate semantics"):
+ * 1. `proxy.ts` maps a pathname to its semantic subject and asks the pure
+ *    decision with the policy only (no state). A proven code-closed route is
+ *    rewritten to the branded 404; a `state-required` route is passed to the
+ *    render guard.
+ * 2. `requirePublishedRubrique()` asks the same decision with the state
+ *    snapshot read through the content seam. A rubrique page obtains its
+ *    `{ page, seo }` through `getPublishedRubriquePage()`
+ *    (`lib/site/rubrique-page.ts`), which runs that full decision; the legal
+ *    pages call this guard as their first line. Stage-dependent families keep
+ *    their existing guards until their own migration tickets (#167–#169).
  *
- * 1. `proxy.ts` runs `resolveRouteGate()` before rendering and rewrites a
- *    closed route to the branded 404 with a 404 status. This is the layer a
- *    visitor observes: a real, server-rendered 404 page, not a redirect and
- *    not an empty shell.
- * 2. `requirePublishedRubrique()` / `requirePublishedDomain()` are the single
- *    render-side gate definitions. A rubrique page obtains its page through
- *    `getPublishedRubriquePage()` (`lib/site/rubrique-page.ts`), which calls
- *    this gate first; other gated page files call their guard as the first
- *    line. If a closed route ever reaches rendering (proxy bypassed, static
- *    rendering, a future transport), the page interrupts with `notFound()`
- *    instead of rendering hollow content.
- *
- * Later page tickets MUST obtain a rubrique page through the module (or call
- * `requirePublishedDomain()` for a domain page) before rendering anything —
- * that is the render half of the contract. When a ticket adds a new gated
- * dynamic route family, it also extends `resolveRouteGate` so the 404 page
- * stays server-rendered.
+ * If a closed route ever reaches rendering (proxy bypassed, a future
+ * transport), the guard interrupts with `notFound()` instead of rendering
+ * hollow content. A failed state read is not a decision: it propagates and the
+ * render answers 5xx.
  */
 import { notFound } from "next/navigation"
 
 import type { CaseStudyDocument } from "@/lib/content/types"
-import { getPublishState, getRubrique, type RubriqueEntry } from "@/lib/site/rubriques"
+import { getRubrique, getRubriqueDecision, type RubriqueEntry } from "@/lib/site/rubriques"
 import { getPublishedDomain } from "@/lib/site/domaines"
 import { getPublishedCaseStudy } from "@/lib/site/projects"
 import type { DomainDocument } from "@/lib/content/types"
@@ -40,8 +37,8 @@ import type { DomainDocument } from "@/lib/content/types"
  * Page files outside that module (the legal pages) call it directly first.
  */
 export async function requirePublishedRubrique(key: RubriqueEntry["key"]): Promise<RubriqueEntry> {
-  const state = await getPublishState(key)
-  if (!state.published) notFound()
+  const decision = await getRubriqueDecision(key)
+  if (decision.status !== "public") notFound()
   return getRubrique(key)
 }
 

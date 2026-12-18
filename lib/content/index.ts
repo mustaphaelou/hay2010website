@@ -6,7 +6,14 @@
  * Ticket #29 adds the `cms` branch; the fixture provider stays the default so
  * the build gate needs no database.
  */
-import { getFixtureContentSource } from "@/lib/content/providers/fixture"
+import {
+  PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+  type PublicationPolicy,
+} from "@/lib/content/publication-decision"
+import {
+  getFixtureContentSource,
+  getFixtureRubriquePublicationPolicy,
+} from "@/lib/content/providers/fixture"
 import type { ContentSource } from "@/lib/content/types"
 import { readRuntimeConfig, type ContentMode } from "@/lib/runtime-config"
 
@@ -21,6 +28,22 @@ export type ContentProviderName = ContentMode
  */
 export function getContentProviderName(): ContentProviderName {
   return readRuntimeConfig().content.mode
+}
+
+/**
+ * The active rubrique Publication policy.
+ *
+ * Production uses the fixed policy declaration. The fixture adapter is the
+ * only source allowed to supply a test-only scenario policy (a fixture gate
+ * map simulates a later phase or a closed gate without weakening production).
+ * This resolves from the provider name alone: it never initialises the CMS
+ * client and never reads publication state, so the database-free proxy can ask
+ * it on every request.
+ */
+export function getRubriquePublicationPolicy(): PublicationPolicy {
+  return getContentProviderName() === "fixture"
+    ? getFixtureRubriquePublicationPolicy()
+    : PRODUCTION_RUBRIQUE_PUBLICATION_POLICY
 }
 
 let sourcePromise: Promise<ContentSource> | null = null

@@ -183,29 +183,6 @@ const P1_NAVIGATION: readonly ExpectedNavItem[] = [
   { label: "Contact", href: "/contact" },
 ]
 
-/** P2 inserts Moyens then Références before Contact (IA §Navigation). */
-const P2_NAVIGATION: readonly ExpectedNavItem[] = [
-  P1_NAVIGATION[0],
-  P1_NAVIGATION[1],
-  P1_NAVIGATION[2],
-  P1_NAVIGATION[3],
-  { label: "Moyens", href: "/moyens-et-competences" },
-  { label: "Références", href: "/references-et-partenaires" },
-  P1_NAVIGATION[4],
-]
-
-/** P3 inserts Actualités before Contact. */
-const P3_NAVIGATION: readonly ExpectedNavItem[] = [
-  P1_NAVIGATION[0],
-  P1_NAVIGATION[1],
-  P1_NAVIGATION[2],
-  P1_NAVIGATION[3],
-  { label: "Moyens", href: "/moyens-et-competences" },
-  { label: "Références", href: "/references-et-partenaires" },
-  { label: "Actualités", href: "/actualites" },
-  P1_NAVIGATION[4],
-]
-
 /** The three P1 domains (IA §Domaines d'activité). */
 const P1_DOMAINS = [
   "eclairage-public",
@@ -632,15 +609,17 @@ const BASE_EXPECTATIONS: Readonly<
   },
 
   /*
-   * P2 gate simulation: seven nav items and all five domains open. The P2
-   * rubriques have no page document yet, so they are in the row but not in the
-   * sitemap — a route that cannot return 200 is never listed (SEO §6.2). The
-   * owner-published openings simulate the populated Carrières state while
-   * F-113 stays closed.
+   * P2 gate simulation: the scenario policy opens the P2 rubriques and all
+   * five domains, but Moyens and Références have no page document in the
+   * fixture corpus. Their Publication decision therefore names the missing
+   * required page document: they are NOT public, so they stay out of the
+   * navigation and the sitemap (a nuanced page must not leave an empty link;
+   * SEO §6.2) and their route answers 404. The owner-published openings
+   * simulate the populated Carrières state while F-113 stays closed.
    */
   p2: {
     name: "p2",
-    navigation: P2_NAVIGATION,
+    navigation: P1_NAVIGATION,
     utilities: UTILITIES,
     publishedDomains: [...P1_DOMAINS, ...GATED_DOMAINS],
     gatedDomains: [],
@@ -650,7 +629,12 @@ const BASE_EXPECTATIONS: Readonly<
       CAREERS_ROUTE,
       ...[...P1_DOMAINS, ...GATED_DOMAINS].map(domainPath),
     ],
-    gatedRoutes: ["/actualites", ...GATED_CASE_STUDY_ROUTES],
+    gatedRoutes: [
+      "/moyens-et-competences",
+      "/references-et-partenaires",
+      "/actualites",
+      ...GATED_CASE_STUDY_ROUTES,
+    ],
     sitemapPaths: sitemapPathsFor(
       [...P1_ROUTES, ...LEGAL_ROUTES, CAREERS_ROUTE],
       [...P1_DOMAINS, ...GATED_DOMAINS]
@@ -662,13 +646,15 @@ const BASE_EXPECTATIONS: Readonly<
   },
 
   /*
-   * P3 gate simulation: eight nav items. Actualités is open in the row but has
-   * no page document yet, so it stays out of the sitemap until its route ships.
-   * Carrières keeps the populated openings and the F-113-closed channel from p2.
+   * P3 gate simulation: the scenario policy opens Actualités too, but it still
+   * has no page document, so the Publication decision is not public: it stays
+   * out of the navigation and the sitemap until its page and route ship, and
+   * the route answers 404. Carrières keeps the populated openings and the
+   * F-113-closed channel from p2; the documentless P2 rubriques stay not public.
    */
   p3: {
     name: "p3",
-    navigation: P3_NAVIGATION,
+    navigation: P1_NAVIGATION,
     utilities: UTILITIES,
     publishedDomains: [...P1_DOMAINS, ...GATED_DOMAINS],
     gatedDomains: [],
@@ -678,7 +664,12 @@ const BASE_EXPECTATIONS: Readonly<
       CAREERS_ROUTE,
       ...[...P1_DOMAINS, ...GATED_DOMAINS].map(domainPath),
     ],
-    gatedRoutes: [...GATED_CASE_STUDY_ROUTES],
+    gatedRoutes: [
+      "/moyens-et-competences",
+      "/references-et-partenaires",
+      "/actualites",
+      ...GATED_CASE_STUDY_ROUTES,
+    ],
     sitemapPaths: sitemapPathsFor(
       [...P1_ROUTES, ...LEGAL_ROUTES, CAREERS_ROUTE],
       [...P1_DOMAINS, ...GATED_DOMAINS]

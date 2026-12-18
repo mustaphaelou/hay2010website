@@ -8,11 +8,17 @@
  * the same blocks, and no renderer renegotiates the union.
  *
  * Invariants the provider must keep (docs/build/content-seam.md):
- * - a document may exist while its gate is closed — gates are resolved by
- *   `getPublishState`, never by silently dropping documents;
- * - published listings (`listPublishedRubriques`, `listPublishedDomains`,
- *   `getActualites`) already exclude closed entries, so navigation, footer,
- *   sitemap and internal links cannot leak a gated route;
+ * - content sources supply state facts and documents, never the policy verdict:
+ *   the pure Publication decision (`lib/content/publication-decision.ts`) owns
+ *   public presence (ADR-0008);
+ * - for a rubrique, `getPublishState` only answers whether a **Published
+ *   revision** exists and `getPage` supplies the document — a document may
+ *   exist while the decision is not public;
+ * - the candidate listings are not verdicts: every public surface filters
+ *   through the Publication decision (`lib/site/rubriques.ts`) so navigation,
+ *   footer, sitemap and internal links cannot disagree;
+ * - the other families' legacy listings still exclude closed entries until
+ *   their own migration tickets (#167–#169);
  * - `getDomain` returns `null` for a closed or unknown slug, so a domain route
  *   can `notFound()` without re-implementing the gate;
  * - media is only returned when its rights are cleared.
@@ -39,10 +45,12 @@ export type RubriqueKey =
   | "politique-de-confidentialite"
 
 /**
- * Publication gate of a rubrique or document.
+ * Publication state of a rubrique or document.
  *
- * `reason` is editorial context for the admin (#30 shows the owner why a page
- * is closed). It is never rendered on the public site.
+ * For a rubrique, `published` is the state fact "a Published revision exists"
+ * (never the policy verdict). `reason` is legacy internal context; the pure
+ * Publication decision owns every blocker message and no reason is rendered on
+ * the public site.
  */
 export interface PublishState {
   readonly published: boolean
@@ -417,11 +425,21 @@ export interface ClientLogo {
  * seam"). Fixture and CMS providers implement exactly this interface.
  */
 export interface ContentSource {
-  /** Publish gate of a rubrique — the routing/navigation gate. */
+  /**
+   * State fact for a rubrique: does the source hold a **Published revision**?
+   * It is not a verdict — ask the Publication decision with the other facts.
+   */
   getPublishState(key: RubriqueKey): Promise<PublishState>
-  /** Rubriques whose gate is open, in the provider's order. */
+  /**
+   * Candidate rubrique keys, in the provider's order. A candidate list is not
+   * a verdict: filters through the Publication decision.
+   */
   listPublishedRubriques(): Promise<readonly RubriqueKey[]>
-  /** Page document by rubrique key; a closed page may still have a document. */
+  /**
+   * Page document by rubrique key at the **Published revision**; a page that
+   * is not public may still have a document. Its presence is the state fact
+   * for the required-page-document condition.
+   */
   getPage(key: RubriqueKey): Promise<PageDocument | null>
   /** Domains whose gate is open. */
   listPublishedDomains(): Promise<readonly DomainDocument[]>

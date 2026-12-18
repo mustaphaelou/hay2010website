@@ -1,8 +1,33 @@
 /**
- * Pre-render gate resolution for proxy.ts — pure routing data, no
- * `next/navigation` import, so the proxy bundle stays minimal.
+ * URL → semantic subject mapping for the Publication decision (route layer
+ * only), and the rules-only gate the database-free proxy asks.
+ *
+ * For a rubrique this module never reads publication state: it maps the
+ * pathname to the registry key (a semantic subject, never a URL), gets the
+ * active policy — the fixed production policy, or the fixture adapter's
+ * test-only scenario policy — and asks the pure decision rules-only.
+ *
+ * - `closed`   the rules alone prove the subject not public → the proxy serves
+ *              the branded 404 document;
+ * - `deferred` the decision is `state-required` (or public by rules alone) →
+ *              the proxy passes to the state-aware render guard, which asks
+ *              the same module with the state snapshot;
+ * - `unknown`  not a known subject → the router's own 404 (or a guarded page).
+ *
+ * Domaines d'activité and Réalisations keep their pre-migration branches here
+ * (#167/#168, then #169 for the job/actualité family). Only the Rubriques and
+ * Pages utilitaires path goes through the decision in #166.
+ *
+ * No `next/navigation` import: the proxy bundle stays minimal.
  */
-import { getContentProviderName } from "@/lib/content"
+import {
+  getContentProviderName,
+  getRubriquePublicationPolicy,
+} from "@/lib/content"
+import {
+  evaluatePublication,
+  rubriqueSubject,
+} from "@/lib/content/publication-decision"
 import {
   DOMAIN_KEYS,
   domainGateOpen,
@@ -10,10 +35,10 @@ import {
 import { getPublishedDomain, DOMAINES_ROUTE } from "@/lib/site/domaines"
 import { getPublishedCaseStudy, REALISATIONS_ROUTE } from "@/lib/site/projects"
 import { normalisePathname } from "@/lib/site/paths"
-import { getPublishState, RUBRIQUES } from "@/lib/site/rubriques"
+import { RUBRIQUES } from "@/lib/site/rubriques"
 
-/** Result of pre-render gate resolution for one pathname. */
-export type RouteGate = "open" | "closed" | "unknown"
+/** Result of the rules-only gate resolution for one pathname. */
+export type RouteGate = "closed" | "deferred" | "unknown"
 
 function isDomainChild(pathname: string): boolean {
   return (
@@ -35,79 +60,64 @@ function isChildOf(pathname: string, route: string): boolean {
 }
 
 /**
- * Resolve whether a pathname is a known route whose gate is open or closed.
+ * Resolve the rules-only route gate for a pathname.
  *
- * - exact rubrique route → its publish state;
- * - `/domaines-activite/{slug}` → the domain publish state, so unknown and
- *   closed slugs behave identically (404, never a hollow page);
- * - `/realisations/{slug}` → the published-project gate: closed while no
- *   project is published, open with the first one, so the route family gets
- *   the server-rendered branded 404 until the content exists (content-seam §5);
- * - anything else → `unknown` (not a gate decision: the router's own 404 or a
- *   page guarded by `requirePublished*` handles it).
+ * - exact rubrique route → its semantic subject → the Publication decision
+ *   with the active policy and NO state: `not-public` is a code-owned closure
+ *   (`closed`), everything else is deferred to the render guard;
+ * - `/domaines-activite/{slug}` → pre-migration domain branch (#167);
+ * - `/realisations/{slug}` → pre-migration case-study branch (#168);
+ * - anything else → `unknown` (the router's own 404).
  */
 export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
   const path = normalisePathname(pathname)
 
+  // Rubriques and Pages utilitaires: URL → semantic subject, then the
+  // rules-only evaluation. The state-aware guard asks the same decision later.
+  const rubrique = RUBRIQUES.find((entry) => entry.href === path)
+  if (rubrique) {
+    const decision = evaluatePublication({
+      subject: rubriqueSubject(rubrique.key),
+      policy: getRubriquePublicationPolicy(),
+    })
+    return decision.status === "not-public" ? "closed" : "deferred"
+  }
+
   /**
-   * CMS mode (#29): the proxy stays database-free, but the **code-owned** gates
-   * are resolvable without a query — they are literals in
-   * `lib/payload/content-map.ts`. Resolving them here (instead of returning
-   * `unknown`) matters for #30's parity contract: a code-gated route then gets
-   * the same server-rendered branded 404 document as the fixture build, rather
-   * than a runtime `notFound()` shell that only a JavaScript client can hydrate.
-   *
-   * Only the CMS publish state is deferred to layer 2
-   * (`requirePublishedRubrique()` in the page files): a P1 page the owner
-   * unpublishes answers 404 at the render boundary, as documented in
-   * docs/build/cms.md ("Gate resolution in CMS mode").
+   * Pre-migration CMS branches for the other families: the code-owned gates
+   * still resolve without a query (they are literals in
+   * `lib/payload/content-map.ts`), while the CMS publish state is deferred to
+   * the render guard. These branches are replaced by #167/#168.
    */
   if (getContentProviderName() === "cms") {
-    const cmsRubrique = RUBRIQUES.find((entry) => entry.href === path)
-    if (cmsRubrique) {
-      // P2/P3 tiers are code-owned: a CMS record could never open them.
-      return cmsRubrique.tier === "P1" ? "unknown" : "closed"
-    }
-
     if (isDomainChild(path)) {
       const slug = domainSlugFromPath(path)
       // Unknown or code-gated domain slugs are closed at the code level
       // (the five slugs are a code-owned enum, content-map.ts).
       const known = DOMAIN_KEYS.some((domain) => domain.slug === slug)
-      return known && domainGateOpen(slug) ? "unknown" : "closed"
+      return known && domainGateOpen(slug) ? "deferred" : "closed"
     }
 
     if (isChildOf(path, REALISATIONS_ROUTE)) {
       // The CMS project read and its database-backed gate ship with the
-      // import phase. Until then the family stays closed here: the proxy can
-      // still serve the server-rendered branded 404 without querying the
-      // database from the middleware, whereas the render-side guard would
-      // stream the boundary client-side after metadata has resolved. The
-      // fixture provider opens on the first published project.
+      // import phase. Until then the family stays closed here.
       return "closed"
     }
 
     return "unknown"
   }
 
-  const rubrique = RUBRIQUES.find((entry) => entry.href === path)
-  if (rubrique) {
-    const state = await getPublishState(rubrique.key)
-    return state.published ? "open" : "closed"
-  }
-
   if (isDomainChild(path)) {
     const domain = await getPublishedDomain(domainSlugFromPath(path))
-    return domain ? "open" : "closed"
+    return domain ? "deferred" : "closed"
   }
 
   if (isChildOf(path, REALISATIONS_ROUTE)) {
-    // The family opens on the first published project. Resolve the record in
-    // the gate too: a page-level `notFound()` after streaming would render
-    // Next's error document instead of the branded server-rendered 404.
+    // The family opens on the first published project (pre-migration fixture
+    // branch, #168).
     const slug = path.slice(REALISATIONS_ROUTE.length + 1)
     const project = await getPublishedCaseStudy(slug)
-    return project === null ? "closed" : "open"
+    return project === null ? "closed" : "deferred"
   }
 
   return "unknown"
