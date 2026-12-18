@@ -25,11 +25,12 @@
  *                  decision applies revision, opening state and closing date)
  *   communiques  → actualités (candidate stub: no CMS communiqué read exists)
  *
- * Gate semantics are the seam's contract (docs/build/content-seam.md §5): the
- * provider applies the code-owned tier gates BEFORE the CMS publish state —
- * a record published in the admin never opens a code-owned gate. That is what
- * makes the P2/P3 pages and the two gated domains impossible to open from the
- * admin, and it is asserted by docs/build/cms.md's verification suite.
+ * Publication semantics are the seam's contract (docs/build/content-seam.md §5):
+ * this provider supplies state facts and documents only, and the pure
+ * Publication decision applies the code-owned conditions before the publication
+ * state — a record published in the admin never opens a code-owned gate. That
+ * is what makes the P2/P3 pages and the two gated domains impossible to open
+ * from the admin, and it is asserted by docs/build/cms.md's verification suite.
  *
  * Code-owned content injected here on purpose (never CMS-editable):
  * - the repères band (`lib/site/facts.ts`);
@@ -79,7 +80,7 @@ import { resolveLinkTarget } from "@/lib/payload/link-targets"
 import { richTextToParagraphs, richTextToPlainText } from "@/lib/payload/rich-text"
 import { RUBRIQUE_ROUTES } from "@/lib/payload/revalidate"
 
-/** A global slug of the generated config (page trames + gated listing). */
+/** A global slug of the generated config (page trames + Actualités listing). */
 type PageGlobal = keyof Config["globals"]
 
 /** One Payload client per server process (it owns the Postgres pool). */

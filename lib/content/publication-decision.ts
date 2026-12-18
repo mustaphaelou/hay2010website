@@ -29,8 +29,8 @@ import { RUBRIQUE_REGISTRY, type RubriqueEntry } from "../site/rubrique-registry
 /**
  * The content families the decision covers. Rubriques and Pages utilitaires
  * (#166), Domaines d'activité (#167), Réalisations (#168) and offres d'emploi
- * / Actualités (#169) have their policy declarations below; the later tickets
- * add their own family declarations without changing this evaluator.
+ * / Actualités (#169) have their policy declarations below. Adding a family is
+ * a new policy declaration; it does not change this evaluator.
  */
 export type PublicationFamily =
   | "rubrique"
@@ -743,9 +743,9 @@ export const DOMAINE_BLOCKER_CODES = {
 /**
  * The code-owned Domaine gate: the two domains whose real scope, catalogue or
  * authorisations are not confirmed stay closed whatever the CMS publishes.
- * The value is the admin-facing reason; it is never rendered publicly.
- * `lib/payload/content-map.ts` derives the temporary admin `DOMAIN_GATES`
- * compatibility view from this one declaration (retired by #170).
+ * The value is the admin-facing reason; it is never rendered publicly. The
+ * admin staff view derives its rows from the policy below; there is no second
+ * gate map or compatibility view to keep in sync.
  */
 export const DOMAINE_GATE_REASONS: Readonly<Record<string, string>> = {
   "energies-renouvelables":
@@ -935,4 +935,142 @@ export function evaluatePublication(input: PublicationInput): PublicationDecisio
   if (blockers.length > 0) return { status: "not-public", blockers }
   if (stateRequired) return { status: "state-required" }
   return { status: "public" }
+}
+
+/* ------------------------------------------------------------------------- *
+ * Staff view of the production policies (#170)
+ * ------------------------------------------------------------------------- */
+
+/**
+ * One canonical rule row for the read-only staff publication panel. It is
+ * derived — never written by the panel — from a production policy condition
+ * and the same evaluator/message helper the public decision uses.
+ */
+export interface PublicationStaffRule {
+  readonly family: PublicationFamily
+  /** The semantic subject the canonical message was evaluated for. */
+  readonly subject: PublicationSubject
+  /** The subject's registry label (rubrique/admin, Domaine) or its slug. */
+  readonly subjectLabel: string
+  /** Stable blocker code the evaluator returns when this condition is unmet. */
+  readonly code: string
+  readonly source: BlockerSource
+  /** Canonical admin-facing wording, copied from the production policy. */
+  readonly message: string
+}
+
+/**
+ * One family's rules split the way the owner must read them: the code-owned
+ * blockers a developer has to open, and the publication-state conditions the
+ * Administrateur's publish action affects.
+ */
+export interface PublicationStaffFamilyRules {
+  readonly family: PublicationFamily
+  readonly codeRules: readonly PublicationStaffRule[]
+  readonly stateRules: readonly PublicationStaffRule[]
+}
+
+/**
+ * The fixed production policies, in the order the staff panel presents them.
+ * The dashboard is a static server component: it reads the production policy
+ * directly (never the content seam, a provider or a fixture scenario policy).
+ */
+const STAFF_FAMILY_ORDER: readonly PublicationFamily[] = [
+  "rubrique",
+  "domaine",
+  "realisation",
+  "offre-emploi",
+  "actualite",
+]
+
+const PRODUCTION_POLICIES: Readonly<Record<PublicationFamily, PublicationPolicy>> = {
+  rubrique: PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+  domaine: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+  realisation: PRODUCTION_REALISATION_PUBLICATION_POLICY,
+  "offre-emploi": PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
+  actualite: PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+}
+
+function staffSubjectLabel(subject: PublicationSubject): string {
+  if (subject.family === "rubrique") return rubriqueEntry(subject.key).adminLabel
+  if (subject.family === "domaine") return domaineEntry(subject.slug).label
+  return subject.slug
+}
+
+/**
+ * A representative subject per family for state-condition wording. Rubriques
+ * and Domaines use every registry entry; the three slug families have no
+ * code-owned registry, so one representative slug renders the policy's own
+ * message template. Only the wording is illustrative — the stable codes and
+ * message functions are the policy's.
+ */
+function staffStateSubjects(family: PublicationFamily): readonly PublicationSubject[] {
+  switch (family) {
+    case "rubrique":
+      return RUBRIQUE_REGISTRY.map((entry) => rubriqueSubject(entry.key))
+    case "domaine":
+      return DOMAINE_KEYS.map((entry) => domaineSubject(entry.slug))
+    case "realisation":
+      return [realisationSubject("exemple-realisation")]
+    case "offre-emploi":
+      return [offreEmploiSubject("exemple-offre-emploi")]
+    case "actualite":
+      return [actualiteSubject("exemple-actualite")]
+  }
+}
+
+/**
+ * The staff view of the production publication policies.
+ *
+ * - `codeRules` are exactly the blockers a rules-only `evaluatePublication`
+ *   reports for the family's representative subjects: the gates a developer
+ *   must open, with the evaluator's canonical messages.
+ * - `stateRules` are every applicable non-code condition, worded by its own
+ *   policy message: the blockers the Administrateur's publication state can
+ *   resolve (Published revision, required page document, record conditions).
+ *
+ * The admin panel renders these rows verbatim. It owns no gate wording, no
+ * separate gate table and no fixture override; every public surface asks the
+ * same production policy. The module remains pure: no clock, no I/O.
+ */
+export function publicationStaffRules(): readonly PublicationStaffFamilyRules[] {
+  return STAFF_FAMILY_ORDER.map((family) => {
+    const policy = PRODUCTION_POLICIES[family]
+    const subjects = staffStateSubjects(family)
+    const codeRules: PublicationStaffRule[] = []
+    const stateRules: PublicationStaffRule[] = []
+
+    for (const subject of subjects) {
+      const decision = evaluatePublication({ subject, policy })
+      if (decision.status !== "not-public") continue
+      for (const blocker of decision.blockers) {
+        if (blocker.source !== "code") continue
+        codeRules.push({
+          family,
+          subject,
+          subjectLabel: staffSubjectLabel(subject),
+          code: blocker.code,
+          source: blocker.source,
+          message: blocker.message,
+        })
+      }
+    }
+
+    for (const condition of policy.conditions) {
+      if (condition.kind === "code") continue
+      for (const subject of subjects) {
+        if (condition.applies && !condition.applies(subject)) continue
+        stateRules.push({
+          family,
+          subject,
+          subjectLabel: staffSubjectLabel(subject),
+          code: condition.code,
+          source: "state",
+          message: messageOf(condition, subject),
+        })
+      }
+    }
+
+    return { family, codeRules, stateRules }
+  })
 }

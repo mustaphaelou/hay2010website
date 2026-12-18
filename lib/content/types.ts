@@ -57,8 +57,10 @@ export type RubriqueKey =
  * Publication state of a rubrique or document.
  *
  * For a rubrique, `published` is the state fact "a Published revision exists"
- * (never the policy verdict). `reason` is legacy internal context; the pure
- * Publication decision owns every blocker message and no reason is rendered on
+ * (never the policy verdict). Production providers return state only; the
+ * optional `reason` carries a fixture scenario's own test-only message (the
+ * fixture adapter passes it to the scenario policy). The pure Publication
+ * decision owns every production blocker message, and no reason is rendered on
  * the public site.
  */
 export interface PublishState {

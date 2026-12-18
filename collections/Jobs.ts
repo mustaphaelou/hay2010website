@@ -9,8 +9,8 @@
  *   only when the CNDP authorization covers the mailbox, `contact@` until then.
  *   A submitted value is ignored; the admin can never publish the gated mailbox
  *   (registre des faits §2.3).
- * - `closingAt` auto-hides an opening from the public list; the content
- *   provider applies the filter even if the record stays published.
+ * - Public visibility follows the one Publication decision (ADR-0008); the
+ *   dashboard renders its canonical blockers.
  * - No detail route and no `JobPosting` structured data at launch: the slug is
  *   reserved for phase 2 and never becomes a URL here.
  */
@@ -79,7 +79,7 @@ export const Jobs: CollectionConfig = {
     defaultColumns: ["title", "openingStatus", "_status", "postedAt", "closingAt"],
     group: "Contenu",
     description:
-      "Offres affichées en ligne sur /carrieres (aucune fiche détail, aucun formulaire, aucun CV stocké). Publier rend l’offre visible ; fermer ou dépublier la retire.",
+      "Offres affichées en ligne sur /carrieres (aucune fiche détail, aucun formulaire, aucun CV stocké). La visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.",
   },
   versions: {
     drafts: { autosave: false },
@@ -130,7 +130,7 @@ export const Jobs: CollectionConfig = {
       ],
       admin: {
         description:
-          "Une offre fermée n’est jamais listée, même publiée. Le brouillon Payload (« Enregistrer comme brouillon ») est l’autre état.",
+          "État de l’offre : « Ouverte » ou « Fermée ». Le brouillon Payload (« Enregistrer comme brouillon ») est l’autre état.",
       },
     },
     {
@@ -172,7 +172,8 @@ export const Jobs: CollectionConfig = {
       label: "Date de clôture",
       admin: {
         date: { pickerAppearance: "dayOnly" },
-        description: "Au-delà de cette date, l’offre disparaît du site automatiquement.",
+        description:
+          "Date de clôture de l’offre. La visibilité publique est décrite par la décision de publication (tableau de bord).",
       },
     },
     {

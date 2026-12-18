@@ -458,7 +458,7 @@ Collections export to JSON (Local API/REST or `pg_dump`); media stays in the buc
 | Date | Change |
 |---|---|
 | 2026-11-09 | Initial decision (#5): Payload 3, structured content, roles, workflow, media rights, communiqués policy. |
-| 2026-11-09 | Réalisations amendment (#6): anonymized cards, optional cover, `evidenceReference`, `caseStudiesLive`, teaser threshold. |
+| 2026-11-09 | Réalisations amendment (#6): anonymized cards, optional cover, `evidenceReference`, a code-owned case-study family flag (since superseded by the Publication decision, ADR-0008), teaser threshold. |
 | 2026-11-09 | Forms amendment (#12): no application form or CV upload; F-211-gated contact form; `applicationFormLive` / `cvUploadLive` / `recrutementMailboxLive`. |
 | 2026-11-28 | Re-baselined (#53) on the Référentiel éditorial and ADR-0002: Administrateur self-service evidence governance; guarded `companyIdentity` global seeded fail-closed from the Registre des faits; actionable compliance dashboard; structured Qualifications, Références client / Partenaires, Moyens, six Domaines, Réalisations Modes and progressive display, four Phase 3 Actualité formats, Phase 2 brochure slot; rights-cleared natural-colour media; code-flag gates retired; terminology aligned with the root glossary and sibling specifications. |
 | 2026-12-17 | #156/#162: Projects gains `projectStatus` (required select `livre` default / `en-cours`, indexed, existing records → `livre`) and optional `expectedCompletion` (year only, labelled « Livraison prévue »), the engagement-evidence eligibility rule for an `en-cours` **Chantier en cours**, and the public `completed`/`ongoing` status; `results` optional; Modes unchanged. |

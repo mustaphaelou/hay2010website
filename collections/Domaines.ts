@@ -6,13 +6,13 @@
  * Ownership split (content model §4):
  * - the owner edits the copy, the prestations and the method of every domain;
  * - the `slug` is a code-owned route key (developer-only field): adding,
- *   removing or renaming a domain touches the route, the gate and the sitemap;
+ *   removing or renaming a domain touches the route, the publication policy
+ *   and the sitemap;
  * - permanent deletion is developer-only; the owner unpublishes instead.
  *
- * Two domains are gated at launch by a code-owned gate (`DOMAIN_GATES` in
- * lib/payload/content-map.ts). Their records exist so the owner can prepare
- * them, but the content adapter hides them even if they are published — a
- * publish cannot open a code-owned gate.
+ * Public visibility follows the one Publication decision (ADR-0008): the
+ * dashboard renders its canonical code-owned and state blockers. This file
+ * describes editing only.
  */
 import { ValidationError } from "payload"
 import type { CollectionConfig, PayloadRequest } from "payload"
@@ -103,7 +103,7 @@ export const Domaines: CollectionConfig = {
     defaultColumns: ["title", "slug", "_status", "updatedAt"],
     group: "Contenu",
     description:
-      "Fiches des domaines d’activité (route /domaines-activite/{slug}). La clé de route est code-owned ; deux domaines restent fermés par une barrière code-owned.",
+      "Fiches des domaines d’activité (route /domaines-activite/{slug}). La clé de route est code-owned. La visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.",
   },
   versions: {
     drafts: { autosave: false },
@@ -155,7 +155,7 @@ export const Domaines: CollectionConfig = {
       access: { create: developerOnlyField, update: developerOnlyField },
       admin: {
         description:
-          "Identifiant code-owned de la route et de la barrière de publication : le changer est un changement de code, pas une édition de contenu.",
+          "Identifiant code-owned de la route : le changer est un changement de code, pas une édition de contenu.",
       },
     },
     textField("title", "Titre (h1)", "Titre du CDC, affiché en h1.", true),

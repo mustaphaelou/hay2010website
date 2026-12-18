@@ -5,11 +5,12 @@
  *
  * It asserts the observable surface over HTTP, the same seam the rest of the
  * suite uses: status codes, JSON bodies and rendered documents. No page or
- * server module is imported; the only non-HTTP checks live in
- * `schema.test.ts` (static schema/migration guards), `storage-config.test.ts`
- * (pure object-storage configuration) and the single lock-duration read in the
- * #109 session block below (Payload hides `lockUntil` from every REST
- * response).
+ * server module is imported; the static admin policy rows are compared with
+ * the pure `publication-decision` module, and the only other non-HTTP checks
+ * live in `schema.test.ts` (static schema/migration guards),
+ * `storage-config.test.ts` (pure object-storage configuration) and the single
+ * lock-duration read in the #109 session block below (Payload hides
+ * `lockUntil` from every REST response).
  *
  * The fixture-vs-CMS parity comparison runs in `scripts/test-cms.mjs` BEFORE
  * this suite (the suite mutates the seeded content on purpose), so the parity
@@ -23,6 +24,7 @@ import type { HTMLElement } from "node-html-parser"
 import { Client } from "pg"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
+import { publicationStaffRules } from "../../lib/content/publication-decision"
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
 
 const BASE_URL = (
@@ -559,26 +561,63 @@ describe("embedded admin and gate visibility", () => {
     expect(login.html).toContain("<title>Se connecter — HAY2010</title>")
   })
 
-  it("lists the code-owned gated pages with their reason on the dashboard", async () => {
+  it("renders the canonical publication policy rules and separates code-owned from state blockers", async () => {
     const response = await fetch(`${BASE_URL}/admin`, {
       headers: headers(developer),
     })
     expect(response.status).toBe(200)
     const html = await response.text()
+    const document = parse(html)
+    const text = document.text
 
     expect(html).toContain("<title>Tableau de bord — HAY2010</title>")
-    // Panel 1 — the gated pages and their reasons (ticket #30 acceptance).
-    expect(html).toContain("Barrières de publication (code-owned)")
-    expect(html).toContain("Moyens et compétences")
-    expect(html).toContain("Palier P2")
-    expect(html).toContain("Palier P3")
-    // The code-owned domain gate is listed with its reason too.
-    expect(html).toContain("palier solaire")
+    // Panel 1 — the staff view is the pure publication policy, rendered row by
+    // row; code-owned blockers and publication-state conditions sit in
+    // separately labelled tables so the owner can tell who can resolve them.
+    expect(text).toContain("Décision de publication — barrières et conditions")
+    expect(text).toContain("Code-owned")
+    expect(text).toContain("État de publication")
+    for (const group of publicationStaffRules()) {
+      const family = document.querySelector(
+        `[data-publication-family="${group.family}"]`
+      )
+      expect(family, `the dashboard renders the ${group.family} family`).not.toBeNull()
+      if (!family) continue
+      if (group.codeRules.length > 0) {
+        const codeTable = family.querySelector('[data-publication-source="code"]')
+        expect(codeTable, `${group.family} code-owned rows`).not.toBeNull()
+        for (const rule of group.codeRules) {
+          expect(codeTable?.text, `${group.family} ${rule.code}`).toContain(rule.message)
+          expect(codeTable?.text, `${group.family} ${rule.code}`).toContain(rule.code)
+        }
+      }
+      const stateTable = family.querySelector('[data-publication-source="state"]')
+      expect(stateTable, `${group.family} publication-state rows`).not.toBeNull()
+      for (const rule of group.stateRules) {
+        expect(stateTable?.text, `${group.family} ${rule.code}`).toContain(rule.message)
+        expect(stateTable?.text, `${group.family} ${rule.code}`).toContain(rule.code)
+      }
+    }
+    // Representative canonical messages from both bands, not local copy.
+    const codeMessages = publicationStaffRules()
+      .flatMap((group) => group.codeRules)
+      .map((rule) => rule.message)
+      .join("\n")
+    const stateMessages = publicationStaffRules()
+      .flatMap((group) => group.stateRules)
+      .map((rule) => rule.message)
+      .join("\n")
+    expect(codeMessages).toContain("Palier P2")
+    expect(codeMessages).toContain("palier solaire")
+    expect(stateMessages).toContain("première Réalisation publiée")
+    expect(text).not.toContain("caseStudiesLive")
+    expect(text).not.toContain("trois études")
+    expect(text).not.toContain("trois projets")
+    expect(text).not.toContain("Barrières et interrupteurs associés")
+
     // Panel 2 — the code-owned constants are displayed read-only, never as fields.
     expect(html).toContain("Constantes code-owned")
     expect(html).toContain("SOCIETE HAY 2010")
-    expect(html).toContain("caseStudiesLive")
-    expect(html).toContain("actualitesLive")
 
     // Panel 2's conditioned elements come from the module audit, not from a
     // `live` flag: the derived state and the missing labels are rendered.
@@ -1946,7 +1985,8 @@ describe("gated families cannot be opened from the admin", () => {
       expect(reviewed.status).toBe(200)
 
       // Even a published, legally reviewed communiqué cannot reach the public
-      // site while `actualitesLive` is false (code-owned gate).
+      // site while the production Actualités family policy stays closed
+      // (code-owned gate).
       expect((await page("/actualites")).status).toBe(404)
 
       // The annual cap is six: fill the year, then assert the seventh publish
@@ -2054,7 +2094,8 @@ describe("gated families cannot be opened from the admin", () => {
       })
       expect(published.status).toBe(200)
 
-      // The case-study family stays gated at P1 (`caseStudiesLive` false).
+      // CMS mode has no project read yet (#168): no Published revision exists,
+      // so the case-study route stays 404.
       expect((await page("/realisations/controle-30-etude")).status).toBe(404)
     } finally {
       expect(

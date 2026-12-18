@@ -16,9 +16,9 @@ sitemap or metadata code in the P1 build.
 > guards, listings and admin panels ask it — they do not decide. Gate ownership
 > and the Phase 1 gate set are unchanged: code-owned tier, Domaine and family
 > limits stay policy in code and the Administrateur's CMS publication remains
-> the content decision. Text below that attributed a verdict or a reason to a
-> provider, guard or admin panel describes a legacy copy that #166–#170 migrate
-> out; the contract, not that copy, is authoritative.
+> the content decision. The migration is complete (#166–#170): no provider,
+> guard, route or admin panel carries a second gate, reason or compatibility
+> view; the contract below is authoritative.
 
 The seam is the only door between rendering code and content. It exists so the
 whole gate strategy is testable without a database, so the CMS (#29/#30) can
@@ -82,7 +82,7 @@ a database driver or `payload.config.ts`.
 | `listPublishedDomains()` | `DomainDocument[]` | Candidate Domaine documents, CDC order. Like the rubrique list this is not a verdict: every public surface filters through the Publication decision. |
 | `getDomainPublishState(slug)` | `{ published, reason? }` | Whether a **Published revision** exists for the Domaine (stored main row, never the newest draft). The slug is validated against the code-owned registry before any query; the legacy `reason` is never the blocker message. |
 | `getDomain(slug)` | `DomainDocument \| null` | The Domaine document at the source's stored revision, or `null`; a document may exist while the decision is not public. Its presence is the required-page-document condition. Unknown slugs are rejected before any query. |
-| `listActualiteCandidates()` | `ActualiteCandidate[]` | Candidate Actualité documents with their state facts (`hasPublishedRevision`, `hasRequiredContent`); empty at P1 (the CMS candidate stub). Not a verdict: `getPublishedActualites()` (`lib/site/actualites.ts`) asks the Publication decision — the code-owned `actualitesLive` family gate, the Published revision and required content — so a closed family leaks no entry and no provider owns gate or reason text. |
+| `listActualiteCandidates()` | `ActualiteCandidate[]` | Candidate Actualité documents with their state facts (`hasPublishedRevision`, `hasRequiredContent`); empty at P1 (the CMS candidate stub). Not a verdict: `getPublishedActualites()` (`lib/site/actualites.ts`) asks the Publication decision — the code-owned Actualités family gate, the Published revision and required content — so a closed family leaks no entry and no provider owns gate or reason text. |
 | `listJobOpeningCandidates()` | `JobOpeningCandidate[]` | Candidate job records with their state facts (`hasPublishedRevision`, `openingStatus`, `closingAt`), ordered `featured` first then `postedAt` descending (forms doc §4.2). No pre-filter: `getOpenJobs(asOf?)` (`lib/site/careers.ts`) asks the Publication decision for the Published-revision condition and the record conditions (opening state open, closing date absent or not past). Production passes the current date; tests pass an explicit `asOf`. Powers the inline `/carrieres` cards; no detail route exists. |
 | `getCareersChannel()` | `CareersChannel` | The F-113 channel state: `recruitmentMailboxLive` plus the CNDP reference. `lib/content/conditioned.ts` decides eligibility (`careersChannelEligibility`) and the site layer derives from it — Élément conditionné eligibility, outside the Publication decision (ADR-0008). Fails closed; never CMS-editable (#30). |
 | `getMedia(id)` | `MediaRecord \| null` | Only rights-cleared records leave the seam; Droits sur l'image stays its own module and outside the Publication decision. |
@@ -422,6 +422,22 @@ shell, not a placeholder. Public presence is resolved by this decision, never by
 the file tree. Every surface — proxy, render guards, listings, navigation,
 sitemap and admin panels — asks the same module and does not re-apply gates.
 
+**The admin panel is a consumer, not a copy.** The dashboard's static staff view
+calls `publicationStaffRules()` in the pure module. It evaluates the fixed
+production policies through the same `evaluatePublication` and `messageOf` the
+public decision uses and returns, for every family (Rubriques and Pages
+utilitaires — code-owned legal utilities included — Domaines d'activité,
+Réalisations, offres d'emploi and Actualités), each stable blocker code,
+`BlockerSource` and the policy's own admin-facing message. Two labelled bands
+separate code-owned requirements a developer must open from publication-state
+conditions the Administrateur's publish action affects; the Réalisation family
+rule is the policy's first-published-Réalisation message. The component is
+dependency-free and static: the publication-rules rows read no database, no
+provider, no content seam and no runtime state, and the component writes no
+gate wording. There is no
+retired gate map, gate-note table or other compatibility view left, and no
+provider, proxy or route gate branch left from the migration.
+
 **Ownership is unchanged.** Code-owned tier, Domaine and family limits stay
 policy in code; the Administrateur's CMS publication remains the content
 decision. This work changes how public presence is decided and read, not which
@@ -737,15 +753,15 @@ seam methods that still return empty (domains, actualités).
   `/realisations/projet-non-publie` is answered by the CMS render boundary
   (Next's hydrated not-found shell) and by the fixture scenario policy's
   branded proxy 404.
-- **Gate visibility (ADR-0008):** the admin asks the same Publication decision
-  as every public surface and renders its blocker messages — every unmet
-  condition, in the stable order code-owned gate, Published revision, required
-  page document, record conditions — saying which are code-owned and which
-  follow from publication state. It does not write its own gate explanations;
-  the stale "three projects" text is corrected by the policy message (the
-  Réalisation detail family opens at the first published Réalisation). The
-  dashboard's read-only code-owned constants (identity, approved claims, nav
-  labels, SEO defaults) stay. Blockers are staff-only.
+- **Gate visibility (ADR-0008, #170):** the admin's static staff view calls
+  `publicationStaffRules()` in the pure publication-decision module and renders
+  its rows verbatim — every family's stable blocker code, `BlockerSource` and
+  policy message — in two labelled bands: code-owned requirements a developer
+  must open, and publication-state conditions the Administrateur's publish
+  action affects. It writes no gate explanation; the Réalisation family rule
+  is the policy's first-published-Réalisation message. The dashboard's
+  read-only code-owned constants (identity, approved claims, nav labels, SEO
+  defaults) stay. Blockers are staff-only.
 - **Revalidation:** `lib/payload/revalidate.ts` is called from the publish hooks
   (`revalidatePath`, `revalidateTag(tag, "max")`); publish/unpublish, job
   closing and media revocation show up without a rebuild.
