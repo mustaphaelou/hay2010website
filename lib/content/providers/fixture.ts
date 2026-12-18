@@ -33,8 +33,10 @@ import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import {
+  scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
   type PublicationPolicy,
+  type ScenarioRealisationGate,
   type ScenarioRubriqueGate,
 } from "@/lib/content/publication-decision"
 import { readRuntimeConfig } from "@/lib/runtime-config"
@@ -206,13 +208,13 @@ function withScenarioProjectMedia(
   }
 }
 
-/** The published case studies of the active scenario, in display order. */
-function publishedProjects(): readonly CaseStudyDocument[] {
-  const gates = getScenario().projects ?? {}
-  return (SITE.projects ?? [])
-    .filter((project) => gates[project.slug]?.published === true)
-    .sort(compareProjects)
-    .map(withScenarioProjectMedia)
+/**
+ * Every candidate case study of the corpus, in display order. Presence only:
+ * a scenario's gate map is its test-only policy and the Publication decision
+ * filters this list — the fixture provider never returns a verdict.
+ */
+function candidateProjects(): readonly CaseStudyDocument[] {
+  return [...SITE.projects].sort(compareProjects).map(withScenarioProjectMedia)
 }
 
 /** Strip the record's internal state before it leaves the seam. */
@@ -311,15 +313,25 @@ const fixtureSource: ContentSource = {
     return []
   },
 
-  async listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]> {
-    // A project record renders only when the active scenario publishes it:
-    // the launch corpus (p1) publishes none, so the homepage keeps the
-    // approved fallback and the fiche family stays closed.
-    return publishedProjects()
+  async listCaseStudies(): Promise<readonly CaseStudyDocument[]> {
+    // Candidate records only; the Publication decision filters the public set.
+    return candidateProjects()
   },
 
-  async getPublishedCaseStudy(slug: string): Promise<CaseStudyDocument | null> {
-    return publishedProjects().find((project) => project.slug === slug) ?? null
+  async getCaseStudy(slug: string): Promise<CaseStudyDocument | null> {
+    return candidateProjects().find((project) => project.slug === slug) ?? null
+  },
+
+  async getCaseStudyPublishState(slug: string): Promise<PublishState> {
+    // The fixture corpus is the Published revision (there is no draft revision
+    // history). A scenario's gate map is its test-only policy, built below.
+    return { published: SITE.projects.some((project) => project.slug === slug) }
+  },
+
+  async hasPublishedCaseStudy(): Promise<boolean> {
+    // The corpus holds the Published revision of every case study; a scenario
+    // policy decides whether the test corpus shows the family.
+    return SITE.projects.length > 0
   },
 }
 
@@ -345,4 +357,22 @@ export function getFixtureRubriquePublicationPolicy(): PublicationPolicy {
       : { open: false, message: state?.reason }
   }
   return scenarioRubriquePublicationPolicy(gates)
+}
+
+/**
+ * The fixture's test-only Réalisation scenario policy, built from the active
+ * scenario's project gate map. Only this adapter supplies it (ADR-0008): a
+ * scenario gate closes its slug (or, with no gated member, the whole family)
+ * so the database-free proxy can serve the branded 404; a scenario-published
+ * member still passes the shared state conditions.
+ */
+export function getFixtureRealisationPublicationPolicy(): PublicationPolicy {
+  const scenario = getScenario()
+  const gates: Partial<Record<string, ScenarioRealisationGate>> = {}
+  for (const [slug, state] of Object.entries(scenario.projects ?? {})) {
+    gates[slug] = state?.published === true
+      ? { open: true }
+      : { open: false, message: state?.reason }
+  }
+  return scenarioRealisationPublicationPolicy(gates)
 }

@@ -923,11 +923,15 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       })
     },
 
-    async listPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]> {
+    async listCaseStudies(): Promise<readonly CaseStudyDocument[]> {
       // Prototype scope: the CMS read lands with the project import
       // (docs/analysis/portfolio-homepage-spec.md §8). Until then the live CMS
       // deployment keeps the approved fallback and the fiche family stays
       // closed; the fixture provider is the corpus under review.
+      //
+      // Candidate documents only — the Publication decision filters the public
+      // set (lib/site/projects.ts). With no readable project, the candidate
+      // list is empty: no fabricated read is added by #168.
       //
       // When that read lands (#156/#162): map `doc.projectStatus` through
       // `toCaseStudyStatus` (lib/payload/project-eligibility.ts) onto the
@@ -937,10 +941,22 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       return []
     },
 
-    async getPublishedCaseStudy(): Promise<CaseStudyDocument | null> {
-      // Same staging decision as `listPublishedCaseStudies`: no CMS project is
-      // readable until the import script and the media mapping ship.
+    async getCaseStudy(): Promise<CaseStudyDocument | null> {
+      // Same staging decision as `listCaseStudies`: no CMS project is readable
+      // until the import script and the media mapping ship.
       return null
+    },
+
+    async getCaseStudyPublishState(): Promise<PublishState> {
+      // State fact, never a verdict. No CMS project read exists yet, so the
+      // source holds no project Published revision to evaluate.
+      return { published: false }
+    },
+
+    async hasPublishedCaseStudy(): Promise<boolean> {
+      // The family fact of the first-Réalisation rule: with no readable CMS
+      // project there is no published family member.
+      return false
     },
   }
 }

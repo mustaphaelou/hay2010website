@@ -13,7 +13,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { PRODUCTION_RUBRIQUE_PUBLICATION_POLICY } from "../lib/content/publication-decision"
+import {
+  PRODUCTION_REALISATION_PUBLICATION_POLICY,
+  PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+} from "../lib/content/publication-decision"
 
 class StateReadFailure extends Error {
   override name = "StateReadFailure"
@@ -42,14 +45,35 @@ const adapter = {
       blocks: [],
     }
   },
+  async getCaseStudy() {
+    if (state.fail) throw failure
+    return {
+      slug: "eclairage-public-rabat-sale-2024",
+      title: "Rénovation de l’éclairage public",
+      service: "Éclairage public",
+      location: "Rabat",
+      year: 2025,
+      scope: "Périmètre factice du test de lecture en échec.",
+    }
+  },
+  async getCaseStudyPublishState() {
+    if (state.fail) throw failure
+    return { published: state.published }
+  },
+  async hasPublishedCaseStudy() {
+    if (state.fail) throw failure
+    return state.published
+  },
 }
 
 vi.mock("@/lib/content", () => ({
   getContentSource: async () => adapter,
   getRubriquePublicationPolicy: () => PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+  getRealisationPublicationPolicy: () => PRODUCTION_REALISATION_PUBLICATION_POLICY,
 }))
 
 import { getPublishedRubriquePage } from "../lib/site/rubrique-page"
+import { requirePublishedCaseStudy } from "../lib/site/gates"
 import { onRequestError } from "../instrumentation"
 
 function captureStderr(): string[] {
@@ -124,5 +148,39 @@ describe("publication state read failure", () => {
     expect(String((caught as { digest?: string }).digest ?? caught)).toContain(
       "NEXT_HTTP_ERROR_FALLBACK;404"
     )
+  })
+
+  it("propagates a Réalisation state read failure through the fiche guard (500), never 404", async () => {
+    state.fail = true
+    state.published = true
+    const written = captureStderr()
+    const route = "/realisations/eclairage-public-rabat-sale-2024"
+
+    let caught: unknown
+    try {
+      await requirePublishedCaseStudy("eclairage-public-rabat-sale-2024")
+    } catch (error) {
+      caught = error
+    }
+
+    // The Réalisation state read failure is the adapter's error itself: not
+    // null, not a not-public decision and not the notFound() interrupt.
+    expect(caught).toBe(failure)
+    expect((caught as { digest?: string }).digest ?? "").not.toContain(
+      "NEXT_HTTP_ERROR_FALLBACK"
+    )
+
+    onRequestError(failure, {} as never, { routePath: route } as never)
+    expect(written, "one handled server failure writes exactly one line").toHaveLength(1)
+    const line = written[0]
+    expect(line.endsWith("\n")).toBe(true)
+    expect(JSON.parse(line)).toEqual({
+      route,
+      status: 500,
+      errorClass: "StateReadFailure",
+    })
+    for (const sensitive of [SECRET, EMAIL, TOKEN, "state read failed", "at "]) {
+      expect(line, `the log must not contain ${sensitive}`).not.toContain(sensitive)
+    }
   })
 })

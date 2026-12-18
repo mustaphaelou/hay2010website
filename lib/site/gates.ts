@@ -10,8 +10,11 @@
  *    snapshot read through the content seam. A rubrique page obtains its
  *    `{ page, seo }` through `getPublishedRubriquePage()`
  *    (`lib/site/rubrique-page.ts`), which runs that full decision; the legal
- *    pages call this guard as their first line. Stage-dependent families keep
- *    their existing guards until their own migration tickets (#167–#169).
+ *    pages call this guard as their first line. The Réalisation fiche guard
+ *    asks the same decision through `getPublishedCaseStudy()` (state facts:
+ *    Published revision, required document, first-published family member).
+ *    Domaines keep their existing guard until #167, and the job/actualité
+ *    family until #169.
  *
  * If a closed route ever reaches rendering (proxy bypassed, a future
  * transport), the guard interrupts with `notFound()` instead of rendering
@@ -53,10 +56,12 @@ export async function requirePublishedDomain(slug: string): Promise<DomainDocume
  * Render-side gate for the named-case-study family `/realisations/{slug}`.
  *
  * The family opens on the first published project (realisations strategy §7.5,
- * re-baselined 2026-11-28); the seam read is the only authority, and the proxy
- * closes the family while the corpus is empty (`resolveRouteGate`). This guard
- * covers a rendering that bypasses the proxy, exactly like the rubrique/domain
- * guards, and returns the record the page renders.
+ * re-baselined 2026-11-28). `getPublishedCaseStudy()` is the state-aware half
+ * of the one Publication decision (ADR-0008): it asks the pure module with the
+ * Published revision, required page document and published-family-member
+ * facts, and returns a document only on a public decision. This guard covers a
+ * rendering that bypasses the proxy, exactly like the rubrique/domain guards,
+ * and returns the record the page renders.
  */
 export async function requirePublishedCaseStudy(
   slug: string

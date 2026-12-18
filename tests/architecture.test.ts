@@ -378,7 +378,7 @@ describe("publication decision boundary (#166)", () => {
     const users = allSourceFiles()
       .filter((file) => file !== DECISION)
       .filter((file) =>
-        /\bscenarioRubriquePublicationPolicy\b|\bgetFixtureRubriquePublicationPolicy\b/.test(
+        /\bscenario(?:Rubrique|Realisation)PublicationPolicy\b|\bgetFixture(?:Rubrique|Realisation)PublicationPolicy\b/.test(
           readFileSync(path.join(ROOT, file), "utf8")
         )
       )

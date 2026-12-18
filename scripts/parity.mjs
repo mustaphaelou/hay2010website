@@ -62,8 +62,20 @@ const GATED_ROUTES = [
   "/actualites",
 ]
 
-/** The named-case-study family is gated at every tier (code-owned gate). */
+/** The named-case-study family has no published member in the P1 launch state. */
 const GATED_CASE_STUDY_ROUTE = "/realisations/projet-non-publie"
+
+/**
+ * Routes whose 404 is a state-required decision in production (ADR-0008).
+ *
+ * The database-free proxy cannot see whether the Réalisation family has a
+ * published member, so the CMS build answers through the state-aware render
+ * guard with a 404 status and Next's client-hydrated not-found shell (the
+ * documented trade-off, docs/build/cms.md §11). The fixture scenario policy
+ * closes the same path from rules and serves the branded proxy 404. For these
+ * routes the parity contract is the 404 status, not a byte-identical body.
+ */
+const STATE_REQUIRED_NOT_FOUND_ROUTES = [GATED_CASE_STUDY_ROUTE]
 
 /** A route no page defines — the router's own 404 document. */
 const UNKNOWN_ROUTE = "/cette-page-n-existe-pas"
@@ -219,6 +231,12 @@ export function compareMatrices(fixture, cms) {
         fixture: expected,
         cms: right.status,
       })
+    }
+
+    if (STATE_REQUIRED_NOT_FOUND_ROUTES.includes(route)) {
+      // Accepted contract change (#168): state-required closure, see above.
+      compareField(route, "status", left.status, right.status, differences)
+      continue
     }
 
     for (const field of [

@@ -7,11 +7,13 @@
  * the build gate needs no database.
  */
 import {
+  PRODUCTION_REALISATION_PUBLICATION_POLICY,
   PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
   type PublicationPolicy,
 } from "@/lib/content/publication-decision"
 import {
   getFixtureContentSource,
+  getFixtureRealisationPublicationPolicy,
   getFixtureRubriquePublicationPolicy,
 } from "@/lib/content/providers/fixture"
 import type { ContentSource } from "@/lib/content/types"
@@ -44,6 +46,20 @@ export function getRubriquePublicationPolicy(): PublicationPolicy {
   return getContentProviderName() === "fixture"
     ? getFixtureRubriquePublicationPolicy()
     : PRODUCTION_RUBRIQUE_PUBLICATION_POLICY
+}
+
+/**
+ * The active Réalisation Publication policy.
+ *
+ * Same contract as the rubrique policy: production uses the fixed policy
+ * declaration, and only the fixture adapter supplies the test-only scenario
+ * policy (its gate map simulates a closed or later-phase Réalisation family).
+ * It reads no publication state, so the database-free proxy can ask it.
+ */
+export function getRealisationPublicationPolicy(): PublicationPolicy {
+  return getContentProviderName() === "fixture"
+    ? getFixtureRealisationPublicationPolicy()
+    : PRODUCTION_REALISATION_PUBLICATION_POLICY
 }
 
 let sourcePromise: Promise<ContentSource> | null = null

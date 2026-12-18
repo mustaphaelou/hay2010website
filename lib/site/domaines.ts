@@ -17,7 +17,10 @@ import type {
   DomainSlug,
 } from "@/lib/content/types"
 import { resolvePageSeo, type PageSeo } from "@/lib/seo"
-import { isOngoingCaseStudy } from "@/lib/site/projects"
+import {
+  getPublishedCaseStudies,
+  isOngoingCaseStudy,
+} from "@/lib/site/projects"
 
 /** Route prefix of the domain child pages (code-owned). */
 export const DOMAINES_ROUTE = "/domaines-activite"
@@ -63,10 +66,11 @@ export const RELATED_REALISATIONS_LIMIT = 3
  * then newest); the band is capped at three. No match yields `[]`, and the
  * caller then omits the band — never an empty grid or a placeholder.
  *
- * `listPublishedCaseStudies()` is the whole published set, completed
- * Réalisations and ongoing Chantiers en cours alike. Since #162 the related
- * band selects completed Réalisations only: an en-cours record is never proof
- * of a Réalisation and never displaces one.
+ * The source is the public case-study set from the one Publication decision
+ * (`getPublishedCaseStudies()`), completed Réalisations and ongoing Chantiers
+ * en cours alike. Since #162 the related band selects completed Réalisations
+ * only: an en-cours record is never proof of a Réalisation and never displaces
+ * one. This selection is not a gate: it filters the already-public set.
  */
 export function selectRelatedCaseStudies(
   projects: readonly CaseStudyDocument[],
@@ -91,7 +95,5 @@ export async function getRelatedCaseStudies(
   slug: DomainSlug,
   limit: number = RELATED_REALISATIONS_LIMIT
 ): Promise<readonly CaseStudyDocument[]> {
-  const source = await getContentSource()
-  const projects = await source.listPublishedCaseStudies()
-  return selectRelatedCaseStudies(projects, slug, limit)
+  return selectRelatedCaseStudies(await getPublishedCaseStudies(), slug, limit)
 }
