@@ -33,8 +33,11 @@ import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
 import {
+  scenarioActualitePublicationPolicy,
+  scenarioOffreEmploiPublicationPolicy,
   scenarioRubriquePublicationPolicy,
   type PublicationPolicy,
+  type ScenarioGate,
   type ScenarioRubriqueGate,
 } from "@/lib/content/publication-decision"
 import { readRuntimeConfig } from "@/lib/runtime-config"
@@ -45,7 +48,7 @@ import type {
   FixtureScenario,
 } from "@/lib/content/model"
 import type {
-  ActualiteDocument,
+  ActualiteCandidate,
   CareersChannel,
   CaseStudyDocument,
   CaseStudyImage,
@@ -53,6 +56,7 @@ import type {
   ContentSource,
   DomainDocument,
   JobOpening,
+  JobOpeningCandidate,
   MediaRecord,
   PageDocument,
   PublishState,
@@ -163,14 +167,6 @@ function toDomainDocument(slug: string): DomainDocument | null {
   }
 }
 
-/** A job record still counts as an opening today (forms doc §4.2). */
-function isJobStillOpen(job: FixtureJob, now: number): boolean {
-  if (job.status !== "open") return false
-  if (!job.closingAt) return true
-  const closing = Date.parse(`${job.closingAt}T23:59:59Z`)
-  return Number.isFinite(closing) && closing >= now
-}
-
 /** Cards render `featured` first, then the most recently posted (§4.2). */
 function compareJobs(a: FixtureJob, b: FixtureJob): number {
   if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
@@ -262,29 +258,35 @@ const fixtureSource: ContentSource = {
     return toDomainDocument(slug)
   },
 
-  async getActualites(): Promise<readonly ActualiteDocument[]> {
-    // The P3 model exists from day one; the launch corpus is empty on purpose.
+  async listActualiteCandidates(): Promise<readonly ActualiteCandidate[]> {
+    // Candidate records + state facts only: the site listing applies the
+    // Publication decision and its code-owned family gate (#169). The fixture
+    // corpus is the Published revision (there is no draft history). The P3
+    // model exists from day one; the launch corpus is empty on purpose.
     return SITE.actualites.map((actualite) => ({
       slug: actualite.slug,
       title: actualite.title,
       publishedAt: actualite.publishedAt,
       blocks: actualite.blocks,
+      hasPublishedRevision: true,
+      hasRequiredContent:
+        actualite.title.trim().length > 0 && actualite.blocks.length > 0,
     }))
   },
 
-  async getOpenJobs(): Promise<readonly JobOpening[]> {
-    // Two filters compose, exactly like the CMS will: the publish gate (may this
-    // record be public?) and the opening state (is the role still open?). The
-    // launch corpus publishes no role; the "owner content" simulation scenarios
-    // publish the drafted fixtures.
-    const gates = getScenario().jobs ?? {}
-    const now = Date.now()
-    return SITE.jobs
-      .filter(
-        (job) => gates[job.slug]?.published === true && isJobStillOpen(job, now)
-      )
+  async listJobOpeningCandidates(): Promise<readonly JobOpeningCandidate[]> {
+    // Candidates + state facts, ordered for display. The fixture is the
+    // Published revision (always true); the scenario gate is a test-only policy
+    // (`getFixtureOffreEmploiPublicationPolicy`), and the opening state and
+    // closing date are record conditions of the one decision (#169). No
+    // pre-filtering here.
+    return [...SITE.jobs]
       .sort(compareJobs)
-      .map(toJobOpening)
+      .map((job) => ({
+        ...toJobOpening(job),
+        hasPublishedRevision: true,
+        openingStatus: job.status,
+      }))
   },
 
   async getCareersChannel(): Promise<CareersChannel> {
@@ -345,4 +347,40 @@ export function getFixtureRubriquePublicationPolicy(): PublicationPolicy {
       : { open: false, message: state?.reason }
   }
   return scenarioRubriquePublicationPolicy(gates)
+}
+
+/**
+ * The fixture's test-only Actualités family policy (#169). A fixture scenario
+ * opens the later phase through the `actualites` rubrique gate; every other
+ * scenario closes the family as a code rule. The Published-revision and
+ * required-content conditions stay shared, and only the fixture adapter ever
+ * supplies this policy.
+ */
+export function getFixtureActualitePublicationPolicy(): PublicationPolicy {
+  const gate = getScenario().rubriques.actualites
+  return scenarioActualitePublicationPolicy(
+    gate?.published === true
+      ? { open: true }
+      : {
+          open: false,
+          ...(gate?.reason ? { message: gate.reason } : {}),
+        }
+  )
+}
+
+/**
+ * The fixture's test-only offre d'emploi policy (#169): the scenario's job
+ * gate map closes its subjects as code rules. The Published-revision, opening
+ * and closing-date conditions stay shared and come from the candidate's state
+ * facts.
+ */
+export function getFixtureOffreEmploiPublicationPolicy(): PublicationPolicy {
+  const gates: Record<string, ScenarioGate> = {}
+  for (const [slug, state] of Object.entries(getScenario().jobs ?? {})) {
+    gates[slug] =
+      state?.published === true
+        ? { open: true }
+        : { open: false, ...(state?.reason ? { message: state.reason } : {}) }
+  }
+  return scenarioOffreEmploiPublicationPolicy(gates)
 }
