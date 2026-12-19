@@ -43,7 +43,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 # Two retention runs must never delete against the same package at once. Queue
 # a manual run behind the scheduled one instead of cancelling either.
@@ -63,8 +62,13 @@ jobs:
     name: Keep the ten newest image versions
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Package write is scoped to this job only; the workflow default stays
+    # read-only so no other job can delete registry versions.
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 

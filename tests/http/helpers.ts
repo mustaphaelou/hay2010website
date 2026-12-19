@@ -604,15 +604,18 @@ export function assertBandOpensMain(
 /**
  * Visible text of a document region, excluding non-rendered content: script
  * text (including the JSON-LD graph) and style/template contents are data, not
- * page copy, so claim scans must look at what a visitor can read.
+ * page copy, so claim scans must look at what a visitor can read. The served
+ * document is parsed and the non-rendered elements are removed from the DOM,
+ * never filtered out of raw HTML with regular expressions.
  */
 export function visibleTextOf(element: HTMLElement): string {
-  const rendered = element.outerHTML
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, "")
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
-  return textOf(parse(rendered))
+  const rendered = parse(element.outerHTML)
+  for (const nonRendered of rendered.querySelectorAll(
+    "script, style, template, noscript"
+  )) {
+    nonRendered.remove()
+  }
+  return textOf(rendered)
 }
 
 /** The public origin of the site (SEO §6.2: absolute, HTTPS, apex, no slash). */

@@ -121,12 +121,11 @@ the validator expects strings in `YYYY-MM-DD` form.
 
 ## 2. Active register (the only `yaml waiver-register` block)
 
-The active register opened on 2026-12-13 with the #123 triage. Two entries
-cover the remaining high/critical root in the production tree (`dompurify`).
-Each note names the path that keeps the package out of the public and server
-runtime; the static scan that supports the `build-only` classification is
+The active register opened on 2026-12-13 with the #123 triage and is now empty:
+every exception was retired once its package resolved to a patched release.
+The static scan that supported the earlier `build-only` classifications is
 [`scripts/audit-dependencies.mjs`](../../scripts/audit-dependencies.mjs), and
-`npm run audit:deps` prints the same classification on every run.
+`npm run audit:deps` still prints the classification on every run.
 
 The three `cross-spawn` waivers were removed on 2026-12-19 after #127 resolved
 `cross-spawn` to 7.1.2. That release is above the patched floor for
@@ -140,31 +139,27 @@ GHSA-c8p4-j97h-3vg8 (first patched in 21.0.0), and `npm audit --omit=dev` no
 longer reports `happy-dom`. The override is needed because
 `@lexical/headless@0.50.0` still declares `happy-dom@^20.9.0`.
 
+The two `dompurify` waivers were removed on 2026-12-19 after a root `overrides`
+pin raised the transitive `dompurify` resolution to 3.5.1. That release meets
+the patched floors for GHSA-qm7q-q8h9-jg8q (first patched in 3.4.18) and
+GHSA-hrxw-jjj6-2g2j (first patched in 3.5.0), and `npm audit --omit=dev` no
+longer reports `dompurify`. The override is needed because
+`monaco-editor@0.58.0` pins `dompurify@3.4.17`.
+
 ```yaml waiver-register
-waivers:
-  - package: "dompurify"
-    advisory: "GHSA-qm7q-q8h9-jg8q"
-    reachability: "Admin bundle only: monaco-editor's DOMPurify ships inside @payloadcms/ui's code editor, reachable only after an authenticated Administrateur session; no public route imports it, all content is admin-authored, and the contact form is deferred. The advisory affects the opt-in SAFE_FOR_TEMPLATES mode, which Monaco does not enable."
-    owner: "HAY2010 website maintainer"
-    opened: "2026-12-13"
-    expiry: "2027-03-01"
-    review: "2027-02-01"
-  - package: "dompurify"
-    advisory: "GHSA-hrxw-jjj6-2g2j"
-    reachability: "Admin bundle only: monaco-editor's DOMPurify ships inside @payloadcms/ui's code editor, reachable only after an authenticated Administrateur session; no public route imports it, all content is admin-authored, and the contact form is deferred. The advisory affects the opt-in SAFE_FOR_TEMPLATES mode, which Monaco does not enable."
-    owner: "HAY2010 website maintainer"
-    opened: "2026-12-13"
-    expiry: "2027-03-01"
-    review: "2027-02-01"
+waivers: []
 ```
 
-**Current advisory snapshot (2026-12-13, not an active register).**
+**Baseline advisory snapshot (2026-12-13, not an active register).**
 `npm audit --omit=dev` reported 24 advisories in the production dependency tree:
 6 critical, 4 high, 14 moderate. The full development tree reports 44. The
 command and the raw counts are in
 [`docs/research/ci-cd-workflow-improvements.md`](../research/ci-cd-workflow-improvements.md);
 the gate classifies, prints the development tree and never gates it. A
 runtime-reachable advisory blocks and cannot be added here.
+
+After the overrides, `npm audit --omit=dev` on 2026-12-19 reports no
+advisories, so no waiver is active.
 
 ---
 

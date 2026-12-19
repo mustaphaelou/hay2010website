@@ -83,23 +83,15 @@ describe("waiver register — the committed document", () => {
     expect(result.errors, JSON.stringify(result.errors, null, 2)).toEqual([])
     expect(result.ok).toBe(true)
     expect(result.warnings).toEqual([])
-    // #123 opened the register with seven build-only entries. The three
-    // cross-spawn waivers were retired after #127 resolved 7.1.2 (fixed for
-    // GHSA-ghv9-86vm-4v8m and its follow-up advisories), and the two happy-dom
-    // waivers were retired when the root override raised it to 21.0.4 (fixed
-    // for GHSA-834v-8h66-3h79 and GHSA-c8p4-j97h-3vg8), leaving dompurify as
-    // the two remaining entries. The shape is the contract here: the audit
-    // gate consumes these fields, so a silent change to the active block must
-    // fail this guard.
-    expect(result.waivers).toHaveLength(2)
+    // #123 opened the register with seven build-only entries. The cross-spawn,
+    // happy-dom and dompurify waivers were retired once their packages moved
+    // above the patched floors, so the active register is empty. The shape is
+    // the contract here: the audit gate consumes these fields, so a silent
+    // change to the active block must fail this guard.
+    expect(result.waivers).toHaveLength(0)
     expect(
       result.waivers.map((waiver) => waiver.package).sort()
-    ).toEqual(["dompurify", "dompurify"])
-    for (const waiver of result.waivers) {
-      expect(waiver.owner).toBe("HAY2010 website maintainer")
-      expect(waiver.opened).toBe("2026-12-13")
-      expect(waiver.expiry).toBe("2027-03-01")
-    }
+    ).toEqual([])
   })
 
   it("has exactly one active block and a documented example outside it", () => {

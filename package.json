@@ -80,6 +80,10 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "happy-dom": "21.0.4"
+    "dompurify": "3.5.1",
+    "happy-dom": "21.0.4",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
   }
 }

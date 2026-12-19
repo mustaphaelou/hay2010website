@@ -10,7 +10,7 @@
 # amd64 image for an ARM64 host.
 #
 # Base image: node:22-bookworm-slim, pinned by manifest-list digest. On
-# 2026-12-13 that digest resolved to Node 22.24.0 and npm 10.9.9. Payload 3
+# 2026-12-19 that digest resolved to Node 22.24.0 and npm 10.9.9. Payload 3
 # requires Node >= 22.23.5: `package.json` engines keeps that floor, and
 # `.nvmrc` / CI use the exact resolved version — move all three with the digest.
 # Debian/glibc, not Alpine, so the prebuilt `sharp`/`@tailwindcss/oxide`/
@@ -19,7 +19,7 @@
 # ---------------------------------------------------------------------------
 # Dependencies — full install (build needs devDependencies: TypeScript/Tailwind).
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS deps
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
@@ -37,7 +37,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # runtime values into compilation and bust the build cache whenever the origin
 # or the commit SHA changes.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS builder
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_STANDALONE=1
@@ -84,7 +84,7 @@ CMD ["npx", "payload", "migrate"]
 # ---------------------------------------------------------------------------
 # Runtime — non-root, standalone server only, no build toolchain.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS runner
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
@@ -94,7 +94,14 @@ ENV NODE_ENV=production \
 RUN groupadd --system --gid 1001 nodejs \
  && useradd --system --uid 1001 --gid nodejs --home-dir /app nextjs \
  && mkdir -p /app/.next/cache \
- && chown -R nextjs:nodejs /app
+ && chown -R nextjs:nodejs /app \
+ && rm -rf /usr/local/lib/node_modules /opt/yarn-v* \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+          /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
+# The runtime command is `node server.js`: no package manager is invoked here.
+# Removing the base image's bundled npm/corepack/yarn trees keeps their
+# dependency CVEs and unused binaries out of the shipped runtime image.
 
 # standalone output = server.js + traced node_modules. Next does not copy
 # .next/static or public into it, so they are added here.

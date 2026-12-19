@@ -466,6 +466,22 @@ describe("dependency upkeep (#121)", () => {
     expect(workflow).toContain("--auto --squash")
     expect(workflow).toContain("merge-or-waive-7d")
     expect(workflow).toContain("gh pr edit")
+
+    const parsed = yaml.load(workflow) as {
+      permissions?: Record<string, string>
+      jobs?: Record<string, { permissions?: Record<string, string> }>
+    }
+    expect(parsed.permissions, "the workflow default token is read-only").toEqual(
+      { contents: "read" }
+    )
+    expect(
+      parsed.jobs?.["auto-merge"]?.permissions,
+      "write scopes are limited to the auto-merge job"
+    ).toEqual({
+      contents: "write",
+      "pull-requests": "write",
+      issues: "write",
+    })
   })
 })
 
@@ -672,6 +688,56 @@ describe("dependency and secret gate (#123)", () => {
     expect(
       vulnerable,
       "raise every happy-dom resolution to 21.0.4 or newer (the root override pins the patched floor for GHSA-834v-8h66-3h79 and GHSA-c8p4-j97h-3vg8), then keep its advisory out of the waiver register"
+    ).toEqual([])
+  })
+
+  it("never resolves a dompurify version affected by the SAFE_FOR_TEMPLATES advisories", () => {
+    const lock = JSON.parse(
+      readFileSync(path.join(ROOT, "package-lock.json"), "utf8")
+    ) as {
+      packages?: Record<string, { version?: string }>
+    }
+    const resolved = Object.entries(lock.packages ?? {})
+      .filter(([key]) => /(?:^|\/)node_modules\/dompurify$/.test(key))
+      .map(([key, entry]) => ({ key, version: entry.version ?? "0.0.0" }))
+
+    expect(
+      resolved.length,
+      "dompurify is still a transitive dependency"
+    ).toBeGreaterThan(0)
+
+    const vulnerable = resolved.filter(
+      ({ version }) => !atLeast(version, "3.5.0")
+    )
+
+    expect(
+      vulnerable,
+      "raise every dompurify resolution to 3.5.0 or newer (the root override pins 3.5.1 for GHSA-qm7q-q8h9-jg8q, fixed in 3.4.18, and GHSA-hrxw-jjj6-2g2j, fixed in 3.5.0), then keep its advisory out of the waiver register"
+    ).toEqual([])
+  })
+
+  it("never resolves an esbuild version affected by the dev-server request advisory", () => {
+    const lock = JSON.parse(
+      readFileSync(path.join(ROOT, "package-lock.json"), "utf8")
+    ) as {
+      packages?: Record<string, { version?: string }>
+    }
+    const resolved = Object.entries(lock.packages ?? {})
+      .filter(([key]) => /(?:^|\/)node_modules\/esbuild$/.test(key))
+      .map(([key, entry]) => ({ key, version: entry.version ?? "0.0.0" }))
+
+    expect(
+      resolved.length,
+      "esbuild is still a transitive dependency"
+    ).toBeGreaterThan(0)
+
+    const vulnerable = resolved.filter(
+      ({ version }) => !atLeast(version, "0.25.0")
+    )
+
+    expect(
+      vulnerable,
+      "raise every esbuild resolution to 0.25.0 or newer (the scoped @esbuild-kit/core-utils override replaces its legacy 0.18 build for GHSA-67mh-4wv8-2f99)"
     ).toEqual([])
   })
 })
@@ -3743,6 +3809,26 @@ describe("pinned runtime and base images (#111)", () => {
     ).toMatch(/^caddy:2\.11-alpine@sha256:/)
   })
 
+  it("removes unused package managers from the runtime image", () => {
+    const text = read("Dockerfile")
+    const runnerIndex = text.indexOf("AS runner")
+    expect(runnerIndex, "the runtime stage must exist").toBeGreaterThan(-1)
+    const runner = text.slice(runnerIndex)
+    expect(
+      runner,
+      "the runtime stage must delete the bundled npm/corepack/yarn trees"
+    ).toMatch(/rm -rf \/usr\/local\/lib\/node_modules \/opt\/yarn-v\*/)
+    for (const binary of ["npm", "npx", "corepack", "yarn", "yarnpkg"]) {
+      expect(
+        runner,
+        `the runtime stage must remove the ${binary} shim`
+      ).toContain(`/usr/local/bin/${binary}`)
+    }
+    expect(runner, "the server still starts with node server.js").toContain(
+      'CMD ["node", "server.js"]'
+    )
+  })
+
   it("reads the pinned Node version in both CI jobs", () => {
     const workflow = yaml.load(read(".github/workflows/ci.yml")) as {
       env?: Record<string, unknown>
@@ -5035,6 +5121,11 @@ describe("scheduled image and posture scan (#124)", () => {
         if (!/(?:^|,)HIGH(?:,|$)/.test(severity) || !/(?:^|,)CRITICAL(?:,|$)/.test(severity)) {
           violations.push(`trivy: ${label} must scan HIGH,CRITICAL`)
         }
+        if (String(inputs["ignore-unfixed"]) !== "true") {
+          violations.push(
+            `trivy: ${label} must report only findings with an available fix (ignore-unfixed: "true")`
+          )
+        }
 
         // The target must come from the resolution step's digest output, not
         // from a tag expression a mutable image could satisfy.
@@ -5231,6 +5322,17 @@ describe("scheduled image and posture scan (#124)", () => {
         },
       },
       {
+        label: "trivy reports unfixed findings",
+        expected: "ignore-unfixed",
+        mutate: (candidate) => {
+          const trivy = candidate.jobs?.["image-scan"]?.steps?.find((step) =>
+            step.uses?.startsWith(TRIVY)
+          )
+          if (!trivy) throw new Error("the fixture needs a Trivy step")
+          trivy.with = { ...trivy.with, "ignore-unfixed": "false" }
+        },
+      },
+      {
         label: "digest target replaced by a mutable tag",
         expected: "mutable tag",
         mutate: (candidate) => {
@@ -5287,6 +5389,65 @@ describe("scheduled image and posture scan (#124)", () => {
         `${label}: the guard must reject this fixture`
       ).toContain(expected)
     }
+  })
+})
+
+/**
+ * Workflow action pinning (Scorecard Pinned-Dependencies).
+ *
+ * A mutable major tag can move to a new commit without a change here. Every
+ * external action must be referenced by a full commit SHA and carry the
+ * adjacent version comment Dependabot updates. The guard rejects a mutable
+ * tag, an abbreviated SHA and a pinned line that loses its version comment.
+ */
+describe("workflow action pinning (Scorecard Pinned-Dependencies)", () => {
+  const WORKFLOW_DIR = path.join(ROOT, ".github", "workflows")
+  const PINNED_ACTION =
+    /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+)@([0-9a-f]{40})\s+#\s+(\S+)$/
+
+  function pinViolations(file: string, text: string): string[] {
+    const violations: string[] = []
+    for (const [index, line] of text.split(/\r?\n/).entries()) {
+      const match = /^\s*(?:-\s*)?uses:\s+(.+?)\s*$/.exec(line)
+      if (!match) continue
+      const reference = match[1]
+      if (reference.startsWith("./")) continue
+      const pinned = PINNED_ACTION.exec(reference)
+      if (!pinned) {
+        violations.push(
+          `${file}:${index + 1}: action reference must be owner/repo@<40-hex commit> # <version tag> (got ${reference})`
+        )
+      }
+    }
+    return violations
+  }
+
+  it("pins every workflow action to a full commit SHA with a version comment", () => {
+    const files = readdirSync(WORKFLOW_DIR)
+      .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
+      .sort()
+    expect(files.length, "the workflow files must exist").toBeGreaterThanOrEqual(5)
+    const violations = files.flatMap((name) =>
+      pinViolations(name, readFileSync(path.join(WORKFLOW_DIR, name), "utf8"))
+    )
+    expect(
+      violations,
+      "Scorecard Pinned-Dependencies requires every external action to be pinned by commit SHA; Dependabot updates the SHA and adjacent version comment"
+    ).toEqual([])
+  })
+
+  it("rejects mutable tags, abbreviated SHAs and missing version comments", () => {
+    const SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+    expect(pinViolations("fixture.yml", "      - uses: actions/checkout@v7\n")).toHaveLength(1)
+    expect(
+      pinViolations("fixture.yml", "      - uses: actions/checkout@3d3c42e5aac5 # v7\n")
+    ).toHaveLength(1)
+    expect(
+      pinViolations("fixture.yml", `      - uses: actions/checkout@${SHA}\n`)
+    ).toHaveLength(1)
+    expect(
+      pinViolations("fixture.yml", `      - uses: actions/checkout@${SHA} # v7\n`)
+    ).toEqual([])
   })
 })
 
@@ -5421,8 +5582,17 @@ describe("registry retention (#126)", () => {
     if (permissions.contents !== "read") {
       violations.push("registry retention must request contents: read")
     }
-    if (permissions.packages !== "write") {
-      violations.push("registry retention must request packages: write")
+    if (permissions.packages !== undefined) {
+      violations.push(
+        "registry retention must not grant packages write at workflow level"
+      )
+    }
+    const jobPermissions = workflow.jobs?.retention?.permissions ?? {}
+    if (jobPermissions.contents !== "read") {
+      violations.push("the retention job must request contents: read")
+    }
+    if (jobPermissions.packages !== "write") {
+      violations.push("the retention job must request packages: write")
     }
 
     const packageName = workflow.env?.PACKAGE
@@ -5549,6 +5719,7 @@ describe("registry retention (#126)", () => {
   it("keeps at least ten versions and stays off the merge gate", () => {
     const workflow = retentionWorkflow()
     const permissions = workflow.permissions ?? {}
+    const jobPermissions = workflow.jobs?.retention?.permissions ?? {}
 
     expect(workflow.env?.PACKAGE).toBe("hay2010website")
     expect(Number(workflow.env?.KEEP)).toBeGreaterThanOrEqual(MINIMUM_KEEP)
@@ -5556,7 +5727,13 @@ describe("registry retention (#126)", () => {
       readFileSync(path.join(ROOT, CI_WORKFLOW), "utf8"),
       "the package name must be the lowercased last segment of the pushed image"
     ).toContain("IMAGE: ghcr.io/${{ github.repository }}")
-    expect(permissions).toMatchObject({
+    expect(permissions, "the workflow default token is read-only").toEqual({
+      contents: "read",
+    })
+    expect(
+      jobPermissions,
+      "only the retention job writes package versions"
+    ).toMatchObject({
       contents: "read",
       packages: "write",
     })
@@ -6007,9 +6184,19 @@ describe("registry retention (#126)", () => {
       {
         label: "packages permission lowered",
         mutate: (copy) => {
-          copy.permissions = { ...copy.permissions, packages: "read" }
+          const job = copy.jobs?.retention
+          if (job?.permissions) {
+            job.permissions = { ...job.permissions, packages: "read" }
+          }
         },
         expected: /packages: write/i,
+      },
+      {
+        label: "packages write granted at workflow level",
+        mutate: (copy) => {
+          copy.permissions = { ...copy.permissions, packages: "write" }
+        },
+        expected: /must not grant packages write at workflow level/i,
       },
       {
         label: "package-level delete added",
