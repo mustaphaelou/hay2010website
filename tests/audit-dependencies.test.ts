@@ -553,13 +553,12 @@ describe("audit gate — the committed register", () => {
 
     expect(result.errors, JSON.stringify(result.errors, null, 2)).toEqual([])
     expect(result.ok).toBe(true)
-    // The three cross-spawn entries were retired after #127 resolved 7.1.2,
-    // and the two happy-dom entries were retired after the root override raised
-    // it to 21.0.4. Two dompurify waivers remain.
-    expect(result.waiverValidation.waivers).toHaveLength(2)
+    // The cross-spawn, happy-dom and dompurify entries were all retired once
+    // overrides or resolutions moved each package above its patched floor.
+    expect(result.waiverValidation.waivers).toHaveLength(0)
     expect(
       result.waiverValidation.waivers.map((waiver) => waiver.package).sort()
-    ).toEqual(["dompurify", "dompurify"])
+    ).toEqual([])
   })
 })
 

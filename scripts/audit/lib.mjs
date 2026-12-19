@@ -293,14 +293,19 @@ export function documentOf(html) {
   return parse(html)
 }
 
-/** Visible text: excludes script/style/template/noscript data. */
+/**
+ * Visible text: parse the document and drop script/style/template/noscript
+ * data from the DOM. Replacing each element with a space keeps adjacent text
+ * separated, as the previous whitespace-preserving filter did.
+ */
 export function visibleTextOf(html) {
-  const rendered = html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, " ")
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ")
-  return foldText(parse(rendered).text)
+  const rendered = parse(html)
+  for (const nonRendered of rendered.querySelectorAll(
+    "script, style, template, noscript"
+  )) {
+    nonRendered.replaceWith(" ")
+  }
+  return foldText(rendered.text)
 }
 
 /** Fold NBSP / typographic apostrophes / whitespace so matching is stable. */

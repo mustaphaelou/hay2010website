@@ -269,8 +269,7 @@ async function startServer(scenario, extraEnv = {}) {
     ...extraEnv,
   })
   log(
-    `starting the production server on ${baseUrl} (CONTENT_SCENARIO=${scenario}` +
-      `${env.NEXT_PUBLIC_SERVER_URL ? `, NEXT_PUBLIC_SERVER_URL=${env.NEXT_PUBLIC_SERVER_URL}` : ""})`
+    `starting the production server on ${baseUrl} (CONTENT_SCENARIO=${scenario})`
   )
   let stderr = ""
   const server = spawn(
