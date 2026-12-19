@@ -121,10 +121,10 @@ the validator expects strings in `YYYY-MM-DD` form.
 
 ## 2. Active register (the only `yaml waiver-register` block)
 
-The active register opened on 2026-12-13 with the #123 triage. Four entries
-cover the two remaining high/critical roots in the production tree. Each note
-names the path that keeps the package out of the public and server runtime; the
-static scan that supports the `build-only` classification is
+The active register opened on 2026-12-13 with the #123 triage. Two entries
+cover the remaining high/critical root in the production tree (`dompurify`).
+Each note names the path that keeps the package out of the public and server
+runtime; the static scan that supports the `build-only` classification is
 [`scripts/audit-dependencies.mjs`](../../scripts/audit-dependencies.mjs), and
 `npm run audit:deps` prints the same classification on every run.
 
@@ -133,22 +133,15 @@ The three `cross-spawn` waivers were removed on 2026-12-19 after #127 resolved
 GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, and
 `npm audit --omit=dev` no longer reports the package.
 
+The two `happy-dom` waivers were removed on 2026-12-19 after a root `overrides`
+pin raised the transitive `happy-dom` resolution to 21.0.4. That release meets
+the patched floors for GHSA-834v-8h66-3h79 (first patched in 21.0.4) and
+GHSA-c8p4-j97h-3vg8 (first patched in 21.0.0), and `npm audit --omit=dev` no
+longer reports `happy-dom`. The override is needed because
+`@lexical/headless@0.50.0` still declares `happy-dom@^20.9.0`.
+
 ```yaml waiver-register
 waivers:
-  - package: "happy-dom"
-    advisory: "GHSA-834v-8h66-3h79"
-    reachability: "Not loaded at runtime: @lexical/headless imports happy-dom only from its ./dom subpath (withDOM); Payload's richtext package imports createHeadlessEditor from the package root, which does not load it, and this app's rich-text path is a pure JSON walk in lib/payload/rich-text.ts. happy-dom remains in the production tree only as a declared dependency of @lexical/headless."
-    owner: "HAY2010 website maintainer"
-    opened: "2026-12-13"
-    expiry: "2027-03-01"
-    review: "2027-02-01"
-  - package: "happy-dom"
-    advisory: "GHSA-c8p4-j97h-3vg8"
-    reachability: "Not loaded at runtime: @lexical/headless's ./dom subpath is the only module that imports happy-dom, and neither Payload's richtext package nor this app imports that subpath. No request path parses untrusted HTML with happy-dom; the public rich-text path is a pure JSON walk."
-    owner: "HAY2010 website maintainer"
-    opened: "2026-12-13"
-    expiry: "2027-03-01"
-    review: "2027-02-01"
   - package: "dompurify"
     advisory: "GHSA-qm7q-q8h9-jg8q"
     reachability: "Admin bundle only: monaco-editor's DOMPurify ships inside @payloadcms/ui's code editor, reachable only after an authenticated Administrateur session; no public route imports it, all content is admin-authored, and the contact form is deferred. The advisory affects the opt-in SAFE_FOR_TEMPLATES mode, which Monaco does not enable."
