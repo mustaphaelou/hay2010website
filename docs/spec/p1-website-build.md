@@ -103,7 +103,7 @@ The domain page trame is fixed: presentation and needs, confirmed prestations, m
 
 ### Réalisations
 
-P1 ships the credentials-led page only: the `Références sur demande` statement, the three service rows with the verified agréments position stated honestly, the reference block, the method block and a contact CTA. No catalogue, no grid, no filters, no client logos, no project photographs, and no detail route (the fiche route returns 404 while gated). The data model for a named case study exists — title, location, client with permission reference, year, prestations, technical data, before/during/after galleries, related projects — but a record publishes only when permission fields are filled; the page and route open at three approved case studies.
+P1 ships the credentials-led page only: the `Références sur demande` statement, the three service rows with the verified agréments position stated honestly, the reference block, the method block and a contact CTA. No catalogue, no grid, no filters, no client logos, no project photographs. The data model for a named case study exists — title, location, client with permission reference, year, prestations, technical data, before/during/after galleries, related projects — but a record publishes only when permission fields are filled; the first published Réalisation opens the fiche family (Publication decision, ADR-0008).
 
 ### Static rubriques
 

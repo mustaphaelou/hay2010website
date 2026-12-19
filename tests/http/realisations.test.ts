@@ -1172,6 +1172,42 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
       }
     }
   )
+
+  it(
+    "keeps every unpublished or unknown fiche out of reach, including before the first published member",
+    async () => {
+      const publicSlugs = new Set(
+        [...PUBLISHED, ...ONGOING].map((item) => item.slug)
+      )
+      const unpublished = ALL_PROJECT_SLUGS.filter(
+        (slug) => !publicSlugs.has(slug)
+      )
+      const routes = [
+        ...new Set([
+          ...GATED_CASE_STUDY_ROUTES,
+          UNKNOWN_CASE_STUDY,
+          ...unpublished.map((slug) => `${REALISATIONS}/${slug}`),
+        ]),
+      ]
+      for (const route of routes) {
+        const page = await fetchPage(route)
+        const signature = assertNotFoundDocument(page)
+        expect(page.status, `${route} must be a 404`).toBe(404)
+        expect(signature.heading, `${route} must serve the branded 404`).toMatch(
+          /introuvable/i
+        )
+      }
+    }
+  )
+
+  it.runIf(PUBLISHED.length === 1)(
+    "opens the detail family at exactly ONE published member",
+    async () => {
+      const page = await fetchPage(`${REALISATIONS}/${PUBLISHED[0].slug}`)
+      expect(page.status, "the single published fiche is public").toBe(200)
+      assertCanonicalDocument(page)
+    }
+  )
 })
 
 /**

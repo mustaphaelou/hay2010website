@@ -29,6 +29,7 @@ lists every file, what question it answers and its status.
 | `docs/adr/0005-phase-1-conditioned-element-eligibility.md` | How is Phase 1 conditioned-element eligibility derived from a code-owned registry? | current |
 | `docs/adr/0006-phase-1-security-program.md` | What does the Phase 1 security program verify, and which controls block a merge? | current |
 | `docs/adr/0007-tesla-reference-trame.md` | How does the web trame reference Tesla without adopting Tesla's identity? | current |
+| `docs/adr/0008-one-publication-decision-owns-public-presence.md` | Why does one pure publication decision own public presence, and what stays outside it? | current |
 | `docs/agents/worktrees.md` | How do ticket worktrees, ports, the CMS lock and integration merges work? | current |
 | `docs/analysis/frontend-analysis-2026-12-05.md` | What was the state of the live frontend on 2026-12-05, and what did it imply? | record |
 | `docs/analysis/portfolio-homepage-spec.md` | What did the portfolio homepage prototype specify, and which decisions did it record? | record |

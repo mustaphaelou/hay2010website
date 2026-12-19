@@ -2,12 +2,14 @@
  * Admin dashboard panels (#30) — two read-only blocks above Payload's default
  * dashboard:
  *
- * 1. **Barrières de publication** — every page, domain and family the code keeps
- *    closed, with the reason and a plain statement that the admin cannot open
- *    it. The gate registry is code-owned (`lib/payload/content-map.ts`), so no
- *    CMS record can change what this panel says. This is the ticket #30
- *    acceptance criterion "gated pages are listed for the owner with the reason
- *    for their gate".
+ * 1. **Décision de publication — barrières et conditions** (#170) — the
+ *    canonical staff view of the production publication policies. Its rows
+ *    come from `publicationStaffRules()` in the pure publication-decision
+ *    module, which evaluates the same production policy as routes, listings
+ *    and sitemap and separates code-owned blockers (a developer must open)
+ *    from publication-state conditions (the Administrateur's publish action).
+ *    This component writes no gate reason, keeps no gate array and imports no
+ *    provider, so no CMS record or admin edit can change what it says.
  *
  * 2. **Constantes code-owned** — the identity block, conditioned elements,
  *    navigation labels and SEO defaults the owner may copy but must ask the
@@ -34,14 +36,16 @@ import {
   careersChannelEligibility,
   type ConditionedRequirement,
 } from "@/lib/content/conditioned"
+import {
+  publicationStaffRules,
+  type BlockerSource,
+  type PublicationFamily,
+  type PublicationStaffRule,
+} from "@/lib/content/publication-decision"
 import { COMPANY } from "@/lib/site/company"
 import { getSiteOrigin } from "@/lib/seo/site"
 import { NOT_FOUND_TITLE } from "@/lib/site/site"
 import {
-  CODE_GATE_NOTES,
-  DOMAIN_GATES,
-  DOMAIN_KEYS,
-  GATED_RUBRIQUES,
   RUBRIQUE_LABELS,
   RUBRIQUE_TIERS,
 } from "@/lib/payload/content-map"
@@ -80,6 +84,50 @@ const cellStyle: React.CSSProperties = {
 }
 
 const mutedStyle: React.CSSProperties = { opacity: 0.75 }
+
+/** Presentation labels for the five publication-decision families (#170). */
+const FAMILY_LABELS: Readonly<Record<PublicationFamily, string>> = {
+  rubrique: "Rubriques et Pages utilitaires",
+  domaine: "Domaines d’activité",
+  realisation: "Réalisations",
+  "offre-emploi": "Offres d’emploi",
+  actualite: "Actualités",
+}
+
+/**
+ * Render one family's canonical rules verbatim. `source` is the only thing the
+ * panel decides: it labels the section, never rewrites the policy's message.
+ */
+function RuleTable({
+  rules,
+  source,
+}: {
+  readonly rules: readonly PublicationStaffRule[]
+  readonly source: BlockerSource
+}) {
+  return (
+    <table style={tableStyle} data-publication-source={source}>
+      <thead>
+        <tr>
+          <th style={cellStyle}>Sujet</th>
+          <th style={cellStyle}>Code</th>
+          <th style={cellStyle}>Message de la décision</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rules.map((rule, index) => (
+          <tr key={`${rule.code}-${rule.subjectLabel}-${index}`}>
+            <td style={cellStyle}>{rule.subjectLabel}</td>
+            <td style={cellStyle}>
+              <code>{rule.code}</code>
+            </td>
+            <td style={cellStyle}>{rule.message}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
 
 /** A read-only key/value reference list. */
 function ReferenceList({ items }: { readonly items: ReadonlyArray<[string, string]> }) {
@@ -134,93 +182,62 @@ export function DashboardPanels() {
   const conditionedElements = auditConditionedElements()
   // F-113 input: the same closed constant the CMS provider returns (never a fixture scenario).
   const careersEligibility = careersChannelEligibility(CAREERS_CHANNEL_CLOSED)
-  const domainLabel = (slug: string): string =>
-    DOMAIN_KEYS.find((domain) => domain.slug === slug)?.label ?? slug
-  const gatedDomains = Object.entries(DOMAIN_GATES).filter(([, gate]) => !gate.open)
+  const publicationFamilies = publicationStaffRules()
 
   return (
     <div>
-      <section style={panelStyle} aria-labelledby="hay-gates-title">
-        <h2 id="hay-gates-title" style={headingStyle}>
-          Barrières de publication (code-owned)
+      <section style={panelStyle} aria-labelledby="hay-publication-rules-title">
+        <h2 id="hay-publication-rules-title" style={headingStyle}>
+          Décision de publication — barrières et conditions
         </h2>
         <p style={introStyle}>
-          Ces pages, domaines et familles sont fermés par une décision de code. Ils ne
-          s’ouvrent pas depuis l’admin : une fiche publiée reste invisible sur le site
-          tant que la barrière n’est pas levée côté code.
+          Ces lignes sont calculées par la décision de publication
+          (lib/content/publication-decision.ts) à partir des politiques de
+          production, les mêmes que celles appliquées aux routes, aux listes et
+          au sitemap. Une barrière « Code-owned » ne s’ouvre que par une
+          modification de code, à demander au développeur. Une condition
+          « État de publication » suit l’état de publication (révision
+          publiée, document de page, état de la fiche) que l’action Publier ou
+          Dépublier de l’Administrateur change.
         </p>
 
-        <table style={tableStyle}>
-          <thead>
-            <tr>
-              <th style={cellStyle}>Page</th>
-              <th style={cellStyle}>Palier</th>
-              <th style={cellStyle}>Raison de la fermeture</th>
-              <th style={cellStyle}>Ouverture</th>
-            </tr>
-          </thead>
-          <tbody>
-            {GATED_RUBRIQUES.map((rubrique) => (
-              <tr key={rubrique.key}>
-                <td style={cellStyle}>{RUBRIQUE_LABELS[rubrique.key]}</td>
-                <td style={cellStyle}>{rubrique.tier}</td>
-                <td style={cellStyle}>{rubrique.reason}</td>
-                <td style={cellStyle}>Code uniquement</td>
-              </tr>
-            ))}
-            {gatedDomains.map(([slug, gate]) => (
-              <tr key={slug}>
-                <td style={cellStyle}>{domainLabel(slug)}</td>
-                <td style={cellStyle}>P1</td>
-                <td style={cellStyle}>{gate.reason}</td>
-                <td style={cellStyle}>Code uniquement</td>
-              </tr>
-            ))}
-            <tr>
-              <td style={cellStyle}>Fiches réalisations (/realisations/&#123;slug&#125;)</td>
-              <td style={cellStyle}>P1</td>
-              <td style={cellStyle}>
-                Famille fermée par la barrière code-owned <code>caseStudiesLive</code> :
-                elle ouvre quand trois études de cas nommées et autorisées existent.
-              </td>
-              <td style={cellStyle}>Code uniquement</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section style={panelStyle} aria-labelledby="hay-gates-family-title">
-        <h2 id="hay-gates-family-title" style={headingStyle}>
-          Barrières et interrupteurs associés
-        </h2>
-        <p style={introStyle}>
-          État des décisions de code qui entourent le contenu. Demandez au développeur
-          pour toute ouverture : elle s’accompagne toujours d’une preuve (autorisation,
-          certificat, relecture).
-        </p>
-        <table style={tableStyle}>
-          <thead>
-            <tr>
-              <th style={cellStyle}>Décision</th>
-              <th style={cellStyle}>État</th>
-              <th style={cellStyle}>Raison</th>
-            </tr>
-          </thead>
-          <tbody>
-            {CODE_GATE_NOTES.map((note) => (
-              <tr key={note.key}>
-                <td style={cellStyle}>
-                  {note.label}
-                  <div style={mutedStyle}>
-                    <code>{note.key}</code>
-                  </div>
-                </td>
-                <td style={cellStyle}>{note.state}</td>
-                <td style={cellStyle}>{note.reason}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {publicationFamilies.map((group) => {
+          const headingId = `hay-publication-rules-${group.family}`
+          return (
+            <section
+              key={group.family}
+              aria-labelledby={headingId}
+              data-publication-family={group.family}
+              style={{
+                borderTop: "1px solid var(--theme-elevation-100)",
+                marginTop: "20px",
+                paddingTop: "4px",
+              }}
+            >
+              <h3
+                id={headingId}
+                style={{ ...headingStyle, fontSize: "14px", marginTop: "12px" }}
+              >
+                {FAMILY_LABELS[group.family]}
+              </h3>
+              <h4 style={{ fontSize: "13px", margin: "12px 0 6px" }}>
+                Barrières code-owned — le développeur doit ouvrir
+              </h4>
+              {group.codeRules.length === 0 ? (
+                <p style={{ ...mutedStyle, fontSize: "13px", margin: 0 }}>
+                  Aucune barrière code-owned pour cette famille.
+                </p>
+              ) : (
+                <RuleTable rules={group.codeRules} source="code" />
+              )}
+              <h4 style={{ fontSize: "13px", margin: "14px 0 6px" }}>
+                Conditions de l’état de publication — l’Administrateur publie
+                ou dépublie
+              </h4>
+              <RuleTable rules={group.stateRules} source="state" />
+            </section>
+          )
+        })}
       </section>
 
       <section style={panelStyle} aria-labelledby="hay-constants-title">

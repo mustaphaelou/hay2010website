@@ -1,10 +1,12 @@
 /**
- * P2 gate simulation: Moyens and Références open (7-item row), the two gated
- * domains open. No page document exists for the P2 rubriques yet, so they
- * appear in navigation but not in the sitemap. The owner-published openings
- * simulate the populated /carrières state while F-113 stays closed (questions
- * to contact@, no CV invitation); the third job is past its closing date and
- * must never render. The legal utility pages are published (#28).
+ * P2 gate simulation: the scenario policy opens the P2 tier gates (Moyens,
+ * Références) and all five Domaine gates. No page document exists for the P2
+ * rubriques in the fixture corpus, so the Publication decision treats them as
+ * not public: navigation, footer and sitemap omit them and their routes answer
+ * 404. The owner-published openings simulate the populated /carrières state
+ * while F-113 stays closed (questions to contact@, no CV invitation); the third
+ * job is past its closing date and must never render. The legal utility pages
+ * are published (#28).
  */
 import type { FixtureScenario } from "@/lib/content/model"
 

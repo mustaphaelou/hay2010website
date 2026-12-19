@@ -101,7 +101,7 @@ export const Homepage: GlobalConfig = {
         textField(
           "title",
           "Titre de la section",
-          "La liste elle-même vient des domaines publiés : un domaine fermé n’apparaît jamais."
+          "La liste elle-même est dérivée de la décision de publication ; elle ne s’édite pas ici."
         ),
       ],
     },
@@ -113,7 +113,7 @@ export const Homepage: GlobalConfig = {
         richTextField(
           "fallbackText",
           "Formulation « Références sur demande »",
-          "Formulation approuvée tant qu’aucune étude de cas n’est publiée."
+          "Formulation approuvée pour la section Références sur demande."
         ),
         textareaField("body", "Texte d’appui"),
         ...internalLinkFields("link", "Lien vers les réalisations"),

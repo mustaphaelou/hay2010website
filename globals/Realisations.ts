@@ -7,7 +7,7 @@
  * (derived from published domains), the qualifications position (code-owned),
  * the references block, the documentation rules, the method and the formatting
  * note. No project card, client name, photograph, quote or amount is modelled
- * here — the named case studies live in the gated `projects` collection.
+ * here — the named case studies live in the `projects` collection.
  */
 import type { GlobalConfig } from "payload"
 
@@ -91,7 +91,7 @@ export const Realisations: GlobalConfig = {
         textField(
           "title",
           "Titre de la section",
-          "Les lignes viennent des domaines publiés."
+          "Les lignes sont dérivées des domaines d’activité."
         ),
       ],
     },

@@ -1,7 +1,6 @@
 /**
  * `communiques` — company announcements (content model §5.2 `communiques`,
- * ticket #30 acceptance: the model exists while `/actualites` and its
- * navigation entry stay gated).
+ * ticket #30 schema).
  *
  * Policy enforced here:
  * - the public label is « Actualités », the route `/actualites`; the internal
@@ -9,8 +8,8 @@
  * - maximum six per year: the publish hook refuses the seventh;
  * - the first publication requires `legalReviewed` (developer-only field), set
  *   after Moroccan counsel reviewed the wording;
- * - the route is gated by the code-owned `actualitesLive` flag, which the admin
- *   cannot open: the content adapter returns no actualité while it is false.
+ * Public visibility follows the one Publication decision (ADR-0008); the
+ * dashboard renders its canonical blockers. This file describes editing only.
  *
  * No authors, tags, categories, comments, RSS or related-post loops (loi 88-13
  * guardrails, content model §9.1) are modelled.
@@ -117,7 +116,7 @@ export const Communiques: CollectionConfig = {
     defaultColumns: ["title", "publishedAt", "_status", "legalReviewed"],
     group: "Contenu (fermé)",
     description:
-      "Communiqués d’entreprise (rubrique publique « Actualités »). La route /actualites et le lien de navigation restent fermés par la barrière code-owned `actualitesLive` : le contenu est éditable, pas publiable publiquement depuis l’admin.",
+      "Communiqués d’entreprise (rubrique publique « Actualités »). Le contenu est éditable ici ; sa visibilité publique suit la décision de publication, dont les bloqueurs sont affichés au tableau de bord.",
   },
   versions: {
     drafts: { autosave: false },

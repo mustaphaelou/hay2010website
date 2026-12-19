@@ -20,14 +20,22 @@
 import { cache } from "react"
 
 import { careersChannelEligibility } from "@/lib/content/conditioned"
-import { getContentSource } from "@/lib/content"
-import type { CareersChannel, JobOpening } from "@/lib/content/types"
+import { getContentSource, getOffreEmploiPublicationPolicy } from "@/lib/content"
+import {
+  evaluatePublication,
+  offreEmploiSubject,
+} from "@/lib/content/publication-decision"
+import type {
+  CareersChannel,
+  JobOpening,
+  JobOpeningCandidate,
+} from "@/lib/content/types"
 import {
   COMPANY,
   CONTACT_MAILTO,
   RECRUITMENT_EMAIL,
 } from "@/lib/site/company"
-import { getPublishState } from "@/lib/site/rubriques"
+import { getRubriqueDecision } from "@/lib/site/rubriques"
 
 /** Canonical route of the utility page (code-owned, registry source of truth). */
 export const CAREERS_ROUTE = "/carrieres"
@@ -103,10 +111,55 @@ export const getCareersChannel = cache(async function getCareersChannel(): Promi
   return source.getCareersChannel()
 })
 
-/** Open job openings, already gated, filtered and ordered by the source. */
-export async function getOpenJobs(): Promise<readonly JobOpening[]> {
+/** Strip the candidate's internal state facts before it leaves the seam. */
+function toJobOpening(candidate: JobOpeningCandidate): JobOpening {
+  return {
+    slug: candidate.slug,
+    title: candidate.title,
+    contractType: candidate.contractType,
+    location: candidate.location,
+    department: candidate.department,
+    experience: candidate.experience,
+    summary: candidate.summary,
+    postedAt: candidate.postedAt,
+    closingAt: candidate.closingAt,
+  }
+}
+
+/**
+ * The open job openings, filtered by the one Publication decision (#169).
+ *
+ * The content source supplies candidate records with their state facts,
+ * ordered `featured` first then `postedAt` descending; it never pre-filters.
+ * The pure decision applies the Published-revision condition and the record
+ * conditions (opening state open, closing date absent or not past), with the
+ * explicit evaluation date. Production callers pass nothing and the current
+ * time is read HERE, at call time; tests pass an explicit `asOf` date. A state
+ * read failure propagates (the page render answers 5xx).
+ */
+export async function getOpenJobs(
+  asOf: Date = new Date()
+): Promise<readonly JobOpening[]> {
   const source = await getContentSource()
-  return source.getOpenJobs()
+  const [candidates, policy] = await Promise.all([
+    source.listJobOpeningCandidates(),
+    Promise.resolve(getOffreEmploiPublicationPolicy()),
+  ])
+  return candidates
+    .filter(
+      (candidate) =>
+        evaluatePublication({
+          subject: offreEmploiSubject(candidate.slug),
+          policy,
+          state: {
+            hasPublishedRevision: candidate.hasPublishedRevision,
+            openingStatus: candidate.openingStatus,
+            closingAt: candidate.closingAt,
+          },
+          asOf,
+        }).status === "public"
+    )
+    .map(toJobOpening)
 }
 
 /** Resolve the effective application state from the seam's channel state. */
@@ -135,8 +188,11 @@ export async function getCareersApplicationState(): Promise<CareersApplicationSt
 
 /** Is the privacy policy published? The notice links it only when it is. */
 export async function isPrivacyPolicyPublished(): Promise<boolean> {
-  const state = await getPublishState("politique-de-confidentialite")
-  return state.published
+  // The one Publication decision: the code-owned legal page's document is
+  // required and it needs no CMS Published revision.
+  return (
+    (await getRubriqueDecision("politique-de-confidentialite")).status === "public"
+  )
 }
 
 /** Approved metadata description for the effective gate state. */

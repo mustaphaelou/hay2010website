@@ -104,8 +104,8 @@ silently.
 | Scenario | Public shape | What it proves |
 | --- | --- | --- |
 | `p1` | 5 rubriques, 3 domains, Carrières and the legal utility pages published | launch state: open routes 200, gated routes/domains 404, sitemap = published set; Carrières empty state, F-113 closed (questions to `contact@`, no CV invitation). The legal pages are P1 pages (#28) so the contact and careers notices can link the privacy policy |
-| `p2` | 7 rubriques, 5 domains | tier composition (Moyens + Références inserted), opening the two gated domains makes their routes 200; owner-published openings render while F-113 stays closed |
-| `p3` | 8 rubriques | Actualités inserted; published-but-unbuilt page stays out of the sitemap |
+| `p2` | 5 rubriques, 5 domains | the scenario policy opens Moyens + Références and all five Domaine gates, but the two P2 rubriques have no page document in the fixture corpus: the Publication decision keeps them out of nav/footer/sitemap and their routes answer 404; the two newly opened domains make all five domain routes 200; owner-published openings render while F-113 stays closed |
+| `p3` | 5 rubriques, 5 domains | the scenario policy also opens Actualités, but it has no page document either: the Publication decision keeps it out of nav/footer/sitemap and `/actualites` answers 404; all five Domaine routes stay 200, Carrières keeps the p2 openings and F-113 stays closed |
 | `p1-gates-closed` | P1 minus À propos and Éclairage public | closing a gate removes it from every surface and makes its existing route 404; Carrières stays open with its empty state |
 | `p1-recrutement` | P1 plus the F-113 channel live | the careers mailbox is published, CVs are invited by e-mail and the approved notice renders with a (fictitious) CNDP reference; never a production corpus |
 | `p1-hero-image` | P1 launch state plus a cleared hero photograph in the corpus | the homepage image path (#23): the hero renders the supplied documentary image with explicit dimensions and alt, while `p1` proves the typographic fallback because no licensed photograph exists at launch |
@@ -550,7 +550,9 @@ visitor-facing byte changed.
   (`lib/site/route-gate.ts`), add the route's render-side `requirePublished*()`
   guard, and add the closed paths to `gatedRoutes` in
   `tests/http/scenarios.ts`. #24's `/realisations/{slug}` family is the worked
-  example: a code-owned `CASE_STUDIES_LIVE` gate, a route that calls
+  example: a policy declaration in `lib/content/publication-decision.ts` (state
+  conditions: Published revision, required page document and the
+  first-published family member), a route that calls
   `requirePublishedCaseStudy()` first, and `GATED_CASE_STUDY_ROUTES` asserted in
   every scenario.
 - **New scenario**: JSON file + provider map + `SCENARIOS` in the orchestrator +
