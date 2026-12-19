@@ -471,11 +471,6 @@ export interface ContentSource {
    */
   getPublishState(key: RubriqueKey): Promise<PublishState>
   /**
-   * Candidate rubrique keys, in the provider's order. A candidate list is not
-   * a verdict: filters through the Publication decision.
-   */
-  listPublishedRubriques(): Promise<readonly RubriqueKey[]>
-  /**
    * Page document by rubrique key at the **Published revision**; a page that
    * is not public may still have a document. Its presence is the state fact
    * for the required-page-document condition.

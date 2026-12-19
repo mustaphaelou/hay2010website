@@ -73,7 +73,6 @@ a database driver or `payload.config.ts`.
 | Method | Returns | State supplied to the Publication decision |
 | --- | --- | --- |
 | `getPublishState(key)` | `{ published, reason? }` | Whether a **Published revision** exists for the rubrique. The legacy `reason` is internal and never the blocker message: the policy owns the message. |
-| `listPublishedRubriques()` | `RubriqueKey[]` | Candidate rubrique keys; every public surface filters through the Publication decision rather than treating this list as the verdict. Order is the provider's; the registry imposes CDC order. |
 | `getPage(key)` | `PageDocument \| null` | A document may exist **while the decision is not public** (content complete, page hidden). Its presence is the required-page-document condition. |
 | `listCaseStudies()` | `CaseStudyDocument[]` | Candidate case-study documents — completed Réalisations and ongoing Chantiers en cours, `featured` first then newest (#156/#162). Not a verdict: every public surface filters through the Publication decision (`lib/site/projects.ts`). |
 | `getCaseStudy(slug)` | `CaseStudyDocument \| null` | One candidate record whatever its publication state; `null` when the source has no such record (an unknown slug is not a decision subject). Presence only, never a verdict. |
@@ -221,9 +220,11 @@ CMS provider, whose project read is still a documented stub (#168).
 the production app once per scenario. Unknown scenario names throw at startup —
 a gate test must never pass against the wrong corpus.
 
-Scenarios are simulations: `p2`/`p3` open navigation entries before their page
-routes ship. Pages are still expected to exist only when their ticket lands; the
-sitemap excludes a published rubrique that has no page document, so the
+Scenarios are simulations: `p2`/`p3` open the P2/P3 rubrique tier gates, but a
+rubrique is public only when the Publication decision says so — its required
+page document must exist. Moyens, Références and Actualités have no page
+document in the fixture corpus, so they stay out of navigation, footer and
+sitemap and their routes answer 404 until their page document ships; the
 simulation cannot emit a 404 URL.
 
 ### Add a page document (page tickets)
@@ -316,13 +317,18 @@ The registry is split in two, on purpose:
   CDC order + 3 utilities. `lib/payload/content-map.ts` derives the admin labels
   and tiers from it, so the CMS side never mirrors a literal copy.
 - `lib/site/rubriques.ts` — the **seam half**: `RUBRIQUES` (the same registry),
-  `getRubrique(key)`, `getPublishState(key)` (through the seam),
+  `getRubrique(key)`, `rubriquePublicationSubject(key)`,
+  `getRubriquePublicationView(key)`, `getRubriqueDecision(key)`,
   `getPublishedRubriques()`, `getPublishedNavigation()`,
   `getPublishedUtilities()`.
 
-Rows are derived, never hardcoded: the P1 row is five items, P2 adds `Moyens`
-and `Références`, P3 adds `Actualités`. A non-public entry disappears from
-every surface at once because every surface asks the Publication decision.
+Rows are derived, never hardcoded: the P1 row is five items. The `p2`/`p3`
+scenario policies open the `Moyens`, `Références` and `Actualités` tier gates,
+but those rubriques have no page document in the fixture corpus, so the
+Publication decision keeps them non-public (their routes answer 404) and the
+navigation row stays at five until their page documents ship. A non-public
+entry disappears from every surface at once because every surface asks the
+Publication decision.
 
 **Policy vs state (ADR-0008).** The registry keeps identity and structure only —
 key, title, label, route, tier. The **Publication decision** and its per-family
@@ -411,10 +417,14 @@ Only blockers the supplied inputs prove are returned. A rules-only evaluation
 receives no state: when the policy already closes the subject it returns not
 public with those blockers; when no code rule closes it but publication state is
 still needed it returns **state required**. It never returns public or not
-public from missing state. A caller treats state required as "continue to the
-state-aware guard", never as a 200. Unknown, invalid and not-public subjects all
-produce the same 404 at the public boundary; blockers never appear in a public
-response or header and reach only staff.
+public from missing state. A supplied but partial snapshot follows the same
+rule: when an applicable state condition needs a fact the snapshot omits, the
+decision is state required unless another supplied input proves a blocker, and
+the absent field never fabricates a blocker (`closingAt` absent means there is
+no closing date, so that condition is met). A caller treats state required as
+"continue to the state-aware guard", never as a 200. Unknown, invalid and
+not-public subjects all produce the same 404 at the public boundary; blockers
+never appear in a public response or header and reach only staff.
 
 **Gated means**: absent from desktop nav, drawer, footer, sitemap and every
 derived internal link, and its route returns **404** — not a redirect, not a 200

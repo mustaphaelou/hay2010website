@@ -5,9 +5,9 @@
  *
  * It asserts the observable surface over HTTP, the same seam the rest of the
  * suite uses: status codes, JSON bodies and rendered documents. No page or
- * server module is imported; the static admin policy rows are compared with
- * the pure `publication-decision` module, and the only other non-HTTP checks
- * live in `schema.test.ts` (static schema/migration guards),
+ * server module is imported; the static admin policy rows are asserted as
+ * independent expected literals over the served HTML, and the only other
+ * non-HTTP checks live in `schema.test.ts` (static schema/migration guards),
  * `storage-config.test.ts` (pure object-storage configuration) and the single
  * lock-duration read in the #109 session block below (Payload hides
  * `lockUntil` from every REST response).
@@ -24,7 +24,6 @@ import type { HTMLElement } from "node-html-parser"
 import { Client } from "pg"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-import { publicationStaffRules } from "../../lib/content/publication-decision"
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
 
 const BASE_URL = (
@@ -571,49 +570,170 @@ describe("embedded admin and gate visibility", () => {
     const text = document.text
 
     expect(html).toContain("<title>Tableau de bord — HAY2010</title>")
-    // Panel 1 — the staff view is the pure publication policy, rendered row by
-    // row; code-owned blockers and publication-state conditions sit in
-    // separately labelled tables so the owner can tell who can resolve them.
+    // Panel 1 — the dashboard renders the production publication policies.
+    // These are independent copies of the canonical codes and wording: the
+    // suite asserts what the served HTML says, and never calls the policy
+    // module as its own oracle.
     expect(text).toContain("Décision de publication — barrières et conditions")
     expect(text).toContain("Code-owned")
     expect(text).toContain("État de publication")
-    for (const group of publicationStaffRules()) {
+
+    const familyHeadings = {
+      rubrique: "Rubriques et Pages utilitaires",
+      domaine: "Domaines d’activité",
+      realisation: "Réalisations",
+      "offre-emploi": "Offres d’emploi",
+      actualite: "Actualités",
+    } as const
+    type Family = keyof typeof familyHeadings
+    const families = Object.keys(familyHeadings) as Family[]
+
+    for (const familyName of families) {
       const family = document.querySelector(
-        `[data-publication-family="${group.family}"]`
+        `[data-publication-family="${familyName}"]`
       )
-      expect(family, `the dashboard renders the ${group.family} family`).not.toBeNull()
-      if (!family) continue
-      if (group.codeRules.length > 0) {
-        const codeTable = family.querySelector('[data-publication-source="code"]')
-        expect(codeTable, `${group.family} code-owned rows`).not.toBeNull()
-        for (const rule of group.codeRules) {
-          expect(codeTable?.text, `${group.family} ${rule.code}`).toContain(rule.message)
-          expect(codeTable?.text, `${group.family} ${rule.code}`).toContain(rule.code)
-        }
-      }
-      const stateTable = family.querySelector('[data-publication-source="state"]')
-      expect(stateTable, `${group.family} publication-state rows`).not.toBeNull()
-      for (const rule of group.stateRules) {
-        expect(stateTable?.text, `${group.family} ${rule.code}`).toContain(rule.message)
-        expect(stateTable?.text, `${group.family} ${rule.code}`).toContain(rule.code)
+      expect(family, `the dashboard renders the ${familyName} family`).not.toBeNull()
+      expect(
+        family?.querySelector("h3")?.text.trim(),
+        `the ${familyName} family heading`
+      ).toBe(familyHeadings[familyName])
+      expect(
+        family?.querySelector('[data-publication-source="state"]'),
+        `${familyName} publication-state rows`
+      ).not.toBeNull()
+    }
+
+    // Code-owned band — the three families with a code gate list only that
+    // gate; the other two say explicitly there is none.
+    const expectedCode = {
+      rubrique: {
+        codes: ["rubrique.tier-closed"],
+        messages: [
+          "Palier P2 — inventaire matériel, photographique et RH de l’owner requis (CDC §11).",
+          "Palier P2 — autorisations clients, partenaires et certifications requises (CDC §11).",
+          "Palier P3 — au moins une actualité approuvée requise ; barrière code-owned des Actualités (fermée au lancement).",
+        ],
+      },
+      domaine: {
+        codes: ["domaine.gate-closed"],
+        messages: [
+          "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3). Barrière code-owned : le palier solaire ne s’ouvre pas depuis l’admin.",
+          "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5). Barrière code-owned : ne s’ouvre pas depuis l’admin.",
+        ],
+      },
+      actualite: {
+        codes: ["actualite.family-closed"],
+        messages: [
+          "Palier P3 — barrière code-owned des Actualités (fermée au lancement) : l’admin ne peut pas ouvrir cette famille.",
+        ],
+      },
+    } as const
+
+    for (const familyName of Object.keys(expectedCode) as (keyof typeof expectedCode)[]) {
+      const family = document.querySelector(
+        `[data-publication-family="${familyName}"]`
+      )
+      const codeTable = family?.querySelector('[data-publication-source="code"]')
+      expect(codeTable, `${familyName} code-owned rows`).not.toBeNull()
+      const codeText = codeTable?.text ?? ""
+      for (const expected of [
+        ...expectedCode[familyName].codes,
+        ...expectedCode[familyName].messages,
+      ]) {
+        expect(codeText, `${familyName} code-owned row: ${expected}`).toContain(expected)
       }
     }
-    // Representative canonical messages from both bands, not local copy.
-    const codeMessages = publicationStaffRules()
-      .flatMap((group) => group.codeRules)
-      .map((rule) => rule.message)
-      .join("\n")
-    const stateMessages = publicationStaffRules()
-      .flatMap((group) => group.stateRules)
-      .map((rule) => rule.message)
-      .join("\n")
-    expect(codeMessages).toContain("Palier P2")
-    expect(codeMessages).toContain("palier solaire")
-    expect(stateMessages).toContain("première Réalisation publiée")
-    expect(text).not.toContain("caseStudiesLive")
-    expect(text).not.toContain("trois études")
-    expect(text).not.toContain("trois projets")
-    expect(text).not.toContain("Barrières et interrupteurs associés")
+
+    for (const familyName of ["realisation", "offre-emploi"] as const) {
+      const family = document.querySelector(
+        `[data-publication-family="${familyName}"]`
+      )
+      expect(
+        family?.querySelector('[data-publication-source="code"]'),
+        `${familyName} has no code-owned table`
+      ).toBeNull()
+      expect(
+        family?.text ?? "",
+        `${familyName} says there is no code-owned gate`
+      ).toContain("Aucune barrière code-owned pour cette famille.")
+    }
+
+    // Publication-state band — stable codes and canonical wording per family.
+    const expectedState = {
+      rubrique: {
+        codes: [
+          "rubrique.published-revision-missing",
+          "rubrique.page-document-missing",
+        ],
+        messages: ["Page non publiée dans le CMS"],
+      },
+      domaine: {
+        codes: [
+          "domaine.published-revision-missing",
+          "domaine.page-document-missing",
+        ],
+        messages: ["Domaine non publié dans le CMS"],
+      },
+      realisation: {
+        codes: [
+          "realisation.published-revision-missing",
+          "realisation.page-document-missing",
+          "realisation.family-closed",
+        ],
+        messages: [
+          "Réalisation non publiée dans le CMS",
+          "première Réalisation publiée",
+          "ouvre la famille des fiches",
+        ],
+      },
+      "offre-emploi": {
+        codes: [
+          "offre-emploi.published-revision-missing",
+          "offre-emploi.opening-closed",
+          "offre-emploi.closing-date-passed",
+        ],
+        messages: ["Offre d’emploi non publiée dans le CMS"],
+      },
+      actualite: {
+        codes: [
+          "actualite.published-revision-missing",
+          "actualite.content-missing",
+        ],
+        messages: [
+          "Actualité « exemple-actualite » non publiée dans le CMS",
+          "L’actualité « exemple-actualite » est dépourvue du contenu requis",
+        ],
+      },
+    } as const
+
+    for (const familyName of families) {
+      const family = document.querySelector(
+        `[data-publication-family="${familyName}"]`
+      )
+      const stateTable = family?.querySelector('[data-publication-source="state"]')
+      expect(stateTable, `${familyName} publication-state rows`).not.toBeNull()
+      const stateText = stateTable?.text ?? ""
+      for (const expected of [
+        ...expectedState[familyName].codes,
+        ...expectedState[familyName].messages,
+      ]) {
+        expect(
+          stateText,
+          `${familyName} publication-state row: ${expected}`
+        ).toContain(expected)
+      }
+    }
+
+    // The retired local copy must not come back in the served admin page.
+    for (const retired of [
+      "caseStudiesLive",
+      "actualitesLive",
+      "trois études",
+      "trois projets",
+      "Barrières et interrupteurs associés",
+    ]) {
+      expect(text, `retired local copy: ${retired}`).not.toContain(retired)
+    }
 
     // Panel 2 — the code-owned constants are displayed read-only, never as fields.
     expect(html).toContain("Constantes code-owned")

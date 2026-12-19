@@ -185,6 +185,37 @@ describe("publication decision — rubriques and pages utilitaires", () => {
     ])
   })
 
+  it("returns state required when a required rubrique fact is absent, and never fabricates a blocker", () => {
+    const withoutRevisionFact: PublicationStateSnapshot = {
+      hasRequiredPageDocument: true,
+    }
+    const withoutDocumentFact: PublicationStateSnapshot = {
+      hasPublishedRevision: true,
+    }
+
+    expect(decide("a-propos", withoutRevisionFact)).toEqual({ status: "state-required" })
+    expect(decide("a-propos", withoutDocumentFact)).toEqual({ status: "state-required" })
+
+    // A fact the snapshot proves unmet still produces its own blocker; the
+    // absent fact is not turned into a second, fabricated blocker.
+    expect(decide("a-propos", { hasPublishedRevision: false })).toEqual({
+      status: "not-public",
+      blockers: [
+        {
+          code: "rubrique.published-revision-missing",
+          message:
+            "Page non publiée dans le CMS (À propos). Publiez-la depuis sa fiche pour la rendre visible ; la dépublication la retire sans la supprimer.",
+          source: "state",
+        },
+      ],
+    })
+
+    // A proven code-owned blocker is still reported when state facts are absent.
+    const tierClosed = decide("moyens-et-competences", withoutDocumentFact)
+    expect(tierClosed.status).toBe("not-public")
+    expect(codes(tierClosed)).toEqual(["rubrique.tier-closed"])
+  })
+
   it("returns state required — never public or not public — when rules alone cannot decide", () => {
     for (const key of P1_KEYS) {
       expect(decide(key), key).toEqual({ status: "state-required" })
@@ -491,14 +522,39 @@ describe("publication decision — réalisations and the first-published detail 
     ])
   })
 
-  it("fails closed when the family fact is absent from a supplied state snapshot", () => {
+  it("returns state required when the family fact is absent from a supplied state snapshot", () => {
     const withoutFamilyFact: PublicationStateSnapshot = {
       hasPublishedRevision: true,
       hasRequiredPageDocument: true,
     }
-    expect(codes(decideRealisation(ONE, withoutFamilyFact))).toEqual([
-      "realisation.family-closed",
-    ])
+    expect(decideRealisation(ONE, withoutFamilyFact)).toEqual({
+      status: "state-required",
+    })
+  })
+
+  it("returns state required for absent revision/document facts and names only proven blockers", () => {
+    const withoutRevisionFact: PublicationStateSnapshot = {
+      hasRequiredPageDocument: true,
+      hasPublishedFamilyMember: true,
+    }
+    const withoutDocumentFact: PublicationStateSnapshot = {
+      hasPublishedRevision: true,
+      hasPublishedFamilyMember: true,
+    }
+    expect(decideRealisation(ONE, withoutRevisionFact)).toEqual({
+      status: "state-required",
+    })
+    expect(decideRealisation(ONE, withoutDocumentFact)).toEqual({
+      status: "state-required",
+    })
+
+    const revisionMissing: PublicationStateSnapshot = {
+      hasPublishedRevision: false,
+      hasPublishedFamilyMember: true,
+    }
+    const decision = decideRealisation(ONE, revisionMissing)
+    expect(decision.status).toBe("not-public")
+    expect(codes(decision)).toEqual(["realisation.published-revision-missing"])
   })
 
   it("names a réalisation by its semantic slug, never by a URL", () => {
@@ -664,6 +720,28 @@ describe("publication decision — domaines d’activité", () => {
     for (const slug of OPEN_DOMAIN_SLUGS) {
       expect(decideDomaine(slug), slug).toEqual({ status: "state-required" })
     }
+  })
+
+  it("returns state required for absent Domaine facts and never fabricates a blocker", () => {
+    expect(decideDomaine("eclairage-public", { hasRequiredPageDocument: true })).toEqual({
+      status: "state-required",
+    })
+    expect(decideDomaine("eclairage-public", { hasPublishedRevision: true })).toEqual({
+      status: "state-required",
+    })
+
+    // A code-owned gate is proven from rules: it stays not public with only
+    // that proven blocker when the state facts are absent.
+    const gated = decideDomaine("energies-renouvelables", {
+      hasRequiredPageDocument: true,
+    })
+    expect(gated.status).toBe("not-public")
+    expect(codes(gated)).toEqual([DOMAINE_BLOCKER_CODES.gateClosed])
+
+    // A proven state blocker is returned alone when the other fact is absent.
+    const proven = decideDomaine("eclairage-public", { hasPublishedRevision: false })
+    expect(proven.status).toBe("not-public")
+    expect(codes(proven)).toEqual([DOMAINE_BLOCKER_CODES.publishedRevisionMissing])
   })
 
   it("returns not public from rules alone when the code-owned Domaine gate closes the slug", () => {

@@ -694,7 +694,10 @@ A full evaluation returns **public** when no blocker remains, otherwise **not
 public** with every unmet condition it can name: a stable blocker code and
 admin-facing message, ordered code-owned gate, Published revision, required page
 document, then record-specific conditions, and only for blockers the inputs
-prove. A rules-only evaluation (no state) returns not public with its blockers
+prove. A supplied snapshot that omits a fact an applicable state condition
+needs yields state required unless another proven input blocks; an absent field
+never fabricates a blocker (`closingAt` absent means no closing date, so met).
+A rules-only evaluation (no state) returns not public with its blockers
 when the policy already closes the subject, and **state required** when no code
 rule closes it but publication state is still needed. It never returns public or
 not public from missing state; a caller treats state required as "continue to

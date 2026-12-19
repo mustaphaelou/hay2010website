@@ -767,12 +767,6 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       return { published: await rubriqueHasPublishedRevision(payload, key) }
     },
 
-    async listPublishedRubriques(): Promise<readonly RubriqueKey[]> {
-      // Candidate keys only: every public surface filters through the one
-      // Publication decision (lib/site/rubriques.ts).
-      return Object.keys(RUBRIQUE_ROUTES) as RubriqueKey[]
-    },
-
     async getPage(key: RubriqueKey): Promise<PageDocument | null> {
       return readRubriquePage(payload, key)
     },

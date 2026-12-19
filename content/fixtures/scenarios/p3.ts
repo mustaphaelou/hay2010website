@@ -1,8 +1,10 @@
 /**
- * P3 gate simulation: Actualités open (8-item row). Actualités has no page
- * document yet, so it stays out of the sitemap until its route and content
- * ship. /carrières keeps the populated openings and the F-113-closed channel
- * from p2. The legal utility pages are published (#28).
+ * P3 gate simulation: the scenario policy also opens the Actualités tier gate
+ * (the P2 Moyens/Références and all five Domaine gates stay open). Actualités
+ * has no page document in the fixture corpus, so the Publication decision
+ * treats it as not public: navigation, footer and sitemap omit it and
+ * /actualites answers 404. /carrières keeps the populated openings and the
+ * F-113-closed channel from p2. The legal utility pages are published (#28).
  */
 import type { FixtureScenario } from "@/lib/content/model"
 

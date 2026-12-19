@@ -243,12 +243,6 @@ const fixtureSource: ContentSource = {
     return { published: RUBRIQUE_KEY_SET.has(key) }
   },
 
-  async listPublishedRubriques(): Promise<readonly RubriqueKey[]> {
-    // Candidate keys only. Every public surface filters through the one
-    // Publication decision (lib/site/rubriques.ts); this list is not a verdict.
-    return [...RUBRIQUE_KEY_SET]
-  },
-
   async getPage(key: RubriqueKey): Promise<PageDocument | null> {
     const page = toPageDocument(key)
     return page ? withScenarioHeroMedia(key, page) : null

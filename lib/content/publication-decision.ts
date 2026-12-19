@@ -87,14 +87,21 @@ export type PublicationSubject =
  * - `hasPublishedFamilyMember`: the Réalisation family has at least one
  *   published member (a completed Réalisation or an ongoing Chantier en
  *   cours). It is a family fact of the snapshot, so every Réalisation subject
- *   shares it. A supplied snapshot without it fails closed for the family rule;
+ *   shares it. A supplied snapshot without it cannot prove the family rule and
+ *   yields state-required (see below);
  * - `hasRequiredContent`: the Actualité carries its required content;
  * - `openingStatus` / `closingAt`: the offre d'emploi record conditions. The
  *   closing date is an ISO day (`YYYY-MM-DD`), valid through 23:59:59Z of that
- *   day, exactly as the former provider check read it.
+ *   day, exactly as the former provider check read it. An absent `closingAt`
+ *   means there is no closing date (the condition is met).
+ *
+ * Every fact is optional: a partial snapshot may omit a fact. When an
+ * applicable state condition needs a fact the snapshot does not carry, that
+ * condition is unproven — never an unmet blocker. The evaluation returns
+ * state-required unless another supplied input proves a blocker.
  */
 export interface PublicationStateSnapshot {
-  readonly hasPublishedRevision: boolean
+  readonly hasPublishedRevision?: boolean
   readonly hasRequiredPageDocument?: boolean
   readonly hasPublishedFamilyMember?: boolean
   readonly hasRequiredContent?: boolean
@@ -148,7 +155,7 @@ export interface PublicationCondition {
     subject: PublicationSubject,
     state: PublicationStateSnapshot | undefined,
     asOf: Date | undefined
-  ) => boolean
+  ) => boolean | undefined
 }
 
 /** One family's complete publication policy declaration. */
@@ -278,7 +285,7 @@ const TIER_CLOSED_MESSAGES: Readonly<Partial<Record<RubriqueKey, string>>> = {
   "references-et-partenaires":
     "Palier P2 — autorisations clients, partenaires et certifications requises (CDC §11).",
   actualites:
-    "Palier P3 — au moins une actualité approuvée requise ; `actualitesLive` est false (code-owned).",
+    "Palier P3 — au moins une actualité approuvée requise ; barrière code-owned des Actualités (fermée au lancement).",
 }
 
 const TIER_CLOSED_FALLBACK =
@@ -316,14 +323,14 @@ const PUBLISHED_REVISION_CONDITION: PublicationCondition = {
   // The utility rule: legal pages are code-owned and have no CMS revision to
   // publish. Carrières and the CMS-backed rubriques need a Published revision.
   applies: (subject) => !isCodeOwnedUtility(rubriqueKeyOf(subject)),
-  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+  isMet: (_subject, state) => state?.hasPublishedRevision,
 }
 
 const PAGE_DOCUMENT_CONDITION: PublicationCondition = {
   code: RUBRIQUE_BLOCKER_CODES.pageDocumentMissing,
   kind: "document",
   message: pageDocumentMissingMessage,
-  isMet: (_subject, state) => state?.hasRequiredPageDocument === true,
+  isMet: (_subject, state) => state?.hasRequiredPageDocument,
 }
 
 /**
@@ -435,14 +442,14 @@ const REALISATION_REVISION_CONDITION: PublicationCondition = {
   code: REALISATION_BLOCKER_CODES.publishedRevisionMissing,
   kind: "revision",
   message: realisationRevisionMissingMessage,
-  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+  isMet: (_subject, state) => state?.hasPublishedRevision,
 }
 
 const REALISATION_PAGE_DOCUMENT_CONDITION: PublicationCondition = {
   code: REALISATION_BLOCKER_CODES.pageDocumentMissing,
   kind: "document",
   message: realisationPageDocumentMissingMessage,
-  isMet: (_subject, state) => state?.hasRequiredPageDocument === true,
+  isMet: (_subject, state) => state?.hasRequiredPageDocument,
 }
 
 /**
@@ -456,7 +463,7 @@ const REALISATION_FAMILY_CONDITION: PublicationCondition = {
   code: REALISATION_BLOCKER_CODES.familyClosed,
   kind: "record",
   message: REALISATION_FAMILY_CLOSED_MESSAGE,
-  isMet: (_subject, state) => state?.hasPublishedFamilyMember === true,
+  isMet: (_subject, state) => state?.hasPublishedFamilyMember,
 }
 
 const REALISATION_STATE_CONDITIONS: readonly PublicationCondition[] = [
@@ -559,7 +566,7 @@ const OFFRE_EMPLOI_PUBLISHED_REVISION_CONDITION: PublicationCondition = {
   kind: "revision",
   message:
     "Offre d’emploi non publiée dans le CMS : publiez sa fiche pour la rendre visible sur Carrières.",
-  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+  isMet: (_subject, state) => state?.hasPublishedRevision,
 }
 
 const OFFRE_EMPLOI_OPENING_CONDITION: PublicationCondition = {
@@ -567,7 +574,8 @@ const OFFRE_EMPLOI_OPENING_CONDITION: PublicationCondition = {
   kind: "record",
   message:
     "L’offre d’emploi est fermée (openingStatus n’est pas « open ») : elle n’apparaît plus sur Carrières.",
-  isMet: (_subject, state) => state?.openingStatus === "open",
+  isMet: (_subject, state) =>
+    state?.openingStatus === undefined ? undefined : state.openingStatus === "open",
 }
 
 const OFFRE_EMPLOI_CLOSING_DATE_CONDITION: PublicationCondition = {
@@ -648,7 +656,7 @@ export const ACTUALITE_BLOCKER_CODES = {
 } as const
 
 const ACTUALITE_FAMILY_CLOSED_MESSAGE =
-  "Palier P3 — les Actualités sont fermées par la barrière code-owned `actualitesLive` (false) : l’admin ne peut pas ouvrir cette famille."
+  "Palier P3 — barrière code-owned des Actualités (fermée au lancement) : l’admin ne peut pas ouvrir cette famille."
 
 /** The semantic slug of an Actualité subject; Actualité rules never see another family. */
 function actualiteSlugOf(subject: PublicationSubject): string {
@@ -672,7 +680,7 @@ const ACTUALITE_PUBLISHED_REVISION_CONDITION: PublicationCondition = {
   kind: "revision",
   message: (subject) =>
     `Actualité « ${actualiteSlugOf(subject)} » non publiée dans le CMS : publiez sa fiche pour la rendre visible.`,
-  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+  isMet: (_subject, state) => state?.hasPublishedRevision,
 }
 
 const ACTUALITE_REQUIRED_CONTENT_CONDITION: PublicationCondition = {
@@ -680,7 +688,7 @@ const ACTUALITE_REQUIRED_CONTENT_CONDITION: PublicationCondition = {
   kind: "document",
   message: (subject) =>
     `L’actualité « ${actualiteSlugOf(subject)} » est dépourvue du contenu requis : elle ne peut pas être publique.`,
-  isMet: (_subject, state) => state?.hasRequiredContent === true,
+  isMet: (_subject, state) => state?.hasRequiredContent,
 }
 
 /** The state-owned Actualité conditions: Published revision, then required content. */
@@ -785,14 +793,14 @@ const DOMAINE_PUBLISHED_REVISION_CONDITION: PublicationCondition = {
   code: DOMAINE_BLOCKER_CODES.publishedRevisionMissing,
   kind: "revision",
   message: domaineRevisionMissingMessage,
-  isMet: (_subject, state) => state?.hasPublishedRevision === true,
+  isMet: (_subject, state) => state?.hasPublishedRevision,
 }
 
 const DOMAINE_PAGE_DOCUMENT_CONDITION: PublicationCondition = {
   code: DOMAINE_BLOCKER_CODES.pageDocumentMissing,
   kind: "document",
   message: domaineDocumentMissingMessage,
-  isMet: (_subject, state) => state?.hasRequiredPageDocument === true,
+  isMet: (_subject, state) => state?.hasRequiredPageDocument,
 }
 
 /** State-owned Domaine conditions: the stored Published revision, then the page document. */
@@ -923,7 +931,16 @@ export function evaluatePublication(input: PublicationInput): PublicationDecisio
       continue
     }
 
-    if (!condition.isMet(subject, state, asOf)) {
+    const met = condition.isMet(subject, state, asOf)
+    if (met === undefined) {
+      // The snapshot omits a fact this condition needs: the condition is not
+      // proven unmet, so it may not fabricate a blocker. Another proven input
+      // (a code rule or another state fact) may still make the subject not public.
+      stateRequired = true
+      continue
+    }
+
+    if (!met) {
       blockers.push({
         code: condition.code,
         message: messageOf(condition, subject),

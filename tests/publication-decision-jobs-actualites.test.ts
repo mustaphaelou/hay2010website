@@ -118,6 +118,24 @@ describe("publication decision — offres d'emploi", () => {
     ).toEqual({ status: "public" })
   })
 
+  it("returns state required when the opening state or revision fact is absent, and never fabricates a blocker", () => {
+    expect(decideJob({ openingStatus: "open" })).toEqual({ status: "state-required" })
+    expect(
+      decideJob({ hasPublishedRevision: true, closingAt: "2026-12-31" })
+    ).toEqual({ status: "state-required" })
+
+    // A proven closing-date blocker is returned; the absent opening state does
+    // not become a fabricated opening-closed blocker.
+    const proven = decideJob({
+      hasPublishedRevision: true,
+      closingAt: "2026-02-28",
+    }, new Date("2026-03-01T00:00:00.000Z"))
+    expect(proven.status).toBe("not-public")
+    expect(codes(proven)).toEqual([
+      OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
+    ])
+  })
+
   it("is not public for a draft (no Published revision) with the revision blocker", () => {
     const decision = decideJob(UNPUBLISHED_OPEN_JOB)
     expect(codes(decision)).toEqual([
@@ -363,6 +381,24 @@ describe("publication decision — Actualités", () => {
       )
     ).toEqual([
       ACTUALITE_BLOCKER_CODES.publishedRevisionMissing,
+      ACTUALITE_BLOCKER_CODES.requiredContentMissing,
+    ])
+  })
+
+  it("returns state required when an opened Actualité lacks a required fact, and never fabricates a blocker", () => {
+    const opened = scenarioActualitePublicationPolicy({ open: true })
+
+    expect(
+      decideActualite({ hasRequiredContent: true }, opened)
+    ).toEqual({ status: "state-required" })
+    expect(
+      decideActualite({ hasPublishedRevision: true }, opened)
+    ).toEqual({ status: "state-required" })
+
+    // A proven unmet condition is reported alone; the absent fact adds nothing.
+    const proven = decideActualite({ hasRequiredContent: false }, opened)
+    expect(proven.status).toBe("not-public")
+    expect(codes(proven)).toEqual([
       ACTUALITE_BLOCKER_CODES.requiredContentMissing,
     ])
   })
