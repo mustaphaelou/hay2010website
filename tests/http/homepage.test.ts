@@ -1575,19 +1575,20 @@ describe(`accueil — client logos (${scenario.name})`, () => {
   it("ships the monochrome mark sizing and the fine-pointer hover styling", async () => {
     const css = await homepageCss()
 
-    // ADR-0009 compact logo strip: uniform 28 → 32 px height, 128 px max
-    // width, contained artwork, forced to ink (brightness-0, no invert) at
-    // 60 % on the white band.
-    expect(css, "the mark height must be shipped").toMatch(/\.h-7\s*\{/)
+    // The shared mark box (unchanged by ADR-0009; mirrored in the admin
+    // preview and custom.scss, guarded by tests/cms/schema.test.ts): uniform
+    // 32 → 40 px height, 140 px max width, contained artwork, forced to ink
+    // (brightness-0, no invert) at 70 % on the light-grey paper band.
+    expect(css, "the mark height must be shipped").toMatch(/\.h-8\s*\{/)
     expect(css, "the desktop mark height must be shipped").toMatch(
-      /\.md\\:h-8\s*\{/
+      /\.md\\:h-10\s*\{/
     )
-    expect(css, "the mark width must be bounded").toMatch(/max-width:\s*128px/)
+    expect(css, "the mark width must be bounded").toMatch(/max-width:\s*140px/)
     expect(css, "the artwork must stay contained").toMatch(
       /\.object-contain\s*\{/
     )
     expect(css, "the marks are forced to ink").toMatch(/\.brightness-0\s*\{/)
-    expect(css, "the default opacity is 60 %").toMatch(/\.opacity-60\s*\{/)
+    expect(css, "the default opacity is 70 %").toMatch(/\.opacity-70\s*\{/)
 
     // #156: the paper band no longer inverts marks to white on navy. The
     // rendered mark's class list is asserted in tests/cms/cms.test.ts; a CSS
