@@ -299,7 +299,6 @@ function LiveApplication({
           variant="primary"
         >
           {CAREERS_COPY.liveCtaLabel}
-          <TrailingArrow />
         </Button>
         <span className="text-copy font-medium text-body">
           {application.email}

@@ -4,6 +4,8 @@
 
 **Origine :** rédigé dans le dépôt à partir de la spécification [#46](https://github.com/mustaphaelou/hay2010website/issues/46) et de ses récits utilisateur. Aucun document source externe n'est joint : le présent fichier est l'artefact de référence, pas la copie d'un cahier des charges.
 
+**Note visuelle (2026-12-19) :** l’identité visuelle du site web (palette, typographie, composants, imagerie) est révisée par l’[ADR-0009](../adr/0009-tesla-like-redesign.md) et sa [spécification de trame](../spec/tesla-like-trame.md). Le badge fourni, la structure éditoriale, le vocabulaire et les obligations de preuve ci-dessous restent en vigueur.
+
 **Vocabulaire :** les termes employés ici sont ceux du [glossaire domaine racine](../../GLOSSARY.md). La gouvernance de la preuve est ratifiée par l'[ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md). Les documents historiques du cahier des charges (comparaison et registre des écarts) ont été retirés du dépôt le 2026-12-05 ; l'[ADR-0001](../adr/0001-cahier-des-charges-governs-structure.md) conserve la trace de la décision supplantée.
 
 ---

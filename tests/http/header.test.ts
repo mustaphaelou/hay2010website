@@ -9,7 +9,6 @@ import {
   fetchPage,
   fetchStylesheets,
   mediaBlocks,
-  textOf,
   withoutEnvironmentBlocks,
   type PageDocument,
 } from "./helpers"
@@ -17,10 +16,10 @@ import {
 /**
  * Header container contract (the one-navbar `good-css` pass).
  *
- * The header is its own inline-size container: the inline rubrique pill and the
- * drawer trigger swap on the **header's** width (64 rem), and the CTA label
- * swaps on it too (40 rem), so an enlarged root font size moves both switches
- * with the space the bar actually has — not with the viewport. The stylesheet
+ * The header is its own inline-size container: the inline rubrique row and the
+ * drawer trigger swap on the **header's** width (64 rem), so an enlarged root
+ * font size moves both switches with the space the bar actually has — not the
+ * viewport. ADR-0009 removes the old header CTA and its 40 rem label switch. The stylesheet
  * is what the browser receives, so these tests assert the compiled capability
  * there instead of the Tailwind class list.
  *
@@ -74,16 +73,13 @@ interface HeaderFixture {
   readonly nav: HTMLElement
   readonly trigger: HTMLElement
   readonly logo: HTMLElement
-  readonly cta: HTMLElement
-  readonly arrow: HTMLElement
-  readonly fullLabel: HTMLElement
-  readonly shortLabel: HTMLElement
+  readonly utilityLink: HTMLElement
   readonly current: HTMLElement
 }
 
 /**
  * Read the served header and its stylesheet, asserting the structural hooks the
- * contract needs: one main nav, one drawer trigger, one CTA with both labels.
+ * contract needs: one main nav, one drawer trigger, one desktop utility contact link.
  */
 async function readHeader(): Promise<HeaderFixture> {
   const page = await fetchPage("/")
@@ -102,24 +98,9 @@ async function readHeader(): Promise<HeaderFixture> {
     header.querySelector('a[aria-label="HAY2010 — accueil"]'),
     "the header must render the badge link"
   )
-  const cta = required(
-    header
-      .querySelectorAll('a[href="/contact"]')
-      .find((anchor) => textOf(anchor).includes("Nous contacter")),
-    "the header must render the contact CTA"
-  )
-  const spans = cta.querySelectorAll("span")
-  const fullLabel = required(
-    spans.find((span) => textOf(span) === "Nous contacter"),
-    "the CTA must carry its full label"
-  )
-  const shortLabel = required(
-    spans.find((span) => textOf(span) === "Contact"),
-    "the CTA must carry its short label"
-  )
-  const arrow = required(
-    cta.querySelector('span[aria-hidden="true"]'),
-    "the CTA must carry its decorative arrow"
+  const utilityLink = required(
+    header.querySelector('a[aria-label="Nous contacter"]'),
+    "the header must render the desktop utility contact icon"
   )
   const current = required(
     nav.querySelector('a[aria-current="page"]'),
@@ -136,10 +117,7 @@ async function readHeader(): Promise<HeaderFixture> {
     nav,
     trigger,
     logo,
-    cta,
-    arrow,
-    fullLabel,
-    shortLabel,
+    utilityLink,
     current,
   }
 }
@@ -154,11 +132,11 @@ describe("header container contract over HTTP", () => {
     ).toBe("inline-size")
   })
 
-  it("switches the rubrique pill and trigger at a 64 rem header width", async () => {
+  it("switches the rubrique row and trigger at a 64 rem header width", async () => {
     const { css, nav, trigger } = await readHeader()
 
-    // At rest the row is a single grid with the pill hidden and the trigger
-    // visible; the middle column is empty.
+    // At rest the row is a single grid with the inline nav hidden and the
+    // trigger visible; the middle column is empty.
     expect(
       elementDeclarations(withoutEnvironmentBlocks(css), nav).get("display"),
       "the inline nav must be hidden below the switch"
@@ -193,102 +171,43 @@ describe("header container contract over HTTP", () => {
     ).toEqual([])
   })
 
-  it("switches the CTA label at a 40 rem header width", async () => {
-    const { css, fullLabel, shortLabel } = await readHeader()
+  it("removes the permanent header CTA and exposes a quiet utility cluster", async () => {
+    const { page, header, utilityLink, trigger } = await readHeader()
 
-    const blocks = containerBodies(css, "40rem")
+    // ADR-0009 §3: the blue commercial action lives in the hero and the
+    // closing bands, not permanently in the bar. No header anchor is styled as
+    // a primary Button, and the only header control is the ghost drawer trigger.
     expect(
-      blocks.length,
-      "the stylesheet must serve a @container (min-width: 40rem) block"
-    ).toBeGreaterThan(0)
+      header.querySelector('a[data-variant="primary"]'),
+      "no permanent primary CTA may sit in the header"
+    ).toBeNull()
+    expect(
+      header.firstElementChild?.querySelectorAll('[data-slot="button"]'),
+      "the only header Button is the square drawer trigger"
+    ).toHaveLength(1)
+    expect(trigger.getAttribute("data-variant")).toBe("ghost")
+    expect(trigger.getAttribute("data-square")).toBe("true")
 
+    // A quiet mail icon (not a pill) is the desktop utility affordance; it
+    // points at the published Contact rubrique and is hidden below 64 rem.
+    expect(utilityLink.getAttribute("href")).toBe("/contact")
+    expect(utilityLink.getAttribute("aria-label")).toBe("Nous contacter")
     expect(
-      blocks.map((body) => elementDeclarations(body, fullLabel).get("display")),
-      "the 40 rem container block must reveal « Nous contacter »"
-    ).toContain("inline")
-    expect(
-      blocks.map((body) =>
-        elementDeclarations(body, shortLabel).get("display")
+      [...utilityLink.querySelectorAll("svg")].every(
+        (icon) => icon.getAttribute("aria-hidden") === "true"
       ),
-      "the same 40 rem block must hide the short label"
-    ).toContain("none")
-
-    const scoped = mediaBodiesAt(css, "40rem").flatMap((body) =>
-      [fullLabel, shortLabel]
-        .map((element) => elementDeclarations(body, element).get("display"))
-        .filter(Boolean)
-    )
-    expect(scoped, "no 40 rem @media rule may control the CTA label").toEqual(
-      []
-    )
-  })
-
-  it("keeps the CTA leading pad on one fluid token", async () => {
-    const { css, cta } = await readHeader()
-
-    // 16 px at 390 px, 20 px at 1440 px: one clamp, so the pill cannot jump at
-    // a label breakpoint.
-    expect(css, "the header CTA pad token must be the 16→20 px clamp").toMatch(
-      /--spacing-header-cta:\s*clamp\(\s*1rem\s*,\s*0?\.907rem\s*\+\s*0?\.381vw\s*,\s*1\.25rem\s*\)/u
-    )
-    expect(
-      elementDeclarations(css, cta).get("padding-inline-start"),
-      "the CTA must read the leading pad from the token"
-    ).toBe("var(--spacing-header-cta)")
-  })
-
-  it("nudges the CTA arrow with a 150 ms translate transition", async () => {
-    const { css, arrow } = await readHeader()
-
-    const motionSafe = mediaBlocks(css)
-      .filter((block) =>
-        /\(prefers-reduced-motion:\s*no-preference\)/u.test(block.condition)
-      )
-      .map((block) => block.body)
-    expect(
-      motionSafe.length,
-      "the motion-safe query must be served"
-    ).toBeGreaterThan(0)
-
-    const declared = motionSafe.map((body) => elementDeclarations(body, arrow))
-    const properties = declared.map((declarations) =>
-      (declarations.get("transition-property") ?? "")
-        .split(",")
-        .map((property) => property.trim())
-    )
-    expect(
-      properties.some((list) => list.includes("translate")),
-      "the arrow must transition its translate, not a blanket transform"
+      "the utility icon is decorative and the link is named by aria-label"
     ).toBe(true)
-
-    const durationMs = (value: string | undefined) => {
-      const match = (value ?? "").trim().match(/^([\d.]+)(ms|s)$/u)
-      return match
-        ? Number(match[1]) * (match[2] === "s" ? 1_000 : 1)
-        : Number.NaN
-    }
-    expect(
-      declared.map((declarations) =>
-        durationMs(declarations.get("transition-duration"))
-      ),
-      "the arrow nudge must run in 150 ms"
-    ).toContain(150)
-
-    // Under reduce the arrow must declare no transition at all.
-    for (const body of reducedMotionBodies(css)) {
-      expect(
-        elementDeclarations(body, arrow).get("transition-property"),
-        "the arrow transition must not survive prefers-reduced-motion: reduce"
-      ).toBeUndefined()
-    }
+    expect(page.document.querySelector("header")?.outerHTML).not.toMatch(
+      /Nous contacter<\//u
+    )
   })
 
   it("keeps press opacity outside the reduced-motion block", async () => {
-    const { css, logo, cta, current, trigger } = await readHeader()
+    const { css, logo, current, trigger } = await readHeader()
 
     const pressed = [
       ["the badge", logo, ".8"],
-      ["the CTA", cta, ".9"],
       ["the current rubrique", current, ".9"],
       ["the drawer trigger", trigger, ".8"],
     ] as const
@@ -332,12 +251,12 @@ describe("header container contract over HTTP", () => {
 })
 
 /**
- * Solid bar contract — ADR-0007 / trame §2.
+ * Solid bar contract — ADR-0009 §3 (automatic carry-over from ADR-0007 §2: solid, sticky, no glass).
  *
  * The bar is one solid, sticky, edge-to-edge strip on every route — the
- * homepage included — on --color-surface, 4.75rem tall, with one 1px
+ * homepage included — on --color-surface, 3.5rem (56 px) tall, with one 1px
  * --color-line hairline that only [data-scrolled] reveals. The glass capsule
- * (inset, blur, rim, sheen, lens shadow) is deleted and may not come back.
+ * stays deleted, and the ADR-0007 permanent CTA is now gone too (ADR-0009).
  */
 describe("header solid bar contract over HTTP", () => {
   it("serves the solid sticky bar on the homepage and on inner routes", async () => {
@@ -351,7 +270,7 @@ describe("header solid bar contract over HTTP", () => {
 
       expect(
         header.getAttribute("data-header-variant"),
-        "trame §2: there is one header, and it is solid"
+        "ADR-0009 §3: there is one header, and it is solid"
       ).toBe("solid")
       expect(
         declarations.get("position"),
@@ -413,7 +332,7 @@ describe("header solid bar contract over HTTP", () => {
     )
   })
 
-  it("fills the 4.75rem bar through --header-height", async () => {
+  it("fills the 3.5rem (56 px) bar through --header-height", async () => {
     const { css, page } = await readHeader()
     const { header } = assertCanonicalDocument(page)
     const row = required(
@@ -421,8 +340,8 @@ describe("header solid bar contract over HTTP", () => {
       "the header must render its one content row"
     )
 
-    expect(css, "trame §2: the header height token is 4.75rem").toMatch(
-      /--header-height:\s*4\.75rem/u
+    expect(css, "ADR-0009 §3: the header height token is 3.5rem (56 px)").toMatch(
+      /--header-height:\s*3\.5rem/u
     )
     expect(
       elementDeclarations(css, row).get("height"),

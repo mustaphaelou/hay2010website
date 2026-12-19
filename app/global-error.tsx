@@ -5,7 +5,7 @@ import Link from "next/link"
 import { ErrorContent } from "@/components/site/error-content"
 import { SiteLogo } from "@/components/site/site-logo"
 import { SkipLink } from "@/components/site/skip-link"
-import { poppins } from "@/lib/site/fonts"
+import { inter } from "@/lib/site/fonts"
 import { cn } from "@/lib/utils"
 
 import "@/app/(frontend)/globals.css"
@@ -17,7 +17,7 @@ import "@/app/(frontend)/globals.css"
  * The app has no `app/layout.tsx` (the embedded Payload admin owns
  * `app/(payload)/layout.tsx`, the site owns `app/(frontend)/layout.tsx`), so
  * this boundary must render the complete document: `<html lang="fr">`, global
- * styles, Poppins, a skip link and a static way home.
+ * styles, Inter, a skip link and a static way home.
  *
  * It deliberately does not reuse `SiteHeader` or `SiteFooter`: both are async
  * server components that read the live published set through the CMS seam, and
@@ -28,7 +28,7 @@ import "@/app/(frontend)/globals.css"
  */
 export default function GlobalError({ retry }: { readonly retry: () => void }) {
   return (
-    <html lang="fr" className={cn(poppins.variable, "font-sans")}>
+    <html lang="fr" className={cn(inter.variable, "font-sans")}>
       <body className="flex min-h-svh flex-col bg-background text-foreground antialiased">
         <SkipLink />
 

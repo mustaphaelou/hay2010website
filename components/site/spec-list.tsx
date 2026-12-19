@@ -2,11 +2,11 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * A label/value definition list (the `specs` Bloc, #156).
+ * A label/value definition list (the `specs` Bloc, ADR-0009 §4).
  *
  * The list renders approved facts only — no counter, no invented figure, no
- * decorative metric table. It is the shared shape for the homepage repères,
- * the fiche metadata and the contact details.
+ * decorative metric table. Labels are sentence case (Tesla-like), not tracked
+ * uppercase eyebrows.
  */
 export interface SpecListItem {
   readonly label: string
@@ -20,8 +20,8 @@ const TONE: Record<
   { readonly rule: string; readonly label: string; readonly value: string }
 > = {
   light: {
-    rule: "border-line",
-    label: "text-body",
+    rule: "border-line-strong",
+    label: "text-subtle",
     value: "text-ink",
   },
   ink: {
@@ -57,9 +57,7 @@ export function SpecList({
           data-slot="spec-item"
           className={cn("border-bs pbs-3", colors.rule)}
         >
-          <dt className={cn("text-meta uppercase", colors.label)}>
-            {item.label}
-          </dt>
+          <dt className={cn("text-meta", colors.label)}>{item.label}</dt>
           <dd className={cn("mbs-2 text-copy font-medium", colors.value)}>
             {item.value}
           </dd>

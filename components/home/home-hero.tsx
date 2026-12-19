@@ -1,32 +1,26 @@
-import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import Image from "next/image"
 import Link from "next/link"
 
+import { HomeHeroVisual } from "@/components/home/home-hero-visual"
 import { Button } from "@/components/ui/button"
 import type { HeroBlock, MediaRecord } from "@/lib/content/types"
 import { COMPANY } from "@/lib/site/company"
 
 /**
- * Accueil hero — single static dark opening band, built on HAY2010's
- * institutional navy palette (brand direction §2.2, §2.5, §2.7; #156).
+ * Accueil hero — full-bleed visual stage with a short centred claim and paired
+ * Tesla-like actions (ADR-0009 §5).
  *
  * Two content states, never a third:
- * - Cleared documentary photograph: full-bleed `<Image>` with explicit
- *   intrinsic dimensions (zero layout shift), and a navy radial + vertical
- *   cinema veil that keeps the centered copy above WCAG AA contrast while
- *   melting into `--color-navy-deep` at the bottom edge.
- * - Approved navy fallback: when no cleared photograph is published yet, a
- *   flat `--color-navy` field with one soft radial toward `--color-navy-deep`
- *   at the lower edge sits behind the centered typographic stage — no stock
- *   video, no generated imagery, no glow blobs, no placeholder.
+ * - a rights-cleared documentary photograph: full-bleed `<Image>` with
+ *   intrinsic dimensions and the dark legibility scrim;
+ * - without a photograph: the approved HAY2010 original vector scene (a dusk
+ *   avenue of public-lighting masts) on a near-black/electric field. It is an
+ *   illustration, not a fake photograph and not evidence of real work.
  *
- * The hero is single and static: no carousel, no image zoom, no entrance
- * animation (#156, amended brand direction).
- *
- * Every layer shares one CSS grid cell (`col-start-1 row-start-1`), so no
- * `z-index` ladder is needed inside the hero; the copy is the `hero-copy` slot
- * and the stage carries the minimum block height on small screens.
+ * The hero stays single and static: no carousel, no image zoom, no entrance
+ * animation. Copy is centred with a display headline at Tesla's 48→64 px /
+ * weight 500 range. The primary action is the contact/quote path (electric
+ * blue), the secondary is the white high-contrast link to the proof pages.
  */
 
 /** A media record good enough to render as the hero photograph. */
@@ -58,11 +52,18 @@ export function HomeHero({
   const headline = block?.headline ?? title
   const image = renderableMedia(media)
   const links = block?.links ?? []
+  // Tesla pairs a primary conversion path with one secondary "learn" path.
+  // The content seam supplies both; priority is a design decision here.
+  const primaryIndex = links.findIndex((link) => link.href === "/contact")
+  const orderedLinks =
+    primaryIndex > 0
+      ? [links[primaryIndex], ...links.filter((_, index) => index !== primaryIndex)]
+      : links
 
   return (
     <section
       aria-labelledby="accueil-titre"
-      className="relative overflow-clip bg-navy text-surface"
+      className="relative overflow-clip bg-ink text-surface"
     >
       <div
         data-slot="hero-stage"
@@ -73,13 +74,9 @@ export function HomeHero({
             <div data-slot="hero-media" className="pointer-events-none col-start-1 row-start-1">
               {/*
                 `unoptimized` is a rights control, not a performance choice
-                (ADR-0004): the Next image optimizer keeps derived bytes in
-                `.next/cache/images`, serves a stale copy while its upstream 404s
-                and re-persists it, so a withdrawn photograph would stay
-                reachable from this origin after `purgeOnRevoke`. Serving the
-                stored 1920 px derivative directly keeps every copy of the bytes
-                in the bucket, where revocation can delete it. The media host is
-                also kept out of `images.remotePatterns` for the same reason.
+                (ADR-0004): a withdrawn photograph must not stay reachable from
+                the Next image cache. The media host stays out of
+                `images.remotePatterns` for the same reason.
               */}
               <Image
                 src={image.srcLarge ?? image.src}
@@ -99,24 +96,31 @@ export function HomeHero({
           </>
         ) : (
           <div
-            aria-hidden="true"
-            className="accueil-hero-fallback pointer-events-none col-start-1 row-start-1"
-          />
+            data-slot="hero-visual"
+            className="accueil-hero-fallback pointer-events-none relative col-start-1 row-start-1 overflow-clip"
+          >
+            <HomeHeroVisual />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-linear-to-b from-ink/35 via-transparent to-ink/55"
+            />
+          </div>
         )}
 
-        {/* The sticky header now sits above the hero in flow, so the copy's top
-            padding no longer adds --header-height to clear an overlay. */}
-        <div data-slot="hero-copy" className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-14 pbe-16 text-center lg:pbs-18 lg:pbe-24">
+        <div
+          data-slot="hero-copy"
+          className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-12 pbe-16 text-center lg:pbs-16 lg:pbe-20"
+        >
           <p
             data-slot="hero-eyebrow"
-            className="text-label text-surface/85 uppercase"
+            className="text-label text-surface/80"
           >
             {COMPANY.brand} · {COMPANY.base}
           </p>
 
           <h1
             id="accueil-titre"
-            className="mbs-6 line-clamp-3 max-w-[18ch] text-display text-balance text-surface md:line-clamp-2"
+            className="mbs-4 max-w-[18ch] text-display text-balance text-surface [text-shadow:0_2px_24px_rgb(0_0_0/0.35)]"
           >
             {headline}
           </h1>
@@ -124,30 +128,29 @@ export function HomeHero({
           {block?.tagline ? (
             <p
               data-slot="hero-proof"
-              className="mbs-5 max-w-[48ch] text-lead text-pretty text-surface/75"
+              className="mbs-5 max-w-[50ch] text-lead text-pretty text-surface/80"
             >
               {block.tagline}
             </p>
           ) : null}
 
-          {links.length > 0 ? (
-            <div className="mbs-9 flex flex-wrap items-center justify-center gap-x-7 gap-y-4">
-              {links.map((link, index) => (
-                <Button
-                  key={`${link.href}-${link.label}`}
-                  render={<Link href={link.href} />}
-                  nativeButton={false}
-                  variant={index === 0 ? "primary" : "link"}
-                  tone={index === 0 ? "hero" : "inverse"}
-                >
-                  {link.label}
-                  <HugeiconsIcon
-                    icon={ArrowRight02Icon}
-                    strokeWidth={1.4}
-                    data-icon="inline-end"
-                  />
-                </Button>
-              ))}
+          {orderedLinks.length > 0 ? (
+            <div className="mbs-9 flex w-full max-w-[27rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+              {orderedLinks.map((link, index) => {
+                const isPrimary = link.href === "/contact" || (primaryIndex < 0 && index === 0)
+                return (
+                  <Button
+                    key={`${link.href}-${link.label}`}
+                    render={<Link href={link.href} />}
+                    nativeButton={false}
+                    variant={isPrimary ? "primary" : "secondary"}
+                    tone={isPrimary ? "hero" : "inverse"}
+                    className="min-h-12 w-full min-w-0 justify-center sm:w-auto sm:min-w-52"
+                  >
+                    {link.label}
+                  </Button>
+                )
+              })}
             </div>
           ) : null}
         </div>

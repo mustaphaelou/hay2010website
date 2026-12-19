@@ -3,8 +3,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
 import { Band } from "@/components/site/band"
+import { DomainTiles } from "@/components/site/domain-tiles"
 import { InfoCardGroup } from "@/components/site/info-card-group"
-import { RowList } from "@/components/site/row-list"
 import { SectionBand } from "@/components/site/section-band"
 import { SpecList, type SpecListItem } from "@/components/site/spec-list"
 import { Tile, TileGrid } from "@/components/site/tile"
@@ -24,14 +24,17 @@ import type {
 import { getProjectPath } from "@/lib/site/projects"
 
 /**
- * The Accueil bands (#157), assembled by `home-page.tsx` in its two
+ * The Accueil bands (ADR-0009), still assembled by `home-page.tsx` in its two
  * content-driven orders. Every band uses the shared `BandSurface`,
- * `SectionBand` grammar and one of the reusable content primitives
- * (`RowList`, `SpecList`, `InfoCardGroup`, `Tile`/`TileGrid`).
+ * `SectionBand` grammar and one of the reusable content primitives.
  *
- * Section labels stay code-owned interface copy; all claim and body text
- * comes from the content source. An absent block is omitted, never rendered
- * empty (spec #156 "Fixed sequences").
+ * Changes from the old trame: section headers are centred, the domaines are a
+ * Tesla-like visual tile catalogue instead of numbered rows, the proof band is
+ * near-black with filled info cards, and the closing band is near-black with
+ * the electric-blue primary button instead of a full orange field.
+ *
+ * Section labels stay code-owned interface copy; all claim and body text comes
+ * from the content source. An absent block is omitted, never rendered empty.
  */
 
 const LABELS = {
@@ -46,13 +49,15 @@ const LABELS = {
   engagements: "Engagements",
   guarantee: "Ce que nous garantissons",
   contact: "Contact",
+  discover: "Découvrir",
 } as const
 
 function Arrow() {
   return (
     <HugeiconsIcon
       icon={ArrowRight02Icon}
-      strokeWidth={1.4}
+      strokeWidth={1.5}
+      aria-hidden="true"
       data-icon="inline-end"
     />
   )
@@ -90,23 +95,25 @@ export function HomeIntro({
         }
       />
 
-      <div className="mbs-8 grid gap-6 md:grid-cols-12">
-        <p className="text-lead text-ink md:col-span-8 md:col-start-5">
-          {lead}
-        </p>
-        {body.length > 0 ? (
-          <div className="flex flex-col gap-5 text-copy text-body md:col-span-8 md:col-start-5">
-            {body.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </div>
-        ) : null}
+      <div className="mx-auto mbs-8 flex max-w-[62ch] flex-col items-center gap-4 text-center">
+        <p className="text-lead text-ink">{lead}</p>
+        {body.length > 0
+          ? body.map((paragraph) => (
+              <p key={paragraph} className="text-copy text-body">
+                {paragraph}
+              </p>
+            ))
+          : null}
       </div>
     </Band>
   )
 }
 
-/** Domaines d'activité: numbered whole-row links on paper. */
+/**
+ * Domaines d'activité: a product-style catalogue of visual tiles (ADR-0009
+ * §4). One whole-tile link per published Domaine, named by its title; the
+ * scene is an original HAY2010 illustration, not a stock photograph.
+ */
 export function HomeDomaines({
   block,
   domains,
@@ -117,28 +124,24 @@ export function HomeDomaines({
   if (domains.length === 0) return null
 
   return (
-    <Band tone="paper" labelledBy="accueil-domaines">
+    <Band tone="surface" labelledBy="accueil-domaines">
       <SectionBand
         id="accueil-domaines"
         eyebrow={LABELS.domaines}
         claim={block.title ?? LABELS.domainesClaim}
       />
-      <RowList
+      <DomainTiles
         className="mbs-10"
-        items={domains.map((domain) => ({
-          href: `/domaines-activite/${domain.slug}`,
-          title: domain.title,
-          summary: domain.summary,
-        }))}
+        domains={domains}
+        headingLevel={3}
       />
     </Band>
   )
 }
 
 /**
- * The one ink proof band: repères as a definition-list spec list and the
- * engagements as the info-card group. This replaces the separate repères and
- * engagements sections (#156 "one ink proof band").
+ * The one near-black proof band: repères as a definition-list spec list and
+ * the engagements as filled info cards.
  */
 export function HomeProof({
   reperes,
@@ -179,11 +182,7 @@ export function HomeProof({
       />
 
       {specItems.length > 0 ? (
-        <SpecList
-          className="mbs-10"
-          items={specItems}
-          tone="ink"
-        />
+        <SpecList className="mbs-10" items={specItems} tone="ink" />
       ) : null}
 
       {engagements.length > 0 ? (
@@ -200,7 +199,6 @@ export function HomeProof({
 /**
  * Réalisations: the completed-project tile grid, or the approved
  * « Références sur demande » fallback when no completed project is published.
- * A tile with no rights-cleared cover takes the navy typographic state.
  */
 export function HomeRealisations({
   projects,
@@ -227,7 +225,6 @@ export function HomeRealisations({
               className="w-fit"
             >
               {LABELS.allRealisations}
-              <Arrow />
             </Button>
           }
         />
@@ -244,7 +241,7 @@ export function HomeRealisations({
               .join(" · ")
 
             return (
-              <li key={project.slug} className="bg-surface">
+              <li key={project.slug} className="flex">
                 <Tile
                   href={getProjectPath(project.slug)}
                   title={project.title}
@@ -263,7 +260,7 @@ export function HomeRealisations({
                   }
                   fallback={
                     <>
-                      <span className="text-label text-surface/60 uppercase">
+                      <span className="text-label text-surface/70">
                         {project.service}
                       </span>
                       <span className="text-title-sm text-surface/90">
@@ -298,7 +295,6 @@ export function HomeRealisations({
               variant="secondary"
             >
               {fallback.link.label}
-              <Arrow />
             </Button>
           ) : undefined
         }
@@ -307,14 +303,14 @@ export function HomeRealisations({
   )
 }
 
-/** The closing orange contact band: ink text on orange. */
+/** The closing near-black contact band with the electric-blue primary action. */
 export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
-    <Band tone="accent" labelledBy="accueil-contact">
+    <Band tone="ink" labelledBy="accueil-contact">
       <SectionBand
         id="accueil-contact"
         eyebrow={LABELS.contact}
-        tone="accent"
+        tone="dark"
         claim={block.title}
         proof={block.body}
         action={
@@ -323,11 +319,10 @@ export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
               render={<Link href={block.link.href} />}
               nativeButton={false}
               variant="primary"
-              tone="on-accent"
+              tone="inverse"
               className="w-fit"
             >
               {block.link.label}
-              <Arrow />
             </Button>
           ) : undefined
         }

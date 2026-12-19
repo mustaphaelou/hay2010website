@@ -1,6 +1,6 @@
 # The Tesla-reference trame — tokens, page grammar, gates
 
-**Status:** accepted, 2026-12-14; amended by spec #156 (2026-12-14) and implemented per template — the implementation record for [ADR-0007](../adr/0007-tesla-reference-trame.md). The file-by-file execution order is the [redesign build plan](tesla-redesign-plan.md).
+**Status:** **superseded by [the Tesla-like trame](tesla-like-trame.md) and [ADR-0009](../adr/0009-tesla-like-redesign.md) (2026-12-19)**; retained as history, not to be implemented. It was accepted 2026-12-14, amended by spec #156, and was the implementation record for the superseded ADR-0007. The file-by-file execution order of the earlier pass is the [redesign build plan](tesla-redesign-plan.md).
 **Authority:** the palette, photography and "Poppins" stay owned by [Référentiel éditorial §8](referentiel-editorial.md); the numbers below amend [brand direction](../brand/brand-direction.md) §2.3 (type) and §2.4 (layout and components: header geometry and button API), each in the pull request that makes the claim true. [ADR-0007](../adr/0007-tesla-reference-trame.md) amends [ADR-0002](../adr/0002-referentiel-editorial-and-admin-evidence-governance.md)'s identity clauses for the web trame only; it does not supersede ADR-0002.
 **Non-goal:** copying Tesla. No Universal Sans, no `#3e6ae1`, no mega-menu, no one-product funnel, no 14 px body, no image-led composition before a photograph is cleared.
 

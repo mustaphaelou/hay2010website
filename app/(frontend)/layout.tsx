@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/site/site-header"
 import { SkipLink } from "@/components/site/skip-link"
 import { PAGE_SEO } from "@/lib/seo"
 import { getSite, getSiteUrl } from "@/lib/seo/site"
-import { poppins } from "@/lib/site/fonts"
+import { inter } from "@/lib/site/fonts"
 import { cn } from "@/lib/utils"
 
 import "./globals.css"
@@ -96,7 +96,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   // Light theme only in v1 (#4 §2.2); paper is the brand background.
   colorScheme: "light",
-  themeColor: "#F7F6F1",
+  themeColor: "#FFFFFF",
 }
 
 /**
@@ -124,7 +124,7 @@ export default function FrontendLayout({
   children: ReactNode
 }>) {
   return (
-    <html lang="fr" className={cn(poppins.variable, "font-sans")}>
+    <html lang="fr" className={cn(inter.variable, "font-sans")}>
       <body className="relative flex min-h-svh flex-col bg-background text-foreground antialiased">
         <SkipLink />
 

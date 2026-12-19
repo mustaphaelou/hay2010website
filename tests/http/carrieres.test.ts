@@ -462,11 +462,11 @@ function fontSizeOf(element: HTMLElement, css: string): string | null {
   return value ? resolved(value, css) : null
 }
 
-/** Does the compiled CSS round this element like a pill (never a rectangle)? */
-function isFullPill(element: HTMLElement, css: string): boolean {
+/** Does the compiled CSS give this element ADR-0009's 4 px control radius? */
+function hasControlRadius(element: HTMLElement, css: string): boolean {
   return declaredValues(element, css, "border-radius").some((value) => {
     const px = lengthPx(resolved(value, css))
-    return px !== null && px >= 999
+    return px === 4
   })
 }
 
@@ -550,8 +550,8 @@ function ownTextElements(root: HTMLElement, selector: string): HTMLElement[] {
     )
 }
 
-/** Palette §2.2 — the one accent a primary pill may hover onto. */
-const BRAND_ORANGE = "#e97425"
+/** ADR-0009 §4 — the electric primary deepens to this hover token. */
+const ELECTRIC_HOVER = "#3457b1"
 
 async function fetchCareersDocument(): Promise<{
   readonly canonical: CanonicalDocument
@@ -567,18 +567,19 @@ async function fetchCareersDocument(): Promise<{
 }
 
 describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () => {
-  it("renders the live spontaneous application as the shared primary pill", async () => {
+  it("renders the live spontaneous application as the shared primary button", async () => {
     const { canonical, css } = await fetchCareersDocument()
     const { main } = canonical
 
     if (scenario.careers.mailboxLive) {
-      // ADR-0007 / trame §3 (Buttons): the shared pill is the primary variant.
+      // ADR-0009 §4: the shared primary Button is electric blue, 4 px corners,
+      // text-only, 44 px tall.
       const pill = main.querySelector(
         'a[data-slot="button"][data-variant="primary"]'
       )
       expect(
         pill,
-        "the live gate must render the spontaneous application as the shared primary pill"
+        "the live gate must render the spontaneous application as the shared primary Button"
       ).not.toBeNull()
       expect(pill?.tagName.toLowerCase()).toBe("a")
       expect(pill?.getAttribute("href") ?? "").toMatch(
@@ -600,35 +601,31 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
         "the recruitment address must stay visible as plain text beside the CTA"
       ).toBeGreaterThan(0)
 
-      // A decorative vector arrow, hidden from the accessible name.
-      const arrow = (pill as HTMLElement).querySelector(
-        'svg[data-icon="inline-end"]'
-      )
+      // ADR-0009 §4: filled/outline CTAs are text-only now.
       expect(
-        arrow,
-        "the pill must carry its trailing vector arrow"
-      ).not.toBeNull()
-      expect(arrow?.getAttribute("aria-hidden")).toBe("true")
+        (pill as HTMLElement).querySelector('svg[data-icon="inline-end"]'),
+        "the primary Button is text-only"
+      ).toBeNull()
 
-      // 44 px pointer target and a full pill radius, never a sharp rectangle.
+      // 44 px pointer target and a 4 px corner radius, never the old pill.
       expect(
         minHeightPx(pill as HTMLElement, css),
-        "the pill must keep the 44 px minimum pointer target"
+        "the primary Button must keep the 44 px minimum pointer target"
       ).toBeGreaterThanOrEqual(44)
       expect(
-        isFullPill(pill as HTMLElement, css),
-        "the primary CTA must be a pill, not a sharp rectangle"
+        hasControlRadius(pill as HTMLElement, css),
+        "the primary CTA uses the 4 px control radius"
       ).toBe(true)
 
-      // Brand orange hover (§2.4: never white on orange).
+      // ADR-0009 §4: electric blue hover.
       expect(
         hoverBackgroundColours(pill as HTMLElement, css).map((value) =>
           value.toLowerCase()
         ),
-        "the pill must hover onto the brand orange accent"
-      ).toContain(BRAND_ORANGE)
+        "the primary Button must hover onto the electric-hover accent"
+      ).toContain(ELECTRIC_HOVER)
     } else {
-      // Strict F-113 gating: no primary application pill while the gate is shut.
+      // Strict F-113 gating: no primary application Button while the gate is shut.
       expect(
         main.querySelectorAll('[data-slot="button"][data-variant="primary"]'),
         "no primary CTA may render before F-113 opens"
@@ -698,7 +695,7 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     }
   })
 
-  it("lays every band on the shared band surface: 1440 container, gutter and section rhythm", async () => {
+  it("lays every band on the shared band surface: 1060 container, gutter and section rhythm", async () => {
     const { canonical, css } = await fetchCareersDocument()
     const { main } = canonical
     expect(
@@ -709,9 +706,8 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     const bands = main.querySelectorAll('[data-slot="band"]')
     expect(bands.length, "the page must keep its bands").toBeGreaterThan(0)
 
-    // #156 "Surface" / trame §4: the band surface is shared. Every band takes
-    // the 1440 px page, the fluid gutter and the section rhythm from the one
-    // Band primitive; the old page-level article shell is gone.
+    // ADR-0009 §3: every band takes the shared 1060 px page, fluid gutter and
+    // section rhythm from the one Band primitive.
     for (const band of bands) {
       const shell = [...band.querySelectorAll("*")].find((element) => {
         const maxWidths = declaredValues(element, css, "max-width")
@@ -739,9 +735,8 @@ describe(`carrieres — Button and fluid-token contract (${scenario.name})`, () 
     const { canonical, css } = await fetchCareersDocument()
     const { main } = canonical
 
-    // ADR-0007 / trame §1/#156: the section-band eyebrow is the uppercase
-    // --text-label token (10.5 px), a label — not body copy — so it is not
-    // subject to the 15 px floor.
+    // ADR-0009 §2: the section-band eyebrow is the sentence-case --text-label
+    // token (14 px), a label — not body copy — so the body floor applies to p.
     const prose = ownTextElements(main, "p").filter(
       (paragraph) =>
         paragraph.getAttribute("data-slot") !== "section-band-eyebrow"
@@ -852,9 +847,10 @@ describe(`carrieres — Bloc Trame (#160) (${scenario.name})`, () => {
       "at most one call to action"
     ).toBeLessThanOrEqual(1)
 
-    // #156 "Section header alignment": start-aligned, never the centred hero.
-    expect(classNamesOf(band)).toContain("items-start")
-    expect(classNamesOf(band)).not.toContain("items-center")
+    // ADR-0009 §4: every section header is centred.
+    expect(classNamesOf(band)).toContain("items-center")
+    expect(classNamesOf(band)).toContain("text-center")
+    expect(classNamesOf(band)).not.toContain("items-start")
 
     // The claim can break an unbreakable word: no horizontal overflow at 390.
     expect(classNamesOf(claims[0])).toContain("wrap-anywhere")

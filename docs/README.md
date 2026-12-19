@@ -28,8 +28,9 @@ lists every file, what question it answers and its status.
 | `docs/adr/0004-public-r2-media-with-delete-on-revocation.md` | Why is public R2 media withdrawn by deletion instead of access control? | current |
 | `docs/adr/0005-phase-1-conditioned-element-eligibility.md` | How is Phase 1 conditioned-element eligibility derived from a code-owned registry? | current |
 | `docs/adr/0006-phase-1-security-program.md` | What does the Phase 1 security program verify, and which controls block a merge? | current |
-| `docs/adr/0007-tesla-reference-trame.md` | How does the web trame reference Tesla without adopting Tesla's identity? | current |
+| `docs/adr/0007-tesla-reference-trame.md` | How did the first web trame reference Tesla without adopting Tesla's identity? | superseded |
 | `docs/adr/0008-one-publication-decision-owns-public-presence.md` | Why does one pure publication decision own public presence, and what stays outside it? | current |
+| `docs/adr/0009-tesla-like-redesign.md` | Why does the website now adopt a Tesla-like product-catalogue identity, and what stays HAY2010? | current |
 | `docs/agents/worktrees.md` | How do ticket worktrees, ports, the CMS lock and integration merges work? | current |
 | `docs/analysis/frontend-analysis-2026-12-05.md` | What was the state of the live frontend on 2026-12-05, and what did it imply? | record |
 | `docs/analysis/portfolio-homepage-spec.md` | What did the portfolio homepage prototype specify, and which decisions did it record? | record |
@@ -77,5 +78,6 @@ lists every file, what question it answers and its status.
 | `docs/spec/agent-orientation.md` | How should the repository's front door, documents index and docs gate work? | current |
 | `docs/spec/p1-website-build.md` | What is the Phase 1 website build brief, its scope and its delivery plan? | current |
 | `docs/spec/referentiel-editorial.md` | What is the canonical editorial baseline for structure, voice, identity and phases? | current |
-| `docs/spec/tesla-redesign-plan.md` | What is the file-by-file build plan for the Tesla-reference redesign? | current |
-| `docs/spec/trame-reference-tesla.md` | What are the Tesla-reference type tokens, page grammar and gates? | current |
+| `docs/spec/tesla-like-trame.md` | What are the Tesla-like tokens, shell, templates, imagery path and gates? | current |
+| `docs/spec/tesla-redesign-plan.md` | What was the file-by-file build plan for the superseded Tesla-reference redesign? | superseded |
+| `docs/spec/trame-reference-tesla.md` | What were the superseded Tesla-reference type tokens, page grammar and gates? | superseded |

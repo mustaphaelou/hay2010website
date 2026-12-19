@@ -617,7 +617,7 @@ root layout.
 Because there is no root layout, Next cannot compose a global 404 from one
 layout. `next.config.ts` enables `experimental.globalNotFound` and
 `app/global-not-found.tsx` renders the complete document (own
-`<html lang="fr">`, `globals.css`, Poppins, header, footer): it reuses the same
+`<html lang="fr">`, `globals.css`, Inter (ADR-0009), header, footer): it reuses the same
 shell components, so the 404 is a branded page rather than a hollow shell. Its
 links back come from `getPublishedNavigation()` — a gated rubrique never
 appears there.
@@ -629,7 +629,7 @@ appears there.
 - `components/site/site-header.tsx` (server) reads the public set from the
   Publication decision and passes it to `site-navigation.tsx` (client).
 - `site-navigation.tsx` is the one navigation component, and it renders the
-  same navbar on every route: badge, pill row at ≥64 rem of header width
+  same navbar on every route: badge, flat nav row at ≥64 rem of header width (ADR-0009: no permanent CTA)
   (1024 px at the default type size), `Nous contacter` CTA, burger below. The
   bar is solid, sticky and edge to edge on `--color-surface` on every route,
   the Accueil hero included, with a 1 px `--color-line` hairline only after

@@ -2,22 +2,21 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * The band surface (trame §4, #156).
+ * The band surface (ADR-0009 §3, keeping the Bloc vocabulary of #156).
  *
- * One band is one idea on one surface: the 1440 px page, the fluid gutter and
- * the section rhythm come from the same place so a page composes surfaces,
- * never paddings. A band carries one tone; hairlines mark the change between
- * tones, and no band is ever wrapped in a card or given a shadow.
+ * One band is one idea on one surface: the 1060 px page, the fluid gutter and
+ * the 48–80 px section rhythm come from the same place so a page composes
+ * surfaces, never paddings. The palette is Tesla-like: white, light grey and
+ * near-black. There is no orange band and no navy band any more.
  */
 export const BAND_SHELL = "mx-auto max-w-page px-gutter"
 
-export type BandTone = "surface" | "paper" | "ink" | "accent"
+export type BandTone = "surface" | "paper" | "ink"
 
 const TONES: Record<BandTone, string> = {
   surface: "bg-surface text-ink",
   paper: "bg-paper text-ink",
   ink: "bg-ink text-surface",
-  accent: "bg-orange text-ink",
 }
 
 export function Band({

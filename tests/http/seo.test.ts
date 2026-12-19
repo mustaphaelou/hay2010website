@@ -236,7 +236,7 @@ describe(`SEO metadata (${scenario.name})`, () => {
       expect(meta(page, "googlebot")).toMatch(/max-image-preview:\s*large/)
       expect(meta(page, "googlebot")).toMatch(/max-snippet:\s*-1/)
       expect(meta(page, "color-scheme")).toBe("light")
-      expect(meta(page, "theme-color").toUpperCase()).toBe("#F7F6F1")
+      expect(meta(page, "theme-color").toUpperCase()).toBe("#FFFFFF")
       expect(meta(page, "viewport")).toMatch(/width=device-width/)
       expect(meta(page, "viewport")).toMatch(/initial-scale=1/)
       expect(meta(page, "viewport")).toMatch(/viewport-fit=cover/)

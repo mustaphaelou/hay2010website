@@ -337,24 +337,22 @@ describe(`404 — recovery links and fluid document (#67)`, () => {
     expect(maxWidth, "the shared page width token").toBe(
       "var(--container-page)"
     )
-    expect(lengthPx(maxWidth, css), "1440 px page (§2.4)").toBe(1440)
+    expect(lengthPx(maxWidth, css), "1060 px page (ADR-0009 §3)").toBe(1060)
 
     const gutter = declarations(shell, "padding-inline")[0] ?? ""
     expect(lengthPx(gutter, css, "min"), "20 px gutter at 390 px").toBe(20)
-    expect(lengthPx(gutter, css, "max"), "40 px gutter at 1440 px").toBe(40)
+    expect(lengthPx(gutter, css, "max"), "36 px gutter at 1440 px (ADR-0009 §1)").toBe(36)
 
     const rhythm = declarations(shell, "padding-block")[0] ?? ""
-    expect(lengthPx(rhythm, css, "min"), "64 px section rhythm").toBe(64)
-    expect(lengthPx(rhythm, css, "max"), "112 px section rhythm").toBe(112)
+    expect(lengthPx(rhythm, css, "min"), "48 px section rhythm (ADR-0009 §1)").toBe(48)
+    expect(lengthPx(rhythm, css, "max"), "80 px section rhythm (ADR-0009 §1)").toBe(80)
 
     const heading = canonical.main.querySelector("h1")
     if (!heading) throw new Error("the 404 page carries one h1")
     const title = typeRoleOf(heading, css)
-    expect(title.token).toBe("--text-title")
-    expect(title.min, "the approved H2 floor").toBe(30)
-    // ADR-0007 / trame §1: --text-title's ceiling moves 54 → 44 px; its
-    // 30 px floor is unchanged.
-    expect(title.max, "the approved H2 ceiling").toBe(44)
+    expect(title.token).toBe("--text-display")
+    expect(title.min, "ADR-0009 display floor").toBe(48)
+    expect(title.max, "ADR-0009 display ceiling").toBe(64)
 
     const message = canonical.main
       .querySelectorAll("p")
@@ -450,7 +448,7 @@ describe("404 — trame header band (#161)", () => {
     ).toBe("var(--text-label)")
     expect(
       elementDeclarations(css, band.claim).get("font-size"),
-      "the claim uses the shared title token"
-    ).toBe("var(--text-title)")
+      "the page claim uses the shared display token (ADR-0009 §2)"
+    ).toBe("var(--text-display)")
   })
 })

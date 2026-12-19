@@ -5,25 +5,37 @@ import { cn } from "@/lib/utils"
 /**
  * The supplied HAY2010 badge (public/brand — the only logo).
  *
- * The header shows it plain on white (same solid bar on every route); the
- * footer shows it on the decided paper chip so `2010.Sarl` stays legible on
- * ink. The optional white `tone` is the one-colour stencil for navy/
- * photographic surfaces (brand direction §2.1), never the full-colour badge on
- * navy. The SVG is served as a vector, so the image pipeline is bypassed
- * (`unoptimized`): rasterising it would only lose the badge's fine edges.
+ * ADR-0009 keeps the owner-supplied badge as the brand mark while moving the
+ * surrounding chrome to the Tesla-like system: the header shows it at 44 px on
+ * the white bar, the compact footer shows it plain on white, and the optional
+ * light-grey chip keeps `2010.Sarl` legible on a dark surface. The SVG is
+ * served as a vector (`unoptimized`), so rasterising it cannot lose fine edges.
  */
+const HEIGHT = {
+  sm: "h-11",
+  md: "h-[52px]",
+} as const
+
 export function SiteLogo({
   chip = false,
   priority = false,
   tone = "color",
+  size = "md",
 }: {
   chip?: boolean
   priority?: boolean
-  /** `white` is the stencil for navy/photographic surfaces. */
+  /** `white` is the stencil for dark/photographic surfaces. */
   tone?: "color" | "white"
+  /** `sm` = 44 px header/drawer mark, `md` = 52 px footer/identity mark. */
+  size?: keyof typeof HEIGHT
 }) {
   return (
-    <span className={cn("inline-flex w-fit", chip && "bg-paper p-2")}>
+    <span
+      className={cn(
+        "inline-flex w-fit",
+        chip && "rounded-[var(--radius-control)] bg-paper p-2"
+      )}
+    >
       <Image
         src={
           tone === "white"
@@ -35,7 +47,7 @@ export function SiteLogo({
         height={355}
         priority={priority}
         unoptimized
-        className="h-[52px] w-auto"
+        className={cn("w-auto", HEIGHT[size])}
       />
     </span>
   )

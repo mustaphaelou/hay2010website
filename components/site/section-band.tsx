@@ -1,39 +1,28 @@
 import type { ReactNode } from "react"
 
 /**
- * Section band — the trame's band header grammar (trame §4, ADR-0007).
+ * Section band — the shared Tesla-like header group (ADR-0009 §4).
  *
- * One eyebrow in the existing uppercase label token, one claim, one proof
- * line, and at most one call to action. The claim is capped by line count:
- * three lines at 390 px and two from the `md` breakpoint (768 px), which is
- * two at 1440 px. The cap is a real `line-clamp`, not an editorial note.
+ * One sentence-case label, one short centred claim, one proof line, and at
+ * most one call to action. Tesla centres every `section_header_group`; the
+ * earlier left-aligned exception is gone. The claim is capped by line count:
+ * three lines at 390 px and two from `md` (768 px), so it is two at 1440 px.
  *
  * The component renders the header group, not the band surface: callers keep
- * their own `<section>`, tone background and shell padding in the order the
- * page composition decides. Copy always comes from the content source or the
- * code-owned trame labels; this primitive invents no claim.
- *
- * The claim measure is capped at `20ch` but never beyond the band's own width,
- * and its words may break anywhere: the trame §4 line cap and the no-horizontal-
- * overflow gate must hold for an unbreakable claim too (a 64 px display claim
- * at 390 px is wider than the viewport if only the `ch` cap applies; #156
- * "Responsive").
+ * their own `<section>`, tone background and shell padding. Copy always comes
+ * from the content source or the code-owned labels; this primitive invents no
+ * claim.
  */
 const TONES = {
   light: {
-    eyebrow: "text-copper",
+    eyebrow: "text-subtle",
     claim: "text-ink",
     proof: "text-body",
   },
   dark: {
-    eyebrow: "text-orange",
+    eyebrow: "text-surface/70",
     claim: "text-surface",
-    proof: "text-surface/70",
-  },
-  accent: {
-    eyebrow: "text-ink",
-    claim: "text-ink",
-    proof: "text-ink",
+    proof: "text-surface/75",
   },
 } as const
 
@@ -50,7 +39,7 @@ export type SectionBandClaimSize = keyof typeof CLAIM_SIZES
 export interface SectionBandProps {
   /** Id of the claim heading; the band's `<section aria-labelledby>` points at it. */
   readonly id: string
-  /** The small uppercase trame label (existing `--text-label` token). */
+  /** The one sentence-case label (the `--text-label` role). */
   readonly eyebrow: string
   /** The one claim: a short heading, capped at two lines at 1440 px. */
   readonly claim: ReactNode
@@ -64,7 +53,7 @@ export interface SectionBandProps {
   readonly tone?: SectionBandTone
   /** Claim size: the shared display/title/title-sm token. */
   readonly size?: SectionBandClaimSize
-  /** Start-aligned except the hero, per the trame composition rules. */
+  /** Centred by default, like Tesla's section header group. */
   readonly align?: "start" | "center"
   readonly className?: string
 }
@@ -78,7 +67,7 @@ export function SectionBand({
   level = 2,
   tone = "light",
   size = "title",
-  align = "start",
+  align = "center",
   className,
 }: SectionBandProps) {
   const heading = `h${level}` as "h1" | "h2" | "h3"
@@ -89,13 +78,14 @@ export function SectionBand({
     <div
       data-slot="section-band"
       data-tone={tone}
+      data-align={align}
       className={`flex flex-col ${
         align === "center" ? "items-center text-center" : "items-start"
       } ${className ?? ""}`}
     >
       <p
         data-slot="section-band-eyebrow"
-        className={`text-label uppercase tabular-nums ${colors.eyebrow}`}
+        className={`text-label tabular-nums ${colors.eyebrow}`}
       >
         {eyebrow}
       </p>
@@ -103,7 +93,7 @@ export function SectionBand({
       <Heading
         id={id}
         data-slot="section-band-claim"
-        className={`mbs-4 line-clamp-3 w-full max-w-[min(20ch,100%)] text-balance wrap-anywhere md:line-clamp-2 ${CLAIM_SIZES[size]} ${colors.claim}`}
+        className={`mbs-4 line-clamp-3 w-full max-w-[min(22ch,100%)] text-balance wrap-anywhere md:line-clamp-2 ${CLAIM_SIZES[size]} ${colors.claim}`}
       >
         {claim}
       </Heading>
@@ -111,7 +101,7 @@ export function SectionBand({
       {proof ? (
         <p
           data-slot="section-band-proof"
-          className={`mbs-4 max-w-[52ch] text-lead text-pretty ${colors.proof}`}
+          className={`mbs-4 max-w-[58ch] text-lead text-pretty ${colors.proof}`}
         >
           {proof}
         </p>

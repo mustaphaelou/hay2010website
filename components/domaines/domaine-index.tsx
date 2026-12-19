@@ -31,7 +31,7 @@ export function DomaineIndex({
   const showsDomainList = page.blocks.some((block) => block.kind === "domaines")
 
   return (
-    <Band tone="paper" labelledBy="domaines-activite-titre">
+    <Band tone="surface" labelledBy="domaines-activite-titre">
       <SectionBand
         id="domaines-activite-titre"
         eyebrow="Domaines d’activité"
@@ -42,7 +42,7 @@ export function DomaineIndex({
       />
 
       {rest.length > 0 ? (
-        <div className="mbs-8 flex max-w-[62ch] flex-col gap-5">
+        <div className="mx-auto mbs-8 flex max-w-[62ch] flex-col items-center gap-5 text-center">
           {rest.map((paragraph) => (
             <p key={paragraph} className="text-copy text-body">
               {paragraph}

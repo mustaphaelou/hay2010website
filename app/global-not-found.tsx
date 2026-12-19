@@ -4,7 +4,7 @@ import { NotFoundContent } from "@/components/site/not-found-content"
 import { SiteFooter } from "@/components/site/site-footer"
 import { SiteHeader } from "@/components/site/site-header"
 import { SkipLink } from "@/components/site/skip-link"
-import { poppins } from "@/lib/site/fonts"
+import { inter } from "@/lib/site/fonts"
 import { NOT_FOUND_TITLE } from "@/lib/site/site"
 import { cn } from "@/lib/utils"
 
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
 
 export default function GlobalNotFound() {
   return (
-    <html lang="fr" className={cn(poppins.variable, "font-sans")}>
+    <html lang="fr" className={cn(inter.variable, "font-sans")}>
       <body className="flex min-h-svh flex-col bg-background text-foreground antialiased">
         <SkipLink />
 

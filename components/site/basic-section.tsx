@@ -20,7 +20,6 @@ const SECTION_BAND_TONE: Record<BandTone, SectionBandTone> = {
   surface: "light",
   paper: "light",
   ink: "dark",
-  accent: "accent",
 }
 
 export interface BasicSectionProps {
@@ -75,7 +74,7 @@ export function BasicSection({
         {description ? (
           <p
             data-slot="basic-section-description"
-            className="mbs-6 max-w-[62ch] text-lead text-body"
+            className="mx-auto mbs-6 max-w-[62ch] text-center text-lead text-body"
           >
             {description}
           </p>

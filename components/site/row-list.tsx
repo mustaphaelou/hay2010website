@@ -68,7 +68,7 @@ export function RowList({
                 <span
                   aria-hidden="true"
                   data-slot={linked ? "domain-row-numeral" : "row-index"}
-                  className="text-meta text-copper tabular-nums"
+                  className="shrink-0 whitespace-nowrap text-meta text-subtle tabular-nums"
                 >
                   {String(index + 1).padStart(2, "0")}
                 </span>
@@ -86,7 +86,7 @@ export function RowList({
                     )}
                   </Heading>
                   {item.meta ? (
-                    <p className="mbs-2 text-copy font-medium text-copper">
+                    <p className="mbs-2 text-copy font-medium text-electric-deep">
                       {item.meta}
                     </p>
                   ) : null}

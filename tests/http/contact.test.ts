@@ -416,13 +416,13 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     ).toBeUndefined()
     expect(action.getAttribute("rel")).toBeUndefined()
 
-    // The pill is the site's one Button primitive, rendered as an anchor. Its
-    // 44 px height, named 150 ms ease-out transition and press scale come from
+    // The site's one Button primitive, rendered as an anchor. Its 44 px
+    // height, named 150 ms ease-out transition and press scale come from
     // components/ui/button.tsx; the rendered target is measured by the browser
     // audit, so this suite keeps only the primitive's semantic hook.
     expect(action.getAttribute("data-slot")).toBe("button")
-    // ADR-0007 / trame §3 (Buttons): the contact band is the primary variant
-    // in its inverse tone — paper pill, ink label.
+    // ADR-0009 §4: the contact band is the primary variant in its inverse
+    // tone — electric blue with a white label.
     expect(action.getAttribute("data-variant")).toBe("primary")
     expect(action.getAttribute("data-tone")).toBe("inverse")
   })
@@ -435,11 +435,11 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     const button = buttons[0]
     expect(button.getAttribute("type"), "never a submit button").toBe("button")
     expect(button.getAttribute("data-slot")).toBe("button")
-    // ADR-0007 / trame §3 (Buttons): the ink band's outline pill is the
-    // secondary variant in its inverse tone.
+    // ADR-0009 §4: the ink band's high-contrast white button is the secondary
+    // variant in its inverse tone.
     expect(
       button.getAttribute("data-variant"),
-      "the ink band needs the outline pill's inverse tone"
+      "the ink band needs the secondary inverse treatment"
     ).toBe("secondary")
     expect(
       button.getAttribute("data-tone"),
@@ -676,13 +676,16 @@ describe(`contact page: trame header band (${scenario.name})`, () => {
     expect(eyebrow.get("font-size"), "the eyebrow keeps the label token").toBe(
       "var(--text-label)"
     )
-    expect(eyebrow.get("text-transform")).toBe("uppercase")
+    expect(
+      eyebrow.get("text-transform"),
+      "ADR-0009 §2: the label is sentence case"
+    ).toBeUndefined()
 
     const claim = elementDeclarations(css, band.claim)
     expect(
       claim.get("font-size"),
-      "the claim uses the shared title token"
-    ).toBe("var(--text-title)")
+      "the page h1 uses the shared display token (ADR-0009 §2)"
+    ).toBe("var(--text-display)")
     expect(
       claim.get("-webkit-line-clamp"),
       "the claim holds the trame §4 two-line cap at 1440 px"

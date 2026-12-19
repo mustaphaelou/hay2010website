@@ -484,7 +484,7 @@ describe(`accueil — hero (${scenario.name})`, () => {
     }
   })
 
-  it("renders a plain text-label eyebrow and a text-lead proof line, with no glass pill", async () => {
+  it("renders a sentence-case text-label eyebrow and a text-lead proof line, with no pill", async () => {
     const page = await fetchPage(HOMEPAGE)
     const { main } = assertCanonicalDocument(page)
     const css = (await fetchStylesheets(page))
@@ -492,15 +492,15 @@ describe(`accueil — hero (${scenario.name})`, () => {
       .join("\n")
     const hero = heroOf(main)
 
-    // #156 hero anatomy: a plain centred eyebrow on the existing uppercase
-    // label token — no glass pill, no blur, no border, no orange dot.
+    // ADR-0009 §2 hero anatomy: a plain centred eyebrow on the sentence-case
+    // label token — no glass pill, no blur, no border, no legacy orange dot.
     const eyebrow = hero.querySelector('[data-slot="hero-eyebrow"]')
     expect(eyebrow, "the hero carries its approved eyebrow").not.toBeNull()
     if (!eyebrow) throw new Error("missing hero eyebrow")
     expect(textOf(eyebrow)).toBe("HAY2010 · Rabat — Maroc")
     const eyebrowTokens = classTokens(eyebrow)
     expect(eyebrowTokens).toContain("text-label")
-    expect(eyebrowTokens).toContain("uppercase")
+    expect(eyebrowTokens).not.toContain("uppercase")
     expect(
       eyebrowTokens.filter(
         (token) =>
@@ -523,12 +523,12 @@ describe(`accueil — hero (${scenario.name})`, () => {
     ).toHaveLength(0)
     expect(
       elementDeclarations(css, eyebrow).get("font-size"),
-      "the eyebrow uses the existing uppercase label token"
+      "the eyebrow uses the sentence-case label token"
     ).toBe("var(--text-label)")
     expect(
       elementDeclarations(css, eyebrow).get("text-transform"),
-      "the eyebrow is uppercase"
-    ).toBe("uppercase")
+      "ADR-0009 §2: the eyebrow is sentence case, not uppercase"
+    ).toBeUndefined()
 
     // The proof line uses the trame lead role while keeping its approved copy
     // and contrast-safe colour.
@@ -543,7 +543,7 @@ describe(`accueil — hero (${scenario.name})`, () => {
     expect(
       classTokens(proof),
       "the proof line keeps its contrast-safe colour"
-    ).toContain("text-surface/75")
+    ).toContain("text-surface/80")
   })
 
   it("keeps the hero actions non-inert from the first frame", async () => {
@@ -568,43 +568,44 @@ describe(`accueil — hero (${scenario.name})`, () => {
 })
 
 describe(`accueil — trame type scale and section band (${scenario.name})`, () => {
-  it("serves the five trame tokens and leaves body and label untouched", async () => {
+  it("serves the ADR-0009 Tesla-like type scale", async () => {
     const css = await homepageCss()
     const variables = cssVariables(css)
 
-    // Trame §1: the four text tokens that change with the trame.
+    // ADR-0009 §2 / the Tesla-like trame §2: one display/title/title-sm
+    // weight (500), tighter sizes, sentence-case label at 14 px.
     const changed = [
       {
         name: "--text-display",
-        min: 40,
+        min: 48,
         max: 64,
-        lineHeight: 1.02,
-        weight: 400,
+        lineHeight: 1.05,
+        weight: 500,
         tracking: -0.01,
       },
       {
         name: "--text-title",
-        min: 30,
-        max: 44,
-        lineHeight: 1.06,
-        weight: 400,
-        tracking: -0.015,
+        min: 28,
+        max: 48,
+        lineHeight: 1.12,
+        weight: 500,
+        tracking: -0.01,
       },
       {
         name: "--text-title-sm",
-        min: 28,
+        min: 24,
         max: 36,
-        lineHeight: 1.08,
-        weight: 400,
-        tracking: -0.015,
+        lineHeight: 1.15,
+        weight: 500,
+        tracking: -0.01,
       },
       {
         name: "--text-lead",
-        min: 20,
-        max: 24,
+        min: 18,
+        max: 20,
         lineHeight: 1.4,
         weight: 400,
-        tracking: -0.01,
+        tracking: 0,
       },
     ] as const
 
@@ -630,50 +631,51 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
       ).toBeCloseTo(token.tracking, 4)
     }
 
-    // Unchanged by the trame: body 15–17 px at 1.6, the heading, the label
-    // and the meta rows.
+    // Body moves 15–16 px / 1.5; heading 18–20 / 1.3 at 500 with zero tracking.
     const copy = clampEndsPx(variables.get("--text-copy") ?? "")
-    expect(copy).toEqual({ min: 15, max: 17 })
-    expect(Number(variables.get("--text-copy--line-height"))).toBe(1.6)
+    expect(copy).toEqual({ min: 15, max: 16 })
+    expect(Number(variables.get("--text-copy--line-height"))).toBe(1.5)
 
     const heading = clampEndsPx(variables.get("--text-heading") ?? "")
     expect(heading).toEqual({ min: 18, max: 20 })
-    expect(Number(variables.get("--text-heading--line-height"))).toBe(1.2)
+    expect(Number(variables.get("--text-heading--line-height"))).toBe(1.3)
     expect(Number(variables.get("--text-heading--font-weight"))).toBe(500)
     expect(
       Number(variables.get("--text-heading--letter-spacing")?.replace("em", ""))
-    ).toBeCloseTo(-0.01, 4)
+    ).toBeCloseTo(0, 4)
 
-    expect(cssLengthPx(variables.get("--text-label") ?? "")).toBe(10.5)
-    expect(Number(variables.get("--text-label--line-height"))).toBe(1.2)
-    expect(Number(variables.get("--text-label--font-weight"))).toBe(600)
+    // The old tracked 10.5 px uppercase eyebrow is replaced by 14 px / 500
+    // sentence case; meta is 12 px / 400.
+    expect(cssLengthPx(variables.get("--text-label") ?? "")).toBe(14)
+    expect(Number(variables.get("--text-label--line-height"))).toBe(1.3)
+    expect(Number(variables.get("--text-label--font-weight"))).toBe(500)
     expect(
       Number(variables.get("--text-label--letter-spacing")?.replace("em", ""))
-    ).toBeCloseTo(0.2, 4)
-    expect(cssLengthPx(variables.get("--text-meta") ?? "")).toBe(10.5)
-    expect(Number(variables.get("--text-meta--line-height"))).toBe(1.4)
-    expect(Number(variables.get("--text-meta--font-weight"))).toBe(500)
+    ).toBeCloseTo(0, 4)
+    expect(cssLengthPx(variables.get("--text-meta") ?? "")).toBe(12)
+    expect(Number(variables.get("--text-meta--line-height"))).toBe(1.5)
+    expect(Number(variables.get("--text-meta--font-weight"))).toBe(400)
   })
 
-  it("declares the hero measure at 90svh below 768 px and 85svh from 768 px", async () => {
+  it("declares the hero measure at 90svh below 768 px and max(38rem, 80svh) from 768 px", async () => {
     const css = await homepageCss()
     const compact = css.replace(/\s+/gu, "")
 
-    // #156 "Hero height" supersedes #142's 100svh. The 35rem floor survives;
-    // the viewport term is 90svh below 768 px and 85svh from 768 px.
+    // ADR-0009 §4: Tesla's homepage hero is 90 vh on mobile and 80 vh on
+    // desktop, with a 35 rem floor below 48 rem and 38 rem above.
     expect(compact).toContain("--spacing-hero:max(35rem,90svh)")
     const wide = mediaBlockBodies(css, /min-width:\s*48rem/u)
       .join("\n")
       .replace(/\s+/gu, "")
-    expect(wide).toContain("--spacing-hero:max(35rem,85svh)")
+    expect(wide).toContain("--spacing-hero:max(38rem,80svh)")
 
     const values = [...css.matchAll(/--spacing-hero\s*:\s*([^;}]+)/gu)].map(
       (match) => match[1].replace(/\s+/gu, "")
     )
     expect(values).toContain("max(35rem,90svh)")
-    expect(values).toContain("max(35rem,85svh)")
+    expect(values).toContain("max(38rem,80svh)")
     for (const value of values) {
-      expect(value, "#142's 100svh hero is retired by #156").not.toContain(
+      expect(value, "the retired 100svh hero stays retired").not.toContain(
         "100svh"
       )
     }
@@ -724,7 +726,7 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
 
     expect(
       over,
-      "no served font-size may exceed the 4rem display ceiling (ADR-0007)"
+      "no served font-size may exceed the 4rem display ceiling (ADR-0009)"
     ).toEqual([])
   })
 
@@ -747,11 +749,11 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
       eyebrows.push(textOf(eyebrow as HTMLElement))
       expect(
         elementDeclarations(css, eyebrow as HTMLElement).get("font-size"),
-        "the eyebrow uses the existing uppercase label token"
+        "the eyebrow uses the sentence-case label token"
       ).toBe("var(--text-label)")
       expect(
         elementDeclarations(css, eyebrow as HTMLElement).get("text-transform")
-      ).toBe("uppercase")
+      ).toBeUndefined()
 
       const claims = band.querySelectorAll('[data-slot="section-band-claim"]')
       expect(claims, "one claim per band").toHaveLength(1)
@@ -775,10 +777,12 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
       }
 
       const tokens = classTokens(band)
-      expect(tokens, "section headers are start-aligned (#156)").toContain(
-        "items-start"
-      )
-      expect(tokens).not.toContain("items-center")
+      expect(
+        tokens,
+        "ADR-0009 §4: every band header is centred like Tesla's section header group"
+      ).toContain("items-center")
+      expect(tokens).not.toContain("items-start")
+      expect(tokens).toContain("text-center")
 
       const section = sectionsOf(main).find((candidate) =>
         [
@@ -798,11 +802,12 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
 
     expect(eyebrows).toEqual(BAND_EYEBROWS)
 
-    // #156: the hero is the only centred band.
+    // The hero copy is centred too (ADR-0009 §4: hero and bands share the
+    // centred composition).
     const heroCopy = heroOf(main).querySelector('[data-slot="hero-copy"]')
     expect(
       classTokens(heroCopy as HTMLElement),
-      "the hero is the centred band"
+      "the hero is centred"
     ).toContain("text-center")
   })
 
@@ -897,48 +902,65 @@ describe(`accueil — domain blocks (${scenario.name})`, () => {
     ).toEqual([])
   })
 
-  it("renders the domaines on paper as numbered rows with hairlines and one link each", async () => {
+  it("renders the domaines as the shared Tesla-like visual tile catalogue", async () => {
     const { main } = await fetchHomepage()
     const section = sectionByEyebrow(main, "Domaines d’activité")
-    const rows = section.querySelectorAll('[data-slot="domain-row"]')
+    const tiles = section.querySelectorAll('[data-slot="domain-tile"]')
 
-    // #156 "Surface": the rows sit on paper, unlike the old ink band.
-    expect(section.getAttribute("data-tone")).toBe("paper")
+    // ADR-0009 §4: the old numbered paper rows become product-style tiles on
+    // the white surface; the shared catalogue is `DomainTiles`.
+    expect(section.getAttribute("data-tone")).toBe("surface")
     expect(textOf(section)).not.toContain("Nos engagements")
 
     expect(
-      rows,
-      `one row per published domain of ${scenario.name}`
+      tiles,
+      `one tile per published domain of ${scenario.name}`
     ).toHaveLength(scenario.publishedDomains.length)
 
-    const list = section.querySelector('[data-slot="row-list"]')
-    expect(list, "the rows are one shared row list").not.toBeNull()
-    expect(classTokens(list as HTMLElement)).toContain("border-bs")
+    const list = section.querySelector('[data-slot="domain-tile-grid"]')
+    expect(list, "the tiles are one shared DomainTiles list").not.toBeNull()
+    expect(list?.tagName).toBe("UL")
 
-    rows.forEach((row, index) => {
-      expect(classTokens(row)).toContain("border-be")
-
-      // The whole row is one link: the title carries it and an overlay extends
-      // the target, so the accessible name is the domain name alone.
+    tiles.forEach((tile, index) => {
+      // The whole tile is one link: the title anchor's overlay covers the
+      // card, so the accessible name is the domain title alone.
       expect(
-        row.querySelectorAll("a[href]"),
-        "a domain row must expose exactly one link"
+        tile.querySelectorAll("a[href]"),
+        "a domain tile must expose exactly one link"
       ).toHaveLength(1)
-      const link = row.querySelector("a[href]") as HTMLElement
+      const link = tile.querySelector("a[href]") as HTMLElement
       expect(textOf(link), "the link is named by the domain title").toBe(
         DOMAIN_TITLES[scenario.publishedDomains[index]]
       )
+      expect(link.getAttribute("href")).toBe(
+        `/domaines-activite/${scenario.publishedDomains[index]}`
+      )
       expect(classTokens(link).join(" ")).toContain("after:absolute")
       expect(classTokens(link)).toContain("after:inset-0")
-      expect(textOf(row).startsWith(String(index + 1).padStart(2, "0"))).toBe(
-        true
-      )
 
-      const arrow = row.querySelector('[data-icon="inline-end"]')
+      // The heading level is h3 under the band h2.
+      const heading = tile.querySelector("h3")
+      expect(heading, "the tile title is an h3 under its band h2").not.toBeNull()
+
+      // Original illustration, never a fake photograph or stock image.
+      const visual = tile.querySelector('[data-slot="domain-tile-visual"]')
+      expect(visual, "the visual field exists").not.toBeNull()
       expect(
-        arrow,
-        "the row must carry its trailing vector arrow"
-      ).not.toBeNull()
+        visual?.querySelectorAll("svg[aria-hidden='true']"),
+        "the original vector scene is decorative"
+      ).toHaveLength(1)
+      expect(
+        visual?.querySelectorAll("img"),
+        "no photograph is invented for a domain tile"
+      ).toHaveLength(0)
+
+      expect(
+        textOf(tile).startsWith(String(index + 1).padStart(2, "0")),
+        "the catalogue numbering stays visible"
+      ).toBe(true)
+      expect(tile.querySelector('[data-slot="domain-tile-summary"]')).not.toBeNull()
+      const arrow = tile.querySelector('[data-icon="inline-end"]')
+      expect(arrow, "the tile carries its trailing vector arrow").not.toBeNull()
       expect(
         arrow?.getAttribute("aria-hidden"),
         "the arrow is decorative, not part of the link name"
@@ -956,8 +978,13 @@ describe(`accueil — the one ink proof band (${scenario.name})`, () => {
     const inkBands = sectionsOf(main).filter(
       (candidate) => candidate.getAttribute("data-tone") === "ink"
     )
-    expect(inkBands, "exactly one ink band on the homepage").toHaveLength(1)
-    expect(inkBands[0]).toBe(section)
+    // ADR-0009 §4: there is still one ink *proof* band, and the closing
+    // contact band is the other near-black emphasis band (the old orange band
+    // is retired). No other band is ink.
+    expect(inkBands, "proof band + closing contact CTA are the two ink bands").toHaveLength(2)
+    expect(inkBands).toContain(section)
+    const closingInk = inkBands.find((candidate) => candidate !== section)
+    expect(closingInk?.getAttribute("aria-labelledby")).toBe("accueil-contact")
 
     const text = textOf(section)
     expect(text).toContain(APPROVED_EXPERIENCE_LINE)
@@ -1081,11 +1108,12 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
         "grid-cols-1",
         "sm:grid-cols-2",
         "lg:grid-cols-3",
-        "gap-px",
-        "bg-line",
+        "gap-6",
       ]) {
-        expect(gridTokens, `the tile grid carries ${token}`).toContain(token)
+        expect(gridTokens, `the ADR-0009 tile grid carries ${token}`).toContain(token)
       }
+      expect(gridTokens, "the old hairline grid is retired").not.toContain("gap-px")
+      expect(gridTokens, "the old hairline grid is retired").not.toContain("bg-line")
 
       const tiles = section.querySelectorAll('[data-slot="tile"]')
       expect(tiles).toHaveLength(TILE_TITLES.length)
@@ -1105,8 +1133,10 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
           /^\/realisations\/[a-z0-9-]+$/u
         )
 
-        // No border, no shadow, no lift; the hairline grid is the separation.
+        // ADR-0009 §4: flat light-grey 4 px cards, no border, shadow or lift.
         const tokens = classTokens(tile)
+        expect(tokens).toContain("bg-paper")
+        expect(tokens).toContain("rounded-[var(--radius-control)]")
         expect(tokens.some((token) => /^border(?:-|$)/u.test(token))).toBe(
           false
         )
@@ -1129,7 +1159,7 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
           ).toHaveLength(0)
           expect(
             field?.querySelector('[data-slot="tile-fallback"]'),
-            "the no-photo state is the navy typographic field"
+            "the no-photo state is the dark typographic field with original art"
           ).not.toBeNull()
         }
 
@@ -1338,18 +1368,19 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
 
     // #156/#157 fixes the completed tile grid to state B only; #162 adds the
     // conditional Chantiers en cours band (one tile per ongoing record, capped
-    // at two) in either state. Those are the only article surfaces on the page.
+    // at two) in either state. ADR-0009 adds one <article> per published
+    // Domaine in the catalogue. No other article/teaser surface exists.
     expect(main.querySelectorAll("article")).toHaveLength(
-      TILE_TITLES.length + HOME_ONGOING.length
+      scenario.publishedDomains.length + TILE_TITLES.length + HOME_ONGOING.length
     )
   })
 
-  it("closes on the orange contact CTA linking the published contact page", async () => {
+  it("closes on the near-black contact CTA linking the published contact page", async () => {
     const { main } = await fetchHomepage()
     const sections = sectionsOf(main)
     const cta = sections[sections.length - 1]
 
-    expect(cta.getAttribute("data-tone")).toBe("accent")
+    expect(cta.getAttribute("data-tone")).toBe("ink")
     const heading = cta.querySelector('[data-slot="section-band-claim"]')
     if (!heading) throw new Error("the contact CTA must carry its claim")
     expect(textOf(heading)).toMatch(/\?$/)
@@ -1370,12 +1401,12 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     ).not.toBeNull()
     expect(
       button?.getAttribute("data-variant"),
-      "the orange contact band needs the primary pill"
+      "the near-black contact band needs the electric primary action"
     ).toBe("primary")
     expect(
       button?.getAttribute("data-tone"),
-      "the orange contact band needs the on-accent tone"
-    ).toBe("on-accent")
+      "on the ink band the primary uses the inverse tone"
+    ).toBe("inverse")
   })
 })
 
@@ -1544,18 +1575,19 @@ describe(`accueil — client logos (${scenario.name})`, () => {
   it("ships the monochrome mark sizing and the fine-pointer hover styling", async () => {
     const css = await homepageCss()
 
-    // The shared mark box: uniform height, bounded width, contained artwork,
-    // forced to ink (brightness-0, no invert) at 70 % on the paper band.
-    expect(css, "the mark height must be shipped").toMatch(/\.h-8\s*\{/)
+    // ADR-0009 compact logo strip: uniform 28 → 32 px height, 128 px max
+    // width, contained artwork, forced to ink (brightness-0, no invert) at
+    // 60 % on the white band.
+    expect(css, "the mark height must be shipped").toMatch(/\.h-7\s*\{/)
     expect(css, "the desktop mark height must be shipped").toMatch(
-      /\.md\\:h-10\s*\{/
+      /\.md\\:h-8\s*\{/
     )
-    expect(css, "the mark width must be bounded").toMatch(/max-width:\s*140px/)
+    expect(css, "the mark width must be bounded").toMatch(/max-width:\s*128px/)
     expect(css, "the artwork must stay contained").toMatch(
       /\.object-contain\s*\{/
     )
     expect(css, "the marks are forced to ink").toMatch(/\.brightness-0\s*\{/)
-    expect(css, "the default opacity is 70 %").toMatch(/\.opacity-70\s*\{/)
+    expect(css, "the default opacity is 60 %").toMatch(/\.opacity-60\s*\{/)
 
     // #156: the paper band no longer inverts marks to white on navy. The
     // rendered mark's class list is asserted in tests/cms/cms.test.ts; a CSS

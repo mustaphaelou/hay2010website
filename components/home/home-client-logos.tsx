@@ -31,7 +31,7 @@ export function ClientLogoMark({ name, logoUrl }: ClientLogo) {
       loading="lazy"
       decoding="async"
       data-slot="client-logo-image"
-      className="h-8 w-auto max-w-[140px] object-contain opacity-70 brightness-0 transition-opacity duration-200 ease-out hover:opacity-100 md:h-10"
+      className="h-7 w-auto max-w-[128px] object-contain opacity-60 brightness-0 transition-opacity duration-200 ease-out hover:opacity-100 md:h-8"
     />
   )
 }
@@ -50,7 +50,7 @@ export function HomeClientLogos({
     <section
       aria-label="Logos client"
       data-slot="client-logos-band"
-      className="bg-paper text-ink"
+      className="border-bs border-be border-line bg-surface text-ink"
     >
       <div className={`${SHELL} py-12 md:py-14`}>
         <ul

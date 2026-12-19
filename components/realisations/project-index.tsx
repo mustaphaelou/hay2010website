@@ -1,5 +1,3 @@
-import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
 import { HomeContactCta } from "@/components/home/home-sections"
@@ -47,16 +45,6 @@ const LABELS = {
   all: "Tous",
 } as const
 
-function Arrow() {
-  return (
-    <HugeiconsIcon
-      icon={ArrowRight02Icon}
-      strokeWidth={1.4}
-      data-icon="inline-end"
-    />
-  )
-}
-
 /** One header-band action: the shared pill, a real anchor outside the router. */
 function HeaderAction({ link }: { readonly link: ContentLink }) {
   const leavesSite = link.href.startsWith("mailto:") || link.href.startsWith("http")
@@ -68,7 +56,6 @@ function HeaderAction({ link }: { readonly link: ContentLink }) {
       className="w-fit"
     >
       {link.label}
-      <Arrow />
     </Button>
   )
 }

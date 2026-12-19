@@ -39,13 +39,14 @@ export async function NotFoundContent() {
       <SectionBand
         id="not-found-title"
         level={1}
+        size="display"
         eyebrow="Erreur 404"
         claim={NOT_FOUND_TITLE}
         proof={NOT_FOUND_MESSAGE}
       />
 
       <nav aria-label="Retour aux rubriques" className="mbs-12">
-        <p className="text-label text-copper uppercase">Rubriques</p>
+        <p className="text-label text-electric-deep">Rubriques</p>
         <RowList
           className="mbs-5"
           items={navigation.map((item) => ({

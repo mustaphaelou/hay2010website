@@ -27,7 +27,7 @@ import { scenario } from "./scenarios"
  * - metadata is unique, French and carries no unverified claim.
  *
  * Ticket #63 additionally pins the page on the shared interaction and layout
- * system: the closing CTA is the accent-surface Button rendered as a link, the
+ * system: the closing CTA is the ink-surface Button rendered as a link, the
  * certifications extension link stays absent while its P2 rubrique is gated,
  * every band uses the fluid page shell, the type roles come from the rem-bounded
  * scale with body copy at 15 px or more, and the chapter indices are tabular.
@@ -514,7 +514,7 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
 describe.skipIf(A_PROPOS_GATED)(
   `À propos — shared CTAs, fluid shell and type (${scenario.name})`,
   () => {
-    it("closes on the shared accent-surface Button rendered as a link", async () => {
+    it("closes on the shared ink-band Button rendered as a link", async () => {
       const { canonical } = await fetchOpenAPropos()
       const sections = sectionsOf(canonical.main)
       const cta = sections[sections.length - 1]
@@ -531,27 +531,21 @@ describe.skipIf(A_PROPOS_GATED)(
         "a navigational CTA must render as an anchor, not a native button"
       ).toBe("A")
       expect(button?.getAttribute("href")).toBe("/contact")
-      // ADR-0007 / trame §3 (Buttons): colour context is the separate tone.
+      // ADR-0009 §4: the near-black band's primary uses the inverse tone
+      // (electric blue); filled CTAs are text-only now.
       expect(
         button?.getAttribute("data-variant"),
-        "the orange band needs the primary pill variant"
+        "the near-black band needs the primary variant"
       ).toBe("primary")
       expect(
         button?.getAttribute("data-tone"),
-        "the orange band needs the on-accent tone"
-      ).toBe("on-accent")
+        "the near-black band needs the inverse tone"
+      ).toBe("inverse")
       expect(textOf(button as HTMLElement).length).toBeGreaterThan(0)
-
-      // The trailing arrow is the brand's vector icon, not a text glyph.
-      const arrow = button?.querySelector('svg[data-icon="inline-end"]')
       expect(
-        arrow,
-        "the CTA must carry its trailing vector arrow"
-      ).not.toBeNull()
-      expect(
-        arrow?.getAttribute("stroke-width"),
-        "the brand arrow is drawn at a 1.4 stroke"
-      ).toBe("1.4")
+        button?.querySelector('svg[data-icon="inline-end"]'),
+        "ADR-0009 §4: a filled/outline CTA is text-only"
+      ).toBeNull()
 
       // A 44 px pointer target, read back from the served stylesheet.
       const css = await aProposCss()
@@ -565,18 +559,18 @@ describe.skipIf(A_PROPOS_GATED)(
       ).toBe(44)
     })
 
-    it("compiles the CTA as a white-with-ink hover and a safe press response", async () => {
+    it("compiles the CTA as an electric-blue hover and a safe press response", async () => {
       const { canonical } = await fetchOpenAPropos()
-      // ADR-0007 / trame §3 (Buttons): primary in its on-accent tone.
+      // ADR-0009 §4: primary in its inverse tone on the ink closing band.
       const button = canonical.main.querySelector(
-        'a[data-variant="primary"][data-tone="on-accent"]'
+        'a[data-variant="primary"][data-tone="inverse"]'
       )
       if (!button) throw new Error("the contact CTA must render")
       const css = await aProposCss()
       const rules = appliedRules(css, button)
 
-      // Hover is reachable on a fine pointer only, and it flips the ink pill to
-      // a white field with an ink label (brand §2.2: never white on orange).
+      // Hover is reachable on a fine pointer only, and it deepens the electric
+      // blue while the white label stays white (ADR-0009 §4).
       const fineHover = /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
       const hoverRules = rules.filter(
         (rule) =>
@@ -587,25 +581,21 @@ describe.skipIf(A_PROPOS_GATED)(
       const hoverBackground = hoverRules
         .map((rule) => rule.declarations.get("background-color"))
         .find((value): value is string => Boolean(value))
-      const hoverColor = hoverRules
-        .map((rule) => rule.declarations.get("color"))
-        .find((value): value is string => Boolean(value))
       expect(
         hoverBackground,
         "the CTA must answer a fine-pointer hover"
       ).toBeTruthy()
       expect(
-        hoverColor,
-        "the CTA label must change with the hover field"
-      ).toBeTruthy()
-      expect(
         resolveValue(css, hoverBackground as string),
-        "the hovered pill is the brand white field"
-      ).toBe("#fff")
+        "the hovered primary deepens to the electric-hover token"
+      ).toBe("#3457b1")
       expect(
-        resolveValue(css, hoverColor as string),
-        "the hovered label is the brand ink"
-      ).toBe("#111217")
+        resolveValue(
+          css,
+          baseDeclarations(css, button).get("color") ?? ""
+        ),
+        "the primary label stays white on its electric field"
+      ).toMatch(/^#fff(?:fff)?$/)
 
       // Press feedback is a small scale, declared only for visitors who accept
       // motion so a reduced-motion press is not a jump.
@@ -687,8 +677,8 @@ describe.skipIf(A_PROPOS_GATED)(
       const pageWidth = resolveValue(css, "var(--container-page)")
       const gutter = resolveValue(css, "var(--spacing-gutter)")
       const rhythm = resolveValue(css, "var(--spacing-section)")
-      expect(pageWidth, "the page container is the shared 1440 px token").toBe(
-        "90rem"
+      expect(pageWidth, "the page container is the shared 1060 px token").toBe(
+        "66.25rem"
       )
 
       const sections = sectionsOf(canonical.main)
@@ -862,9 +852,11 @@ describe.skipIf(A_PROPOS_GATED)(
         "at most one call to action"
       ).toBeLessThanOrEqual(1)
 
-      // #156 "Section header alignment": start-aligned, never the centred hero.
-      expect(classTokens(band)).toContain("items-start")
-      expect(classTokens(band)).not.toContain("items-center")
+      // ADR-0009 §4: every section header is centred like Tesla's section
+      // header group; the old start-aligned exception is retired.
+      expect(classTokens(band)).toContain("items-center")
+      expect(classTokens(band)).toContain("text-center")
+      expect(classTokens(band)).not.toContain("items-start")
 
       // #156 / redesign plan §3.1: no decorative 40 px rule tick. The old
       // identity block opened on a 1 px high, 40 px wide aria-hidden rule.
@@ -1000,7 +992,7 @@ describe.skipIf(A_PROPOS_GATED)(
           baseDeclarations(css, chapter).get("background-color") ?? ""
         )
       )
-      expect(backgrounds).toEqual(["#111217", "#f7f6f1", "#111217"])
+      expect(backgrounds).toEqual(["#171a20", "#f4f4f4", "#171a20"])
     })
 
     it("renders the cleared proof as the shared specs list", async () => {
