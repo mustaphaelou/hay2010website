@@ -83,16 +83,16 @@ describe("waiver register — the committed document", () => {
     expect(result.errors, JSON.stringify(result.errors, null, 2)).toEqual([])
     expect(result.ok).toBe(true)
     expect(result.warnings).toEqual([])
-    // #123 opened the register with seven build-only entries. The shape is the
-    // contract here: the audit gate consumes these fields, so a silent change
-    // to the active block must fail this guard.
-    expect(result.waivers).toHaveLength(7)
+    // #123 opened the register with seven build-only entries. The three
+    // cross-spawn waivers were retired after #127 resolved 7.1.2 (fixed for
+    // GHSA-ghv9-86vm-4v8m and its follow-up advisories), leaving the two
+    // remaining roots as four entries. The shape is the contract here: the
+    // audit gate consumes these fields, so a silent change to the active block
+    // must fail this guard.
+    expect(result.waivers).toHaveLength(4)
     expect(
       result.waivers.map((waiver) => waiver.package).sort()
     ).toEqual([
-      "cross-spawn",
-      "cross-spawn",
-      "cross-spawn",
       "dompurify",
       "dompurify",
       "happy-dom",

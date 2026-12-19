@@ -606,6 +606,48 @@ describe("dependency and secret gate (#123)", () => {
       /HAY2010_TEST_TOKEN_[A-Za-z0-9]{16,}/
     )
   })
+
+  it("never resolves a cross-spawn version affected by the Windows injection advisories", () => {
+    const lock = JSON.parse(
+      readFileSync(path.join(ROOT, "package-lock.json"), "utf8")
+    ) as {
+      packages?: Record<string, { version?: string }>
+    }
+    const resolved = Object.entries(lock.packages ?? {})
+      .filter(([key]) => /(?:^|\/)node_modules\/cross-spawn$/.test(key))
+      .map(([key, entry]) => ({ key, version: entry.version ?? "0.0.0" }))
+
+    expect(
+      resolved.length,
+      "cross-spawn is still a transitive dependency"
+    ).toBeGreaterThan(0)
+
+    function atLeast(left: string, right: string): boolean {
+      const a = left.split(".").map(Number)
+      const b = right.split(".").map(Number)
+      for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+        const difference = (a[index] ?? 0) - (b[index] ?? 0)
+        if (difference !== 0) return difference > 0
+      }
+      return true
+    }
+
+    const vulnerable = resolved.filter(({ version }) => {
+      const major = Number(version.split(".")[0])
+      // GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f
+      // are fixed in 6.0.8 and 7.1.1; 7.1.2 also carries the batch-path fix.
+      return !(
+        (major === 6 && atLeast(version, "6.0.8")) ||
+        (major === 7 && atLeast(version, "7.1.2")) ||
+        major > 7
+      )
+    })
+
+    expect(
+      vulnerable,
+      "raise every cross-spawn resolution to a patched release, then remove its waiver"
+    ).toEqual([])
+  })
 })
 
 /**

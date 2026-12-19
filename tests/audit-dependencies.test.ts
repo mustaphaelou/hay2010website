@@ -553,7 +553,12 @@ describe("audit gate — the committed register", () => {
 
     expect(result.errors, JSON.stringify(result.errors, null, 2)).toEqual([])
     expect(result.ok).toBe(true)
-    expect(result.waiverValidation.waivers).toHaveLength(7)
+    // The three cross-spawn entries were retired after #127 resolved 7.1.2;
+    // four waivers remain for the happy-dom and dompurify build-only roots.
+    expect(result.waiverValidation.waivers).toHaveLength(4)
+    expect(
+      result.waiverValidation.waivers.map((waiver) => waiver.package).sort()
+    ).toEqual(["dompurify", "dompurify", "happy-dom", "happy-dom"])
   })
 })
 
