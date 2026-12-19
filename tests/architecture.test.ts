@@ -84,6 +84,17 @@ function allFiles(relativeDir: string): string[] {
   return files
 }
 
+/** Compare dotted numeric versions without normalising away missing parts. */
+function atLeast(left: string, right: string): boolean {
+  const a = left.split(".").map(Number)
+  const b = right.split(".").map(Number)
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0)
+    if (difference !== 0) return difference > 0
+  }
+  return true
+}
+
 /** `from "payload"`, `from "@payloadcms/next"`, etc. */
 const CMS_IMPORT = /\bfrom\s+["'](?:payload|@payloadcms\/[^"']*)["']/
 
@@ -622,16 +633,6 @@ describe("dependency and secret gate (#123)", () => {
       "cross-spawn is still a transitive dependency"
     ).toBeGreaterThan(0)
 
-    function atLeast(left: string, right: string): boolean {
-      const a = left.split(".").map(Number)
-      const b = right.split(".").map(Number)
-      for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
-        const difference = (a[index] ?? 0) - (b[index] ?? 0)
-        if (difference !== 0) return difference > 0
-      }
-      return true
-    }
-
     const vulnerable = resolved.filter(({ version }) => {
       const major = Number(version.split(".")[0])
       // GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f
@@ -646,6 +647,31 @@ describe("dependency and secret gate (#123)", () => {
     expect(
       vulnerable,
       "raise every cross-spawn resolution to a patched release, then remove its waiver"
+    ).toEqual([])
+  })
+
+  it("never resolves a happy-dom version affected by the ESM-compiler or SSRF advisories", () => {
+    const lock = JSON.parse(
+      readFileSync(path.join(ROOT, "package-lock.json"), "utf8")
+    ) as {
+      packages?: Record<string, { version?: string }>
+    }
+    const resolved = Object.entries(lock.packages ?? {})
+      .filter(([key]) => /(?:^|\/)node_modules\/happy-dom$/.test(key))
+      .map(([key, entry]) => ({ key, version: entry.version ?? "0.0.0" }))
+
+    expect(
+      resolved.length,
+      "happy-dom is still a transitive dependency"
+    ).toBeGreaterThan(0)
+
+    const vulnerable = resolved.filter(
+      ({ version }) => !atLeast(version, "21.0.4")
+    )
+
+    expect(
+      vulnerable,
+      "raise every happy-dom resolution to 21.0.4 or newer (the root override pins the patched floor for GHSA-834v-8h66-3h79 and GHSA-c8p4-j97h-3vg8), then keep its advisory out of the waiver register"
     ).toEqual([])
   })
 })
