@@ -140,26 +140,27 @@ import a component and never assert class names or call order.
   no phone, social, newsletter or recruitment mailbox;
 - privacy surface: no form control, no analytics script or API marker, no
   consent banner, no tracking cookie in `Set-Cookie`;
-- brand styling: palette tokens, shadcn semantic mapping, self-hosted Poppins
-  preloaded and embedded, visible keyboard focus (2 px ring, 2 px offset),
-  reduced-motion protection, light theme only.
+- brand styling (ADR-0009): white/grey/near-black + electric-blue palette
+  tokens, retired navy/orange/copper UI tokens absent, shadcn semantic mapping,
+  self-hosted Inter preloaded and embedded (Poppins absent), 4 px radius,
+  visible keyboard focus (2 px ring, 2 px offset), reduced-motion protection,
+  light theme only.
 
-`tests/http/header.test.ts` (one-navbar `good-css` pass)
+`tests/http/header.test.ts` (one-navbar `good-css` pass, amended by ADR-0009)
 
 - the header is its own `inline-size` container;
-- the pill and drawer-trigger switch is a `@container (min-width: 64rem)` block
-  (nav `display: flex`, trigger `display: none`), and no `@media` rule at
-  64 rem controls either element — a positive and a negative assertion, so the
-  viewport ladder cannot come back;
-- the CTA label switch is a `@container (min-width: 40rem)` block, with no
-  40 rem `@media` rule behind it;
-- the CTA leading pad is one `--spacing-header-cta` clamp, read by
-  `padding-inline-start`;
-- the CTA arrow transitions `translate` for 150 ms under
-  `prefers-reduced-motion: no-preference`, and declares no transition under
-  `reduce`;
-- press opacity for the badge, CTA, current rubrique and trigger lives outside
-  the reduce query;
+- the flat rubrique row and drawer-trigger switch is a
+  `@container (min-width: 64rem)` block (nav `display: flex`, trigger
+  `display: none`), and no `@media` rule at 64 rem controls either element — a
+  positive and a negative assertion, so the viewport ladder cannot come back;
+- no permanent header CTA: the only header Button is the ghost square drawer
+  trigger, and a quiet desktop mail utility links the Contact rubrique;
+- press opacity for the badge, current rubrique and trigger lives outside the
+  reduce query;
+- the solid bar is 3.5 rem (56 px) through `--header-height`, sticky, opaque
+  `--color-surface` with no backdrop-filter, and the one 1 px `--color-line`
+  hairline appears only with `[data-scrolled]`;
+- `prefers-contrast: more` keeps an ink edge on the solid bar;
 - the `<noscript>` drawer fallback is `@container (width < 64rem)`.
 
 The tests read declarations *inside* the at-rule block that scopes them
@@ -311,8 +312,8 @@ browser measurements and the red run on the old code.
 `tests/http/realisations.test.ts` (#158)
 
 - `/realisations` is the single Trame: header band → completed tile grid (or
-  the approved `Références sur demande.` fallback) → closing orange CTA; the
-  retired credentials-led bands and qualifications block are gone;
+  the approved `Références sur demande.` fallback) → closing near-black CTA
+  (ADR-0009); the retired credentials-led bands and qualifications block are gone;
 - both publication states: the zero-published fallback has no grid or
   placeholder, the published grid has one shared `Tile` per record in seam
   order with a whole-tile link named by the title and one focus ring; the grid

@@ -194,7 +194,7 @@ function relatedRoutesFor(slug: string): string[] {
 }
 
 describe(`domaines d’activité — page-opening section header band (${scenario.name})`, () => {
-  it("opens the index with one SectionBand header on a paper band and no invented action", async () => {
+  it("opens the index with one SectionBand header and the shared visual tile catalogue", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
     const { main } = assertCanonicalDocument(page)
     const css = (await fetchStylesheets(page))
@@ -204,13 +204,13 @@ describe(`domaines d’activité — page-opening section header band (${scenari
     const bands = bandsOf(main)
     expect(
       bands,
-      "the index is one paper band: its header and its row list"
+      "the index is one Band surface: its header and its tile catalogue"
     ).toHaveLength(1)
     const band = bands[0]
     expect(
       band.getAttribute("data-tone"),
-      "#156: the index rows sit on paper"
-    ).toBe("paper")
+      "ADR-0009 §4: the index renders on the white surface with grey tiles"
+    ).toBe("surface")
 
     const sectionBands = band.querySelectorAll('[data-slot="section-band"]')
     expect(
@@ -224,11 +224,11 @@ describe(`domaines d’activité — page-opening section header band (${scenari
     expect(textOf(eyebrow as HTMLElement)).toBe("Domaines d’activité")
     expect(
       elementDeclarations(css, eyebrow as HTMLElement).get("font-size"),
-      "the eyebrow uses the existing uppercase label token"
+      "the eyebrow uses the sentence-case label token"
     ).toBe("var(--text-label)")
     expect(
       elementDeclarations(css, eyebrow as HTMLElement).get("text-transform")
-    ).toBe("uppercase")
+    ).toBeUndefined()
 
     const claims = header.querySelectorAll('[data-slot="section-band-claim"]')
     expect(claims, "one claim per header band").toHaveLength(1)
@@ -255,21 +255,27 @@ describe(`domaines d’activité — page-opening section header band (${scenari
       "no other band-header grammar competes with the page opener"
     ).toHaveLength(1)
 
-    // #156 "Domaine d’activité detail" / index: numbered rows on paper — not a
-    // card grid and no domain icon set; the trailing row arrow is decoration.
+    // ADR-0009 §4: the old numbered rows become the shared DomainTiles
+    // catalogue (same component as the homepage). The visual field is an
+    // original decorative vector scene, never a fake photograph or stock image.
+    const tiles = band.querySelectorAll('[data-slot="domain-tile"]')
     expect(
-      band.querySelectorAll('[data-slot="tile"], [data-slot="tile-grid"]'),
-      "the index is a row list, not a card grid"
-    ).toHaveLength(0)
-    expect(band.querySelectorAll("img"), "no domain imagery").toHaveLength(0)
-    expect(
-      band.querySelectorAll('svg:not([data-icon="inline-end"])'),
-      "the only vector is the row arrow: no domain icons"
-    ).toHaveLength(0)
+      tiles,
+      `one tile per published domain of ${scenario.name}`
+    ).toHaveLength(scenario.publishedDomains.length)
     expect(
       band.querySelector('[data-slot="row-list"]'),
-      "the index uses the shared numbered row list"
-    ).not.toBeNull()
+      "the index no longer uses the old numbered rows"
+    ).toBeNull()
+    expect(band.querySelectorAll("img"), "no domain photograph is invented").toHaveLength(0)
+    for (const tile of tiles) {
+      const visual = tile.querySelector('[data-slot="domain-tile-visual"]')
+      expect(visual, "each domain tile has its visual field").not.toBeNull()
+      expect(
+        visual?.querySelectorAll('svg[aria-hidden="true"]'),
+        "the original vector scene is decorative"
+      ).toHaveLength(1)
+    }
   })
 
   it("opens every published domain page on the one shared h1 header band", async () => {
@@ -349,8 +355,8 @@ describe(`domaines d’activité — page-opening section header band (${scenari
         const declarations = elementDeclarations(css, claim)
         expect(
           declarations.get("max-width"),
-          `${path}: ADR-0007 / #156 — the 20ch claim measure never exceeds the band at 390 px`
-        ).toMatch(/min\(20ch,\s*100%\)/)
+          `${path}: ADR-0009 §4 — the 22ch claim measure never exceeds the band at 390 px`
+        ).toMatch(/min\(22ch,\s*100%\)/)
         expect(
           declarations.get("overflow-wrap"),
           `${path}: #156 "Responsive" — an unbreakable claim must break rather than widen the page`
@@ -921,10 +927,17 @@ function legacyUtilities(main: HTMLElement): string[] {
   for (const element of main.querySelectorAll("[class]")) {
     // The shared Button primitive owns its own label size and hit area.
     if (element.closest('[data-slot="button"]')) continue
-    // The shared Tile primitive (#157, the `tile_grid` Bloc of #156) owns its
-    // own label size and spacing utilities (text-sm, mt-auto, pt-2); it is
-    // the shared grammar the related band reuses, not a page-local ladder.
-    if (element.closest('[data-slot="tile"]')) continue
+    // The shared Tile / DomainTiles / InfoCard / SectionBand / SpecList
+    // primitives own their own internal spacing and label sizes; they are the
+    // shared grammar, not a page-local ladder. ADR-0009 adds DomainTiles and
+    // InfoCardGroup to that shared set.
+    if (
+      element.closest(
+        '[data-slot="tile"], [data-slot="domain-tile"], [data-slot="info-card"], [data-slot="section-band"], [data-slot="spec-list"]'
+      )
+    ) {
+      continue
+    }
     for (const token of classTokens(element)) {
       const utility = baseUtility(token)
       if (
@@ -946,190 +959,133 @@ function legacyUtilities(main: HTMLElement): string[] {
   return legacy
 }
 
-describe(`domaines d’activité — index rows (${scenario.name})`, () => {
-  it("makes each row one full-area heading link with a vector arrow and tabular numeral", async () => {
+describe(`domaines d’activité — index tiles (${scenario.name})`, () => {
+  it("renders each published domain as one full-area heading link in the shared catalogue", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
     const { main } = assertCanonicalDocument(page)
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    // #156 "Domaine d’activité index" / #157: the index rows are the shared
-    // RowList (`domain-row`) on paper — the bespoke domaine-list.tsx markup
-    // and its `domaines-index-*` hooks are retired.
-    const rows = main.querySelectorAll('[data-slot="domain-row"]')
+    // ADR-0009 §4: the index uses the shared DomainTiles catalogue (also on
+    // the homepage) — no bespoke index markup, one whole-tile link per slug.
+    const tiles = main.querySelectorAll('[data-slot="domain-tile"]')
 
     expect(
-      rows,
-      `one row per published domain of ${scenario.name}`
+      tiles,
+      `one tile per published domain of ${scenario.name}`
     ).toHaveLength(scenario.publishedDomains.length)
 
-    rows.forEach((row, index) => {
+    tiles.forEach((tile, index) => {
       const slug = scenario.publishedDomains[index]
 
-      // One link, on the title, extended across the row by a pseudo-element:
+      // One link, on the h2 title, extended across the card by its overlay:
       // the accessible name stays the domain title alone.
-      const links = row.querySelectorAll("a[href]")
+      const links = tile.querySelectorAll("a[href]")
       expect(
         links,
-        `the ${slug} row must expose exactly one link`
+        `the ${slug} tile must expose exactly one link`
       ).toHaveLength(1)
       expect(links[0].getAttribute("href")).toBe(domainPath(slug))
       expect(
         textOf(links[0]),
-        `the ${slug} row link must be named by the domain title`
+        `the ${slug} tile link must be named by the domain title`
       ).toBe(DOMAIN_TITLES[slug])
       expect(
-        row.querySelector("h2 a"),
-        `the ${slug} row link must sit on the title heading`
+        tile.querySelector("h2 a"),
+        `the ${slug} index tile link sits on an h2 title`
       ).not.toBeNull()
+      const linkTokens = classTokens(links[0] as HTMLElement)
+      expect(linkTokens).toContain("after:absolute")
+      expect(linkTokens).toContain("after:inset-0")
 
-      // The glyph is gone: the arrow is the brand's stroke-matched vector.
-      const arrow = row.querySelector('svg[data-icon="inline-end"]')
+      // The arrow is the stroke-matched decorative vector, at 1.5 px.
+      const arrow = tile.querySelector('svg[data-icon="inline-end"]')
+      expect(arrow, `the ${slug} tile carries its vector arrow`).not.toBeNull()
+      expect(arrow?.getAttribute("aria-hidden")).toBe("true")
+      expect(arrow?.getAttribute("stroke-width")).toBe("1.5")
       expect(
-        arrow,
-        `the ${slug} row must carry its vector arrow`
-      ).not.toBeNull()
-      expect(
-        arrow?.getAttribute("aria-hidden"),
-        "the arrow is decorative, never part of the link name"
-      ).toBe("true")
-      expect(
-        arrow?.getAttribute("stroke-width"),
-        "the arrow uses the brand's 1.4 grid stroke"
-      ).toBe("1.4")
-      expect(
-        textOf(row),
-        `the ${slug} row must not fall back to a text arrow glyph`
+        textOf(tile),
+        `the ${slug} tile must not fall back to a text arrow glyph`
       ).not.toMatch(/[→➔➜⟶]/)
 
-      // The index numeral is decorative but tabular, so the rows align.
-      const numeral = row.querySelector('[data-slot="domain-row-numeral"]')
-      expect(
-        numeral,
-        `the ${slug} row must carry its index numeral`
-      ).not.toBeNull()
+      // The catalogue numeral is decorative, tabular and hidden from AT.
+      const numeral = tile.querySelector('[data-slot="domain-tile-numeral"]')
+      expect(numeral, `the ${slug} tile carries its numeral`).not.toBeNull()
       expect(numeral?.getAttribute("aria-hidden")).toBe("true")
       expect(textOf(numeral as HTMLElement)).toBe(
         String(index + 1).padStart(2, "0")
       )
-      const numeralDeclarations = elementDeclarations(
-        css,
-        numeral as HTMLElement
-      )
+      expect(classTokens(numeral as HTMLElement)).toContain("tabular-nums")
+
+      // The visual field is an original HAY2010 illustration, not a photo.
+      const visual = tile.querySelector('[data-slot="domain-tile-visual"]')
+      expect(visual, `the ${slug} tile has its visual field`).not.toBeNull()
       expect(
-        resolveCssVars(
-          css,
-          numeralDeclarations.get("font-variant-numeric") ?? "",
-          numeralDeclarations
-        ),
-        "index numerals are tabular"
-      ).toContain("tabular-nums")
+        visual?.querySelectorAll('svg[aria-hidden="true"]')
+      ).toHaveLength(1)
+      expect(visual?.querySelectorAll("img")).toHaveLength(0)
+      expect(tile.querySelector('[data-slot="domain-tile-summary"]')).not.toBeNull()
     })
+
+    // The whole-tile focus ring is declared on the card, offset 2 px.
+    const card = tiles[0]?.querySelector("article")
+    expect(card, "the tile card is an article").not.toBeNull()
+    const cardTokens = classTokens(card as HTMLElement)
+    expect(cardTokens).toContain("has-[a:focus-visible]:outline-2")
+    expect(cardTokens).toContain("has-[a:focus-visible]:outline-offset-2")
+    expect(css, "the served CSS carries a 2 px focus ring").toMatch(
+      /:focus-visible\{[^}]*outline:\s*2px solid/
+    )
+    expect(css, "the focus ring is offset by 2 px").toMatch(
+      /:focus-visible\{[^}]*outline-offset:\s*2px/
+    )
   })
 
-  it("compiles the row hover, press, focus ring and arrow motion as gated states", async () => {
+  it("compiles the domain tile hover as an arrow-only, motion-safe nudge", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
-    const { main } = assertCanonicalDocument(page)
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    // #156 "Domaine d’activité index" / #157: the index rows are the same
-    // shared RowList as the homepage's domain rows, on paper. The former
-    // bespoke `domaines-index-*` hooks are retired with domaine-list.tsx.
-    const row = slotSelector("domain-row")
+    const tile = slotSelector("domain-tile")
 
-    // The whole row is the target: the heading link's pseudo-element covers it.
-    const rowLinkClassTokens = classTokens(
-      main.querySelector('[data-slot="domain-row"] a[href]') as HTMLElement
-    )
-    expect(
-      rowLinkClassTokens,
-      "the row link paints the whole-row overlay pseudo-element"
-    ).toContain("after:absolute")
-    expect(rowLinkClassTokens).toContain("after:inset-0")
-
-    // A row-level keyboard ring, on the row rather than the link box. The
-    // shared RowList owns the ring through its `has-[a:focus-visible]` state
-    // utilities; the compiled CSS must declare the 2 px ring at 2 px offset.
-    const rowClassTokens = classTokens(
-      main.querySelector('[data-slot="domain-row"]') as HTMLElement
-    )
-    expect(rowClassTokens).toContain("has-[a:focus-visible]:outline-2")
-    expect(rowClassTokens).toContain("has-[a:focus-visible]:outline-offset-2")
-    expect(css, "the served CSS carries the row's focus-visible ring").toMatch(
-      /:has\([^{]*focus-visible[^{]*\{[^}]*outline-width:\s*2px/
-    )
-    expect(css, "the row focus ring is offset by 2 px").toMatch(
-      /:has\([^{]*focus-visible[^{]*\{[^}]*outline-offset:\s*2px/
-    )
-
-    // Hover belongs to a fine pointer only, and tints the row plus the arrow.
     const fineHover = mediaBlockBodies(
       css,
       /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
     ).join("\n")
-    expect(fineHover, "hovering the row must tint it").toMatch(
-      new RegExp(`${row}:hover\\s*\\{[^}]*background-color:`)
-    )
-    expect(
-      fineHover,
-      "the row arrow must brighten to copper on fine-pointer hover"
-    ).toMatch(
+    expect(fineHover, "the domain tile arrow glides 2 px on hover").toMatch(
       new RegExp(
-        `${row}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*color:`
+        `${tile}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*(?:translateX|translate)\\(2px\\)`
       )
     )
-    expect(
-      fineHover,
-      "the row arrow must glide 2 px forward on fine-pointer hover"
-    ).toMatch(
-      new RegExp(
-        `${row}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*(?:translateX|translate)\\(2px\\)`
-      )
+    // No lift, scale or image zoom is added to the card or the illustration.
+    expect(fineHover, "the tile itself has no hover lift or zoom").not.toMatch(
+      new RegExp(`${tile}:hover\\s*\\{[^}]*transform:`)
     )
 
-    // The row answers a press, so a tap is acknowledged without hover.
-    expect(css, "the row must answer a press").toMatch(
-      new RegExp(`${row}:has\\(a:active\\)\\s*\\{[^}]*background-color:`)
-    )
-
-    // Motion is named, 150 ms, on the brand curve, and opt-in.
     const motionSafe = mediaBlockBodies(
       css,
       /\(prefers-reduced-motion:\s*no-preference\)/
     ).join("\n")
-    expect(
-      motionSafe,
-      "the row arrow animates only colour and transform"
-    ).toMatch(
+    expect(motionSafe, "the tile arrow transition is opt-in motion").toMatch(
       new RegExp(
-        `${row}[^{}]*\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transition:[^}]*color[^}]*transform[^}]*\\.15s[^}]*var\\(--ease-out\\)`
-      )
-    )
-    expect(motionSafe, "the row tint eases in over 150 ms").toMatch(
-      new RegExp(
-        `${row}\\s*\\{[^}]*transition:[^}]*background-color[^}]*\\.15s[^}]*var\\(--ease-out\\)`
+        `${tile}[^{}]*\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transition:[^}]*transform[^}]*\\.15s[^}]*var\\(--ease-out\\)`
       )
     )
 
-    // Reduced motion keeps the arrow stationary.
     const reduced = mediaBlockBodies(
       css,
       /\(prefers-reduced-motion:\s*reduce\)/
     ).join("\n")
-    expect(
-      reduced,
-      "the row arrow must stand still under reduced motion"
-    ).toMatch(
+    expect(reduced, "the tile arrow stands still under reduced motion").toMatch(
       new RegExp(
-        `${row}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*none`
+        `${tile}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*none`
       )
     )
   })
 })
 
 describe(`domaine pages — closing CTA (${scenario.name})`, () => {
-  it("closes every detail page on the shared accent-surface link button", async () => {
+  it("closes every detail page on the shared ink-band primary link button", async () => {
     // The default pill height is 44 px: `--spacing` is .25 rem, × 11. The
     // rendered target is measured by the browser audit; over HTTP the spacing
     // unit itself is the observable contract.
@@ -1158,28 +1114,22 @@ describe(`domaine pages — closing CTA (${scenario.name})`, () => {
         cta,
         `${slug} closing CTA must be the shared Button primitive as a link`
       ).not.toBeNull()
-      // ADR-0007 / trame §3 (Buttons): the four variants take their colour
-      // context from `tone`, not from a colour-named variant — the orange band
-      // is the primary variant in its on-accent tone.
+      // ADR-0009 §4: the closing band is near-black; the primary button uses
+      // the inverse tone (electric blue, white label) and is text-only.
       expect(
         cta?.getAttribute("data-variant"),
-        `${slug} orange band needs the primary variant`
+        `${slug} closing band needs the primary variant`
       ).toBe("primary")
       expect(
         cta?.getAttribute("data-tone"),
-        `${slug} orange band needs the on-accent tone`
-      ).toBe("on-accent")
+        `${slug} closing band needs the inverse tone`
+      ).toBe("inverse")
       expect(cta?.getAttribute("href")).toBe("/contact")
       expect(cta?.rawTagName, `${slug} CTA must stay a semantic link`).toBe("a")
-
-      // A vector arrow, not the retired text glyph.
-      const arrow = cta?.querySelector('svg[data-icon="inline-end"]')
-      expect(arrow, `${slug} CTA must carry a vector arrow`).not.toBeNull()
-      expect(arrow?.getAttribute("stroke-width")).toBe("1.4")
       expect(
-        arrow?.getAttribute("aria-hidden"),
-        "the CTA arrow is decorative"
-      ).toBe("true")
+        cta?.querySelector('svg[data-icon="inline-end"]'),
+        `${slug} filled CTA is text-only (ADR-0009 §4)`
+      ).toBeNull()
       expect(
         textOf(cta as HTMLElement),
         `${slug} CTA must not fall back to a text arrow glyph`

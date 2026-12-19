@@ -199,7 +199,7 @@ export function ProjectFiche({
                     className="w-full object-cover"
                   />
                   {image.caption || image.credit ? (
-                    <figcaption className="text-meta text-body uppercase">
+                    <figcaption className="text-meta text-body">
                       {image.caption ? (
                         <span data-slot="gallery-caption">{image.caption}</span>
                       ) : null}

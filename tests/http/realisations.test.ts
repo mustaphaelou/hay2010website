@@ -334,7 +334,7 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
       COMPLETED_BAND_ID
     )
     const closing = sections[sections.length - 1]
-    expect(closing.getAttribute("data-tone")).toBe("accent")
+    expect(closing.getAttribute("data-tone")).toBe("ink")
     expect(closing.getAttribute("aria-labelledby")).toBe("accueil-contact")
 
     const h2s = main.querySelectorAll("h2").map((heading) => textOf(heading))
@@ -504,17 +504,18 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
       ).toEqual(PUBLISHED.map((realisation) => realisation.title))
 
       const grid = completed.querySelector('[data-slot="tile-grid"]')
-      expect(grid, "the shared TileGrid renders the hairline grid").not.toBeNull()
+      expect(grid, "the shared TileGrid renders the flat card grid").not.toBeNull()
       for (const token of [
         "grid",
         "grid-cols-1",
         "sm:grid-cols-2",
         "lg:grid-cols-3",
-        "gap-px",
-        "bg-line",
+        "gap-6",
       ]) {
         expect(hasToken(grid as HTMLElement, token), `grid carries ${token}`).toBe(true)
       }
+      expect(hasToken(grid as HTMLElement, "gap-px"), "the old hairline grid is retired").toBe(false)
+      expect(hasToken(grid as HTMLElement, "bg-line"), "the old hairline grid is retired").toBe(false)
 
       tiles.forEach((tile, index) => {
         const expected = PUBLISHED[index]
@@ -594,9 +595,10 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
         expect(articleTokens).toContain("relative")
         expect(articleTokens).toContain("has-[a:focus-visible]:outline-2")
         expect(articleTokens).toContain("has-[a:focus-visible]:outline-offset-2")
-        expect(articleTokens).toContain("has-[a:focus-visible]:outline-ink")
+        expect(articleTokens).toContain("has-[a:focus-visible]:outline-electric")
 
-        // No border, no shadow, no lift: the hairline grid is the separation.
+        // ADR-0009 §4: no border, no shadow, no lift — the flat grey card in a
+        // 24 px grid is the separation.
         expect(articleTokens.some((token) => /^border(?:-|$)/u.test(token))).toBe(false)
         expect(articleTokens.some((token) => /^shadow(?:-|$)/u.test(token))).toBe(false)
         expect(articleTokens.some((token) => /^hover:.*(?:translate|scale)/u.test(token))).toBe(false)
@@ -782,15 +784,15 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
       expect(tokensOf(list)).toEqual(
         expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:flex-wrap"])
       )
+      expect(tokensOf(nav as HTMLElement)).toContain("bg-paper")
       for (const link of nav!.querySelectorAll("a")) {
         const tokens = tokensOf(link)
         expect(link.getAttribute("data-slot")).not.toBe("button")
         expect(tokens).toContain("min-h-11")
-        expect(tokens).toContain("min-w-11")
         expect(tokens).toContain("w-full")
         expect(tokens).toContain("sm:w-auto")
-        expect(tokens).toContain("border-be-2")
-        expect(tokens).toContain("aria-[current=page]:border-ink")
+        expect(tokens).toContain("rounded-[var(--radius-control)]")
+        expect(tokens).toContain("aria-[current=page]:bg-surface")
         expect(tokens).toContain("aria-[current=page]:text-ink")
       }
 
@@ -806,9 +808,10 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
       expect(sm).toMatch(/\.sm\\:flex-row\{[^}]*flex-direction:\s*row/)
       expect(sm).toMatch(/\.sm\\:w-auto\{[^}]*width:\s*auto/)
 
-      // The active ink underline is driven by aria-current in the stylesheet.
+      // ADR-0009 §4: the active segment is a flat white field with ink text,
+      // driven by aria-current in the served stylesheet.
       expect(css).toMatch(
-        /\.aria-\\\[current\\=page\\\]\\:border-ink\[aria-current=page\]\{[^}]*border-color:\s*var\(--color-ink\)/
+        /\.aria-\\\[current\\=page\\\]\\:bg-surface\[aria-current=page\]\{[^}]*background-color:\s*var\(--color-surface\)/
       )
       expect(css).toMatch(
         /\.aria-\\\[current\\=page\\\]\\:text-ink\[aria-current=page\]\{[^}]*color:\s*var\(--color-ink\)/
@@ -916,7 +919,7 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
 
         expect(sections[0].getAttribute("aria-labelledby")).toBe("fiche-titre")
         expect(sections[sections.length - 1].getAttribute("data-tone")).toBe(
-          "accent"
+          "ink"
         )
 
         expect(orderIn(main, '[data-slot="breadcrumb"]')).toBeLessThan(
@@ -1557,7 +1560,7 @@ describe(`réalisations — metadata, sitemap and data (${scenario.name})`, () =
 })
 
 describe(`réalisations — call to action primitive (${scenario.name})`, () => {
-  it("renders its actions as anchor Buttons with the 1.4 px trailing arrow", async () => {
+  it("renders its actions as text-only anchor Buttons", async () => {
     const { main } = await fetchOpen()
     const ctas = main.querySelectorAll("a[data-slot='button']")
     expect(ctas.length, "the Trame must keep its calls to action").toBeGreaterThan(0)
@@ -1565,9 +1568,12 @@ describe(`réalisations — call to action primitive (${scenario.name})`, () => 
     for (const cta of ctas) {
       const label = textOf(cta)
       expect(label.length).toBeGreaterThan(0)
-      const arrow = cta.querySelector('svg[data-icon="inline-end"]')
-      expect(arrow, `« ${label} » must carry the trailing vector arrow`).not.toBeNull()
-      expect(arrow?.getAttribute("stroke-width")).toBe("1.4")
+      // ADR-0009 §4: filled/outline CTAs are text-only; the trailing vector
+      // arrow belongs to text links, rows and tiles.
+      expect(
+        cta.querySelector('svg[data-icon="inline-end"]'),
+        `« ${label} » is a text-only CTA`
+      ).toBeNull()
     }
 
     // The tab switch is typographic: those links never take the Button chrome.
@@ -1576,14 +1582,14 @@ describe(`réalisations — call to action primitive (${scenario.name})`, () => 
     }
   })
 
-  it("puts the on-accent primary pill on the orange closing band", async () => {
+  it("puts the inverse primary on the near-black closing band", async () => {
     const { main } = await fetchOpen()
     const closing = sectionsOf(main)[sectionsOf(main).length - 1]
     const closingCta = closing.querySelector("a[data-slot='button']")
     expect(closingCta, "the closing CTA renders").not.toBeNull()
     expect(closingCta?.getAttribute("href")).toBe("/contact")
     expect(closingCta?.getAttribute("data-variant")).toBe("primary")
-    expect(closingCta?.getAttribute("data-tone")).toBe("on-accent")
+    expect(closingCta?.getAttribute("data-tone")).toBe("inverse")
   })
 })
 

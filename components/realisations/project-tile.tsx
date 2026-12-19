@@ -61,7 +61,7 @@ export function ProjectTile({
       }
       fallback={
         <>
-          <span className="text-label text-surface/60 uppercase">
+          <span className="text-label text-surface/60">
             {project.service}
           </span>
           <span className="text-title-sm text-surface/90">{project.year}</span>

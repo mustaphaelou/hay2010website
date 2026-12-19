@@ -20,7 +20,6 @@ const SECTION_BAND_TONE: Record<BandTone, SectionBandTone> = {
   surface: "light",
   paper: "light",
   ink: "dark",
-  accent: "accent",
 }
 
 export interface TextWithMediaProps {

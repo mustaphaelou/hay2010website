@@ -14,7 +14,7 @@ import type { LegalInline, LegalParagraph } from "@/lib/legal/types"
  * named — never `all`.
  */
 export const legalLinkClassName =
-  "font-medium text-copper underline decoration-copper/40 underline-offset-4 transition-[color,text-decoration-color] duration-150 ease-out hover:decoration-copper active:opacity-70 [-webkit-tap-highlight-color:transparent]"
+  "font-medium text-electric-deep underline decoration-electric/40 underline-offset-4 transition-[color,text-decoration-color] duration-150 ease-out hover:decoration-electric active:opacity-70 [-webkit-tap-highlight-color:transparent]"
 
 /** Render one inline segment: a text run, a bold lead-in or a link. */
 function InlineSegment({ segment }: { segment: LegalInline }): ReactNode {

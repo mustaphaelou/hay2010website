@@ -3,13 +3,12 @@ import Link from "next/link"
 import { cn } from "@/lib/utils"
 
 /**
- * The typographic tab switch (the `tab_switch` Bloc, #156).
+ * The typographic tab switch (the `tab_switch` Bloc, ADR-0009 §4).
  *
- * Server-side filter links: real `?domaine=` URLs with `aria-current` on the
- * active tab, not a client control. The active state is an ink underline; the
- * list is a full-width stack below 640 px and a row from `sm` up. Each link is
- * a 44 px target at rest, so long French domain names never require sideways
- * scrolling.
+ * Tesla's segmented control: a light-grey container with 4 px padding, 4 px
+ * radius, equal full-width items on a phone and a wrapping row above 640 px.
+ * Still real server-side `?domaine=` links with `aria-current="page"`; the
+ * active segment is a white flat field, never an ink underline.
  */
 export interface TabSwitchItem {
   readonly href: string
@@ -31,15 +30,18 @@ export function TabSwitch({
     <nav
       aria-label={label}
       data-slot="tab-switch"
-      className={cn("border-be border-line", className)}
+      className={cn(
+        "w-full rounded-[var(--radius-control)] bg-paper p-1 sm:w-fit",
+        className
+      )}
     >
-      <ul className="flex flex-col sm:flex-row sm:flex-wrap">
+      <ul className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
         {items.map((item) => (
           <li key={item.href}>
             <Link
               href={item.href}
               aria-current={item.current ? "page" : undefined}
-              className="inline-flex min-h-11 w-full min-w-11 items-center border-be-2 border-transparent px-2 text-sm font-medium text-body hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink sm:w-auto"
+              className="inline-flex min-h-11 w-full items-center rounded-[var(--radius-control)] px-4 text-sm font-medium text-body transition-colors duration-150 ease-out hover:text-ink aria-[current=page]:bg-surface aria-[current=page]:text-ink active:opacity-70 sm:w-auto"
             >
               {item.label}
             </Link>

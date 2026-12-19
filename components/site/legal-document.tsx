@@ -180,6 +180,7 @@ export function LegalPage({ document }: { readonly document: LegalDocument }) {
           <SectionBand
             id="legal-document-title"
             level={1}
+            size="display"
             eyebrow="Informations légales"
             claim={frenchTypography(document.title)}
             proof={

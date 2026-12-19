@@ -29,7 +29,7 @@ export function ErrorContent({ retry }: { readonly retry: () => void }) {
       <meta name="robots" content="noindex, nofollow" />
 
       <section className="mx-auto max-w-page px-gutter py-section">
-        <p className="text-label text-copper uppercase">Erreur 500</p>
+        <p className="text-label text-electric-deep">Erreur 500</p>
         <h1 className="mbs-4 text-title text-ink">{ERROR_TITLE}</h1>
         <p className="mbs-6 max-w-[52ch] text-copy text-body">
           {ERROR_MESSAGE}

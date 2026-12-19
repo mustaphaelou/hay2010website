@@ -44,7 +44,7 @@ export function LegalIdentityBlock({
   readonly variant: "editor" | "controller"
 }) {
   return (
-    <div className="mbs-6 border-s-2 border-orange ps-5 sm:ps-6">
+    <div className="mbs-6 border-s-2 border-electric ps-5 sm:ps-6">
       <p className="text-heading text-ink">{LEGAL_IDENTITY.legalName}</p>
       <p className="mbs-1 text-copy text-body">{LEGAL_IDENTITY.legalForm}</p>
 

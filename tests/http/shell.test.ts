@@ -239,32 +239,60 @@ describe("privacy surface over HTTP", () => {
 })
 
 describe("brand and accessibility styling", () => {
-  it("serves the HAY2010 brand palette tokens in the stylesheet", async () => {
+  it("serves the ADR-0009 Tesla-like palette and semantic mapping", async () => {
     const page = await fetchPage("/")
     const stylesheets = await fetchStylesheets(page)
     const css = stylesheets.map((stylesheet) => stylesheet.text).join("\n")
 
+    // ADR-0009 §1: white / light grey / near-black plus one electric blue.
     expectMatch(
       css,
-      /--color-paper:\s*#f7f6f1/i,
-      "served stylesheet must carry the paper token"
+      /--color-surface:\s*#(?:ffffff|fff)\b/i,
+      "served stylesheet must carry the white surface token"
     )
     expectMatch(
       css,
-      /--color-ink:\s*#111217/i,
-      "served stylesheet must carry the ink token"
+      /--color-paper:\s*#f4f4f4/i,
+      "served stylesheet must carry the light-grey panel token"
     )
     expectMatch(
       css,
-      /--color-orange:\s*#e97425/i,
-      "served stylesheet must carry the orange token"
+      /--color-ink:\s*#171a20/i,
+      "served stylesheet must carry the near-black ink token"
+    )
+    expectMatch(
+      css,
+      /--color-electric:\s*#3e6ae1/i,
+      "served stylesheet must carry the electric accent token"
+    )
+    expectMatch(
+      css,
+      /--color-electric-hover:\s*#3457b1/i,
+      "served stylesheet must carry the electric hover token"
+    )
+    expectMatch(
+      css,
+      /--color-line:\s*#e2e3e3/i,
+      "served stylesheet must carry the quiet hairline token"
     )
 
-    // shadcn primitives read the semantic names, mapped onto the brand palette.
+    // The old navy/orange/copper UI tokens are retired; the badge artwork
+    // keeps its own colours.
+    for (const retired of [
+      "--color-navy",
+      "--color-orange",
+      "--color-copper",
+      "--color-badge-blue",
+    ]) {
+      expect(css, `${retired} must not be served as a UI token`).not.toContain(
+        retired
+      )
+    }
+
     expectMatch(
       css,
-      /--background:\s*var\(--color-paper\)/i,
-      "background must map to paper"
+      /--background:\s*var\(--color-surface\)/i,
+      "background must map to the white surface"
     )
     expectMatch(
       css,
@@ -276,10 +304,19 @@ describe("brand and accessibility styling", () => {
       /--border:\s*var\(--color-line\)/i,
       "border must map to line"
     )
-    expectMatch(css, /--ring:\s*var\(--color-ink\)/i, "ring must map to ink")
+    expectMatch(
+      css,
+      /--ring:\s*var\(--color-electric\)/i,
+      "focus ring must map to the electric accent"
+    )
+    expectMatch(
+      css,
+      /--radius:\s*0?\.25rem/i,
+      "the shared radius is 4 px, not a pill scale"
+    )
   })
 
-  it("self-hosts the Poppins typeface", async () => {
+  it("self-hosts the Inter typeface", async () => {
     const page = await fetchPage("/")
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
@@ -288,7 +325,7 @@ describe("brand and accessibility styling", () => {
     const preloads = fontPreloadUrls(page)
     expect(
       preloads.length,
-      "expected the Poppins font files to be preloaded"
+      "expected the Inter font files to be preloaded"
     ).toBeGreaterThan(0)
     for (const preload of preloads) {
       const font = await fetchText(preload)
@@ -297,13 +334,16 @@ describe("brand and accessibility styling", () => {
     }
     expectMatch(
       `${page.html}\n${css}`,
-      /Poppins/,
-      "the document must load Poppins"
+      /Inter/,
+      "the document must load Inter"
     )
     expectMatch(
       css,
-      /font-family:\s*["']?Poppins/i,
-      "the stylesheet must embed the Poppins face"
+      /font-family:\s*["']?Inter/i,
+      "the stylesheet must embed the Inter face"
+    )
+    expect(css, "Poppins is retired from the web trame").not.toMatch(
+      /font-family:\s*["']?Poppins/i
     )
   })
 

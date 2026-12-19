@@ -1,10 +1,11 @@
 import { cn } from "@/lib/utils"
 
 /**
- * The information-card group (the `info_card_group` Bloc, #156).
- *
- * Two to four short cards in a hairline group — no fill, radius or shadow.
- * One column below 640 px, two at tablet, three or four at desktop.
+ * The information-card group (ADR-0009 §4, keeping the `info_card_group`
+ * Bloc). Tesla's filled info card, adapted to HAY2010: a light grey 4 px
+ * surface, 24 px padding, a short heading and one short sentence. No border,
+ * no shadow. On a near-black band the cards switch to a quiet translucent
+ * surface so the dark proof band keeps its hierarchy.
  */
 export interface InfoCard {
   readonly title: string
@@ -15,15 +16,15 @@ export type InfoCardTone = "light" | "ink"
 
 const TONE: Record<
   InfoCardTone,
-  { readonly rule: string; readonly title: string; readonly body: string }
+  { readonly card: string; readonly title: string; readonly body: string }
 > = {
   light: {
-    rule: "border-line",
+    card: "bg-paper",
     title: "text-ink",
     body: "text-body",
   },
   ink: {
-    rule: "border-surface/20",
+    card: "border border-surface/10 bg-surface/8",
     title: "text-surface",
     body: "text-surface/70",
   },
@@ -48,17 +49,20 @@ export function InfoCardGroup({
     <ul
       data-slot="info-card-group"
       data-tone={tone}
-      className={cn("grid grid-cols-1 gap-x-8 gap-y-8", columns, className)}
+      className={cn("grid grid-cols-1 gap-6", columns, className)}
     >
       {items.map((item) => (
         <li
           key={item.title}
           data-slot="info-card"
-          className={cn("border-bs pbs-4", colors.rule)}
+          className={cn(
+            "flex flex-col rounded-[var(--radius-control)] p-6",
+            colors.card
+          )}
         >
           <h3 className={cn("text-heading", colors.title)}>{item.title}</h3>
           {item.body ? (
-            <p className={cn("mbs-2 max-w-[40ch] text-copy", colors.body)}>
+            <p className={cn("mbs-2 max-w-[42ch] text-copy", colors.body)}>
               {item.body}
             </p>
           ) : null}

@@ -741,7 +741,7 @@ describe("legal pages across the P1 site — ticket #28", () => {
 })
 
 describe("legal pages — interaction and typography (#67)", () => {
-  it("shares one copper link style with a 150 ms ease-out response", async () => {
+  it("shares one electric link style with a 150 ms ease-out response", async () => {
     const mentions = assertCanonicalDocument(await fetchPage(MENTIONS_PATH))
     const policy = assertCanonicalDocument(await fetchPage(POLICY_PATH))
 
@@ -751,14 +751,14 @@ describe("legal pages — interaction and typography (#67)", () => {
     const mentionsMailbox = mentions.main.querySelector('a[href^="mailto:"]')
     const policyMailbox = policy.main.querySelector('a[href^="mailto:"]')
     if (!policyLink || !mentionsMailbox || !policyMailbox) {
-      throw new Error("both legal pages must render their copper links")
+      throw new Error("both legal pages must render their electric links")
     }
 
     const classes = classTokens(policyLink)
     expect(classes.length, "the legal link must be styled").toBeGreaterThan(0)
     expect(
       classTokens(mentionsMailbox),
-      "one shared copper-link style across both legal pages"
+      "one shared electric-link style across both legal pages"
     ).toEqual(classes)
     expect(classTokens(policyMailbox)).toEqual(classes)
 
@@ -801,8 +801,8 @@ describe("legal pages — interaction and typography (#67)", () => {
     expect(hoverRule, "the underline must answer a fine pointer").toBeDefined()
     expect(
       declarations(hoverRule?.body ?? "", "text-decoration-color"),
-      "hover deepens the rule to the full copper"
-    ).toContain("var(--color-copper)")
+      "hover deepens the rule to the full electric accent"
+    ).toContain("var(--color-electric)")
 
     const activeRule = rulesForClasses(css, classes).find((rule) =>
       rule.selector
@@ -891,7 +891,7 @@ describe("legal pages — interaction and typography (#67)", () => {
       expect(maxWidth, "the shared page width token").toBe(
         "var(--container-page)"
       )
-      expect(lengthPx(maxWidth, css), "1440 px page (§2.4)").toBe(1440)
+      expect(lengthPx(maxWidth, css), "1060 px page (ADR-0009 §3)").toBe(1060)
 
       const gutter = declarations(shell, "padding-inline")[0] ?? ""
       expect(
@@ -900,21 +900,19 @@ describe("legal pages — interaction and typography (#67)", () => {
       ).toBe(20)
       expect(
         lengthPx(gutter, css, "max"),
-        "40 px gutter at 1440 px (§2.4)"
-      ).toBe(40)
+        "36 px gutter at 1440 px (ADR-0009 §1)"
+      ).toBe(36)
 
       const rhythm = declarations(shell, "padding-block")[0] ?? ""
-      expect(lengthPx(rhythm, css, "min"), "64 px section rhythm").toBe(64)
-      expect(lengthPx(rhythm, css, "max"), "112 px section rhythm").toBe(112)
+      expect(lengthPx(rhythm, css, "min"), "48 px section rhythm (ADR-0009 §1)").toBe(48)
+      expect(lengthPx(rhythm, css, "max"), "80 px section rhythm (ADR-0009 §1)").toBe(80)
 
       const h1 = canonical.main.querySelector("h1")
       if (!h1) throw new Error("a legal page carries one h1")
       const title = typeRoleOf(h1, css)
-      expect(title.token).toBe("--text-title")
-      expect(title.min, "the approved H2 floor").toBe(30)
-      // ADR-0007 / trame §1: --text-title's ceiling moves 54 → 44 px; its
-      // 30 px floor is unchanged.
-      expect(title.max, "the approved H2 ceiling").toBe(44)
+      expect(title.token).toBe("--text-display")
+      expect(title.min, "ADR-0009 display floor").toBe(48)
+      expect(title.max, "ADR-0009 display ceiling").toBe(64)
 
       // Body prose: every real paragraph clears the 15 px floor (audit F6) and
       // reads through the shared type tokens. The eyebrow label is short and
@@ -934,7 +932,7 @@ describe("legal pages — interaction and typography (#67)", () => {
       const role = typeRoleOf(table, css)
       expect(role.token).toBe("--text-copy")
       expect(role.min).toBeGreaterThanOrEqual(15)
-      expect(role.max).toBe(17)
+      expect(role.max).toBe(16)
     }
 
     // Section numbers are derived in code; tabular figures keep them aligned

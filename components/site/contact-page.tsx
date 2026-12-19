@@ -108,6 +108,7 @@ function ContactHero({
         <SectionBand
           id="contact-title"
           level={1}
+          size="display"
           eyebrow={COMPANY.brand}
           claim={page.title}
           proof={lede}
@@ -250,7 +251,7 @@ function ContactSteps({
               <span
                 aria-hidden="true"
                 data-step-number="true"
-                className="text-label text-copper tabular-nums"
+                className="text-label text-electric-deep tabular-nums"
               >
                 {String(itemIndex + 1).padStart(2, "0")}
               </span>

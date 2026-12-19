@@ -243,45 +243,35 @@ export function AProposProof() {
 /**
  * Closing call to the cleared contact channel (Contact is published at P1).
  *
- * The orange band is the one large accent surface, so its CTA is the shared
- * accent-surface pill: an ink field with a white label at rest, flipping to a
- * white field with an ink label on a fine pointer, inside the 150 ms press
- * budget. Rendering it as a link keeps it a real navigation.
+ * The one large emphasis band is near-black, not orange: centred claim and
+ * proof, with the shared electric-blue primary button as its only action.
  */
 export function AProposContactCta({ block }: { block: ContactCtaBlock }) {
   const id = "a-propos-contact"
 
   return (
-    <Band tone="accent" labelledBy={id}>
-      <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h2 id={id} className="max-w-[24ch] text-title-sm text-balance">
-            {block.title}
-          </h2>
-          {block.body ? (
-            <p className="mbs-4 max-w-[48ch] text-copy text-ink">
-              {block.body}
-            </p>
-          ) : null}
-        </div>
-
-        {block.link ? (
-          <Button
-            render={<Link href={block.link.href} />}
-            nativeButton={false}
-            variant="primary"
-            tone="on-accent"
-            className="w-fit"
-          >
-            {block.link.label}
-            <HugeiconsIcon
-              icon={ArrowRight02Icon}
-              strokeWidth={1.4}
-              data-icon="inline-end"
-            />
-          </Button>
-        ) : null}
-      </div>
+    <Band tone="ink" labelledBy={id}>
+      <SectionBand
+        id={id}
+        eyebrow="Contact"
+        tone="dark"
+        size="title-sm"
+        claim={block.title}
+        proof={block.body}
+        action={
+          block.link ? (
+            <Button
+              render={<Link href={block.link.href} />}
+              nativeButton={false}
+              variant="primary"
+              tone="inverse"
+              className="w-fit"
+            >
+              {block.link.label}
+            </Button>
+          ) : undefined
+        }
+      />
     </Band>
   )
 }

@@ -50,7 +50,7 @@ export function HomeClientLogos({
     <section
       aria-label="Logos client"
       data-slot="client-logos-band"
-      className="bg-paper text-ink"
+      className="border-bs border-be border-line bg-paper text-ink"
     >
       <div className={`${SHELL} py-12 md:py-14`}>
         <ul

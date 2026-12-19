@@ -13,39 +13,29 @@
 @source not "../../.scratch";
 
 /*
- * HAY2010 brand tokens — docs/brand/brand-direction.md §2.2.
+ * HAY2010 design tokens — ADR-0009, docs/brand/brand-direction.md §2.2.
  *
- * The palette is the only source of colour for the UI: components use these
- * tokens (ink, paper, surface, body, line, orange, copper), never raw hex.
- * Logo blue and red stay inside the badge and are not UI colours.
- * `@theme static` keeps the full palette in the served stylesheet even when a
- * token is not used by a utility yet.
+ * The Tesla-like direction moves the UI surface to white, light grey and
+ * near-black with one electric blue accent. The multicolour HAY2010 badge is
+ * the only place the old orange, red and badge blue remain; none of them is a
+ * UI colour any more. `@theme static` keeps the full palette in the served
+ * stylesheet even when a token is not used by a utility yet.
  *
- * The seven values stay hex on purpose: they are the approved brand palette,
- * each with a recorded contrast ratio in §2.2, so re-encoding them in another
- * colour space would move the approved numbers for no visual gain. Everything
- * *derived* from them — veils, backdrops, hover surfaces — is mixed with
- * `color-mix(in oklch, …)` below, so no second hard-coded colour is introduced.
+ * The core values are recorded as hex because each has a checked contrast
+ * ratio in §2.2. Everything derived — scrims, tints, hovers — is mixed in
+ * `oklch` from those tokens so no second raw colour enters the UI.
  */
 @theme static {
-  --color-ink: #111217;
-  --color-paper: #f7f6f1;
+  --color-ink: #171a20;
+  --color-body: #393c41;
+  --color-subtle: #5c5e62;
   --color-surface: #ffffff;
-  --color-body: #5e6067;
-  --color-line: #deddd5;
-  --color-orange: #e97425;
-  --color-copper: #9a5a15;
-
-  /*
-   * Accueil hero and client band (tea-sarl-style home, #50 palette). Navy is
-   * the §2.2 structural colour (16.17:1 with white); badge blue is its
-   * harmonising tone, used here only as the light of the hero glow. The deep
-   * band tone is derived, not a new hex: navy pulled toward black in oklch so
-   * the hero's lower edge and the logo band read as one surface.
-   */
-  --color-navy: #0f203f;
-  --color-badge-blue: #3e4d9c;
-  --color-navy-deep: color-mix(in oklch, var(--color-navy) 78%, black);
+  --color-paper: #f4f4f4;
+  --color-line: #e2e3e3;
+  --color-line-strong: #d0d1d2;
+  --color-electric: #3e6ae1;
+  --color-electric-hover: #3457b1;
+  --color-electric-deep: #2e4994;
 }
 
 /*
@@ -73,25 +63,25 @@
  * palette so a primitive never introduces a colour of its own.
  */
 :root {
-  --background: var(--color-paper);
+  --background: var(--color-surface);
   --foreground: var(--color-ink);
   --card: var(--color-surface);
   --card-foreground: var(--color-ink);
   --popover: var(--color-surface);
   --popover-foreground: var(--color-ink);
-  --primary: var(--color-ink);
+  --primary: var(--color-electric);
   --primary-foreground: var(--color-surface);
   --secondary: var(--color-paper);
   --secondary-foreground: var(--color-ink);
-  --muted: var(--color-line);
-  --muted-foreground: var(--color-body);
-  --accent: var(--color-orange);
-  --accent-foreground: var(--color-ink);
+  --muted: var(--color-paper);
+  --muted-foreground: var(--color-subtle);
+  --accent: var(--color-electric);
+  --accent-foreground: var(--color-surface);
   --destructive: oklch(0.577 0.245 27.325);
   --border: var(--color-line);
-  --input: var(--color-line);
-  --ring: var(--color-ink);
-  --radius: 0.875rem;
+  --input: var(--color-line-strong);
+  --ring: var(--color-electric);
+  --radius: 0.25rem;
 }
 
 /*
@@ -102,57 +92,55 @@
  * The two ends are the §2.3 values at 390 px and 1440 px.
  */
 @theme {
-  --text-display: clamp(2.5rem, 1.9429rem + 2.2857vw, 4rem);
-  --text-display--line-height: 1.02;
+  /* ADR-0009 type scale: Tesla's restrained, tight-leading hierarchy in an
+     OFL grotesque. Bounds stay in rem with a rem + vw preferred value. */
+  --text-display: clamp(3rem, 2.2rem + 2.9vw, 4rem);
+  --text-display--line-height: 1.05;
   --text-display--letter-spacing: -0.01em;
-  --text-display--font-weight: 400;
+  --text-display--font-weight: 500;
 
-  --text-title: clamp(1.875rem, 1.55rem + 1.3333vw, 2.75rem);
-  --text-title--line-height: 1.06;
-  --text-title--letter-spacing: -0.015em;
-  --text-title--font-weight: 400;
+  --text-title: clamp(1.75rem, 1.35rem + 1.4vw, 3rem);
+  --text-title--line-height: 1.12;
+  --text-title--letter-spacing: -0.01em;
+  --text-title--font-weight: 500;
 
-  --text-title-sm: clamp(1.75rem, 1.5643rem + 0.7619vw, 2.25rem);
-  --text-title-sm--line-height: 1.08;
-  --text-title-sm--letter-spacing: -0.015em;
-  --text-title-sm--font-weight: 400;
+  --text-title-sm: clamp(1.5rem, 1.3rem + 0.8vw, 2.25rem);
+  --text-title-sm--line-height: 1.15;
+  --text-title-sm--letter-spacing: -0.01em;
+  --text-title-sm--font-weight: 500;
 
-  --text-lead: clamp(1.25rem, 1.1571rem + 0.381vw, 1.5rem);
+  --text-lead: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
   --text-lead--line-height: 1.4;
-  --text-lead--letter-spacing: -0.01em;
+  --text-lead--letter-spacing: 0em;
   --text-lead--font-weight: 400;
 
-  --text-copy: clamp(0.9375rem, 0.8911rem + 0.1905vw, 1.0625rem);
-  --text-copy--line-height: 1.6;
+  --text-copy: clamp(0.9375rem, 0.9rem + 0.2vw, 1rem);
+  --text-copy--line-height: 1.5;
 
-  --text-heading: clamp(1.125rem, 1.0786rem + 0.1905vw, 1.25rem);
-  --text-heading--line-height: 1.2;
-  --text-heading--letter-spacing: -0.01em;
+  --text-heading: clamp(1.125rem, 1.08rem + 0.19vw, 1.25rem);
+  --text-heading--line-height: 1.3;
+  --text-heading--letter-spacing: 0em;
   --text-heading--font-weight: 500;
 
-  --text-label: 0.65625rem;
-  --text-label--line-height: 1.2;
-  --text-label--letter-spacing: 0.2em;
-  --text-label--font-weight: 600;
+  /* Labels are sentence case like Tesla's, not uppercase tracked eyebrows. */
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.3;
+  --text-label--letter-spacing: 0em;
+  --text-label--font-weight: 500;
 
-  --text-meta: 0.65625rem;
-  --text-meta--line-height: 1.4;
-  --text-meta--letter-spacing: 0.18em;
-  --text-meta--font-weight: 500;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.5;
+  --text-meta--letter-spacing: 0em;
+  --text-meta--font-weight: 400;
 
-  /* Layout rhythm — brand direction §2.4 (1440 px page, 20/40 px gutters). */
-  --spacing-gutter: clamp(1.25rem, 0.4807rem + 3.1546vw, 2.5rem);
-  --spacing-section: clamp(4rem, 2.7143rem + 4.7619vw, 7rem);
+  /* Layout rhythm — ADR-0009 §3: 1060 px content container, 24–36 px gutters,
+     48–80 px section padding, 56 px sticky header, 4 px radius. */
+  --spacing-gutter: clamp(1.25rem, 0.6rem + 2.6vw, 2.25rem);
+  --spacing-section: clamp(3rem, 2.2rem + 2.5vw, 5rem);
   --spacing-hero: max(35rem, 90svh);
-  --container-page: 90rem;
-  --header-height: 4.75rem;
-
-  /*
-   * Header CTA leading pad: the 16 px the short mobile label needs at 390 px,
-   * growing to the 20 px the full label wants at 1440 px. One fluid token, so
-   * the pill does not jump at a label breakpoint.
-   */
-  --spacing-header-cta: clamp(1rem, 0.907rem + 0.381vw, 1.25rem);
+  --container-page: 66.25rem;
+  --header-height: 3.5rem;
+  --radius-control: 0.25rem;
 
   /* Motion — brand direction §2.7. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -161,10 +149,10 @@
 
 @theme inline {
   --font-sans:
-    var(--font-poppins), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Arial,
     sans-serif;
   --font-heading:
-    var(--font-poppins), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Arial,
     sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -309,7 +297,7 @@
   overflow: visible;
   clip-path: none;
   white-space: normal;
-  border-radius: 9999px;
+  border-radius: var(--radius-control);
   background-color: var(--color-ink);
   color: var(--color-surface);
   font-size: 0.875rem;
@@ -424,12 +412,12 @@ dialog.site-drawer nav[aria-label="Navigation mobile"] > a {
 }
 
 dialog.site-drawer nav[aria-label="Navigation mobile"] > a:active {
-  color: var(--color-copper);
+  color: var(--color-electric);
 }
 
 @media (hover: hover) and (pointer: fine) {
   dialog.site-drawer nav[aria-label="Navigation mobile"] > a:hover {
-    color: var(--color-copper);
+    color: var(--color-electric);
   }
 }
 
@@ -588,38 +576,42 @@ dialog.site-drawer .site-drawer-logo:active {
 /*
  * Accueil hero veil and fallback field.
  *
- * When a cleared photograph is published, `.accueil-hero-veil` layers a top
- * vignette that seats the sticky header's edge, a central radial veil for the
- * centered display copy, and a bottom transition into `--color-navy-deep` so
- * the hero and the client-logos band read as one stage.
- *
- * While no photograph is published yet, `.accueil-hero-fallback` is a flat
- * `--color-navy` field with one soft radial toward `--color-navy-deep` at the
- * lower edge — no glow blobs, no grid, no badge-blue atmosphere (#156).
+ * When a cleared photograph is published, `.accueil-hero-veil` layers the
+ * dark legibility scrim Tesla uses over full-bleed media (ADR-0009 §5).
+ * While no photograph is published yet, `.accueil-hero-fallback` is the
+ * dark cinematic field behind the original HAY2010 vector illustration: a
+ * near-black base with one electric-blue horizon glow. It is decorative and
+ * never presented as a photograph or as real project evidence.
  */
 .accueil-hero-veil {
   background-image:
     linear-gradient(
       to bottom,
-      color-mix(in oklch, var(--color-navy) 62%, transparent) 0%,
-      color-mix(in oklch, var(--color-navy) 28%, transparent) 24%,
+      color-mix(in oklch, var(--color-ink) 62%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 28%, transparent) 24%,
       transparent 48%,
-      color-mix(in oklch, var(--color-navy) 78%, transparent) 82%,
-      var(--color-navy-deep) 100%
+      color-mix(in oklch, var(--color-ink) 78%, transparent) 82%,
+      var(--color-ink) 100%
     ),
     radial-gradient(
       68% 54% at 50% 52%,
-      color-mix(in oklch, var(--color-navy) 76%, transparent) 0%,
-      color-mix(in oklch, var(--color-navy) 36%, transparent) 100%
+      color-mix(in oklch, var(--color-ink) 76%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 36%, transparent) 100%
     );
 }
 
 .accueil-hero-fallback {
-  background-color: var(--color-navy);
+  background-color: var(--color-ink);
   background-image:
+    linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--color-ink) 82%, black) 0%,
+      var(--color-ink) 55%,
+      color-mix(in oklch, var(--color-ink) 88%, var(--color-electric-deep)) 100%
+    ),
     radial-gradient(
-      120% 80% at 50% 100%,
-      var(--color-navy-deep) 0%,
+      90% 65% at 50% 100%,
+      color-mix(in oklch, var(--color-electric-deep) 46%, transparent) 0%,
       transparent 72%
     );
 }
@@ -644,7 +636,7 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 
   [data-slot="domain-row"]:hover [data-icon="inline-end"] {
-    color: var(--color-copper);
+    color: var(--color-electric);
     transform: translateX(2px);
   }
 }
@@ -742,9 +734,33 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 }
 
-/* Trame #156: the hero floor is 35rem; 90svh below 768 px, 85svh from 768 px. */
+/* ADR-0009: the hero floor is 35rem; 90svh below 768 px, 80svh from 768 px. */
 @media (min-width: 48rem) {
   :root {
-    --spacing-hero: max(35rem, 85svh);
+    --spacing-hero: max(38rem, 80svh);
+  }
+}
+
+/*
+ * Domain catalogue tile arrow nudge (ADR-0009 §4). The shared tile primitive's
+ * fine-pointer feedback, repeated for the product-style Domaine tiles: only
+ * the arrow moves 2 px, gated on a fine pointer and opt-in motion. No card
+ * lift, scale or image zoom.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="domain-tile"]:hover [data-icon="inline-end"] {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="domain-tile"] [data-icon="inline-end"] {
+    transition: transform 150ms var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="domain-tile"]:hover [data-icon="inline-end"] {
+    transform: none;
   }
 }

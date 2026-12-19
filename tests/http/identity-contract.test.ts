@@ -9,12 +9,12 @@ import {
 } from "./helpers"
 
 /**
- * Identity contract — both halves of ADR-0007 / the trame specification §6.
+ * Identity contract — ADR-0009 / the Tesla-like trame specification §6.
  *
  * The narrow contract asserts the decisions that have no other mechanical
- * guard: the type ceiling and the header's solid, sticky, 4.75 rem bar. The
- * glass capsule replaced the ratified solid bar in `e946589` without a test
- * turning red; the header half exists so that cannot happen again.
+ * guard: the Tesla-like type ceiling and the header's solid, sticky, 3.5 rem bar.
+ * It replaces the ADR-0007 contract (display 400, 4.75 rem bar) with the
+ * ADR-0009 values; the old assertions are rewritten, never dropped.
  *
  * Everything is read from the served stylesheet: the token values and
  * declarations the browser actually receives, never a class name or a source
@@ -59,41 +59,34 @@ function trackingEm(value: string): number {
   return Number(match[1])
 }
 
-/** The display-level text tokens: the scale the trame §1 changed. */
-const DISPLAY_LEVEL = [
-  "--text-display",
-  "--text-title",
-  "--text-title-sm",
-  "--text-lead",
-] as const
-
-describe("identity contract — type (ADR-0007, trame §1/§6)", () => {
-  it("caps the display token at 4rem (64 px), weight 400", async () => {
+describe("identity contract — type (ADR-0009, trame §2/§6)", () => {
+  it("caps the display token at 4rem (64 px), floor 3rem (48 px), weight 500", async () => {
     const css = await servedCss()
     const display = cssVariable(css, "--text-display")
     const bounds = clampBoundsPx(display)
 
-    // ADR-0007: the display moves from a 92 px / weight-300 ceiling to a
-    // 64 px / weight-400 ceiling, and never exceeds it again.
+    // ADR-0009: the display stays at Tesla's 48–64 px range, now at weight
+    // 500 (a neutral grotesque) instead of ADR-0007's 400.
     expect(bounds.max, "the display ceiling is 4rem (64 px)").toBe(64)
-    expect(bounds.min, "the display floor is 40 px at 390 px").toBe(40)
+    expect(bounds.min, "the display floor is 48 px at 390 px").toBe(48)
     expect(
       cssVariable(css, "--text-display--font-weight"),
-      "the display sits at weight 400"
-    ).toBe("400")
+      "the display sits at weight 500"
+    ).toBe("500")
   })
 
-  it("never sets a display-level weight below 400", async () => {
+  it("sets the heading roles at weight 500 and the lead at 400", async () => {
     const css = await servedCss()
 
-    // ADR-0007: display never sits below weight 400 (the old scale was 300).
-    for (const token of DISPLAY_LEVEL) {
-      const weight = Number(cssVariable(css, `${token}--font-weight`))
+    // ADR-0009 §2: one heading weight (500) across display/title/title-sm;
+    // the lead stays regular 400.
+    for (const token of ["--text-display", "--text-title", "--text-title-sm"]) {
       expect(
-        weight,
-        `${token} must not sit below weight 400`
-      ).toBeGreaterThanOrEqual(400)
+        Number(cssVariable(css, `${token}--font-weight`)),
+        `${token} must use the single heading weight 500`
+      ).toBe(500)
     }
+    expect(Number(cssVariable(css, "--text-lead--font-weight"))).toBe(400)
   })
 
   it("never tightens the display tracking below −0.01em", async () => {
@@ -113,7 +106,7 @@ describe("identity contract — type (ADR-0007, trame §1/§6)", () => {
   })
 })
 
-describe("identity contract — header (ADR-0007, trame §2/§6)", () => {
+describe("identity contract — header (ADR-0009, trame §3/§6)", () => {
   it("keeps the header sticky on a solid surface with no backdrop-filter", async () => {
     const page = await fetchPage("/")
     const { header } = assertCanonicalDocument(page)
@@ -165,36 +158,35 @@ describe("identity contract — header (ADR-0007, trame §2/§6)", () => {
     )
   })
 
-  it("keeps the header 4.75rem tall", async () => {
+  it("keeps the header 3.5rem (56 px) tall", async () => {
     const css = await servedCss()
 
-    // ADR-0007 / trame §2: --header-height is 4.75rem (76 px), set by the
-    // 52 px badge plus air; changing the token changes the bar, so it is the
-    // contract.
-    expect(cssVariable(css, "--header-height")).toBe("4.75rem")
+    // ADR-0009 §3: Tesla's 56 px header. The 44 px badge plus air fits the
+    // 3.5rem token; changing it changes the bar, so it stays the contract.
+    expect(cssVariable(css, "--header-height")).toBe("3.5rem")
   })
 })
 
-describe("identity contract — hero measure (#156, trame §4/§6)", () => {
-  it("keeps the 35rem floor at 90svh below 768 px and 85svh from 768 px", async () => {
+describe("identity contract — hero measure (ADR-0009 §4/§6)", () => {
+  it("keeps the 35rem floor at 90svh below 768 px and 80svh (38rem floor) from 768 px", async () => {
     const css = await servedCss()
     const compact = css.replace(/\s+/gu, "")
 
-    // #156 "Hero height" supersedes #142's 100svh: max(35rem, 90svh) below
-    // 768 px and max(35rem, 85svh) from 768 px. The token stays the one the
-    // hero stage reads, so the measure cannot drift behind a utility.
+    // ADR-0009 §4: Tesla's homepage hero is 80 vh on desktop / 90 vh on
+    // mobile; the approved 35 rem floor below 48 rem becomes a 38 rem floor
+    // above it. The token stays the one the hero stage reads.
     expect(compact).toContain("--spacing-hero:max(35rem,90svh)")
 
     const wide = mediaBlockBodies(css, /min-width:\s*48rem/u)
       .join("\n")
       .replace(/\s+/gu, "")
-    expect(wide).toContain("--spacing-hero:max(35rem,85svh)")
+    expect(wide).toContain("--spacing-hero:max(38rem,80svh)")
 
     const values = [...css.matchAll(/--spacing-hero\s*:\s*([^;}]+)/gu)].map(
       (match) => match[1].replace(/\s+/gu, "")
     )
     expect(values).toContain("max(35rem,90svh)")
-    expect(values).toContain("max(35rem,85svh)")
+    expect(values).toContain("max(38rem,80svh)")
     for (const value of values) {
       expect(value, "the retired 100svh hero may not come back").not.toContain(
         "100svh"

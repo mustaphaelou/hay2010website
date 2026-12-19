@@ -3,55 +3,34 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 /**
- * The one button of the site (brand direction §2.4, trame §3): four variants —
- * `primary`, `secondary`, `ghost` and `link` — at two sizes, `md` (44 px) and
- * `sm` (36 px). Colour context is the `tone` prop, not a variant: `default`
- * (paper), `inverse` (ink and navy bands), `on-accent` (orange band), plus the
- * one context-specific treatment the current pages still need — `hero` (the
- * Accueil hero's lifted primary pill, with its semibold navy label, wide
- * shadow and former `lg` geometry). `square` is the 44 px square icon control
- * the header's two triggers use; it is a shape treatment, not a third size. The set is
- * shadcn's `Button` primitive retuned to the brand rather than a parallel
- * component, so every CTA on the site shares one focus ring, one press
- * response and one set of heights.
+ * The one button of the site — Tesla-like geometry (ADR-0009 §4).
  *
- * Differences from the stock base-maia button, all deliberate:
- * - `rounded-full`: §2.4 says pills are the only fully rounded shape, and the
- *   stock `rounded-4xl` is not actually full at every height;
- * - no `outline-none`: the stock class sets `outline-style: none`, which erased
- *   the site-wide `:focus-visible` ring. The ring is drawn by `globals.css` in
- *   `currentColor`; a variant that paints its own surface picks a colour that
- *   contrasts with the page behind it;
- * - a named transition list instead of a blanket one, at the 150 ms press
- *   budget: colour, background, border, shadow, opacity and the press scale
- *   all use the brand `--ease-out` curve, so the ghost/link variants'
- *   `active:opacity-70` fades instead of snapping, and the trailing
- *   `data-icon="inline-end"` arrow gets its own 2 px nudge from `globals.css`,
- *   guarded by `prefers-reduced-motion`;
- * - two sizes only: `md` 44 px (the pointer target the drawer already assumed)
- *   and `sm` 36 px, with a label that may wrap instead of a `nowrap` that can
- *   push the page sideways when the CMS supplies a long one.
+ * Four variants (`primary`, `secondary`, `ghost`, `link`), two sizes
+ * (`md` 44 px, `sm` 36 px) and the colour-context `tone` prop. The API is the
+ * one the trame closed in ADR-0007; only its geometry and palette move:
  *
- * `data-variant`, `data-tone` and `data-size` are rendered so a served page can
- * be tested and audited for the API value it chose without reading the class
- * list.
+ * - 4 px corners, never a pill (`rounded-[var(--radius-control)]`);
+ * - the primary is Tesla's electric blue with a white label and the darker
+ *   blue hover; secondary is a flat white field with a hairline rim that
+ *   inverts to ink on hover, and flips to a white field on dark imagery;
+ * - no hero drop shadow: the button separates itself by colour and contrast,
+ *   not elevation;
+ * - the 44 px pointer target, 2 px focus ring with 2 px offset, 0.97 press
+ *   scale under `motion-safe`, and the 150 ms named colour transition stay.
+ *
+ * `data-variant`, `data-tone`, `data-size` and `data-square` expose the chosen
+ * API values to the HTTP suite without reading class lists.
  */
 const buttonVariants = cva(
-  "group/button relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-150 ease-out select-none [-webkit-tap-highlight-color:transparent] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-150 ease-out select-none [-webkit-tap-highlight-color:transparent] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        // Filled pill; the tone paints it and its hover field.
         primary: "motion-safe:active:scale-[0.97]",
-        // 1 px outline pill; the tone sets the rim and its hover.
         secondary: "motion-safe:active:scale-[0.97]",
-        // Transparent control whose tone decides the hover fill and tint.
         ghost: "",
-        // Underlined text link with an arrow (§2.4).
         link: "underline underline-offset-4 active:opacity-70",
       },
-      // The surface the control sits on. A tone never adds a variant; it only
-      // supplies the colour context (plus the Accueil hero's `hero` tone).
       tone: {
         default: "",
         inverse: "",
@@ -62,77 +41,65 @@ const buttonVariants = cva(
         md: "min-h-11 gap-2 px-6",
         sm: "min-h-9 gap-1.5 px-4",
       },
-      // The header's two square controls. This is a shape, not a size: the
-      // 44 px height comes from `md`, the square box and zero inline padding
-      // make it icon-only.
       square: {
         true: "size-11 px-0",
       },
     },
     compoundVariants: [
-      // PRIMARY — ink pill, white label, orange hover with ink label (§2.2:
-      // never white on orange). The ring is drawn outside the pill.
+      // PRIMARY — electric blue, white label, darker blue hover. It stays the
+      // same action colour on light and dark bands, as on Tesla's pages.
       {
         variant: "primary",
         tone: "default",
         class:
-          "bg-primary text-primary-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-primary",
+          "bg-electric text-surface hover:bg-electric-hover focus-visible:outline-electric",
       },
-      // Paper pill on the ink and navy bands.
       {
         variant: "primary",
         tone: "inverse",
         class:
-          "bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-card",
+          "bg-electric text-surface hover:bg-electric-hover focus-visible:outline-surface",
       },
-      // Orange band (§2.2: never white on orange, never an orange field on an
-      // orange field): ink at rest, white surface with ink label on hover.
       {
         variant: "primary",
         tone: "on-accent",
         class:
-          "bg-primary text-primary-foreground hover:bg-card hover:text-card-foreground focus-visible:outline-primary",
+          "bg-electric text-surface hover:bg-electric-hover focus-visible:outline-surface",
       },
-      // The Accueil hero's primary pill: lifted off the navy stage by one wide
-      // soft shadow, semibold label, navy text, and the former `lg` geometry.
-      // The hero look and size now live in this tone so no `hero` variant, no
-      // `lg` size and no call-site restyle is needed (#135).
       {
         variant: "primary",
         tone: "hero",
         class:
-          "min-h-12 gap-2 bg-card px-7 font-semibold text-navy shadow-[0_20px_50px_rgb(0_0_0/0.35)] hover:bg-accent hover:text-navy focus-visible:outline-card",
+          "min-h-12 gap-2 bg-electric px-8 text-surface hover:bg-electric-hover focus-visible:outline-surface",
       },
 
-      // SECONDARY — the 1 px outline pill (§2.4).
+      // SECONDARY — flat white field, hairline rim. On light bands it inverts
+      // to ink on hover; on dark bands it is the high-contrast white button
+      // Tesla pairs with the blue primary.
       {
         variant: "secondary",
         tone: "default",
         class:
-          "border-border text-foreground hover:border-foreground focus-visible:outline-primary",
+          "border-line-strong bg-surface text-ink hover:border-ink hover:bg-ink hover:text-surface focus-visible:outline-electric",
       },
-      // The same outline pill on ink and navy bands, where a paper rim is
-      // invisible: a surface rim that firms up on hover.
       {
         variant: "secondary",
         tone: "inverse",
         class:
-          "border-surface/50 text-surface hover:border-surface focus-visible:outline-surface",
+          "bg-surface text-ink hover:bg-surface/90 focus-visible:outline-surface",
       },
       {
         variant: "secondary",
         tone: "on-accent",
         class:
-          "border-primary text-primary-foreground hover:border-card hover:text-card-foreground focus-visible:outline-primary",
+          "bg-surface text-ink hover:bg-surface/90 focus-visible:outline-surface",
       },
 
-      // GHOST — transparent control, no rim on paper. The header trigger uses
-      // this default tone on the solid bar; its press opacity override keeps
-      // the header contract's 0.8.
+      // GHOST — transparent utility control (header icon, drawer trigger).
       {
         variant: "ghost",
         tone: "default",
-        class: "hover:bg-muted hover:text-foreground active:opacity-80",
+        class: "hover:bg-ink/5 hover:text-ink active:opacity-80",
       },
       {
         variant: "ghost",
@@ -144,14 +111,15 @@ const buttonVariants = cva(
         variant: "ghost",
         tone: "on-accent",
         class:
-          "text-primary-foreground hover:bg-primary/10 hover:text-primary-foreground active:opacity-70",
+          "text-surface hover:bg-surface/10 hover:text-surface active:opacity-70",
       },
-      // LINK — underlined text link with an arrow (§2.4), and its ink-band
-      // counterpart where a paper label and rule read.
+
+      // LINK — underlined text link with the trailing vector arrow.
       {
         variant: "link",
         tone: "default",
-        class: "text-foreground decoration-border hover:decoration-foreground",
+        class:
+          "text-ink decoration-line-strong hover:decoration-ink focus-visible:outline-electric",
       },
       {
         variant: "link",
@@ -161,8 +129,7 @@ const buttonVariants = cva(
       {
         variant: "link",
         tone: "on-accent",
-        class:
-          "text-primary-foreground decoration-primary-foreground/40 hover:decoration-primary-foreground",
+        class: "text-surface decoration-surface/40 hover:decoration-surface",
       },
     ],
     defaultVariants: {
@@ -187,6 +154,7 @@ function Button({
       data-variant={variant}
       data-tone={tone}
       data-size={size}
+      data-square={square ? "true" : undefined}
       className={cn(buttonVariants({ variant, tone, size, square, className }))}
       {...props}
     />

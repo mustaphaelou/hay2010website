@@ -1,8 +1,8 @@
 "use client"
 
 import {
-  ArrowUpRight01Icon,
   Cancel01Icon,
+  Mail01Icon,
   Menu01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -16,25 +16,15 @@ import type { NavigationItem } from "@/lib/site/rubriques"
 import { cn } from "@/lib/utils"
 
 /**
- * The one header + navigation component, identical on every route: the brand
- * badge on the start, the published rubriques centered, then the accent
- * « Nous contacter » pill and (while the bar is narrower than 64 rem) the menu
- * trigger on the end.
+ * The one header + navigation component, Tesla-like (ADR-0009 §2):
  *
- * The bar is solid, sticky and edge to edge on --color-surface (ADR-0007,
- * trame §2), 4.75 rem tall on every route — the homepage hero included; there
- * is no overlay variant. It carries no glass material: no inset, blur, rim,
- * sheen, lens shadow or bar shadow. Once the page has moved, useScrolled()
- * writes [data-scrolled] on the header and globals.css draws the one 1 px
- * --color-line hairline. The selected rubrique is a flat --color-paper pill
- * with navy text, no shadow.
- *
- * The bar is its own size container: the switch between the inline pill and the
- * drawer trigger is a container query on the header's width (64 rem, i.e. the
- * 1024 px breakpoint at the default type size), so the bar answers the space it
- * actually has — including when a reader enlarges the root font size. The row
- * itself is one three-column grid at every width; the middle column is simply
- * empty while the pill is hidden.
+ * - 56 px sticky, solid white bar; logotype at the start, five flat rubriques
+ *   centred on desktop, a small utility icon cluster at the end;
+ * - NO permanent header CTA. The blue commercial button belongs to the hero
+ *   and the closing bands, where a visitor is actually deciding to act;
+ * - the active rubrique is a quiet flat grey chip, not a coloured pill;
+ * - below 64 rem the row switches — on the header's own inline size, not the
+ *   viewport — to the drawer trigger and a full-screen native `<dialog>`.
  *
  * The published item list is computed on the server (gates applied there) and
  * passed as props; the only client-side concerns are the active route and the
@@ -49,14 +39,7 @@ function isCurrentSection(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-/**
- * Raise the scroll hairline once the page has moved.
- *
- * One passive listener on one `requestAnimationFrame` tick writes one
- * attribute; every value the state changes lives in `globals.css`. The bar is
- * sticky on every route — the Accueil hero included — so it tracks the scroll
- * everywhere.
- */
+/** Raise the scroll hairline once the page has moved (one rAF per scroll). */
 function useScrolled(): boolean {
   const [scrolled, setScrolled] = useState(false)
 
@@ -73,8 +56,6 @@ function useScrolled(): boolean {
       if (frame === 0) frame = window.requestAnimationFrame(sync)
     }
 
-    // The first read is deferred to the frame so the effect body never sets
-    // state synchronously; the listener then rides one rAF at a time.
     frame = window.requestAnimationFrame(sync)
     window.addEventListener("scroll", onScroll, { passive: true })
 
@@ -140,14 +121,14 @@ export function SiteNavigation({
         <Link
           href="/"
           aria-label="HAY2010 — accueil"
-          className="col-start-1 flex shrink-0 items-center justify-self-start transition-[opacity] duration-150 ease-out active:opacity-80 motion-safe:transition-[opacity,scale] motion-safe:active:scale-[0.97]"
+          className="col-start-1 flex shrink-0 items-center justify-self-start rounded-[var(--radius-control)] transition-[opacity] duration-150 ease-out active:opacity-80 motion-safe:transition-[opacity,scale] motion-safe:active:scale-[0.97]"
         >
-          <SiteLogo priority />
+          <SiteLogo priority size="sm" />
         </Link>
 
         <nav
           aria-label="Navigation principale"
-          className="col-start-2 hidden items-center gap-0.5 justify-self-center @5xl:flex"
+          className="col-start-2 hidden items-center gap-1 justify-self-center @5xl:flex"
         >
           {items.map((item) => {
             const current = isCurrentSection(item.href, pathname)
@@ -157,10 +138,10 @@ export function SiteNavigation({
                 href={item.href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "relative inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out focus-visible:outline-ink motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
+                  "relative inline-flex min-h-11 items-center rounded-[var(--radius-control)] px-3.5 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out focus-visible:outline-electric motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
                   current
-                    ? "bg-paper text-navy active:opacity-90"
-                    : "text-ink/85 hover:bg-ink/5 hover:text-ink active:opacity-80"
+                    ? "bg-paper text-ink active:opacity-90"
+                    : "text-ink/80 hover:bg-ink/5 hover:text-ink active:opacity-70"
                 )}
               >
                 {item.label}
@@ -169,26 +150,19 @@ export function SiteNavigation({
           })}
         </nav>
 
-        <div className="col-start-3 flex items-center gap-2.5 justify-self-end">
+        <div className="col-start-3 flex items-center gap-1 justify-self-end">
           {contactItem ? (
             <Link
               href={contactItem.href}
-              className="group/header-cta inline-flex min-h-11 shrink-0 items-center gap-3 rounded-full bg-orange py-1.5 ps-header-cta pe-1.5 text-sm font-semibold text-navy transition-[background-color,color,opacity] duration-150 ease-out hover:bg-navy hover:text-surface active:opacity-90 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:active:scale-[0.97]"
+              aria-label="Nous contacter"
+              className="hidden size-11 items-center justify-center rounded-[var(--radius-control)] text-ink/80 transition-[color,background-color,opacity] duration-150 ease-out hover:bg-ink/5 hover:text-ink focus-visible:outline-electric active:opacity-70 motion-safe:active:scale-[0.97] @5xl:inline-flex"
             >
-              <span>
-                <span className="hidden @[40rem]:inline">Nous contacter</span>
-                <span className="@[40rem]:hidden">{contactItem.label}</span>
-              </span>
-              <span
+              <HugeiconsIcon
+                icon={Mail01Icon}
+                strokeWidth={1.5}
                 aria-hidden="true"
-                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-navy text-surface motion-safe:transition-[translate,background-color,color] motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/header-cta:translate-x-0.5 motion-safe:group-hover/header-cta:-translate-y-0.5 group-hover/header-cta:bg-surface group-hover/header-cta:text-navy"
-              >
-                <HugeiconsIcon
-                  icon={ArrowUpRight01Icon}
-                  strokeWidth={1.6}
-                  className="size-4"
-                />
-              </span>
+                className="size-5"
+              />
             </Link>
           ) : null}
 
@@ -205,7 +179,8 @@ export function SiteNavigation({
           >
             <HugeiconsIcon
               icon={Menu01Icon}
-              strokeWidth={1.4}
+              strokeWidth={1.5}
+              aria-hidden="true"
               className="size-6"
             />
           </Button>
@@ -227,7 +202,7 @@ export function SiteNavigation({
               onClick={closeDrawer}
               className="site-drawer-logo flex shrink-0 items-center"
             >
-              <SiteLogo />
+              <SiteLogo size="sm" />
             </Link>
             <Button
               type="button"
@@ -238,15 +213,16 @@ export function SiteNavigation({
             >
               <HugeiconsIcon
                 icon={Cancel01Icon}
-                strokeWidth={1.4}
-                className="size-6"
+                strokeWidth={1.5}
+                aria-hidden="true"
+                className="size-5"
               />
             </Button>
           </div>
 
           <nav
             aria-label="Navigation mobile"
-            className="mbs-10 flex flex-col gap-1"
+            className="mbs-10 flex flex-col"
           >
             {items.map((item) => (
               <Link
@@ -256,7 +232,7 @@ export function SiteNavigation({
                 aria-current={
                   isCurrentSection(item.href, pathname) ? "page" : undefined
                 }
-                className="border-be border-line/70 py-4 font-heading text-2xl font-medium text-ink aria-[current=page]:text-copper"
+                className="border-be border-line py-4 font-heading text-2xl font-medium tracking-tight text-ink aria-[current=page]:text-electric-deep"
               >
                 {item.label}
               </Link>
@@ -264,10 +240,7 @@ export function SiteNavigation({
           </nav>
 
           {utilities.length > 0 ? (
-            <nav
-              aria-label="Informations"
-              className="mbs-6 flex flex-col gap-2"
-            >
+            <nav aria-label="Informations" className="mbs-6 flex flex-col gap-1">
               {utilities.map((item) => (
                 <Link
                   key={item.key}
@@ -281,11 +254,11 @@ export function SiteNavigation({
             </nav>
           ) : null}
 
-          <p className="mbs-auto border-bs border-line pbs-6 text-sm text-body">
+          <p className="mbs-auto border-bs border-line pbs-6 text-sm text-subtle">
             {base} ·{" "}
             <a
               href={contactMailto}
-              className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
             >
               {contactEmail}
             </a>

@@ -1,5 +1,3 @@
-import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
@@ -57,15 +55,17 @@ function DomaineSection({
   id,
   eyebrow,
   claim,
+  tone = "surface",
   children,
 }: {
   readonly id: string
   readonly eyebrow: string
   readonly claim: string
+  readonly tone?: "surface" | "paper"
   readonly children: ReactNode
 }) {
   return (
-    <Band tone="surface" labelledBy={id}>
+    <Band tone={tone} labelledBy={id}>
       <SectionBand id={id} eyebrow={eyebrow} claim={claim} size="title-sm" />
       <div className="mbs-8">{children}</div>
     </Band>
@@ -98,7 +98,7 @@ function Prestations({ block }: { readonly block: PrestationsBlock }) {
           <p
             data-slot="prestation-step"
             aria-hidden="true"
-            className="text-meta text-copper uppercase tabular-nums sm:pbs-1"
+            className="text-meta text-electric-deep tabular-nums sm:pbs-1"
           >
             {String(index + 1).padStart(2, "0")}
           </p>
@@ -152,7 +152,7 @@ function ApprovedClaims({
         >
           <h2
             id={`domaine-${claim.id}`}
-            className="text-label text-copper uppercase lg:col-span-3"
+            className="text-label text-electric-deep lg:col-span-3"
           >
             {claim.title}
           </h2>
@@ -172,11 +172,11 @@ function ApprovedClaims({
  */
 function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
-    <Band tone="accent" labelledBy="domaine-contact">
+    <Band tone="ink" labelledBy="domaine-contact">
       <SectionBand
         id="domaine-contact"
         eyebrow={SECTION_EYEBROWS.contact}
-        tone="accent"
+        tone="dark"
         size="title-sm"
         claim={block.title}
         proof={block.body}
@@ -186,16 +186,10 @@ function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
               render={<Link href={block.link.href} />}
               nativeButton={false}
               variant="primary"
-              tone="on-accent"
+              tone="inverse"
               className="w-fit"
             >
               {block.link.label}
-              <HugeiconsIcon
-                icon={ArrowRight02Icon}
-                strokeWidth={1.4}
-                aria-hidden="true"
-                data-icon="inline-end"
-              />
             </Button>
           ) : undefined
         }
@@ -229,6 +223,7 @@ export function DomainePage({
             id="domaine-presentation"
             eyebrow={SECTION_EYEBROWS.presentation}
             claim={block.title ?? FALLBACK_LABELS.presentation}
+            tone="surface"
           >
             <Presentation block={block} />
           </DomaineSection>
@@ -241,6 +236,7 @@ export function DomainePage({
             id="domaine-prestations"
             eyebrow={SECTION_EYEBROWS.prestations}
             claim={block.title ?? FALLBACK_LABELS.prestations}
+            tone="paper"
           >
             <Prestations block={block} />
           </DomaineSection>
