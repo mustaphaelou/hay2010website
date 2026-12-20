@@ -411,16 +411,17 @@ Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la Com
 
 Le site ne dépose aucun cookie de mesure d'audience, de publicité ou de réseaux sociaux.
 
-Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site :
+Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site. Le back-office du personnel utilise en outre les cookies d'authentification Better Auth suivants, absents du site public :
 
 | Cookie | Émetteur | Finalité | Durée |
 |---|---|---|---|
 | `__cf_bm` | Cloudflare | Gestion des bots et protection contre le trafic automatisé | 30 minutes d'inactivité |
 | `cf_clearance` | Cloudflare | Preuve de réussite d'un défi de sécurité | Durée du défi / selon la configuration |
 | `_cfuvid` | Cloudflare | Limitation de débit lorsque l'option est activée | Session |
-| `payload-token` | HAY2010 (Payload) | Session authentifiée de l'administration | Session |
+| `__Secure-better-auth.session_token` | HAY2010 (Better Auth) | Session authentifiée de l'administration (cookie HttpOnly, Secure, SameSite=Lax) | 8 heures |
+| `better-auth.last_used_login_method` | HAY2010 (Better Auth) | Mémorise le dernier moyen de connexion du personnel (Google, LinkedIn, Facebook ou e-mail) pour l'afficher sur la page de connexion du back-office | 30 jours |
 
-Ces cookies sont nécessaires au service demandé et ne requièrent pas de consentement. Aucun cookie publicitaire, social ou de mesure d'audience n'est déposé.
+Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office ; ils ne sont pas utilisés pour la publicité ou la mesure d'audience et ne requièrent pas de consentement.
 
 Lorsque Cloudflare Web Analytics est activé, il fonctionne sans cookie et sans stockage local : il ne crée pas d'identifiant persistant et ne permet pas de suivre un visiteur d'un site à l'autre. La politique est mise à jour dans la même version.
 

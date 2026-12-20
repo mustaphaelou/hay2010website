@@ -32,9 +32,10 @@ runtime environment:
 
 1. removes `.next` and runs `next build` under a hostile, Coolify-like build
    environment — `CONTENT_SOURCE=cms` with blank `DATABASE_URL`,
-   `PAYLOAD_SECRET` and `NEXT_PUBLIC_SERVER_URL`. The build must succeed with no
-   database: every public route is request-time (#80), so `next build` never
-   reads a content provider, a database or the site origin;
+   `PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, the OAuth provider variables and
+   `NEXT_PUBLIC_SERVER_URL`. The build must succeed with no database: every
+   public route is request-time (#80), so `next build` never reads a content
+   provider, a database or the site origin;
 2. refuses to start if the port already answers HTTP (never test an unknown
    server);
 3. for each fixture scenario (`p1`, `p2`, `p3`, `p1-gates-closed`,

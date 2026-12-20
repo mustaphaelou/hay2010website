@@ -31,6 +31,7 @@ editorial rules", `docs/hosting/deployment-decision.md` (§env, §migrations) an
 ```
 /admin                 embedded Payload admin, same origin (app/(payload))
 /api                   Payload REST (users, media, domaines, jobs, communiques …)
+/api/auth/*            Better Auth staff sign-in (Google, LinkedIn, Facebook, e-mail/password, sessions)
 /api/globals/<slug>    Payload global REST (POST updates a global)
 /api/graphql           Payload GraphQL
 Postgres               content, accounts, sessions, media metadata
@@ -69,6 +70,8 @@ both graphs; the guard in `tests/architecture.test.ts` protects it.
 | `graphql` | 16.15.0 | peer `^16.8.1`; do **not** install GraphQL 17 |
 | `sharp` | 0.35.6 | image sizes/crops; prebuilt binary works on Node 26 |
 | `cross-env` | 7.0.3 | `NODE_OPTIONS=--no-deprecation` in package scripts |
+| `better-auth` | 1.7.31 | staff auth: e-mail/password, Google/LinkedIn/Facebook, sessions, last-used method |
+| `@delmaredigital/payload-better-auth` | 0.15.1 | Payload adapter: generated auth collections, `betterAuthStrategy()`, admin login view hook |
 
 `next` stays 16.4.6 (`@payloadcms/next` peer: `>=16.4.5 <17.0.0`).
 Node floor for production images: `>=22.23.5` (Payload `engines`); verified on
@@ -99,6 +102,10 @@ globals/Contact.ts                 Contact trame (email-first)
 globals/Carrieres.ts               Carrières trame (openings come from `jobs`)
 globals/Actualites.ts              gated Actualités listing trame (model only)
 access/roles.ts                    Access/FieldAccess predicates (the role matrix)
+lib/auth/config.ts                 Better Auth options: staff-only gates, social providers, lockout, sessions
+lib/auth/policy.ts                 shared auth constants and labels (pure; safe for the login view)
+lib/auth/provision.ts              credential provisioning helpers (seed, operator CLI, admin password)
+components/admin/auth/             French back-office login and logout views (Better Auth)
 lib/payload/media-rights.ts        rights validation + publish media gate (collections & globals)
 lib/site/rubrique-registry.ts      pure rubrique registry: identity and structure — key, title, label, route, tier
 lib/payload/content-map.ts         code-owned map: rubrique→global, domain keys; derives labels/tiers
@@ -143,7 +150,7 @@ npm run generate:importmap   # same (after adding/changing a custom admin compon
 Both commands load `payload.config.ts`, which validates the Runtime Config
 (`lib/runtime-config.ts`). With the default fixture mode they need no database;
 the CLI has no build phase, so if `CONTENT_SOURCE=cms` is exported in the shell
-the full CMS environment (`DATABASE_URL`, `PAYLOAD_SECRET`,
+the full CMS environment (`DATABASE_URL`, `PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`,
 `NEXT_PUBLIC_SERVER_URL`) is required.
 
 ---
@@ -154,6 +161,10 @@ the full CMS environment (`DATABASE_URL`, `PAYLOAD_SECRET`,
 | --- | --- | --- |
 | `DATABASE_URL` | runtime (CMS mode) | Postgres URL. Absent in fixture mode; never needed by `next build`. |
 | `PAYLOAD_SECRET` | runtime | Session/cookie signing. At least 32 characters drawn from at least 12 different characters (#109); a running CMS refuses to start otherwise, while `next build` tolerates an absent value. Never committed. |
+| `BETTER_AUTH_SECRET` | runtime secret | Better Auth signing secret for staff sessions, OAuth state and the last-used-method cookie. **Separate** from `PAYLOAD_SECRET`; same strength floor (32+ characters, 12+ distinct characters) enforced by Runtime Config in a running CMS, tolerated at build time. Never committed. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | runtime (optional) | Google sign-in (Gmail accounts). Both values or neither; a half-configured pair fails Runtime Config, an empty pair hides the button. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/google`. |
+| `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` | runtime (optional) | LinkedIn sign-in (OpenID Connect). Both values or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/linkedin`. |
+| `FACEBOOK_CLIENT_ID` / `FACEBOOK_CLIENT_SECRET` | runtime (optional) | Facebook sign-in. Both values or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/facebook`. |
 | `NEXT_PUBLIC_SERVER_URL` | runtime (server-side only) | Public origin, validated by Runtime Config; also Payload `serverURL` (CSRF allowlist, absolute media URLs). Changing it needs a restart, not a rebuild (#80). |
 | `CONTENT_SOURCE` | runtime | `fixture` (default, no DB) or `cms`. A build never substitutes one source for the other (#80). |
 | `S3_ENDPOINT` | runtime | R2 S3 API endpoint (`https://<account>.r2.cloudflarestorage.com`). |
@@ -161,14 +172,15 @@ the full CMS environment (`DATABASE_URL`, `PAYLOAD_SECRET`,
 | `S3_BUCKET` | runtime | `hay2010`. Unset ⇒ local disk fallback. |
 | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | runtime | R2 credentials. |
 | `S3_PUBLIC_URL` | runtime | Public media origin (`https://media.hay2010.eguidar.com`). |
-| `CMS_SEED_PASSWORD` | dev/test only | Password of the seed accounts; defaults to a documented dev value. Never set in production. |
+| `CMS_SEED_PASSWORD` | dev/test only | Password of the three seed accounts' Better Auth credential rows; defaults to a documented dev value. Never set in production. |
 
 `S3_*` names are fixed by `docs/hosting/deployment-decision.md` §4.3 (bucket and
 public origin) and §6 item 6 (the runtime variable list). The template with safe
 example values is `.env.example`. Runtime Config (`lib/runtime-config.ts`, #79)
 validates the whole set in one place: a set `S3_BUCKET` requires every `S3_*`
-companion, and a running CMS deployment requires `DATABASE_URL`, `PAYLOAD_SECRET`
-and `NEXT_PUBLIC_SERVER_URL`.
+companion, and a running CMS deployment requires `DATABASE_URL`, `PAYLOAD_SECRET`,
+`BETTER_AUTH_SECRET` and `NEXT_PUBLIC_SERVER_URL`. The OAuth client pairs are
+optional; each pair is all-or-nothing.
 
 The block is validated **outside** the build-phase tolerance, unlike the
 database, the secret and the origin: a malformed or partial `S3_*` set fails
@@ -221,7 +233,8 @@ by a page; every string in `lib/payload/content-map.ts` is a code decision.
 | `communiques` | none at P1 (gated actualités) | `publishedAt`, `excerpt`, `cover`, `body`, `legalReviewed`/`legalReviewRef` (developer-only), maximum six per calendar year, publish refused without the legal review |
 | `media` | rights-cleared files only | #29 rights evidence; the owner may clear only company-owned images with no people/marks |
 | `client-logos` | Accueil trust strip | #69 operational Logo client: `name` (required, admin title + image `alt`), `isActive` (default `true`, indexed), native `orderable` `_order`; uploads limited to SVG, PNG and WebP and served as uploaded (no `imageSizes`), capped at 500 KB with Payload's magic-byte and SVG-safety rejection (#70); `owner` + `developer` full CRUD **including delete** (ADR-0003); `editor` has no access; anonymous reads return active records only |
-| `users` | none | #29 roles: `developer` / `owner` / `editor` |
+| `users` | none | Staff allowlist and roles (`developer` / `owner` / `editor`): `email` (unique, matching the employee's Google/LinkedIn/Facebook account), `name`, `emailVerified` (default true, developer-only), `role`, `active`, hidden `loginAttempts` / `lockUntil`. Better Auth's local strategy is disabled: `betterAuthStrategy()` resolves `req.user`. The virtual `password` field is developer-only, write-only and never stored on the row (hashed into `accounts`). |
+| `sessions`, `accounts`, `verifications` | none (admin group Authentification) | Generated from Better Auth's schema by `betterAuthCollections()` (`skipCollections: ['user']`, `firstUserAdmin: false`). Read/delete: developer only; REST create/update disabled; token/password/secret fields locked by the plugin. Better Auth's adapter writes with `overrideAccess`. `accounts` rows are the linked social providers and the `credential` password hash. |
 
 **Job-opening decision.** An offre d'emploi is public only when the
 **Publication decision** says so: a **Published revision** exists and the
@@ -377,7 +390,8 @@ published `energies-renouvelables` record).
 ## 5. Clean database — the one documented command
 
 From a **full source checkout** (not the standalone image, §6), with
-`DATABASE_URL` and `PAYLOAD_SECRET` exported:
+`DATABASE_URL`, `PAYLOAD_SECRET`, `BETTER_AUTH_SECRET` and `NEXT_PUBLIC_SERVER_URL`
+exported:
 
 ```bash
 npm ci
@@ -406,6 +420,8 @@ docker run -d --rm --name hay2010-pg-30 \
   -p 5530:5432 postgres:16-alpine
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5530/hay2010
 export PAYLOAD_SECRET=dev-only-placeholder-not-a-real-secret
+export BETTER_AUTH_SECRET=dev-only-better-auth-placeholder-not-a-secret
+export NEXT_PUBLIC_SERVER_URL=http://localhost:3000
 npm run migrate && npm run seed
 npm run migrate:status
 ```
@@ -508,12 +524,74 @@ Implementation notes:
   (`contact@hay2010.ma` while the channel is closed).
 - Anonymous `GET /api/users` and any anonymous write answer 403. Anonymous
   content reads only return published documents.
+- Staff sign-in is Better Auth, not Payload's local strategy: accounts are
+  pre-provisioned in `users` by the developer; Google, LinkedIn and Facebook
+  identities link only to an existing e-mail-verified staff row; sign-up is
+  disabled for e-mail/password and every provider. See "Staff authentication"
+  below.
 - The seed and the admin write through the same hooks; `overrideAccess: true`
-  is only used by the seed (no authenticated user).
+  is only used by the seed/operator provisioning (no authenticated user).
 - **ADR-0003 carve-out:** `client-logos` is the one collection where `owner`
   may permanently delete, and it carries no **Preuve documentaire** / Loi 17-97
   workflow. Do not "fix" either: both are deliberate (see
   [`docs/adr/0003-operational-client-logos-without-cms-evidence-gate.md`](../adr/0003-operational-client-logos-without-cms-evidence-gate.md)).
+
+### Staff authentication (Better Auth)
+
+The back office uses Better Auth (`better-auth` 1.7.31) through
+`@delmaredigital/payload-better-auth` 0.15.1. Payload's local auth is off on
+`users`; the adapter stores Better Auth's `sessions`, `accounts` and
+`verifications` as Payload collections and resolves every Payload request with
+`betterAuthStrategy()`, so `req.user.role` / `req.user.active` keep feeding the
+same predicates in `access/roles.ts`.
+
+- **Pre-provisioned staff only.** The developer creates the `users` row with the
+  e-mail address of the employee's Google, LinkedIn or Facebook account. The
+  first social sign-in with that e-mail links the provider account (the local
+  row must have `emailVerified: true`, the default for developer-created
+  accounts). E-mail/password stays available for accounts that hold a
+  `credential` row (seed accounts, the operator CLI, or a developer-supplied
+  `password` on create/PATCH in `POST/PATCH /api/users`).
+- **No self-registration.** `emailAndPassword.disableSignUp` plus
+  `disableSignUp`/`disableImplicitSignUp` on each provider and
+  `user.validateUserInfo` / `user.create.before` reject every new-user path.
+  `/api/auth/sign-up/email` answers 400 (`EMAIL_PASSWORD_SIGN_UP_DISABLED`);
+  an unknown OAuth identity is refused at the callback. Roles and `active`
+  remain developer-only fields; the virtual `password` is write-only and
+  developer-only.
+- **Sign-in methods.** `lib/auth/config.ts` registers the providers whose
+  credential pair is present (`GOOGLE_*`, `LINKEDIN_*`, `FACEBOOK_*`) and keeps
+  e-mail/password. The French login view (`components/admin/auth/`) renders the
+  configured provider buttons and shows "Dernière connexion : …" from Better
+  Auth's `lastLoginMethod()` cookie (`better-auth.last_used_login_method`,
+  30 days, readable by the page, method id only).
+- **Sessions.** Absolute eight hours (`session.expiresIn = 28800`,
+  `disableSessionRefresh: true`), `useSecureCookies: true`, `SameSite=Lax`,
+  `HttpOnly`: the cookie is `__Secure-better-auth.session_token` with
+  `Max-Age=28800`. `betterAuthStrategy()` reads it on Payload REST/GraphQL and
+  the admin. Deactivation deletes every session of the account in the Payload
+  `afterChange` hook; deletion clears sessions and linked accounts in
+  `beforeDelete`.
+- **Lockout (#109 parity).** Better Auth's per-IP rate limiter is disabled
+  (Cloudflare fronts the back office; see ADR-0006/AUTH-4). A Better Auth
+  `before`/`after` hook pair on `/sign-in/email` counts failed password
+  attempts on the `users` row: the fifth failure sets `lockUntil` ten minutes
+  ahead; while locked, even the correct password gets 401 with the French
+  locked message. A successful login resets both columns. A developer lifts a
+  lock with `POST /api/users/unlock` (`{ "email": "…" }`, developer session).
+  A deactivated account is refused 403 before the password is checked.
+- **Redirect URIs.** Register
+  `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/{google|linkedin|facebook}` at
+  each provider. The OAuth callbacks live under `/api/auth/*`, outside the
+  Cloudflare Access-protected `/admin` path; the browser returns to
+  `/admin/login`, whose session check and role gate then send staff to
+  `/admin`.
+- **Provisioning.** Local: `npm run seed` creates the three `.test` accounts
+  and their credentials. Any environment: `npm run auth:create-user` with
+  `STAFF_EMAIL`, `STAFF_NAME`, `STAFF_ROLE` and optional
+  `STAFF_INITIAL_PASSWORD` (12–128 characters) creates or repairs one account
+  without printing the password. The virtual `password` field on the Users REST
+  endpoint does the same for a signed-in developer.
 
 ---
 
@@ -522,7 +600,8 @@ Implementation notes:
 `scripts/seed.ts` imports the fixture corpus of `content/fixtures/site.ts`
 with the launch gate state of `content/fixtures/scenarios/p1.ts`:
 
-- the three seed accounts (`lib/payload/seed-accounts.ts`);
+- the three seed accounts (`lib/payload/seed-accounts.ts`) with their Better
+  Auth e-mail/password credentials;
 - two **test-only** media records — one rights-pending, one cleared — used by
   the verification suite to prove the rights gate and the revocation behaviour.
   The launch corpus has no photography (`content/fixtures/site.ts` `media: []`)
@@ -790,7 +869,7 @@ port **5530**, the fixture server on **3129** and the CMS server on **3130**. It
    adapter, reads them back, and proves withdrawal/delete empties the bucket;
 6. boots the CMS once with a deliberately weak `PAYLOAD_SECRET` on an ephemeral
    port and asserts it refuses to initialize: `/api/health` reports a
-   configuration error, the login route never answers successfully, and the
+   configuration error, `/api/auth/sign-in/email` never answers successfully, and the
    server log carries the secret-free rule text (#109). The build in step 3 was
    made with no secret at all, which is the build-phase half of the contract;
 7. removes the container, the uploads, the S3 objects, the servers and (on
@@ -826,9 +905,9 @@ that route and the full document for every other route.
 | Assertion | Expected |
 | --- | --- |
 | `GET /admin`, `GET /admin/login` | 200, same origin, `lang="fr"`, French login title |
-| login response `Set-Cookie` (#109) | `payload-token` is `Secure`, `HttpOnly`, `SameSite=Lax`, with an `Expires` eight hours out |
-| five failed logins, then the real password (#109) | 401 with the locked message; `login_attempts = 5`, `lock_until` ten minutes out; the developer's unlock restores the login |
-| authenticated dashboard (JWT) | gate panel with P2/P3 reasons, code-owned constants panel |
+| login response `Set-Cookie` (#109, Better Auth) | `__Secure-better-auth.session_token` is `Secure`, `HttpOnly`, `SameSite=Lax`, `Max-Age=28800`; `better-auth.last_used_login_method=email` is set readable (30 days) |
+| five failed logins, then the real password (#109) | 401 with the locked message; `login_attempts = 5`, `lock_until` ten minutes out; `POST /api/users/unlock` by the developer restores the login |
+| authenticated dashboard (session cookie) | gate panel with P2/P3 reasons, code-owned constants panel |
 | anonymous `GET /api/users`, any anonymous write | 403 |
 | anonymous `GET /api/globals/homepage`, `/api/domaines`, `/api/media` | published corpus only (3 domains, cleared media only) |
 | anonymous `GET /api/jobs` | empty at launch (every opening is a draft) |
@@ -896,8 +975,12 @@ corpus modules and uses no raw SQL. Plus the pure object-storage unit checks
   change while its heading does not (#42). `seo.ogImage` is stored and validated
   by the publish gate but never rendered: the discrepancy is recorded as out of
   scope for the conditioned-element work (#99), not resolved here.
-- The admin has no 2FA and no login rate limiting in the codebase; #31 puts the
-  staging host behind the access layer, and #34 documents account ownership.
+- The admin has no in-app 2FA (Cloudflare Access is the second factor, ADR-0006)
+  and no in-app IP rate limiting: per-account lockout is enforced by Better Auth
+  hooks, volumetric limiting belongs at the Cloudflare edge (#31). No email
+  adapter is configured, so there is no self-service password reset: a
+  developer updates the credential (`npm run auth:create-user` or the virtual
+  `password` field on `PATCH /api/users/:id`). #34 documents account ownership.
 - `homepage.referencesTeaser.featuredProjects` is not modelled: no project is
   published at P1 and the teaser always renders the “Références sur demande”
   fallback, matching ticket #24.

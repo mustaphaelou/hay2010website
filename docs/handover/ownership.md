@@ -38,23 +38,25 @@ la maintenance, et que la société peut récupérer ses actifs et retirer cet a
 | 11 | **Image GHCR** `ghcr.io/mustaphaelou/hay2010website` | Dépend du compte GitHub ci-dessus | GitHub Packages | Jeton lecture pour le VPS `[●]` | Délégué | Capture du paquet et du jeton en lecture seule |
 | 12 | **Messagerie** `@hay2010.ma` (MX, SPF, DKIM, autodiscover, boîtes) | SOCIETE HAY 2010 | Hébergeur mail existant **HeberjaHiz** (`mail.hay2010.ma`, cPanel) — l’hébergement mail ne bouge pas | Compte cPanel : `[●]` | Support technique délégué | Capture des boîtes et des enregistrements DNS mail |
 | 13 | **Boîtes mail** : `contact@`, `donnees@`, `recrutement@` (publique après F-113), `no-reply@` (technique, jamais publique) | SOCIETE HAY 2010 | HeberjaHiz | Propriétaire du cPanel : `[●]` | Accès de support | Tests d’envoi/réception joints (`contenu-attendu.md`) |
-| 14 | **Comptes Payload `/admin`** | SOCIETE HAY 2010 (comptes de la société) | Base Postgres, admin `https://hay2010.ma/admin` | Voir §3 | Compte « Développeur » délégué | Capture de la liste des comptes (sans mot de passe) |
+| 14 | **Comptes du back-office `/admin`** (Better Auth : e-mail/mot de passe ou fournisseur social) | SOCIETE HAY 2010 (comptes de la société) | Base Postgres, admin `https://hay2010.ma/admin` | Voir §3 | Compte « Développeur » délégué | Capture de la liste des comptes (sans mot de passe ni secret) |
 | 15 | **Gestionnaire de mots de passe** (secrets, codes de récupération, 2FA) | SOCIETE HAY 2010 | `[●]` (nom du coffre, hors dépôt) | Propriétaire : `[●]` ; accès développeur : `[●]` | Délégué | Capture des entrées (noms seulement) |
 
 ## 3. Comptes à énumérer (liste exacte à compléter)
 
-**Comptes d’administration du site (Payload) :**
+**Comptes d’administration du site (Better Auth, pré-provisionnés par le développeur) :**
 
-| Compte | Rôle | Titulaire | Adresse de connexion | MFA / récupération |
-|---|---|---|---|---|
-| `[●]` | **Éditeur** (propriétaire) | HAY2010 | `[●]` | Pas de 2FA à ce stade ; mot de passe dans le coffre |
-| `[●]` | **Développeur** | Développeur (délégué) | `[●]` | Idem |
-| `[●]` | **Contributeur** (optionnel, inutilisé au lancement) | HAY2010 | `[●]` | Idem |
+| Compte | Rôle | Titulaire | Adresse de connexion | Moyen(s) de connexion | MFA / récupération |
+|---|---|---|---|---|---|
+| `[●]` | **Éditeur** (propriétaire) | HAY2010 | `[●]` | `[●]` (Google / LinkedIn / Facebook / e-mail) | Pas de 2FA dans l’application (Cloudflare Access est le second facteur) ; récupération par le développeur |
+| `[●]` | **Développeur** | Développeur (délégué) | `[●]` | `[●]` | Idem |
+| `[●]` | **Contributeur** (optionnel, inutilisé au lancement) | HAY2010 | `[●]` | `[●]` | Idem |
 
-> Le back-office n’a **pas** de double authentification et **pas** de réinitialisation de mot de passe
-> par e-mail à ce jour : le mot de passe est donc un actif critique. Une perte de mot de passe se
-> règle par le développeur depuis la collection **Comptes** ; le propriétaire peut changer le sien
-> lui-même (**Compte** → **Changer le mot de passe**).
+> Le back-office n’a **pas** de double authentification dans l’application (Cloudflare Access est le
+> second facteur) et **pas** de réinitialisation de mot de passe par e-mail. Aucune inscription
+> publique n’existe : seuls les comptes pré-provisionnés dans **Comptes** peuvent se connecter
+> avec Google, LinkedIn, Facebook ou, si elle a été émise, leur mot de passe. Une perte de mot
+> de passe, un compte verrouillé ou un changement de fournisseur se règle avec le développeur
+> (`npm run auth:create-user` ou `POST /api/users/unlock`, voir `docs/ops/runbook.md` §3).
 
 **Comptes d’infrastructure (mêmes lignes que le tableau §2) :** registraire NINDO, Cloudflare
 (compte + zone + Access + R2), fournisseur VPS, Coolify, hébergeur mail HeberjaHiz, GitHub (dépôt,

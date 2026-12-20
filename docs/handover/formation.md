@@ -15,7 +15,7 @@ remplacera. **Animateur :** le développeur. **Durée :** 2 h, pause de 10 min
 - [ ] Un environnement de **staging réel** est déployé et accessible (`https://staging.hay2010.ma`,
       protégé par Cloudflare Access) — action opérateur, voir `docs/ops/external-steps.md`.
 - [ ] Le **compte éditeur du propriétaire** existe dans cet environnement (créé par le développeur)
-      et son mot de passe a été remis en main propre. Le compte est de rôle **Éditeur**.
+      et son moyen de connexion (Google, LinkedIn, Facebook ou mot de passe) a été remis en main propre. Le compte est de rôle **Éditeur**.
 - [ ] Le contenu de démonstration ou le contenu réel approuvé est en place (`npm run seed` sur une base
       de staging dédiée, ou saisie manuelle).
 - [ ] Les outils de démonstration sont prêts : le site public, l’admin, une page dont on peut modifier
@@ -28,7 +28,7 @@ remplacera. **Animateur :** le développeur. **Durée :** 2 h, pause de 10 min
 
 À la fin, le propriétaire doit savoir, **sans aide** :
 
-1. se connecter et changer son mot de passe ;
+1. se connecter avec le moyen prévu (Google, LinkedIn, Facebook ou e-mail/mot de passe) et comprendre l’indication « Dernière connexion » ;
 2. lire le tableau de bord et comprendre ce qui est fermé et pourquoi ;
 3. modifier le texte d’une page, l’enregistrer en brouillon, le publier et le vérifier sur le site ;
 4. dépublier puis remettre en ligne, sans jamais supprimer ;
@@ -41,7 +41,7 @@ remplacera. **Animateur :** le développeur. **Durée :** 2 h, pause de 10 min
 |---|---|---|---|
 | 0–10 | Accueil et cadrage | Objectifs, ce que le site fait et ne fait pas, rappel « on ne supprime jamais », consentement d’enregistrement | Échange |
 | 10–25 | Le site public | Parcours visiteur : Accueil, À propos, trois domaines, Réalisations, Contact ; pages fermées et 404 ; où le contenu saisi apparaît | Démo |
-| 25–40 | Le back-office | Connexion, tableau de bord, trois blocs en lecture seule, menus Contenu / Contenu (fermé) / Médias / Administration ; changer le mot de passe | Démo guidée |
+| 25–40 | Le back-office | Connexion (Google, LinkedIn, Facebook ou e-mail/mot de passe, « Dernière connexion »), tableau de bord, trois blocs en lecture seule, menus Contenu / Contenu (fermé) / Médias / Administration ; aucun mot de passe à changer dans l’interface | Démo guidée |
 | 40–60 | Atelier 1 — modifier un texte | Ouvrir une page, modifier une accroche, **Enregistrer le brouillon** ; constater que le site public n’a pas changé | Pratique guidée |
 | 60–75 | Atelier 2 — publier / dépublier | **Publier les modifications**, vérifier sur le site ; menu ⋯ → **Annuler la publication**, vérifier le 404 ; republier | Pratique guidée |
 | 75–85 | Pause | — | — |
@@ -97,7 +97,7 @@ se note et se retravaille en fin de séance.
 
 Cocher chaque point ; la séance est validée quand tout est coché et signé en §6.
 
-- [ ] Le propriétaire s’est connecté seul et a changé son mot de passe.
+- [ ] Le propriétaire s’est connecté seul avec le moyen prévu (fournisseur social ou e-mail/mot de passe).
 - [ ] Il a lu le tableau de bord et cité au moins trois barrières avec leur raison.
 - [ ] Il a modifié un contenu réel et l’a enregistré en brouillon.
 - [ ] Il a publié, vérifié sur le site public, dépublié, vérifié le 404, republié.

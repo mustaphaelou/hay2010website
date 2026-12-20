@@ -190,3 +190,27 @@ claimed. Track completion by editing this file (add the date and observer).
 - [ ] Handover: this runbook + `deploy.md` + `external-steps.md` usable by a
       second operator without the original developer (#34 expands the handover:
       [`docs/handover/README.md`](../handover/README.md)).
+
+## 6. Staff social sign-in (Better Auth)
+
+- [ ] Generate `BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and set it in
+      Coolify separately from `PAYLOAD_SECRET`; the running CMS refuses a
+      missing or weak value.
+- [ ] For each provider offered (Google/Gmail, LinkedIn, Facebook), create the
+      OAuth app and register the exact callback URL
+      `https://<host>/api/auth/callback/<google|linkedin|facebook>`; set both
+      `*_CLIENT_ID` and `*_CLIENT_SECRET` in Coolify (both or neither; empty
+      hides that button). Never commit the values.
+- [ ] Confirm Cloudflare Access covers `/admin` (the login page and back
+      office) while `/api/auth/*` callbacks remain reachable for the OAuth
+      round-trip; the login page returns to `/admin/login` and the server-side
+      role gate sends staff to `/admin`.
+- [ ] With an allowlisted staff account, complete one real sign-in per offered
+      provider on staging and confirm the login page shows
+      "Dernière connexion : Google | LinkedIn | Facebook | E-mail".
+- [ ] With an account that is not pre-provisioned, confirm the provider
+      callback is refused and no `users` or `accounts` row is created.
+- [ ] Provision real staff accounts (`npm run auth:create-user` from a full
+      source checkout with the app environment, or Comptes in the admin) and
+      record the names in the private ownership log; remove seeded `.test`
+      accounts from any shared database.

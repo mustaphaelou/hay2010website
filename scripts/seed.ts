@@ -53,6 +53,7 @@ import type {
   SectionsBlock,
 } from "../lib/content/types"
 import { SEED_ACCOUNTS, seedPassword } from "../lib/payload/seed-accounts"
+import { ensureStaffCredential } from "../lib/auth/provision"
 import { COMPANY } from "../lib/site/company"
 import { LINK_TARGETS } from "../lib/payload/link-targets"
 import { paragraphsToRichText } from "../lib/payload/rich-text"
@@ -132,22 +133,29 @@ async function seedAccounts(payload: PayloadClient): Promise<void> {
       depth: 0,
       overrideAccess: true,
     })
-    if (existing.totalDocs > 0) {
+    let user = existing.docs[0]
+    if (user) {
       console.log(`seed: compte ${account.email} déjà présent`)
-      continue
+    } else {
+      user = await payload.create({
+        collection: "users",
+        data: {
+          email: account.email,
+          name: account.name,
+          role: account.role,
+          active: true,
+          emailVerified: true,
+        },
+        overrideAccess: true,
+      })
+      console.log(`seed: compte ${account.email} créé (${account.role})`)
     }
-    await payload.create({
-      collection: "users",
-      data: {
-        email: account.email,
-        name: account.name,
-        password,
-        role: account.role,
-        active: true,
-      },
-      overrideAccess: true,
-    })
-    console.log(`seed: compte ${account.email} créé (${account.role})`)
+    // Better Auth owns the password now: attach a credential account for the
+    // dev/test password when the staff row does not have one yet.
+    const credential = await ensureStaffCredential(payload, user.id, password)
+    if (credential === "created") {
+      console.log(`seed: identifiant e-mail/mot de passe créé pour ${account.email}`)
+    }
   }
 }
 

@@ -414,7 +414,7 @@ Collections export to JSON (Local API/REST or `pg_dump`); media stays in the buc
 - Access functions per global/collection/field with unit tests; validation hooks for required alt text, rights, two-level authorization, Mode-specific proof, Qualification dates/proof, Domaine readiness, no blank CNDP number, unique slug, closing date after posting date, annual Actualité volume guidance.
 - Revalidation tags: `homepage`, `page:a-propos`, `domaines`, `realisations`, `qualifications`, `references-partenaires`, `moyens`, `actualites`, `jobs`, `companyIdentity`, `media`; preview uses authenticated draft mode with `noindex`.
 - Generated image variants, EXIF stripping, bucket/CDN allow-list, no upscaling beyond source resolution.
-- `PAYLOAD_SECRET`, database URL and bucket credentials stay in environment variables; strong passwords, rate-limited login, optional 2FA/edge protection; transactional email for password reset; admin itself is `noindex`, absent from sitemap and unlinked from the marketing site.
+- `PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, OAuth client pairs, database URL and bucket credentials stay in environment variables; staff accounts are pre-provisioned (no public sign-up) with strong passwords and/or Google, LinkedIn or Facebook sign-in, per-account lockout and edge protection (Cloudflare Access as the second factor); no self-service email password reset at P1; the admin itself is `noindex`, absent from the sitemap and unlinked from the marketing site.
 - Verification gate for the shipping app: `npm run typecheck`, `npm run lint`, the HTTP scenarios and the static architecture suite ([verification](../build/verification.md)). No runtime behaviour changes in this documentation pass.
 
 ---

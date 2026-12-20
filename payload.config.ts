@@ -33,9 +33,14 @@ import { lexicalEditor } from "@payloadcms/richtext-lexical"
 import { s3Storage } from "@payloadcms/storage-s3"
 import { en } from "@payloadcms/translations/languages/en"
 import { fr } from "@payloadcms/translations/languages/fr"
+import {
+  betterAuthCollections,
+  createBetterAuthPlugin,
+} from "@delmaredigital/payload-better-auth"
 import { buildConfig } from "payload"
 import sharp from "sharp"
 
+import { isDeveloper } from "./access/roles"
 import { Communiques } from "./collections/Communiques"
 import { ClientLogos } from "./collections/ClientLogos"
 import { Domaines } from "./collections/Domaines"
@@ -50,6 +55,8 @@ import { Entreprise } from "./globals/Entreprise"
 import { Homepage } from "./globals/Homepage"
 import { Metiers } from "./globals/Metiers"
 import { Realisations } from "./globals/Realisations"
+import { buildBetterAuthOptions, createStaffAuth } from "./lib/auth/config"
+import { STAFF_ROLES } from "./lib/auth/policy"
 import { readRuntimeConfig } from "./lib/runtime-config"
 import { s3StorageOptions } from "./lib/payload/storage"
 
@@ -71,6 +78,15 @@ const runtime = readRuntimeConfig()
  * CMS deployment without one fails closed in Runtime Config.
  */
 const secret = runtime.payloadSecret ?? ""
+
+/**
+ * Better Auth owns the staff sign-in flows (Google, LinkedIn, Facebook and
+ * e-mail/password), the last-used-method cookie and the sessions; its
+ * collections (sessions, accounts, verifications) are generated from this one
+ * options object, the same one the live instance is created from in `onInit`.
+ * The live secret/base URL/database are attached in `createStaffAuth`.
+ */
+const authOptions = buildBetterAuthOptions(runtime)
 
 export default buildConfig({
   admin: {
@@ -124,5 +140,56 @@ export default buildConfig({
     supportedLanguages: { en, fr },
     fallbackLanguage: "fr",
   },
-  plugins: [s3Storage(s3StorageOptions(runtime.storage))],
+  plugins: [
+    /**
+     * Better Auth staff authentication. `users` stays ours (see
+     * `collections/Users.ts`); `sessions`, `accounts` and `verifications` are
+     * generated from Better Auth's schema. The developer may inspect them in
+     * the admin; REST cannot create or rewrite auth records, and the plugin
+     * locks token/secret fields in the admin UI.
+     *
+     * `firstUserAdmin` is off: nobody self-registers. Role assignment stays
+     * developer-only in Users (`access.create` + the role field's own access).
+     */
+    betterAuthCollections({
+      betterAuthOptions: authOptions,
+      skipCollections: ["user"],
+      adminGroup: "Authentification",
+      firstUserAdmin: false,
+      acknowledgeRoleGuardDisabled: true,
+      access: {
+        read: isDeveloper,
+        create: () => false,
+        update: () => false,
+        delete: isDeveloper,
+      },
+      customizeCollection: (modelKey, collection) => {
+        const labels: Record<string, { singular: string; plural: string }> = {
+          session: { singular: "Session", plural: "Sessions" },
+          account: { singular: "Compte lié", plural: "Comptes liés" },
+          verification: { singular: "Vérification", plural: "Vérifications" },
+        }
+        const label = labels[modelKey]
+        return label ? { ...collection, labels: label } : collection
+      },
+    }),
+    createBetterAuthPlugin({
+      createAuth: (payload) => createStaffAuth(payload, authOptions, runtime),
+      admin: {
+        betterAuthOptions: authOptions,
+        logoutButtonComponent: "/components/admin/auth/logout-button#LogoutButton",
+        loginViewComponent: "/components/admin/auth/login-view#AdminLoginView",
+        login: {
+          title: "Se connecter",
+          afterLoginPath: "/admin",
+          requiredRole: [...STAFF_ROLES],
+          enablePassword: true,
+          enableSignUp: false,
+          enableForgotPassword: false,
+          enableSocial: true,
+        },
+      },
+    }),
+    s3Storage(s3StorageOptions(runtime.storage)),
+  ],
 })

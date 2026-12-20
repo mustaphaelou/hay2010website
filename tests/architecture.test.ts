@@ -110,13 +110,19 @@ const CMS_IMPORT = /\bfrom\s+["'](?:payload|@payloadcms\/[^"']*)["']/
  *   the admin, never in the public site's render tree. The exemption is scoped
  *   to that one directory: any other admin component must still justify itself
  *   here instead of silently escaping the guard.
+ * - `lib/auth/` and `components/admin/auth/` are the Better Auth staff
+ *   authentication layer: server config/hooks/provisioning and the
+ *   back-office login/logout views. They serve `/api/auth/*` and `/admin/login`
+ *   only and never enter the public render tree.
  * No `app/(frontend)`, other component or other lib file may be added here.
  */
 const CMS_OWNED_PREFIXES = [
   "lib/content/providers/",
   "lib/payload/",
+  "lib/auth/",
   "app/(payload)/",
   "components/admin/client-logos/",
+  "components/admin/auth/",
 ]
 /** A direct import of a provider, which only the adapter may do. */
 const PROVIDER_IMPORT = /\bfrom\s+["']@\/lib\/content\/providers\//
@@ -1363,11 +1369,18 @@ describe("production Compose stack (#76)", () => {
   const CORE_SECRETS = [
     "POSTGRES_PASSWORD",
     "PAYLOAD_SECRET",
+    "BETTER_AUTH_SECRET",
     "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
     "NEXT_PUBLIC_SERVER_URL",
   ]
   const OPTIONAL_VARIABLES = [
     "REVALIDATE_SECRET",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "LINKEDIN_CLIENT_ID",
+    "LINKEDIN_CLIENT_SECRET",
+    "FACEBOOK_CLIENT_ID",
+    "FACEBOOK_CLIENT_SECRET",
     "S3_ENDPOINT",
     "S3_REGION",
     "S3_BUCKET",
@@ -1709,6 +1722,7 @@ describe("production Compose stack (#76)", () => {
     const template = envTemplate()
     for (const variable of [
       "PAYLOAD_SECRET",
+      "BETTER_AUTH_SECRET",
       "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
       "S3_SECRET_ACCESS_KEY",
       "SMTP_PASSWORD",

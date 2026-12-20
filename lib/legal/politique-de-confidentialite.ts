@@ -384,10 +384,16 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               "Session",
             ],
             [
-              "payload-token",
-              "HAY2010 (Payload)",
-              "Session authentifiée de l’administration",
-              "Session",
+              "__Secure-better-auth.session_token",
+              "HAY2010 (Better Auth)",
+              "Session authentifiée de l’administration (cookie HttpOnly, Secure, SameSite=Lax)",
+              "8 heures",
+            ],
+            [
+              "better-auth.last_used_login_method",
+              "HAY2010 (Better Auth)",
+              "Mémorise le dernier moyen de connexion du personnel (Google, LinkedIn, Facebook ou e-mail) pour l’afficher sur la page de connexion du back-office",
+              "30 jours",
             ],
           ],
         },
@@ -395,7 +401,7 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
           kind: "paragraphs",
           items: [
             [
-              "Ces cookies sont nécessaires au service demandé et ne requièrent pas de consentement. Aucun cookie publicitaire, social ou de mesure d’audience n’est déposé.",
+              "Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office ; ils ne sont pas utilisés pour la publicité ou la mesure d’audience et ne requièrent pas de consentement.",
             ],
             [
               "Vous pouvez configurer votre navigateur pour refuser ou supprimer les cookies. Le refus des cookies strictement nécessaires peut affecter la sécurité ou le fonctionnement de certaines pages. Le site ne bloque pas l’accès en l’absence de consentement, puisqu’aucun consentement n’est requis.",
