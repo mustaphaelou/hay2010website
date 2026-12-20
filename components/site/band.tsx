@@ -23,6 +23,7 @@ export function Band({
   tone = "surface",
   labelledBy,
   label,
+  backdrop,
   children,
   className,
 }: {
@@ -31,6 +32,8 @@ export function Band({
   readonly labelledBy?: string
   /** An accessible name for a band whose section has no claim heading. */
   readonly label?: string
+  /** Optional decorative full-bleed backdrop layer behind the shell. */
+  readonly backdrop?: ReactNode
   readonly children: ReactNode
   readonly className?: string
 }) {
@@ -40,9 +43,18 @@ export function Band({
       data-tone={tone}
       aria-labelledby={labelledBy}
       aria-label={label}
-      className={cn(TONES[tone], className)}
+      className={cn(
+        TONES[tone],
+        backdrop && "relative overflow-clip",
+        className
+      )}
     >
-      <div className={cn(BAND_SHELL, "py-section")}>{children}</div>
+      <div
+        className={cn(BAND_SHELL, "py-section", backdrop && "relative z-10")}
+      >
+        {children}
+      </div>
+      {backdrop}
     </section>
   )
 }

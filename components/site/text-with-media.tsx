@@ -66,9 +66,13 @@ export function TextWithMedia({
   const copy = (
     <div
       data-slot="text-with-media-copy"
-      className={`flex flex-col md:col-span-7 ${
-        mirrored ? "md:col-start-6" : "md:col-start-1"
-      }`}
+      className={
+        hasMedia
+          ? `flex flex-col md:col-span-7 ${
+              mirrored ? "md:col-start-6" : "md:col-start-1"
+            }`
+          : "flex flex-col items-center text-center md:col-span-8 md:col-start-3"
+      }
     >
       <SectionBand
         id={id}
@@ -79,10 +83,18 @@ export function TextWithMedia({
         tone={SECTION_BAND_TONE[tone]}
         level={level}
         size={size}
+        align={hasMedia ? "start" : "center"}
       />
 
       {children ? (
-        <div data-slot="text-with-media-body" className="mbs-8">
+        <div
+          data-slot="text-with-media-body"
+          className={
+            hasMedia
+              ? "mbs-8"
+              : "mbs-8 max-w-[62ch] text-copy text-body"
+          }
+        >
           {children}
         </div>
       ) : null}

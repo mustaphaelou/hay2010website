@@ -88,6 +88,7 @@ export function ContactCopyButton({
         data-copy-state={state}
         aria-label={`${IDLE_LABEL} ${COMPANY.email}`}
         onClick={copyAddress}
+        className="min-h-12 sm:min-w-52"
       >
         <span className="grid justify-items-center">
           <span

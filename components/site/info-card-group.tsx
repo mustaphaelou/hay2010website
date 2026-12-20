@@ -24,9 +24,9 @@ const TONE: Record<
     body: "text-body",
   },
   ink: {
-    card: "border border-surface/10 bg-surface/8",
+    card: "border border-surface/12 bg-surface/[0.06]",
     title: "text-surface",
-    body: "text-surface/70",
+    body: "text-surface/75",
   },
 }
 
@@ -56,13 +56,13 @@ export function InfoCardGroup({
           key={item.title}
           data-slot="info-card"
           className={cn(
-            "flex flex-col rounded-[var(--radius-control)] p-6",
+            "flex flex-col rounded-[var(--radius-control)] p-6 sm:p-7",
             colors.card
           )}
         >
           <h3 className={cn("text-heading", colors.title)}>{item.title}</h3>
           {item.body ? (
-            <p className={cn("mbs-2 max-w-[42ch] text-copy", colors.body)}>
+            <p className={cn("mbs-2.5 max-w-[42ch] text-copy", colors.body)}>
               {item.body}
             </p>
           ) : null}

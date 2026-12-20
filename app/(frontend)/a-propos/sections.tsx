@@ -67,16 +67,47 @@ function ChapterItemContent({
   )
 }
 
-/** The numbered list of a chapter's titled items, hairline separated. */
+/**
+ * A chapter's titled items: vertical hairline-separated list inside an
+ * asymmetric split, or a flat Tesla card grid inside a centred `BasicSection`.
+ */
 function ChapterItems({
   items,
   ink,
+  layout = "stack",
 }: {
   readonly items: readonly TitledItem[]
   readonly ink: boolean
+  readonly layout?: "stack" | "grid"
 }) {
+  if (layout === "grid") {
+    return (
+      <ul
+        className={`grid grid-cols-1 gap-6 ${
+          items.length >= 4
+            ? "sm:grid-cols-2 lg:grid-cols-4"
+            : "md:grid-cols-3"
+        }`}
+      >
+        {items.map((item) => (
+          <li
+            key={item.title}
+            data-slot="chapter-item"
+            className={`flex flex-col rounded-[var(--radius-control)] p-6 sm:p-7 ${
+              ink
+                ? "border border-surface/12 bg-surface/[0.06]"
+                : "bg-surface"
+            }`}
+          >
+            <ChapterItemContent item={item} ink={ink} />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
   return (
-    <ul className="flex flex-col gap-8">
+    <ul className="flex flex-col gap-6">
       {items.map((item) => (
         <li
           key={item.title}
@@ -124,12 +155,10 @@ export function AProposIdentity({
       />
 
       {body.length > 0 ? (
-        <div className="mbs-12 grid gap-8 md:grid-cols-12">
-          <div className="flex flex-col gap-5 text-copy text-body md:col-span-7 md:col-start-6">
-            {body.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </div>
+        <div className="mx-auto mbs-8 flex max-w-[62ch] flex-col gap-4 text-center text-copy text-body">
+          {body.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
         </div>
       ) : null}
 
@@ -137,7 +166,7 @@ export function AProposIdentity({
        * Direction line, exactly as cleared. It stays a plain sentence, never
        * a card: no photo, quote, biography or "mot du gérant" page exists.
        */}
-      <p className="mbs-10 max-w-[62ch] text-copy text-body">
+      <p className="mx-auto mbs-8 max-w-[52ch] border-bs border-line pbs-6 text-center text-copy text-subtle">
         {COMPANY.gerantLine}
       </p>
     </Band>
@@ -194,23 +223,24 @@ export function AProposChapter({
 
   return (
     <BasicSection id={id} eyebrow={number} claim={title} tone={tone}>
-      <ChapterItems items={items} ink={ink} />
+      <ChapterItems items={items} ink={ink} layout="grid" />
 
       {certifications ? (
-        <Button
-          render={<Link href={certifications.href} />}
-          nativeButton={false}
-          variant="link"
-          tone={ink ? "inverse" : "default"}
-          className="mbs-10"
-        >
-          {certifications.label}
-          <HugeiconsIcon
-            icon={ArrowRight02Icon}
-            strokeWidth={1.4}
-            data-icon="inline-end"
-          />
-        </Button>
+        <div className="mbs-10 flex justify-center">
+          <Button
+            render={<Link href={certifications.href} />}
+            nativeButton={false}
+            variant="link"
+            tone={ink ? "inverse" : "default"}
+          >
+            {certifications.label}
+            <HugeiconsIcon
+              icon={ArrowRight02Icon}
+              strokeWidth={1.4}
+              data-icon="inline-end"
+            />
+          </Button>
+        </div>
       ) : null}
     </BasicSection>
   )
@@ -265,7 +295,7 @@ export function AProposContactCta({ block }: { block: ContactCtaBlock }) {
               nativeButton={false}
               variant="primary"
               tone="inverse"
-              className="w-fit"
+              className="w-full sm:w-auto sm:min-w-56"
             >
               {block.link.label}
             </Button>

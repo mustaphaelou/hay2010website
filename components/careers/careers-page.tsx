@@ -135,7 +135,7 @@ function HeaderBand({ document }: { readonly document: PageDocument }) {
 
 function Intro({ block }: { readonly block: IntroBlock }) {
   return (
-    <div className="mbs-10 flex max-w-[62ch] flex-col gap-5 text-copy text-body">
+    <div className="mx-auto mbs-8 flex max-w-[62ch] flex-col gap-4 text-center text-copy text-body">
       {block.paragraphs.map((paragraph) => (
         <p key={paragraph}>{paragraph}</p>
       ))}
@@ -161,12 +161,15 @@ function TitledSections({
       claim={block.title}
       tone="paper"
     >
-      <ul className="flex flex-col gap-8">
+      <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         {block.items.map((item) => (
-          <li key={item.title} className="border-bs border-line pbs-5">
+          <li
+            key={item.title}
+            className="flex flex-col rounded-[var(--radius-control)] bg-surface p-6"
+          >
             <h3 className="font-heading text-heading text-ink">{item.title}</h3>
             {item.body ? (
-              <p className="mbs-2 max-w-[62ch] text-copy text-body">
+              <p className="mbs-2 max-w-[52ch] text-copy text-body">
                 {item.body}
               </p>
             ) : null}
@@ -207,7 +210,7 @@ function Openings({
       {jobs.length === 0 ? (
         // The honest empty state (§4.9): no row, no placeholder, no disabled
         // apply button.
-        <p className="mbs-6 max-w-[62ch] text-copy text-body">
+        <p className="mx-auto mbs-6 max-w-[56ch] text-center text-copy text-body">
           {CAREERS_COPY.emptyState}
         </p>
       ) : (
@@ -246,7 +249,7 @@ function Openings({
 
 function ApplicationNotice({ notice }: { readonly notice: string }) {
   return (
-    <p className="mbs-8 max-w-[68ch] border-bs border-line pbs-6 text-copy text-body">
+    <p className="mx-auto mbs-8 max-w-[64ch] border-bs border-line pbs-6 text-center text-copy text-subtle">
       {notice}
     </p>
   )
@@ -256,14 +259,16 @@ function ApplicationNotice({ notice }: { readonly notice: string }) {
 function PendingApplication() {
   return (
     <Band tone="surface" label="Candidatures" className="border-bs border-line">
-      <p className="max-w-[62ch] text-copy text-body">
-        {CAREERS_COPY.pendingBody}
-      </p>
-      <p className="mbs-6">
-        <MailtoAction href={CONTACT_MAILTO}>
-          {CAREERS_COPY.pendingCtaLabel}
-        </MailtoAction>
-      </p>
+      <div className="flex flex-col items-center text-center">
+        <p className="max-w-[58ch] text-copy text-body">
+          {CAREERS_COPY.pendingBody}
+        </p>
+        <p className="mbs-6">
+          <MailtoAction href={CONTACT_MAILTO}>
+            {CAREERS_COPY.pendingCtaLabel}
+          </MailtoAction>
+        </p>
+      </div>
     </Band>
   )
 }
@@ -284,42 +289,44 @@ function LiveApplication({
       labelledBy="candidature"
       className="border-bs border-line"
     >
-      <h2 id="candidature" className="font-heading text-title text-ink">
-        {CAREERS_COPY.spontaneousTitle}
-      </h2>
-      <p className="mbs-4 max-w-[62ch] text-copy text-body">
-        {CAREERS_COPY.spontaneousBody}
-      </p>
-
-      {/* The address is also visible as text, for visitors without a mail client. */}
-      <p className="mbs-8 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Button
-          render={<a href={buildSpontaneousApplicationMailto()} />}
-          nativeButton={false}
-          variant="primary"
-        >
-          {CAREERS_COPY.liveCtaLabel}
-        </Button>
-        <span className="text-copy font-medium text-body">
-          {application.email}
-        </span>
-      </p>
-
-      <ApplicationNotice notice={notice} />
-
-      {privacyPublished ? (
-        <p className="mbs-4">
-          <Button
-            render={<Link href="/politique-de-confidentialite" />}
-            nativeButton={false}
-            variant="link"
-            className="text-left"
-          >
-            {CAREERS_COPY.privacyLinkLabel}
-            <TrailingArrow />
-          </Button>
+      <div className="flex flex-col items-center text-center">
+        <h2 id="candidature" className="font-heading text-title text-ink">
+          {CAREERS_COPY.spontaneousTitle}
+        </h2>
+        <p className="mbs-4 max-w-[58ch] text-lead text-body">
+          {CAREERS_COPY.spontaneousBody}
         </p>
-      ) : null}
+
+        {/* The address is also visible as text, for visitors without a mail client. */}
+        <p className="mbs-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+          <Button
+            render={<a href={buildSpontaneousApplicationMailto()} />}
+            nativeButton={false}
+            variant="primary"
+            className="sm:min-w-52"
+          >
+            {CAREERS_COPY.liveCtaLabel}
+          </Button>
+          <span className="text-copy font-medium text-ink">
+            {application.email}
+          </span>
+        </p>
+
+        <ApplicationNotice notice={notice} />
+
+        {privacyPublished ? (
+          <p className="mbs-4">
+            <Button
+              render={<Link href="/politique-de-confidentialite" />}
+              nativeButton={false}
+              variant="link"
+            >
+              {CAREERS_COPY.privacyLinkLabel}
+              <TrailingArrow />
+            </Button>
+          </p>
+        ) : null}
+      </div>
     </Band>
   )
 }
@@ -355,7 +362,7 @@ export function CareersPage({
 
       {/* Contact fallback: the cleared general mailbox is always reachable. */}
       <Band tone="paper">
-        <p className="text-copy text-body">
+        <p className="text-center text-copy text-body">
           {COMPANY.brand} · {COMPANY.base} ·{" "}
           <MailtoAction href={CONTACT_MAILTO}>{COMPANY.email}</MailtoAction>
         </p>

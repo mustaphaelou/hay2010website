@@ -31,17 +31,17 @@ export function TabSwitch({
       aria-label={label}
       data-slot="tab-switch"
       className={cn(
-        "w-full rounded-[var(--radius-control)] bg-paper p-1 sm:w-fit",
+        "mx-auto w-full rounded-[var(--radius-control)] bg-paper p-1 sm:w-fit",
         className
       )}
     >
-      <ul className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
+      <ul className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:justify-center">
         {items.map((item) => (
           <li key={item.href}>
             <Link
               href={item.href}
               aria-current={item.current ? "page" : undefined}
-              className="inline-flex min-h-11 w-full items-center rounded-[var(--radius-control)] px-4 text-sm font-medium text-body transition-colors duration-150 ease-out hover:text-ink aria-[current=page]:bg-surface aria-[current=page]:text-ink active:opacity-70 sm:w-auto"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-[var(--radius-control)] px-4 text-sm font-medium text-body transition-[color,background-color,opacity,scale] duration-150 ease-out [-webkit-tap-highlight-color:transparent] hover:text-ink aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:ring-1 aria-[current=page]:ring-line active:opacity-75 motion-safe:active:scale-[0.98] sm:w-auto"
             >
               {item.label}
             </Link>

@@ -46,14 +46,20 @@ const LABELS = {
 } as const
 
 /** One header-band action: the shared pill, a real anchor outside the router. */
-function HeaderAction({ link }: { readonly link: ContentLink }) {
+function HeaderAction({
+  link,
+  variant = "primary",
+}: {
+  readonly link: ContentLink
+  readonly variant?: "primary" | "secondary"
+}) {
   const leavesSite = link.href.startsWith("mailto:") || link.href.startsWith("http")
   return (
     <Button
       render={leavesSite ? <a href={link.href} /> : <Link href={link.href} />}
       nativeButton={false}
-      variant="primary"
-      className="w-fit"
+      variant={variant}
+      className="w-full sm:w-auto sm:min-w-52"
     >
       {link.label}
     </Button>
@@ -182,7 +188,12 @@ export function ProjectIndex({
             claim={fallback.statement}
             proof={fallback.body}
             action={
-              fallback.link ? <HeaderAction link={fallback.link} /> : undefined
+              fallback.link ? (
+                <HeaderAction
+                  link={fallback.link}
+                  variant={hero?.links[0] ? "secondary" : "primary"}
+                />
+              ) : undefined
             }
           />
           {fallback.items.length > 0 ? (

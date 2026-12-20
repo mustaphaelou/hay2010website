@@ -33,9 +33,9 @@ function isKnown(slug: string): slug is KnownSlug {
 /** Soft electric horizon used by every panel. */
 function Glow({ id }: { readonly id: string }) {
   return (
-    <radialGradient id={id} cx="50%" cy="82%" r="72%">
-      <stop offset="0%" stopColor="var(--color-electric)" stopOpacity=".72" />
-      <stop offset="48%" stopColor="var(--color-electric-deep)" stopOpacity=".32" />
+    <radialGradient id={id} cx="50%" cy="78%" r="68%">
+      <stop offset="0%" stopColor="var(--color-electric)" stopOpacity=".58" />
+      <stop offset="44%" stopColor="var(--color-electric-deep)" stopOpacity=".28" />
       <stop offset="100%" stopColor="var(--color-ink)" stopOpacity="0" />
     </radialGradient>
   )
@@ -428,18 +428,25 @@ export function DomainVisual({
       <defs>
         <linearGradient id={skyId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--color-ink)" />
-          <stop offset="58%" stopColor="var(--color-ink)" />
-          <stop offset="100%" stopColor="var(--color-electric-deep)" stopOpacity=".55" />
+          <stop offset="56%" stopColor="var(--color-ink)" />
+          <stop offset="100%" stopColor="var(--color-electric-deep)" stopOpacity=".46" />
         </linearGradient>
         <Glow id={glowId} />
         <radialGradient id={lampId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--color-surface)" stopOpacity=".9" />
-          <stop offset="40%" stopColor="var(--color-electric)" stopOpacity=".7" />
+          <stop offset="0%" stopColor="var(--color-surface)" stopOpacity=".88" />
+          <stop offset="32%" stopColor="var(--color-electric)" stopOpacity=".54" />
           <stop offset="100%" stopColor="var(--color-electric)" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect width="640" height="480" fill={`url(#${skyId})`} />
       {sceneFor(slug, glowId, lampId)}
+      <rect
+        y="340"
+        width="640"
+        height="140"
+        fill="var(--color-ink)"
+        fillOpacity=".24"
+      />
     </svg>
   )
 }

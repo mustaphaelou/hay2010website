@@ -52,12 +52,12 @@ function LegalTable({ block }: { readonly block: LegalTableBlock }) {
       role="region"
       aria-label={caption}
       tabIndex={0}
-      className="mbs-6 overflow-x-auto p-2"
+      className="mbs-6 overflow-x-auto rounded-[var(--radius-control)] bg-paper p-3"
     >
       <table className="w-full min-w-[34rem] border-collapse text-start text-copy text-body">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-be border-line">
+          <tr className="border-be border-line-strong">
             {block.head.map((cell) => (
               <th
                 key={cell}
@@ -78,7 +78,7 @@ function LegalTable({ block }: { readonly block: LegalTableBlock }) {
               {row.map((cell, cellIndex) => (
                 <td
                   key={`cell-${cellIndex}`}
-                  className="py-3 pe-4 align-top last:pe-0"
+                  className="py-3.5 pe-4 align-top tabular-nums last:pe-0"
                 >
                   {frenchTypography(cell)}
                 </td>
@@ -172,7 +172,7 @@ function SectionBlocks({
 export function LegalPage({ document }: { readonly document: LegalDocument }) {
   return (
     <article className="mx-auto w-full max-w-page px-gutter py-section">
-      <div className="max-w-[62ch]">
+      <div className="mx-auto max-w-[62ch]">
         {/* Trame §4 / ADR-0007 / #156: one header band — eyebrow, the approved
             title as the claim, the existing review date as the one proof line
             — then the numbered prose the page already had. No CTA, no tile. */}

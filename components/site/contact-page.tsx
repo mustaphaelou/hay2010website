@@ -97,10 +97,7 @@ function ContactHero({
   const [lede, ...paragraphs] = intro?.paragraphs ?? []
 
   return (
-    <section
-      aria-labelledby="contact-title"
-      className="border-be border-line bg-paper"
-    >
+    <section aria-labelledby="contact-title" className="bg-surface">
       <div className={SHELL}>
         {/* Trame §4 / ADR-0007 / #156: every template opens with one header
             band — eyebrow, one claim, one proof line. The email band below is
@@ -114,7 +111,7 @@ function ContactHero({
           proof={lede}
         />
         {paragraphs.length > 0 ? (
-          <div className="mbs-8 flex max-w-[58ch] flex-col gap-4 text-copy text-body">
+          <div className="mx-auto mbs-6 flex max-w-[58ch] flex-col gap-3 text-center text-copy text-body">
             {paragraphs.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
@@ -129,7 +126,7 @@ function ContactHero({
  * The primary action: the cleared mailbox as a bare `mailto:` on the ink band,
  * plus the copy-address companion for visitors without a mail client.
  *
- * The pill is the shared `Button` rendered as an anchor (`nativeButton={false}`)
+ * The button is the shared `Button` rendered as an anchor (`nativeButton={false}`)
  * so the 44 px target, the named 150 ms ease-out transition and the press scale
  * stay owned by `components/ui/button.tsx`. `select-text` overrides the
  * primitive's `select-none`: the address must stay readable and copyable as
@@ -142,30 +139,26 @@ function ContactEmailBand({ block }: { readonly block: ContactCtaBlock }) {
       aria-labelledby="contact-email-title"
       className="bg-ink text-surface"
     >
-      <div
-        className={`${SHELL} grid items-end gap-10 lg:grid-cols-[1.05fr_0.95fr]`}
-      >
-        <div>
-          <h2
-            id="contact-email-title"
-            className="max-w-[24ch] text-title-sm text-surface"
-          >
-            {block.title}
-          </h2>
-          {block.body ? (
-            <p className="mbs-5 max-w-[48ch] text-copy text-surface/70">
-              {block.body}
-            </p>
-          ) : null}
-        </div>
+      <div className={`${SHELL} flex flex-col items-center text-center`}>
+        <h2
+          id="contact-email-title"
+          className="max-w-[24ch] text-title text-surface"
+        >
+          {block.title}
+        </h2>
+        {block.body ? (
+          <p className="mbs-4 max-w-[52ch] text-lead text-surface/75">
+            {block.body}
+          </p>
+        ) : null}
 
-        <div className="flex flex-wrap items-center gap-3 lg:justify-self-end">
+        <div className="mbs-8 flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
           <Button
             render={<a href={CONTACT_MAILTO} id={EMAIL_ANCHOR_ID} />}
             nativeButton={false}
             variant="primary"
             tone="inverse"
-            className="max-w-full break-all select-text"
+            className="min-h-12 max-w-full break-all select-text sm:min-w-56"
           >
             {COMPANY.email}
           </Button>
@@ -190,24 +183,27 @@ function ContactSection({
   return (
     <section
       aria-labelledby={block.title ? headingId : undefined}
-      className="border-be border-line"
+      className="bg-surface"
     >
       <div className={SHELL}>
         {block.title ? (
-          <h2 id={headingId} className="max-w-[26ch] text-title-sm text-ink">
+          <h2
+            id={headingId}
+            className="mx-auto max-w-[28ch] text-center text-title-sm text-ink"
+          >
             {block.title}
           </h2>
         ) : null}
 
-        <dl className="mbs-8 border-bs border-be border-line">
+        <dl className="mbs-10 grid grid-cols-1 gap-6 sm:grid-cols-2">
           {block.items.map((item) => (
             <div
               key={item.title}
-              className="grid gap-2 border-be border-line py-6 last:border-be-0 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10"
+              className="flex flex-col rounded-[var(--radius-control)] bg-paper p-6"
             >
               <dt className="text-heading text-ink">{item.title}</dt>
               {item.body ? (
-                <dd className="max-w-[62ch] text-copy text-body">
+                <dd className="mbs-2 max-w-[52ch] text-copy text-body">
                   {item.body}
                 </dd>
               ) : null}
@@ -233,31 +229,34 @@ function ContactSteps({
   return (
     <section
       aria-labelledby={block.title ? headingId : undefined}
-      className="border-be border-line bg-paper"
+      className="bg-paper"
     >
       <div className={SHELL}>
         {block.title ? (
-          <h2 id={headingId} className="max-w-[26ch] text-title-sm text-ink">
+          <h2
+            id={headingId}
+            className="mx-auto max-w-[26ch] text-center text-title-sm text-ink"
+          >
             {block.title}
           </h2>
         ) : null}
 
-        <ol className="mbs-8 border-bs border-be border-line">
+        <ol className="mbs-10 grid grid-cols-1 gap-6 md:grid-cols-3">
           {block.items.map((item, itemIndex) => (
             <li
               key={item.title}
-              className="grid gap-2 border-be border-line py-6 last:border-be-0 lg:grid-cols-[4rem_minmax(0,16rem)_1fr] lg:items-baseline lg:gap-8"
+              className="flex flex-col rounded-[var(--radius-control)] bg-surface p-6"
             >
               <span
                 aria-hidden="true"
                 data-step-number="true"
-                className="text-label text-electric-deep tabular-nums"
+                className="text-meta font-medium text-electric-deep tabular-nums"
               >
                 {String(itemIndex + 1).padStart(2, "0")}
               </span>
-              <span className="text-heading text-ink">{item.title}</span>
+              <span className="mbs-3 text-heading text-ink">{item.title}</span>
               {item.body ? (
-                <span className="max-w-[62ch] text-copy text-body">
+                <span className="mbs-2 max-w-[46ch] text-copy text-body">
                   {item.body}
                 </span>
               ) : null}
@@ -282,14 +281,17 @@ function ContactAddress() {
   return (
     <section
       aria-labelledby="contact-address-title"
-      className="border-be border-line"
+      className="bg-surface"
     >
       <div className={SHELL}>
-        <h2 id="contact-address-title" className="text-title-sm text-ink">
+        <h2
+          id="contact-address-title"
+          className="text-center text-title-sm text-ink"
+        >
           Siège social
         </h2>
         <SpecList
-          className="mbs-8"
+          className="mbs-10"
           items={[
             {
               label: "Adresse",
@@ -321,15 +323,13 @@ function ContactNotice() {
   const receipt = eligibleCndpReceipt(CONTACT_CNDP_REFERENCE)
 
   return (
-    <section aria-labelledby="contact-notice-title">
-      <div
-        className={`${SHELL} grid gap-6 lg:grid-cols-[minmax(0,16rem)_1fr] lg:gap-10`}
-      >
+    <section aria-labelledby="contact-notice-title" className="bg-paper">
+      <div className={`${SHELL} flex flex-col items-center text-center`}>
         <h2 id="contact-notice-title" className="text-title-sm text-ink">
           {CONTACT_NOTICE.title}
         </h2>
 
-        <div className="flex max-w-[62ch] flex-col gap-4 text-copy text-body">
+        <div className="mbs-6 flex max-w-[62ch] flex-col gap-4 text-copy text-body">
           <p>{CONTACT_NOTICE.processing}</p>
           <p>{CONTACT_NOTICE.noCollection}</p>
           {receipt ? (
@@ -338,10 +338,10 @@ function ContactNotice() {
               sous le n° {receipt.number} du {receipt.date}.
             </p>
           ) : null}
-          <p>
+          <p className="mbs-2">
             <Link
               href={privacy.href}
-              className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
+              className="font-medium text-ink underline decoration-1 decoration-line-strong underline-offset-4 transition-[color,text-decoration-color,opacity] duration-150 ease-out hover:decoration-ink hover:decoration-2 active:opacity-70"
             >
               {privacy.navLabel}
             </Link>
