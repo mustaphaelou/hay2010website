@@ -18,3 +18,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Code map: `app/(frontend)` public routes · `app/(payload)` admin and API · `lib/content` content seam · `lib/payload` CMS wiring · `components/<domain>` · `tests/http` HTTP acceptance · `tests/architecture.test.ts` structural guards.
 
 Active specs and tickets are GitHub issues; accepted specs live in `docs/spec/`.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

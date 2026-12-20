@@ -131,7 +131,7 @@ export function Tile({
         <span
           aria-hidden="true"
           data-slot="tile-cta"
-          className="mbs-6 mt-auto inline-flex items-center gap-2 pt-2 text-sm font-medium text-electric-deep"
+          className="mbs-auto inline-flex items-center gap-2 pbs-6 text-sm font-medium text-electric-deep"
         >
           {ctaLabel}
           <HugeiconsIcon

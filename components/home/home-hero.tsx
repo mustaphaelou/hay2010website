@@ -102,40 +102,42 @@ export function HomeHero({
             <HomeHeroVisual />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-linear-to-b from-ink/35 via-transparent to-ink/55"
+              className="absolute inset-0 bg-linear-to-b from-ink/55 via-transparent to-ink/65"
             />
           </div>
         )}
 
         <div
           data-slot="hero-copy"
-          className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-12 pbe-16 text-center lg:pbs-16 lg:pbe-20"
+          className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-between gap-12 px-gutter pbs-16 pbe-10 text-center sm:pbs-20 sm:pbe-12 lg:pbs-24 lg:pbe-14"
         >
-          <p
-            data-slot="hero-eyebrow"
-            className="text-label text-surface/80"
-          >
-            {COMPANY.brand} · {COMPANY.base}
-          </p>
-
-          <h1
-            id="accueil-titre"
-            className="mbs-4 max-w-[18ch] text-display text-balance text-surface [text-shadow:0_2px_24px_rgb(0_0_0/0.35)]"
-          >
-            {headline}
-          </h1>
-
-          {block?.tagline ? (
+          <div className="flex flex-col items-center">
             <p
-              data-slot="hero-proof"
-              className="mbs-5 max-w-[50ch] text-lead text-pretty text-surface/80"
+              data-slot="hero-eyebrow"
+              className="text-label text-surface/80"
             >
-              {block.tagline}
+              {COMPANY.brand} · {COMPANY.base}
             </p>
-          ) : null}
+
+            <h1
+              id="accueil-titre"
+              className="mbs-3 max-w-[18ch] text-display text-balance text-surface [text-shadow:0_2px_28px_rgb(0_0_0/0.45)]"
+            >
+              {headline}
+            </h1>
+
+            {block?.tagline ? (
+              <p
+                data-slot="hero-proof"
+                className="mbs-4 max-w-[48ch] text-lead text-pretty text-surface/80 [text-shadow:0_1px_16px_rgb(0_0_0/0.35)]"
+              >
+                {block.tagline}
+              </p>
+            ) : null}
+          </div>
 
           {orderedLinks.length > 0 ? (
-            <div className="mbs-9 flex w-full max-w-[27rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+            <div className="flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
               {orderedLinks.map((link, index) => {
                 const isPrimary = link.href === "/contact" || (primaryIndex < 0 && index === 0)
                 return (
@@ -145,7 +147,7 @@ export function HomeHero({
                     nativeButton={false}
                     variant={isPrimary ? "primary" : "secondary"}
                     tone={isPrimary ? "hero" : "inverse"}
-                    className="min-h-12 w-full min-w-0 justify-center sm:w-auto sm:min-w-52"
+                    className="min-h-12 w-full min-w-0 justify-center sm:w-auto sm:min-w-64"
                   >
                     {link.label}
                   </Button>

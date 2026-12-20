@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  ArrowRight02Icon,
   Cancel01Icon,
   Mail01Icon,
   Menu01Icon,
@@ -138,7 +139,7 @@ export function SiteNavigation({
                 href={item.href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "relative inline-flex min-h-11 items-center rounded-[var(--radius-control)] px-3.5 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out focus-visible:outline-electric motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
+                  "relative inline-flex min-h-9 items-center rounded-[var(--radius-control)] px-3.5 text-sm font-medium transition-[color,background-color,opacity] duration-150 ease-out after:absolute after:-inset-y-1 after:inset-x-0 focus-visible:outline-electric motion-safe:transition-[color,background-color,opacity,scale] motion-safe:active:scale-[0.97]",
                   current
                     ? "bg-paper text-ink active:opacity-90"
                     : "text-ink/80 hover:bg-ink/5 hover:text-ink active:opacity-70"
@@ -208,14 +209,14 @@ export function SiteNavigation({
               type="button"
               aria-label="Fermer le menu"
               onClick={() => drawerRef.current?.close()}
-              variant="secondary"
+              variant="ghost"
               square
             >
               <HugeiconsIcon
                 icon={Cancel01Icon}
                 strokeWidth={1.5}
                 aria-hidden="true"
-                className="size-5"
+                className="size-6"
               />
             </Button>
           </div>
@@ -232,9 +233,15 @@ export function SiteNavigation({
                 aria-current={
                   isCurrentSection(item.href, pathname) ? "page" : undefined
                 }
-                className="border-be border-line py-4 font-heading text-2xl font-medium tracking-tight text-ink aria-[current=page]:text-electric-deep"
+                className="group flex items-center justify-between gap-4 border-be border-line py-4 font-heading text-2xl font-medium tracking-tight text-ink aria-[current=page]:text-electric-deep"
               >
-                {item.label}
+                <span>{item.label}</span>
+                <HugeiconsIcon
+                  icon={ArrowRight02Icon}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-subtle/60 transition-[color,transform] duration-150 ease-out group-hover:text-electric motion-safe:group-hover:translate-x-0.5"
+                />
               </Link>
             ))}
           </nav>

@@ -110,20 +110,26 @@ export function ProjectFiche({
         className="border-be border-line bg-surface"
       >
         <div className="mx-auto max-w-page px-gutter py-4">
-          <ol className="flex flex-wrap items-center gap-2 text-sm text-body">
+          <ol className="flex flex-wrap items-center gap-2 text-sm text-subtle">
             <li>
-              <Link href="/" className="hover:text-ink">
+              <Link
+                href="/"
+                className="transition-colors duration-150 ease-out hover:text-ink active:opacity-70"
+              >
                 Accueil
               </Link>
             </li>
-            <li aria-hidden="true">/</li>
+            <li aria-hidden="true" className="text-line-strong">/</li>
             <li>
-              <Link href="/realisations" className="hover:text-ink">
+              <Link
+                href="/realisations"
+                className="transition-colors duration-150 ease-out hover:text-ink active:opacity-70"
+              >
                 Réalisations
               </Link>
             </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="text-ink">
+            <li aria-hidden="true" className="text-line-strong">/</li>
+            <li aria-current="page" className="font-medium text-ink">
               {project.title}
             </li>
           </ol>
@@ -146,7 +152,10 @@ export function ProjectFiche({
 
       {cover?.src ? (
         <Band tone="surface">
-          <div data-slot="fiche-cover">
+          <div
+            data-slot="fiche-cover"
+            className="overflow-clip rounded-[var(--radius-control)]"
+          >
             <Image
               src={cover.srcLarge ?? cover.src}
               alt={cover.alt}
@@ -189,15 +198,17 @@ export function ProjectFiche({
             {clearedGallery.map((image, index) => (
               <li key={`${image.id}-${index}`}>
                 <figure className="flex flex-col gap-3">
-                  <Image
-                    src={image.src as string}
-                    alt={image.alt}
-                    width={image.width ?? 1200}
-                    height={image.height ?? 800}
-                    sizes="(min-width: 768px) 50vw, 100vw"
-                    unoptimized
-                    className="w-full object-cover"
-                  />
+                  <div className="overflow-clip rounded-[var(--radius-control)]">
+                    <Image
+                      src={image.src as string}
+                      alt={image.alt}
+                      width={image.width ?? 1200}
+                      height={image.height ?? 800}
+                      sizes="(min-width: 768px) 50vw, 100vw"
+                      unoptimized
+                      className="w-full object-cover"
+                    />
+                  </div>
                   {image.caption || image.credit ? (
                     <figcaption className="text-meta text-body">
                       {image.caption ? (

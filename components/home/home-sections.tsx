@@ -222,7 +222,7 @@ export function HomeRealisations({
               render={<Link href="/realisations" />}
               nativeButton={false}
               variant="secondary"
-              className="w-fit"
+              className="w-full sm:w-auto sm:min-w-52"
             >
               {LABELS.allRealisations}
             </Button>
@@ -293,6 +293,7 @@ export function HomeRealisations({
               render={<Link href={fallback.link.href} />}
               nativeButton={false}
               variant="secondary"
+              className="w-full sm:w-auto sm:min-w-52"
             >
               {fallback.link.label}
             </Button>
@@ -320,7 +321,7 @@ export function HomeContactCta({ block }: { readonly block: ContactCtaBlock }) {
               nativeButton={false}
               variant="primary"
               tone="inverse"
-              className="w-fit"
+              className="w-full sm:w-auto sm:min-w-56"
             >
               {block.link.label}
             </Button>

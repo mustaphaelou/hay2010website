@@ -26,7 +26,7 @@ const TONE: Record<
   },
   ink: {
     rule: "border-surface/20",
-    label: "text-surface/60",
+    label: "text-surface/65",
     value: "text-surface",
   },
 }
@@ -47,7 +47,9 @@ export function SpecList({
       data-slot="spec-list"
       data-tone={tone}
       className={cn(
-        "grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3",
+        items.length === 4
+          ? "grid gap-x-8 gap-y-6 sm:grid-cols-2"
+          : "grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3",
         className
       )}
     >
@@ -55,10 +57,10 @@ export function SpecList({
         <div
           key={`${item.label}-${index}`}
           data-slot="spec-item"
-          className={cn("border-bs pbs-3", colors.rule)}
+          className={cn("border-bs pbs-3.5", colors.rule)}
         >
           <dt className={cn("text-meta", colors.label)}>{item.label}</dt>
-          <dd className={cn("mbs-2 text-copy font-medium", colors.value)}>
+          <dd className={cn("mbs-1.5 text-copy font-medium tabular-nums", colors.value)}>
             {item.value}
           </dd>
         </div>

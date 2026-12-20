@@ -28,8 +28,8 @@ const buttonVariants = cva(
       variant: {
         primary: "motion-safe:active:scale-[0.97]",
         secondary: "motion-safe:active:scale-[0.97]",
-        ghost: "",
-        link: "underline underline-offset-4 active:opacity-70",
+        ghost: "motion-safe:active:scale-[0.97]",
+        link: "underline decoration-1 underline-offset-4 hover:decoration-2 active:opacity-70",
       },
       tone: {
         default: "",
@@ -46,53 +46,52 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
-      // PRIMARY — electric blue, white label, darker blue hover. It stays the
-      // same action colour on light and dark bands, as on Tesla's pages.
+      // PRIMARY — electric blue, white label, darker blue hover, deep press.
       {
         variant: "primary",
         tone: "default",
         class:
-          "bg-electric text-surface hover:bg-electric-hover focus-visible:outline-electric",
+          "bg-electric text-surface hover:bg-electric-hover active:bg-electric-deep focus-visible:outline-electric",
       },
       {
         variant: "primary",
         tone: "inverse",
         class:
-          "bg-electric text-surface hover:bg-electric-hover focus-visible:outline-surface",
+          "bg-electric text-surface hover:bg-electric-hover active:bg-electric-deep focus-visible:outline-surface",
       },
       {
         variant: "primary",
         tone: "on-accent",
         class:
-          "bg-electric text-surface hover:bg-electric-hover focus-visible:outline-surface",
+          "bg-electric text-surface hover:bg-electric-hover active:bg-electric-deep focus-visible:outline-surface",
       },
       {
         variant: "primary",
         tone: "hero",
         class:
-          "min-h-12 gap-2 bg-electric px-8 text-surface hover:bg-electric-hover focus-visible:outline-surface",
+          "min-h-12 gap-2 bg-electric px-8 text-surface hover:bg-electric-hover active:bg-electric-deep focus-visible:outline-surface",
       },
 
-      // SECONDARY — flat white field, hairline rim. On light bands it inverts
-      // to ink on hover; on dark bands it is the high-contrast white button
-      // Tesla pairs with the blue primary.
+      // SECONDARY — flat white field, crisp architectural rim. On light bands
+      // it inverts cleanly to ink on hover; on dark bands it is the crisp white
+      // button Tesla pairs with the electric-blue primary.
       {
         variant: "secondary",
         tone: "default",
         class:
-          "border-line-strong bg-surface text-ink hover:border-ink hover:bg-ink hover:text-surface focus-visible:outline-electric",
+          "border-ink/25 bg-surface text-ink hover:border-ink hover:bg-ink hover:text-surface active:bg-ink/90 active:text-surface focus-visible:outline-electric",
       },
       {
         variant: "secondary",
         tone: "inverse",
         class:
-          "bg-surface text-ink hover:bg-surface/90 focus-visible:outline-surface",
+          "bg-surface text-ink hover:bg-surface/90 active:bg-surface/80 focus-visible:outline-surface",
       },
       {
         variant: "secondary",
         tone: "on-accent",
         class:
-          "bg-surface text-ink hover:bg-surface/90 focus-visible:outline-surface",
+          "bg-surface text-ink hover:bg-surface/90 active:bg-surface/80 focus-visible:outline-surface",
       },
 
       // GHOST — transparent utility control (header icon, drawer trigger).

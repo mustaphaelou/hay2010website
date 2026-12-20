@@ -76,7 +76,7 @@ function DomaineSection({
 
 function Presentation({ block }: { readonly block: PresentationBlock }) {
   return (
-    <div className="flex max-w-[62ch] flex-col gap-5">
+    <div className="mx-auto flex max-w-[62ch] flex-col gap-5 text-center">
       {block.paragraphs.map((paragraph, index) => (
         <p
           key={paragraph}
@@ -91,27 +91,25 @@ function Presentation({ block }: { readonly block: PresentationBlock }) {
 
 function Prestations({ block }: { readonly block: PrestationsBlock }) {
   return (
-    <ol className="border-bs border-line/70">
+    <ol className="grid grid-cols-1 gap-6 sm:grid-cols-2">
       {block.items.map((item, index) => (
         <li
           key={item.label}
-          className="grid gap-2 border-be border-line/70 pbs-6 pbe-6 sm:grid-cols-[2.5rem_1fr] sm:gap-4"
+          className="flex flex-col rounded-[var(--radius-control)] bg-surface p-6"
         >
           <p
             data-slot="prestation-step"
             aria-hidden="true"
-            className="text-meta text-electric-deep tabular-nums sm:pbs-1"
+            className="text-meta text-electric-deep tabular-nums"
           >
             {String(index + 1).padStart(2, "0")}
           </p>
-          <div>
-            <h3 className="text-heading text-ink">{item.label}</h3>
-            {item.description ? (
-              <p className="mbs-2 max-w-[56ch] text-copy text-body">
-                {item.description}
-              </p>
-            ) : null}
-          </div>
+          <h3 className="mbs-3 text-heading text-ink">{item.label}</h3>
+          {item.description ? (
+            <p className="mbs-2 max-w-[56ch] text-copy text-body">
+              {item.description}
+            </p>
+          ) : null}
         </li>
       ))}
     </ol>
@@ -184,15 +182,15 @@ function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
         proof={block.body}
         action={
           block.link ? (
-            <Button
-              render={<Link href={block.link.href} />}
-              nativeButton={false}
-              variant="primary"
-              tone="inverse"
-              className="w-fit"
-            >
-              {block.link.label}
-            </Button>
+              <Button
+                render={<Link href={block.link.href} />}
+                nativeButton={false}
+                variant="primary"
+                tone="inverse"
+                className="w-full sm:w-auto sm:min-w-56"
+              >
+                {block.link.label}
+              </Button>
           ) : undefined
         }
       />

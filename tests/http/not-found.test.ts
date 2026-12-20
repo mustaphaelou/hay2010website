@@ -242,7 +242,7 @@ describe(`404 — recovery links and fluid document (#67)`, () => {
         "the row link is named by its title"
       ).toBe(scenario.navigation[index].label)
       expect(
-        row.querySelectorAll("h3 a[href]"),
+        row.querySelectorAll("h2 a[href]"),
         "the title anchor is the row's one whole-row link"
       ).toHaveLength(1)
 

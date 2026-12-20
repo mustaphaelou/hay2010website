@@ -2,6 +2,11 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Cross-document fade for multi-page navigation (good-css motion). */
+@view-transition {
+  navigation: auto;
+}
+
 /*
  * Tailwind's automatic content detection scans every text file in the
  * repository, Markdown included. The build docs quote class names as prose
@@ -244,10 +249,25 @@
     outline-offset: 2px;
   }
 
+  /*
+   * Adjacent bands on the same tone tighten their seam and carry a quiet
+   * hairline divider so consecutive white or near-black bands never leave a
+   * double-padded dead zone (good-css spacing-and-shape).
+   */
+  [data-slot="band"][data-tone="surface"]
+    + [data-slot="band"][data-tone="surface"] {
+    border-block-start: 1px solid var(--color-line);
+  }
+
+  [data-slot="band"][data-tone="ink"] + [data-slot="band"][data-tone="ink"] {
+    border-block-start: 1px solid color-mix(in oklch, var(--color-surface) 12%, transparent);
+  }
+
   button,
   a,
   [role="button"] {
     touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   button,
@@ -664,9 +684,10 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Shared Tile arrow nudge (#157). The only hover motion is the arrow: no
- * image zoom, no lift, no border or shadow. It is declared behind the
- * fine-pointer query and reset under reduced motion.
+ * Shared Tile arrow nudge (#157) + tactile press feedback. The only hover
+ * motion is the arrow: no image zoom, no lift, no border or shadow. Pressing a
+ * tile gives immediate colour feedback so touch and pointer clicks feel
+ * responsive even under reduced motion.
  */
 @media (hover: hover) and (pointer: fine) {
   [data-slot="tile"]:hover [data-icon="inline-end"] {
@@ -674,7 +695,15 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 }
 
+[data-slot="tile"]:has(a:active) {
+  background-color: color-mix(in oklch, var(--color-paper) 84%, var(--color-ink));
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  [data-slot="tile"] {
+    transition: background-color 150ms var(--ease-out);
+  }
+
   [data-slot="tile"] [data-icon="inline-end"] {
     transition: transform 150ms var(--ease-out);
   }
@@ -742,10 +771,9 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Domain catalogue tile arrow nudge (ADR-0009 §4). The shared tile primitive's
- * fine-pointer feedback, repeated for the product-style Domaine tiles: only
- * the arrow moves 2 px, gated on a fine pointer and opt-in motion. No card
- * lift, scale or image zoom.
+ * Domain catalogue tile arrow nudge (ADR-0009 §4) + tactile press response.
+ * Only the arrow moves 2 px on fine-pointer hover, gated on opt-in motion.
+ * No card lift, scale or image zoom.
  */
 @media (hover: hover) and (pointer: fine) {
   [data-slot="domain-tile"]:hover [data-icon="inline-end"] {
@@ -753,7 +781,15 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 }
 
+[data-slot="domain-tile"] article:has(a:active) {
+  background-color: color-mix(in oklch, var(--color-paper) 84%, var(--color-ink));
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  [data-slot="domain-tile"] article {
+    transition: background-color 150ms var(--ease-out);
+  }
+
   [data-slot="domain-tile"] [data-icon="inline-end"] {
     transition: transform 150ms var(--ease-out);
   }

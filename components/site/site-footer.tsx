@@ -26,18 +26,18 @@ export async function SiteFooter() {
 
   return (
     <footer className="border-bs border-line bg-surface text-body">
-      <div className="mx-auto max-w-page px-gutter py-10">
-        <div className="flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
-          <div className="flex items-start gap-4">
+      <div className="mx-auto max-w-page px-gutter py-12">
+        <div className="flex flex-col items-center gap-8 text-center">
+          <div className="flex flex-col items-center gap-3">
             <SiteLogo size="sm" />
-            <div className="flex flex-col gap-1 text-sm">
+            <div className="flex flex-col items-center gap-1 text-sm">
               <p className="font-medium text-ink">{COMPANY.brand}</p>
-              <address className="max-w-[34ch] not-italic text-subtle">
-                {COMPANY.registeredAddress}
+              <address className="max-w-[48ch] not-italic text-subtle">
+                {COMPANY.registeredAddress.replace(" — ", "\u00A0—\u00A0")}
               </address>
               <a
                 href={CONTACT_MAILTO}
-                className="w-fit font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-150 ease-out hover:decoration-ink active:opacity-70"
+                className="mbs-1 inline-flex min-h-9 w-fit items-center font-medium text-ink underline decoration-1 decoration-line-strong underline-offset-4 transition-[color,text-decoration-color,opacity] duration-150 ease-out hover:decoration-ink hover:decoration-2 active:opacity-70"
               >
                 {COMPANY.email}
               </a>
@@ -46,13 +46,13 @@ export async function SiteFooter() {
 
           <nav
             aria-label="Pied de page"
-            className="flex max-w-[36rem] flex-wrap gap-x-6 gap-y-1 text-sm"
+            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-sm"
           >
             {allLinks.map((item) => (
               <Link
                 key={item.key}
                 href={item.href}
-                className="inline-flex min-h-8 items-center text-subtle transition-colors duration-150 ease-out hover:text-ink active:opacity-70"
+                className="inline-flex min-h-11 items-center font-medium text-subtle transition-[color,opacity] duration-150 ease-out hover:text-ink active:opacity-70 sm:min-h-9"
               >
                 {item.label}
               </Link>
@@ -60,7 +60,7 @@ export async function SiteFooter() {
           </nav>
         </div>
 
-        <div className="mbs-8 flex flex-col gap-2 border-bs border-line pbs-5 text-xs text-subtle sm:flex-row sm:items-center sm:justify-between">
+        <div className="mbs-8 flex flex-col items-center gap-2 border-bs border-line pbs-6 text-center text-xs text-subtle sm:flex-row sm:justify-between sm:text-start">
           <p>{COMPANY.legalLine}</p>
           <p>
             {COMPANY.base} · {COMPANY.experienceLine}

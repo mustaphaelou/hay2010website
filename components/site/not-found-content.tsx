@@ -45,10 +45,14 @@ export async function NotFoundContent() {
         proof={NOT_FOUND_MESSAGE}
       />
 
-      <nav aria-label="Retour aux rubriques" className="mbs-12">
-        <p className="text-label text-electric-deep">Rubriques</p>
+      <nav
+        aria-label="Retour aux rubriques"
+        className="mx-auto mbs-12 max-w-[44rem]"
+      >
+        <p className="text-label text-subtle">Rubriques</p>
         <RowList
-          className="mbs-5"
+          className="mbs-4"
+          headingLevel={2}
           items={navigation.map((item) => ({
             href: item.href,
             title: item.label,

@@ -45,7 +45,7 @@ export function DomainTiles({
               <span
                 aria-hidden="true"
                 data-slot="domain-tile-numeral"
-                className="absolute start-5 top-5 text-meta tabular-nums text-surface/80"
+                className="absolute inset-bs-4 start-4 rounded-[var(--radius-control)] bg-ink/55 px-2 py-0.5 text-meta tabular-nums text-surface/90"
               >
                 {String(index + 1).padStart(2, "0")}
               </span>
@@ -61,13 +61,13 @@ export function DomainTiles({
               </Heading>
               <p
                 data-slot="domain-tile-summary"
-                className="mbs-2 max-w-[48ch] text-copy text-body"
+                className="mbs-2.5 max-w-[48ch] text-copy text-body"
               >
                 {domain.summary}
               </p>
               <span
                 aria-hidden="true"
-                className="mbs-6 mt-auto inline-flex items-center gap-2 text-sm font-medium text-electric-deep"
+                className="mbs-auto inline-flex items-center gap-2 pbs-6 text-sm font-medium text-electric-deep"
               >
                 Découvrir
                 <HugeiconsIcon

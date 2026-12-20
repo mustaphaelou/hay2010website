@@ -28,21 +28,28 @@ export function ErrorContent({ retry }: { readonly retry: () => void }) {
       <title>{`${ERROR_TITLE} — HAY2010`}</title>
       <meta name="robots" content="noindex, nofollow" />
 
-      <section className="mx-auto max-w-page px-gutter py-section">
-        <p className="text-label text-electric-deep">Erreur 500</p>
-        <h1 className="mbs-4 text-title text-ink">{ERROR_TITLE}</h1>
-        <p className="mbs-6 max-w-[52ch] text-copy text-body">
+      <section className="mx-auto flex max-w-page flex-col items-center px-gutter py-section text-center">
+        <p className="text-label text-subtle">Erreur 500</p>
+        <h1 className="mbs-4 max-w-[22ch] text-display text-balance text-ink">
+          {ERROR_TITLE}
+        </h1>
+        <p className="mbs-4 max-w-[52ch] text-lead text-body">
           {ERROR_MESSAGE}
         </p>
 
-        <div className="mbs-12 flex flex-wrap items-center gap-x-6 gap-y-4">
-          <Button type="button" onClick={retry}>
+        <div className="mbs-10 flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+          <Button
+            type="button"
+            onClick={retry}
+            className="min-h-12 w-full sm:w-auto sm:min-w-52"
+          >
             Réessayer
           </Button>
           <Button
             render={<Link href="/" />}
             nativeButton={false}
             variant="secondary"
+            className="min-h-12 w-full sm:w-auto sm:min-w-52"
           >
             Retour à l’accueil
           </Button>
