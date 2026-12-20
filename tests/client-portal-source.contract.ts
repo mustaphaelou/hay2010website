@@ -17,6 +17,8 @@ export interface ClientPortalContractFixture {
   readonly orgADossierWithoutDocsId: string
   /** Internal unshared document ID attached to `orgADossierWithDocsId` (must never be exposed). */
   readonly orgAUnsharedDocumentId: string
+  /** Previously shared document ID whose access was revoked (must never be exposed). */
+  readonly orgARevokedDocumentId: string
   /** Known Org B dossier ID (must never leak to Org A). */
   readonly orgBDossierId: string
   /** Known shared document ID attached to `orgBDossierId` (must never leak to Org A). */
@@ -202,6 +204,7 @@ export function runClientPortalSourceContract(
       expect(docs!.length).toBeGreaterThan(0)
       for (const doc of docs!) {
         expect(doc.id).not.toBe(fixture.orgAUnsharedDocumentId)
+        expect(doc.id).not.toBe(fixture.orgARevokedDocumentId)
         expect(doc.id).not.toBe(fixture.orgBSharedDocumentId)
         expect(doc.filename.length).toBeGreaterThan(0)
         expect(doc.mediaType.length).toBeGreaterThan(0)
@@ -231,24 +234,29 @@ export function runClientPortalSourceContract(
       }
     })
 
-    it("streams an authorised shared document and refuses unshared, foreign, or malformed IDs", async () => {
+    it("streams an authorised shared document and refuses unshared, revoked, foreign, or malformed IDs", async () => {
       const source = await createSource()
       const docs = await source.listSharedDocuments(
         fixture.orgA,
         fixture.orgADossierWithDocsId
       )
       expect(docs).not.toBeNull()
-      const target = docs![0]
+      expect(docs!.length).toBeGreaterThan(0)
 
-      const opened = await source.openSharedDocument(
-        fixture.orgA,
-        fixture.orgADossierWithDocsId,
-        target.id
-      )
-      expect(opened).not.toBeNull()
-      expect(opened?.meta).toEqual(target)
-      const bytes = await readStreamBytes(opened!.stream)
-      expect(bytes.byteLength).toBe(target.sizeBytes)
+      // Every listed shared document must stream exact bytes matching sizeBytes
+      for (const target of docs!) {
+        const opened = await source.openSharedDocument(
+          fixture.orgA,
+          fixture.orgADossierWithDocsId,
+          target.id
+        )
+        expect(opened).not.toBeNull()
+        expect(opened?.meta).toEqual(target)
+        const bytes = await readStreamBytes(opened!.stream)
+        expect(bytes.byteLength).toBe(target.sizeBytes)
+      }
+
+      const orgADoc = docs![0]
 
       // Unshared document must never open
       expect(
@@ -259,7 +267,16 @@ export function runClientPortalSourceContract(
         )
       ).toBeNull()
 
-      // Cross-org document access must return null
+      // Revoked / no-longer-shared document must never open
+      expect(
+        await source.openSharedDocument(
+          fixture.orgA,
+          fixture.orgADossierWithDocsId,
+          fixture.orgARevokedDocumentId
+        )
+      ).toBeNull()
+
+      // Cross-org document access must return null (symmetric both ways)
       expect(
         await source.openSharedDocument(
           fixture.orgA,
@@ -272,6 +289,20 @@ export function runClientPortalSourceContract(
           fixture.orgA,
           fixture.orgADossierWithDocsId,
           fixture.orgBSharedDocumentId
+        )
+      ).toBeNull()
+      expect(
+        await source.openSharedDocument(
+          fixture.orgB,
+          fixture.orgADossierWithDocsId,
+          orgADoc.id
+        )
+      ).toBeNull()
+      expect(
+        await source.openSharedDocument(
+          fixture.orgB,
+          fixture.orgBDossierId,
+          orgADoc.id
         )
       ).toBeNull()
 

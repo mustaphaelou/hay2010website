@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildContentDispositionHeader,
   ClientPortalConfigurationError,
   formatDossierUpdatedAt,
+  formatFileSize,
+  formatMediaTypeLabel,
+  formatSharedDocumentDate,
   getClientPortalSource,
+  safeDownloadMediaType,
 } from "../lib/client-portal"
 import { createFixtureClientPortalSource } from "../lib/client-portal/providers/fixture"
 import { readRuntimeConfig, RuntimeConfigError } from "../lib/runtime-config"
@@ -20,6 +25,7 @@ runClientPortalSourceContract(
     orgADossierWithDocsId: "dos-a-projet-bt",
     orgADossierWithoutDocsId: "dos-a-demande-eclairage",
     orgAUnsharedDocumentId: "doc-a-internal-note",
+    orgARevokedDocumentId: "doc-a-revoked-draft",
     orgBDossierId: "dos-b-devis-froid",
     orgBSharedDocumentId: "doc-b-devis-pdf",
   }
@@ -97,5 +103,74 @@ describe("getClientPortalSource fail-closed selection (#183)", () => {
     const formatted = formatDossierUpdatedAt("2026-12-18T14:30:00.000Z")
     expect(formatted).toContain("18")
     expect(formatted).toContain("2026")
+    expect(formatSharedDocumentDate("2026-12-18T15:10:00.000Z")).toContain(
+      "18"
+    )
+    expect(formatSharedDocumentDate("2026-12-18T15:10:00.000Z")).toContain(
+      "2026"
+    )
+  })
+})
+
+describe("shared document helpers (#184)", () => {
+  it("formats file sizes in French SI units", () => {
+    expect(formatFileSize(0)).toBe("0 o")
+    expect(formatFileSize(-12)).toBe("0 o")
+    expect(formatFileSize(Number.NaN)).toBe("0 o")
+    expect(formatFileSize(850)).toBe("850 o")
+    expect(formatFileSize(42_000)).toBe("42 ko")
+    expect(formatFileSize(1_200_000)).toBe("1,2 Mo")
+    expect(formatFileSize(2_500_000_000)).toBe("2,5 Go")
+  })
+
+  it("formats media types into clean French labels", () => {
+    expect(formatMediaTypeLabel("application/pdf")).toBe("PDF")
+    expect(formatMediaTypeLabel("text/plain; charset=utf-8")).toBe("Texte")
+    expect(formatMediaTypeLabel("text/csv")).toBe("CSV")
+    expect(formatMediaTypeLabel("image/png")).toBe("Image PNG")
+    expect(
+      formatMediaTypeLabel("application/x-custom-format; charset=utf-8")
+    ).toBe("application/x-custom-format")
+  })
+
+  it("validates download Content-Type against a safe allowlist", () => {
+    expect(safeDownloadMediaType("application/pdf")).toBe("application/pdf")
+    expect(safeDownloadMediaType("APPLICATION/PDF; foo=bar")).toBe(
+      "application/pdf"
+    )
+    expect(safeDownloadMediaType("text/plain; charset=utf-8")).toBe(
+      "text/plain; charset=utf-8"
+    )
+    expect(safeDownloadMediaType("text/html")).toBe("application/octet-stream")
+    expect(safeDownloadMediaType("image/svg+xml")).toBe(
+      "application/octet-stream"
+    )
+    expect(safeDownloadMediaType("text/javascript\r\nX-Injected: 1")).toBe(
+      "application/octet-stream"
+    )
+  })
+
+  it("builds safe attachment Content-Disposition headers", () => {
+    expect(buildContentDispositionHeader("cctp-projet-prj-2026-003.pdf")).toBe(
+      'attachment; filename="cctp-projet-prj-2026-003.pdf"; filename*=UTF-8\'\'cctp-projet-prj-2026-003.pdf'
+    )
+
+    const injected = buildContentDispositionHeader(
+      '../evil\\path/"quote"\r\nX-Evil: 1.pdf'
+    )
+    expect(injected.startsWith("attachment; ")).toBe(true)
+    expect(injected).not.toContain("\r")
+    expect(injected).not.toContain("\n")
+    expect(injected).not.toContain("..")
+    expect(injected).not.toContain("\\")
+    expect(injected).not.toContain("/")
+
+    const accented = buildContentDispositionHeader("résumé-été.pdf")
+    expect(accented).toContain('filename="resume-ete.pdf"')
+    expect(accented).toContain("filename*=UTF-8''r%C3%A9sum%C3%A9-%C3%A9t%C3%A9.pdf")
+
+    expect(buildContentDispositionHeader("")).toBe(
+      'attachment; filename="document"; filename*=UTF-8\'\'document'
+    )
   })
 })

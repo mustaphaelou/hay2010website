@@ -8,8 +8,9 @@
  * Corpus intentionally covers:
  * - `FIX-ORG-A`: request, quote and project dossiers stored in
  *   non-chronological order so descending `updatedAt` sorting is exercised;
- *   dossiers with shared documents, a dossier with zero shared documents, and
- *   an internal unshared document (`shared: false`) that must never surface.
+ *   dossiers with shared documents, a dossier with zero shared documents, an
+ *   internal unshared document (`shared: false`), and a revoked document
+ *   (`shared: false`, `revokedAt` set) that must never surface.
  * - `FIX-ORG-B`: distinct dossier and shared document that must never leak to
  *   Org A (and vice versa).
  * - `FIX-ORG-EMPTY`: active organisation with zero dossiers.
@@ -28,7 +29,42 @@ import type {
 
 interface FixtureDocumentRecord extends SharedDocumentMeta {
   readonly shared: boolean
+  readonly revokedAt?: string
   readonly content: string
+}
+
+function buildMinimalPdf(title: string, line: string): string {
+  const safe = (value: string) =>
+    value
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\x20-\x7E]/g, " ")
+      .replace(/[()\\]/g, "\\$&")
+  const stream = `BT /F1 12 Tf 48 760 Td (${safe(title)}) Tj 0 -20 Td (${safe(line)}) Tj ET`
+  const objects = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+    `4 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj\n`,
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+  ]
+  let body = "%PDF-1.4\n"
+  const offsets: number[] = []
+  for (const obj of objects) {
+    offsets.push(body.length)
+    body += obj
+  }
+  const xrefOffset = body.length
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) {
+    body += `${String(offset).padStart(10, "0")} 00000 n \n`
+  }
+  body += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+  return body
+}
+
+function isDocumentShared(doc: FixtureDocumentRecord): boolean {
+  return doc.shared === true && !doc.revokedAt
 }
 
 interface FixtureDossierRecord extends DossierDetail {
@@ -78,6 +114,18 @@ const FIXTURE_DOSSIERS: readonly FixtureDossierRecord[] = [
     ],
     documents: [
       {
+        id: "doc-a-cctp",
+        filename: "cctp-projet-prj-2026-003.pdf",
+        mediaType: "application/pdf",
+        sizeBytes: 0, // computed from `content` at read time
+        sharedAt: "2026-12-18T15:10:00.000Z",
+        shared: true,
+        content: buildMinimalPdf(
+          "HAY2010 - CCTP (fixture)",
+          "Dossier : PRJ-2026-003 - Organisation : FIX-ORG-A"
+        ),
+      },
+      {
         id: "doc-a-planning-pdf",
         filename: "planning-intervention-prj-2026-003.txt",
         mediaType: "text/plain; charset=utf-8",
@@ -106,6 +154,19 @@ const FIXTURE_DOSSIERS: readonly FixtureDossierRecord[] = [
         shared: false,
         content:
           "CONFIDENTIEL INTERNE — Ne doit jamais être exposé dans l’Espace client.",
+      },
+      {
+        id: "doc-a-revoked-draft",
+        filename: "ancien-bordereau-retire.pdf",
+        mediaType: "application/pdf",
+        sizeBytes: 0,
+        sharedAt: "2026-12-12T09:00:00.000Z",
+        shared: false,
+        revokedAt: "2026-12-18T16:00:00.000Z",
+        content: buildMinimalPdf(
+          "ACCES RETIRE",
+          "Ne doit jamais etre expose dans l'Espace client."
+        ),
       },
     ],
   },
@@ -270,7 +331,7 @@ export function createFixtureClientPortalSource(): ClientPortalSource {
       const dossier = findScopedDossier(organisationRef, dossierId)
       if (!dossier) return null
       return dossier.documents
-        .filter((doc) => doc.shared)
+        .filter(isDocumentShared)
         .sort((a, b) => Date.parse(b.sharedAt) - Date.parse(a.sharedAt))
         .map(toDocumentMeta)
     },
@@ -291,7 +352,7 @@ export function createFixtureClientPortalSource(): ClientPortalSource {
       const dossier = findScopedDossier(organisationRef, dossierId)
       if (!dossier) return null
       const doc = dossier.documents.find(
-        (candidate) => candidate.id === documentId && candidate.shared
+        (candidate) => candidate.id === documentId && isDocumentShared(candidate)
       )
       if (!doc) return null
       const bytes = encoder.encode(doc.content)

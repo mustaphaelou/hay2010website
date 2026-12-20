@@ -13,6 +13,13 @@
  */
 import { readRuntimeConfig, type RuntimeConfig } from "../runtime-config"
 import {
+  buildContentDispositionHeader,
+  formatFileSize,
+  formatMediaTypeLabel,
+  normalizeMediaType,
+  safeDownloadMediaType,
+} from "./documents"
+import {
   ClientPortalConfigurationError,
   ClientPortalUnavailableError,
 } from "./errors"
@@ -31,10 +38,15 @@ import {
 } from "./types"
 
 export {
+  buildContentDispositionHeader,
   ClientPortalConfigurationError,
   ClientPortalUnavailableError,
   DOSSIER_KIND_LABELS,
+  formatFileSize,
+  formatMediaTypeLabel,
   isSafePortalIdentifier,
+  normalizeMediaType,
+  safeDownloadMediaType,
 }
 export type {
   ClientPortalSource,
@@ -61,6 +73,11 @@ export function formatDossierUpdatedAt(isoTimestamp: string): string {
   const parsed = new Date(isoTimestamp)
   if (Number.isNaN(parsed.getTime())) return isoTimestamp
   return FRENCH_DATE_FORMATTER.format(parsed)
+}
+
+/** Format a shared-document ISO timestamp deterministically in French (Rabat time zone). */
+export function formatSharedDocumentDate(isoTimestamp: string): string {
+  return formatDossierUpdatedAt(isoTimestamp)
 }
 
 /**
