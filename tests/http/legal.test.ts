@@ -410,7 +410,8 @@ describe("/mentions-legales — ticket #28", () => {
       "__cf_bm",
       "cf_clearance",
       "_cfuvid",
-      "payload-token",
+      "__Secure-better-auth.session_token",
+      "better-auth.last_used_login_method",
     ]) {
       expect(
         text,
@@ -546,7 +547,8 @@ describe("/politique-de-confidentialite — ticket #28", () => {
       "__cf_bm",
       "cf_clearance",
       "_cfuvid",
-      "payload-token",
+      "__Secure-better-auth.session_token",
+      "better-auth.last_used_login_method",
     ]) {
       expect(
         cookiesText,

@@ -11,10 +11,9 @@
 ## 1. Se connecter
 
 1. Ouvrez `https://hay2010.ma/admin` ; avant l’ouverture publique, `https://staging.hay2010.ma/admin` est protégé par Cloudflare Access.
-2. Identifiant = votre adresse e-mail professionnelle ; mot de passe = celui remis lors de la création du compte.
-3. Première connexion : menu **Compte** → **Changer le mot de passe**, et vérifiez **Paramètres de Payload → Langue = Français**.
-4. Mot de passe perdu : demandez la réinitialisation au gestionnaire des comptes, qui la fait depuis **Administration → Comptes**.
-5. N’utilisez que votre compte : les droits de publication sont liés au rôle **Administrateur**. Un **Contributeur** peut préparer un brouillon, mais ne peut ni publier, ni déverrouiller un **Élément conditionné**, ni libérer une image.
+2. Sur la page **Se connecter**, choisissez le moyen remis par le développeur : **Continuer avec Google**, **LinkedIn** ou **Facebook** (utilisez le compte dont l’adresse e-mail correspond à celle enregistrée pour vous), ou saisissez votre adresse e-mail et votre mot de passe si un mot de passe vous a été remis. La page affiche « Dernière connexion : … » pour vous rappeler le dernier moyen utilisé.
+3. Il n’y a **aucune inscription publique** ni réinitialisation par e-mail : un nouveau compte, un mot de passe perdu ou un compte verrouillé se règle avec le développeur. Vérifiez la langue de l’interface dans les paramètres de votre compte si elle n’est pas déjà en français.
+4. N’utilisez que votre compte : les droits de publication sont liés au rôle **Administrateur**. Un **Contributeur** peut préparer un brouillon, mais ne peut ni publier, ni déverrouiller un **Élément conditionné**, ni libérer une image.
 
 ---
 

@@ -20,6 +20,7 @@
     "migrate:create": "cross-env NODE_OPTIONS=--no-deprecation payload migrate:create",
     "migrate:status": "cross-env NODE_OPTIONS=--no-deprecation payload migrate:status",
     "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/seed.ts",
+    "auth:create-user": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/create-staff.ts",
     "lint": "eslint",
     "og:generate": "node scripts/generate-og-card.mjs",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
@@ -38,6 +39,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1189.0",
     "@base-ui/react": "^1.9.0",
+    "@delmaredigital/payload-better-auth": "0.15.1",
     "@hugeicons/core-free-icons": "^4.5.0",
     "@hugeicons/react": "^1.1.11",
     "@payloadcms/db-postgres": "3.96.0",
@@ -46,6 +48,7 @@
     "@payloadcms/storage-s3": "3.96.0",
     "@payloadcms/translations": "3.96.0",
     "@payloadcms/ui": "3.96.0",
+    "better-auth": "1.7.31",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "cross-env": "10.1.0",

@@ -40,6 +40,7 @@ process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }))
 const CORE_SECRETS = [
   "POSTGRES_PASSWORD",
   "PAYLOAD_SECRET",
+  "BETTER_AUTH_SECRET",
   "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
   "NEXT_PUBLIC_SERVER_URL",
 ]
@@ -49,6 +50,7 @@ const BASE = {
   POSTGRES_PASSWORD: "verify-url-safe-password",
   // The #109 runtime floor: 32+ characters from 12+ different characters.
   PAYLOAD_SECRET: "verify-compose-placeholder-not-a-secret",
+  BETTER_AUTH_SECRET: "verify-compose-better-auth-placeholder-secret",
   NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: "verify-only-not-a-secret",
   NEXT_PUBLIC_SERVER_URL: "https://staging.example.test",
 }

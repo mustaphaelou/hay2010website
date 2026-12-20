@@ -25,6 +25,15 @@ import { Client } from "pg"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
+import {
+  authHeaders,
+  cookieName,
+  lastLoginMethodCookie,
+  SESSION_COOKIE_NAME_SUFFIX,
+  setCookieHeaders,
+  signIn,
+  type Session,
+} from "./auth-helpers"
 
 const BASE_URL = (
   process.env.CMS_TEST_BASE_URL ?? "http://127.0.0.1:3130"
@@ -64,7 +73,6 @@ const CLEARED_MEDIA_FILENAME = "media-droits-valides.png"
 const PENDING_MEDIA_FILENAME = "media-droits-en-attente.png"
 
 type Role = "developer" | "owner" | "editor"
-type Session = string
 
 interface RestList<T> {
   docs: T[]
@@ -186,28 +194,26 @@ function account(role: Role) {
   return found
 }
 
-/** Log a staff account in and return its JWT (the REST Authorization scheme). */
+/** Log a staff account in through Better Auth and return its session cookie pair. */
 async function login(role: Role): Promise<Session> {
-  const response = await fetch(`${BASE_URL}/api/users/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
-    body: JSON.stringify({ email: account(role).email, password: PASSWORD }),
-  })
+  const { response, session } = await signIn(
+    BASE_URL,
+    account(role).email,
+    PASSWORD
+  )
   expect(response.status, `${role} login must succeed`).toBe(200)
-  const body = (await response.json()) as { token?: string }
-  expect(body.token, `${role} login must return a JWT`).toBeTruthy()
-  return body.token as string
+  expect(
+    session,
+    `${role} login must return a Better Auth session cookie`
+  ).toBeTruthy()
+  return session as Session
 }
 
 function headers(
   session: Session | null,
   extra: Record<string, string> = {}
 ): Record<string, string> {
-  return {
-    "Accept-Language": "fr",
-    ...(session ? { Authorization: `JWT ${session}` } : {}),
-    ...extra,
-  }
+  return authHeaders(session, extra)
 }
 
 /** Authenticated JSON request against the Payload REST API. */
@@ -1422,6 +1428,68 @@ describe("the owner edits, publishes and unpublishes content", () => {
   })
 })
 
+describe("staff authentication surface (Better Auth)", () => {
+  it("refuses public sign-up and creates no account", async () => {
+    const email = "intrus-auth@hay2010.test"
+    const response = await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE_URL,
+      },
+      body: JSON.stringify({
+        email,
+        password: "MotDePasseTresLong-2010!",
+        name: "Intrus",
+      }),
+    })
+    expect(response.status).toBe(400)
+    const body = (await response.json()) as { code?: string }
+    expect(body.code).toBe("EMAIL_PASSWORD_SIGN_UP_DISABLED")
+
+    const users = await rest(developer, "/api/users?limit=200&depth=0")
+    expect(users.status).toBe(200)
+    const { docs } = await restJson<{ docs: Array<{ email: string }> }>(users)
+    expect(docs.map((doc) => doc.email)).not.toContain(email)
+  })
+
+  it("keeps the generated Better Auth collections behind the developer", async () => {
+    for (const slug of ["sessions", "accounts", "verifications"]) {
+      const anonymous = await fetch(`${BASE_URL}/api/${slug}`, {
+        headers: { "Accept-Language": "fr" },
+      })
+      expect(anonymous.status, `${slug} anonymous read`).toBe(403)
+
+      const write = await rest(developer, `/api/${slug}`, {
+        method: "POST",
+        body: {},
+      })
+      expect(write.status, `${slug} REST create is disabled`).toBe(403)
+    }
+  })
+
+  it("creates a fresh server-side session on each sign-in", async () => {
+    const first = await signIn(BASE_URL, account("developer").email, PASSWORD)
+    const second = await signIn(BASE_URL, account("developer").email, PASSWORD)
+    expect(first.response.status).toBe(200)
+    expect(second.response.status).toBe(200)
+    expect(first.session).toBeTruthy()
+    expect(second.session).toBeTruthy()
+    expect(first.session).not.toBe(second.session)
+
+    for (const session of [first.session as Session, second.session as Session]) {
+      const response = await fetch(`${BASE_URL}/api/users/me`, {
+        headers: authHeaders(session),
+      })
+      expect(response.status).toBe(200)
+      const body = (await response.json()) as {
+        user?: { email?: string } | null
+      }
+      expect(body.user?.email).toBe(account("developer").email)
+    }
+  })
+})
+
 describe("a deactivated account loses sign-in and its live session", () => {
   const email = "compte-desactive@hay2010.test"
   const password = "Desactive-Test-2010!"
@@ -1435,29 +1503,24 @@ describe("a deactivated account loses sign-in and its live session", () => {
   /** Local login with an arbitrary account (not one of the seed roles). */
   async function passwordLogin(): Promise<{
     status: number
-    token?: string
+    session: Session | null
   }> {
-    const response = await fetch(`${BASE_URL}/api/users/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
-      body: JSON.stringify({ email, password }),
-    })
-    const body = (await response.json()) as { token?: string }
-    return { status: response.status, token: body.token }
+    const result = await signIn(BASE_URL, email, password)
+    return { status: result.response.status, session: result.session }
   }
 
-  async function me(token: string): Promise<{
+  async function me(session: Session): Promise<{
     status: number
     user?: RestUser | null
   }> {
     const response = await fetch(`${BASE_URL}/api/users/me`, {
-      headers: { "Accept-Language": "fr", Authorization: `JWT ${token}` },
+      headers: authHeaders(session),
     })
     const body = (await response.json()) as { user?: RestUser | null }
     return { status: response.status, user: body.user }
   }
 
-  it("rejects the login and invalidates the already-issued token", async () => {
+  it("rejects the login and invalidates the already-issued session", async () => {
     const created = await rest(developer, "/api/users", {
       method: "POST",
       body: {
@@ -1474,8 +1537,11 @@ describe("a deactivated account loses sign-in and its live session", () => {
     try {
       const first = await passwordLogin()
       expect(first.status, "an active account must sign in").toBe(200)
-      expect(first.token, "an active account must receive a JWT").toBeTruthy()
-      const session = first.token as string
+      expect(
+        first.session,
+        "an active account must receive a session cookie"
+      ).toBeTruthy()
+      const session = first.session as Session
       expect((await me(session)).user?.role).toBe("editor")
 
       const deactivate = await rest(developer, `/api/users/${doc.id}`, {
@@ -1486,12 +1552,12 @@ describe("a deactivated account loses sign-in and its live session", () => {
 
       const second = await passwordLogin()
       expect(second.status, "an inactive account must not sign in").toBe(403)
-      expect(second.token, "no token may be issued").toBeUndefined()
+      expect(second.session, "no session may be issued").toBeNull()
 
       const revoked = await me(session)
       expect(
         revoked.user,
-        "the token issued before deactivation must stop working"
+        "the session issued before deactivation must stop working"
       ).toBeNull()
     } finally {
       expect(
@@ -1526,20 +1592,15 @@ describe("session hardening and the login lockout (#109)", () => {
 
   /** The request a browser makes, returning the raw response (Set-Cookie). */
   function loginRequest(email: string, password: string): Promise<Response> {
-    return fetch(`${BASE_URL}/api/users/login`, {
+    return fetch(`${BASE_URL}/api/auth/sign-in/email`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
+      headers: {
+        "Content-Type": "application/json",
+        "Accept-Language": "fr",
+        Origin: BASE_URL,
+      },
       body: JSON.stringify({ email, password }),
     })
-  }
-
-  /** Every `Set-Cookie` value (Node exposes them through getSetCookie). */
-  function setCookies(headers: Headers): string[] {
-    const withCookies = headers as Headers & { getSetCookie?: () => string[] }
-    if (typeof withCookies.getSetCookie === "function")
-      return withCookies.getSetCookie()
-    const raw = headers.get("set-cookie")
-    return raw ? raw.split(/,(?=\s*[^;,=]+=)/u) : []
   }
 
   /** One cookie header's attributes, keyed by lower-case name. */
@@ -1587,20 +1648,23 @@ describe("session hardening and the login lockout (#109)", () => {
     }
   }
 
-  it("sets a Secure, HttpOnly, SameSite=Lax cookie with an eight-hour expiry", async () => {
-    const before = Date.now()
+  it("sets a Secure, HttpOnly, SameSite=Lax cookie with an eight-hour lifetime", async () => {
     const response = await loginRequest(account("developer").email, PASSWORD)
     expect(response.status).toBe(200)
 
-    const sessionCookie = setCookies(response.headers).find((cookie) =>
-      cookie.startsWith("payload-token=")
+    const sessionCookie = setCookieHeaders(response.headers).find((cookie) =>
+      cookieName(cookie).endsWith(SESSION_COOKIE_NAME_SUFFIX)
     )
     expect(
       sessionCookie,
-      "the login response must set the Payload session cookie"
+      "the login response must set the Better Auth session cookie"
     ).toBeTruthy()
 
     const cookie = sessionCookie as string
+    expect(
+      cookieName(cookie),
+      "secure cookies carry the __Secure- prefix"
+    ).toBe(`__Secure-${SESSION_COOKIE_NAME_SUFFIX}`)
     const attributes = cookieAttributes(cookie)
     expect(attributes.has("secure"), `Secure missing from ${cookie}`).toBe(true)
     expect(attributes.has("httponly"), `HttpOnly missing from ${cookie}`).toBe(
@@ -1608,14 +1672,16 @@ describe("session hardening and the login lockout (#109)", () => {
     )
     expect(attributes.get("samesite")?.toLowerCase()).toBe("lax")
 
-    const expires = Date.parse(attributes.get("expires") ?? "")
-    expect(Number.isNaN(expires), "the cookie needs an Expires date").toBe(
-      false
+    // The absolute eight-hour lifetime is the cookie Max-Age, matching
+    // `session.expiresIn` (3600 × 8) on the Better Auth server.
+    expect(attributes.get("max-age")).toBe(
+      String(SESSION_LIFETIME_MS / 1000)
     )
-    // `tokenExpiration` bounds the cookie at eight hours; allow one minute of
-    // clock skew between this process and the server.
-    expect(expires - before).toBeGreaterThan(SESSION_LIFETIME_MS - 60_000)
-    expect(expires - before).toBeLessThan(SESSION_LIFETIME_MS + 60_000)
+    // The last-used-method cookie is readable by the login view (not HttpOnly).
+    expect(
+      lastLoginMethodCookie(response.headers),
+      "the login response records the last used method"
+    ).toBe("better-auth.last_used_login_method=email")
   })
 
   it("locks the account for ten minutes after five failed logins", async () => {
@@ -1646,11 +1712,9 @@ describe("session hardening and the login lockout (#109)", () => {
         "a locked account must refuse its real password"
       ).toBe(401)
       const lockedBody = (await locked.json()) as {
-        errors?: Array<{ message?: string }>
+        message?: string
       }
-      const lockedMessage = (lockedBody.errors ?? [])
-        .map((error) => error.message ?? "")
-        .join(" ")
+      const lockedMessage = lockedBody.message ?? ""
       expect(lockedMessage).toMatch(/verrouill/iu)
 
       const state = await readLockState(LOCK_EMAIL)

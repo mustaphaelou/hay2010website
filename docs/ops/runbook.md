@@ -83,7 +83,11 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 | `NEXT_PUBLIC_SERVER_URL` | runtime (server-side only) | canonical site URL for metadata, sitemap, robots and Payload `serverURL` (#32), validated by `lib/runtime-config.ts`; change it in Coolify and restart — no image rebuild (#80) |
 | `APP_VERSION` | image metadata (build arg on the `runner` stage only) | commit sha reported by `/api/health` as `version`; falls back to Coolify's `SOURCE_COMMIT`, then `dev` |
 | `DATABASE_URL` | runtime secret | internal Postgres URL; absent in fixture mode |
-| `PAYLOAD_SECRET` | runtime secret | Payload session/cookie signing (#29); must be at least 32 characters with at least 12 different characters or the CMS refuses to start (#109) |
+| `PAYLOAD_SECRET` | runtime secret | Payload internal signing (#29); must be at least 32 characters with at least 12 different characters or the CMS refuses to start (#109) |
+| `BETTER_AUTH_SECRET` | runtime secret | Better Auth staff sessions, OAuth state and last-used-method cookie signing. **Separate** from `PAYLOAD_SECRET`; same strength floor (32+ characters, 12+ distinct characters); the CMS refuses to start when missing or weak. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | runtime (optional) | Google/Gmail staff sign-in; both or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/google` |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | runtime (optional) | LinkedIn staff sign-in; both or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/linkedin` |
+| `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | runtime (optional) | Facebook staff sign-in; both or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/facebook` |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | runtime secret | stable Server Action encryption |
 | `REVALIDATE_SECRET` | runtime secret | bearer secret for the scheduled revalidation route (#32) |
 | `S3_ENDPOINT`, `S3_REGION=auto`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | runtime | R2 media bucket |
@@ -98,49 +102,82 @@ GitHub repository **secrets**: `COOLIFY_API_TOKEN`, `COOLIFY_APP_UUID`,
 Rotate on handoff: Coolify API token, GHCR read token, R2 tokens, GitHub
 secrets. Never put a value in an image build arg, a commit or a CI log.
 
-### Admin accounts — bootstrap and recovery
+### Staff accounts — bootstrap and recovery (Better Auth)
 
-The Payload admin has **no email adapter configured at P1**, so there is no self-service password
-reset by email (the console warns "No email adapter provided"); forgotten passwords are reset by a
-developer. Accounts are **not** created by the seed in production — `lib/payload/seed-accounts.ts`
-uses `@hay2010.test` addresses that are development/test only.
+Since the Better Auth migration (`docs/adr/0010-better-auth-staff-sign-in.md`),
+staff sign in through Better Auth: Google (Gmail), LinkedIn or Facebook, plus
+e-mail/password for accounts that have a credential. Accounts are
+**pre-provisioned** — there is no public sign-up, no create-first-user screen
+and no `/api/users/first-register` route. Payload's local password strategy is
+disabled; the `users` row is the staff allowlist. There is still **no email
+adapter**, so no self-service password reset or magic-link sign-in: password
+resets and lock lifts are performed by the developer.
 
-**Bootstrap record — 2026-12-02.** The production database was empty (no
-`users` table, `/api/users/init` failed). Migrations were applied with the
-one-shot `migrator` profile, then the first developer account
-`developpeur@hay2010.ma` was created through `/api/users/first-register`. Its
-generated password is in the operator's local `.env.prod-admin` (0600, never
-committed); change it at first login and move it to the password manager with
-the other handover secrets.
+**Bootstrap record — 2026-12-02 (historical).** The first production developer
+account `developpeur@hay2010.ma` was created through Payload's
+`/api/users/first-register`; its generated password is in the operator's local
+`.env.prod-admin` (0600, never committed). That endpoint no longer exists after
+the Better Auth migration: issue a fresh credential for the account with the
+procedure below (or sign in socially), then treat the old password as retired.
 
 **Fresh database (first deployment, or a recreated CMS database):**
 
-1. Apply the migrations first (§4 and [`docs/build/cms.md`](../build/cms.md) §5), then open
-   `https://<host>/admin`. With no user in the database Payload serves the **create-first-user** screen.
-2. Create the **developer** account there: real e-mail, long unique password, **Rôle = Développeur**
-   (the screen renders every field; the role select is required and must not be left at its default).
-3. Sign in, open **Comptes → Créer un compte**, create the **owner** account (real e-mail,
-   **Rôle = Éditeur**) and hand the password over in person. The owner changes it at first login
-   (**Compte → Changer le mot de passe**).
-4. Optional contributor account (**Rôle = Contributeur**) — drafts only, unused at launch.
-5. `npm run seed` on a development/staging database also creates three `.test` bootstrap accounts
-   (`developpeur@`, `proprietaire@`, `contributeur@hay2010.test`). They exist to make a local CMS
-   reproducible: **deactivate or delete them on any database that is not local**, and never publish
-   the admin URL with a documented test password.
-6. Headless alternative on an empty database (no user yet), same outcome — the endpoint accepts the
-   role because first-user creation runs with `overrideAccess`:
+1. Apply the migrations first (§4 and [`docs/build/cms.md`](../build/cms.md) §5).
+2. Export the app environment from Coolify (at minimum `DATABASE_URL`,
+   `PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, `NEXT_PUBLIC_SERVER_URL`) in a shell
+   on the server, from a **full source checkout** (the standalone image has no
+   Payload CLI). Create the **developer** account with the operator CLI:
 
    ```bash
-   curl -sS -X POST "$ADMIN_ORIGIN/api/users/first-register" \
-     -H 'Content-Type: application/json' \
-     -d '{"email":"…@hay2010.ma","password":"<long unique>","name":"…","role":"developer"}'
+   read -rs STAFF_INITIAL_PASSWORD && export STAFF_INITIAL_PASSWORD
+   STAFF_EMAIL='developpeur@hay2010.ma' STAFF_NAME='Développeur' \
+     STAFF_ROLE=developer npm run auth:create-user
+   unset STAFF_INITIAL_PASSWORD
    ```
 
-**Recovery (lost password, no signed-in developer):** the last resort is a one-off Local API script run
-against the full source with `DATABASE_URL` set (the standalone image has no Payload CLI); it updates
-`users` with `overrideAccess: true` and must run from the server, never from a ticket or a log. Record
-the action in the ownership log. No recovery script is committed at P1 — write it on the server and
-delete it after use.
+   The password (12–128 characters) is optional: without it the account exists
+   for Google/LinkedIn/Facebook sign-in only. With it, the CLI stores only
+   Better Auth's hash in the linked `accounts` row and never prints the
+   password. The command is idempotent; re-running it with the same e-mail and
+   a new `STAFF_INITIAL_PASSWORD` resets the credential.
+3. Sign in at `https://<host>/admin/login` with one of the configured
+   providers or the e-mail/password. Open **Comptes → Créer un compte** and
+   create the **owner** account (**Rôle = Éditeur**): use the real e-mail
+   address of the employee's Google/LinkedIn/Facebook account, keep **E-mail
+   vérifié** checked and leave the password empty for social-only sign-in.
+   Hand over the login method in person. For e-mail/password access, run
+   `npm run auth:create-user` again with that e-mail and a one-time password, or
+   `PATCH /api/users/:id` with `{ "password": "…" }` as the developer.
+4. Optional contributor account (**Rôle = Contributeur**) — drafts only, unused
+   at launch.
+5. `npm run seed` on a development/staging database also creates three `.test`
+   bootstrap accounts (`developpeur@`, `proprietaire@`, `contributeur@hay2010.test`)
+   and their e-mail/password credentials. They exist to make a local CMS
+   reproducible: **deactivate or delete them on any database that is not local**,
+   and never publish the admin URL with a documented test password.
+6. Register the exact callback URL at each provider that should be offered:
+   `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/google` (or `linkedin`,
+   `facebook`). Credentials live only in runtime env (`GOOGLE_CLIENT_ID`/
+   `GOOGLE_CLIENT_SECRET`, `LINKEDIN_*`, `FACEBOOK_*`); both values or neither.
+
+**Recovery:**
+
+- **Lost password / no signed-in developer:** run the operator CLI from the
+  server with `STAFF_EMAIL` and `STAFF_INITIAL_PASSWORD` set (step 2): it
+  replaces the Better Auth credential without touching content or role.
+- **Locked account (five failed logins, ten minutes):** wait ten minutes, or
+  sign in as the developer and `POST /api/users/unlock` with
+  `{ "email": "…" }` (the payload is the account e-mail). Deactivating then
+  reactivating the account also clears sessions but not the lock — use unlock.
+- **Deactivated account:** the developer re-enables **Actif** in Comptes.
+  Existing sessions stay revoked; the employee signs in again.
+- **Provider e-mail changed:** update the account e-mail in Comptes to the
+  employee's new address at that provider. Remember that the account must have
+  a staff role and be active to enter `/admin`.
+
+Record the action in the ownership log and the real account list in
+[`docs/handover/ownership.md`](../handover/ownership.md) §3; never in this
+public repository.
 
 Record the real account list in [`docs/handover/ownership.md`](../handover/ownership.md) §3; never in
 this public repository.
@@ -290,8 +327,10 @@ bucket and a restore into a **Postgres 17** database are still operator actions.
 
 ## 6. Staging access and day-to-day checks
 
-- Staging login: Cloudflare Access (email OTP) — owner + developer emails only.
-  Add/remove people in Cloudflare → Access → Applications → `staging.hay2010.ma`.
+- Staging login: Cloudflare Access (email OTP / SSO) — owner + developer
+  emails only — then the Better Auth staff sign-in (Google, LinkedIn, Facebook
+  or e-mail/password for a provisioned account). Add/remove people in
+  Cloudflare → Access → Applications → `staging.hay2010.ma`.
 - CI/monitoring: Cloudflare Access **service token**; requests need
   `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers.
 - Health: `GET /api/health` → 200 `{"status":"ok"}`; 503 with

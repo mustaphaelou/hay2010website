@@ -94,9 +94,14 @@ docker run -d --rm --name "$CONTAINER" \
   -p "127.0.0.1:${PORT}:5432" \
   "$IMAGE" >/dev/null
 
+# Probe over TCP, never the container's Unix socket: during initdb the
+# official entrypoint runs a temporary server with `listen_addresses=''` on
+# that socket, so a socket probe can succeed just before the temporary server
+# shuts down — then createdb races the gap before the real server is up. Only
+# the real server listens on 127.0.0.1:5432, so this probe cannot pass early.
 READY=0
 for _ in $(seq 1 60); do
-  if docker exec "$CONTAINER" pg_isready -U postgres -q >/dev/null 2>&1; then
+  if docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -p 5432 -U postgres -q >/dev/null 2>&1; then
     READY=1
     break
   fi

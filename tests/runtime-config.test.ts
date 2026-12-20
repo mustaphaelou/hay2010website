@@ -22,6 +22,8 @@ const FALLBACK_ORIGIN = "https://hay2010.ma"
  * a valid CMS environment share it; the strength matrix asserts the rule.
  */
 const VALID_SECRET = "runtime-config-unit-secret-4f8a1c0d9e2b7"
+/** The Better Auth signing secret is separate from Payload's. */
+const VALID_BETTER_AUTH_SECRET = "runtime-config-better-auth-7d2e9b4a6c1f"
 
 describe("fixture-mode defaults", () => {
   it("resolves an empty environment to the documented fixture defaults", () => {
@@ -35,6 +37,12 @@ describe("fixture-mode defaults", () => {
       serverUrl: FALLBACK_ORIGIN,
       databaseUrl: null,
       payloadSecret: null,
+      betterAuthSecret: null,
+      oauth: {
+        google: null,
+        linkedin: null,
+        facebook: null,
+      },
       forms: { flagEnabled: false, enabled: false },
       content: {
         mode: "fixture",
@@ -275,6 +283,7 @@ describe("content mode and the Next.js production-build phase", () => {
     expect(issueKeys(inspection)).toEqual([
       "DATABASE_URL:missing",
       "PAYLOAD_SECRET:missing",
+      "BETTER_AUTH_SECRET:missing",
       "NEXT_PUBLIC_SERVER_URL:missing",
     ])
     expect(inspection.database).toEqual({ status: "invalid", url: null })
@@ -287,6 +296,7 @@ describe("runtime CMS validation", () => {
       CONTENT_SOURCE: " cms ",
       DATABASE_URL: "  postgresql://user:pass@db.internal:5432/hay2010  ",
       PAYLOAD_SECRET: `  ${VALID_SECRET}  `,
+      BETTER_AUTH_SECRET: `  ${VALID_BETTER_AUTH_SECRET}  `,
       NEXT_PUBLIC_SERVER_URL: "  https://staging.hay2010.ma/  ",
     })
 
@@ -295,6 +305,7 @@ describe("runtime CMS validation", () => {
       "postgresql://user:pass@db.internal:5432/hay2010"
     )
     expect(config.payloadSecret).toBe(VALID_SECRET)
+    expect(config.betterAuthSecret).toBe(VALID_BETTER_AUTH_SECRET)
     expect(config.serverUrl).toBe("https://staging.hay2010.ma")
   })
 
@@ -303,6 +314,7 @@ describe("runtime CMS validation", () => {
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
       PAYLOAD_SECRET: "   ",
+      BETTER_AUTH_SECRET: VALID_BETTER_AUTH_SECRET,
       NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
     })
 
@@ -318,6 +330,7 @@ describe("runtime CMS validation", () => {
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
       PAYLOAD_SECRET: VALID_SECRET,
+      BETTER_AUTH_SECRET: VALID_BETTER_AUTH_SECRET,
       NEXT_PUBLIC_SERVER_URL: " ",
     })
 
@@ -328,6 +341,7 @@ describe("runtime CMS validation", () => {
     const inspection = inspectRuntimeConfig({
       CONTENT_SOURCE: "cms",
       PAYLOAD_SECRET: VALID_SECRET,
+      BETTER_AUTH_SECRET: VALID_BETTER_AUTH_SECRET,
       NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
     })
 
@@ -340,6 +354,7 @@ describe("runtime CMS validation", () => {
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "mysql://user:pass@db:3306/hay2010",
       PAYLOAD_SECRET: VALID_SECRET,
+      BETTER_AUTH_SECRET: VALID_BETTER_AUTH_SECRET,
       NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
     })
 
@@ -362,6 +377,7 @@ describe("payload secret strength (#109)", () => {
   const RUNTIME_CMS = {
     CONTENT_SOURCE: "cms",
     DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
+    BETTER_AUTH_SECRET: VALID_BETTER_AUTH_SECRET,
     NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
   } as const
 
@@ -468,6 +484,110 @@ describe("payload secret strength (#109)", () => {
 
     expect(config.isBuildPhase).toBe(true)
     expect(config.payloadSecret).toBe(weak)
+  })
+})
+
+/**
+ * Better Auth signs its own session cookies and OAuth state. It gets a
+ * dedicated secret with the same strength floor as Payload's, never the same
+ * value; the three social providers are optional but all-or-nothing pairs.
+ */
+describe("Better Auth secret and social providers", () => {
+  const RUNTIME_CMS = {
+    CONTENT_SOURCE: "cms",
+    DATABASE_URL: "postgres://user:pass@db:5432/hay2010",
+    PAYLOAD_SECRET: VALID_SECRET,
+    NEXT_PUBLIC_SERVER_URL: "https://hay2010.ma",
+  } as const
+
+  it("requires a dedicated Better Auth secret in a running CMS", () => {
+    expect(issueKeys(inspectRuntimeConfig(RUNTIME_CMS))).toEqual([
+      "BETTER_AUTH_SECRET:missing",
+    ])
+
+    const weak = "a".repeat(32)
+    const inspection = inspectRuntimeConfig({
+      ...RUNTIME_CMS,
+      BETTER_AUTH_SECRET: weak,
+    })
+    expect(issueKeys(inspection)).toEqual(["BETTER_AUTH_SECRET:weak_secret"])
+    if (inspection.ok) throw new Error("expected the weak secret to be refused")
+    const [weakIssue] = inspection.issues
+    expect(weakIssue.variable).toBe("BETTER_AUTH_SECRET")
+    expect(weakIssue.message).toMatch(/\bBETTER_AUTH_SECRET\b/)
+    expect(weakIssue.message).toMatch(/\b32\b/)
+    expect(weakIssue.message).not.toContain(weak)
+  })
+
+  it("accepts and trims a strong Better Auth secret", () => {
+    const config = readRuntimeConfig({
+      ...RUNTIME_CMS,
+      BETTER_AUTH_SECRET: `  ${VALID_BETTER_AUTH_SECRET}  `,
+    })
+    expect(config.betterAuthSecret).toBe(VALID_BETTER_AUTH_SECRET)
+  })
+
+  it("tolerates an absent Better Auth secret during next build and in fixture mode", () => {
+    expect(
+      readRuntimeConfig({
+        CONTENT_SOURCE: "cms",
+        NEXT_PHASE: "phase-production-build",
+      }).betterAuthSecret
+    ).toBeNull()
+    const weak = "a".repeat(32)
+    expect(readRuntimeConfig({ BETTER_AUTH_SECRET: weak }).betterAuthSecret).toBe(
+      weak
+    )
+  })
+
+  it("treats each social provider as an all-or-nothing credential pair", () => {
+    for (const [idVar, secretVar] of [
+      ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+      ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"],
+      ["FACEBOOK_CLIENT_ID", "FACEBOOK_CLIENT_SECRET"],
+    ] as const) {
+      const missingSecret = inspectRuntimeConfig({ [idVar]: "some-client-id" })
+      expect(issueKeys(missingSecret), idVar).toEqual([
+        `${secretVar}:incomplete_credentials`,
+      ])
+      const missingId = inspectRuntimeConfig({ [secretVar]: "some-client-secret" })
+      expect(issueKeys(missingId), secretVar).toEqual([
+        `${idVar}:incomplete_credentials`,
+      ])
+    }
+  })
+
+  it("maps complete pairs, trims them and disables blank pairs", () => {
+    const config = readRuntimeConfig({
+      GOOGLE_CLIENT_ID: " google-id ",
+      GOOGLE_CLIENT_SECRET: " google-secret ",
+      LINKEDIN_CLIENT_ID: "linkedin-id",
+      LINKEDIN_CLIENT_SECRET: "linkedin-secret",
+      FACEBOOK_CLIENT_ID: "   ",
+      FACEBOOK_CLIENT_SECRET: "   ",
+    })
+    expect(config.oauth).toEqual({
+      google: { clientId: "google-id", clientSecret: "google-secret" },
+      linkedin: { clientId: "linkedin-id", clientSecret: "linkedin-secret" },
+      facebook: null,
+    })
+  })
+
+  it("collects every half-configured provider without echoing a credential", () => {
+    const inspection = inspectRuntimeConfig({
+      GOOGLE_CLIENT_ID: "google-client-value",
+      LINKEDIN_CLIENT_SECRET: "linkedin-secret-value",
+      FACEBOOK_CLIENT_ID: "facebook-client-value",
+    })
+    expect(issueKeys(inspection)).toEqual([
+      "GOOGLE_CLIENT_SECRET:incomplete_credentials",
+      "LINKEDIN_CLIENT_ID:incomplete_credentials",
+      "FACEBOOK_CLIENT_SECRET:incomplete_credentials",
+    ])
+    for (const issue of inspection.issues) {
+      expect(issue.message).not.toContain("client-value")
+      expect(issue.message).not.toContain("secret-value")
+    }
   })
 })
 
@@ -710,11 +830,16 @@ describe("diagnostics and operational safety", () => {
       "access-value",
       "s3-secret-value",
       "public.internal",
+      "better-auth-secret-value",
+      "google-client-secret-value",
     ]
     const env = {
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "mysql://dbuser:db-password-value@db.internal:3306/hay2010",
       PAYLOAD_SECRET: "payload-secret-value-0123456789abcdef",
+      BETTER_AUTH_SECRET: "better-auth-secret-value-0123456789abcdef",
+      GOOGLE_CLIENT_ID: "google-client-id-value",
+      GOOGLE_CLIENT_SECRET: "google-client-secret-value-0123456789",
       NEXT_PUBLIC_SERVER_URL: "ftp://server.internal",
       S3_BUCKET: "hay2010",
       S3_ENDPOINT: "https://s3.internal",

@@ -19,6 +19,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
+import { authHeaders, signIn, type Session } from "./auth-helpers"
 
 const BASE_URL = (process.env.CMS_TEST_BASE_URL ?? "http://127.0.0.1:3130").replace(/\/+$/, "")
 const PASSWORD = seedPassword()
@@ -40,8 +41,6 @@ const MESSAGES = {
       "Unsafe SVG rejected: the file contains script, event handler, foreignObject or javascript: URI content.",
   },
 } as const
-
-type Session = string
 
 interface RestClientLogo {
   id: number
@@ -112,24 +111,22 @@ function account(role: "owner"): { email: string } {
 }
 
 function headers(session: Session | null, extra: Record<string, string> = {}): Record<string, string> {
-  return {
-    "Accept-Language": "fr",
-    ...(session ? { Authorization: `JWT ${session}` } : {}),
-    ...extra,
-  }
+  return authHeaders(session, extra)
 }
 
-/** Log the Administrateur in and return its JWT (the REST Authorization scheme). */
+/** Log the Administrateur in through Better Auth and return its session cookie. */
 async function login(): Promise<Session> {
-  const response = await fetch(`${BASE_URL}/api/users/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
-    body: JSON.stringify({ email: account("owner").email, password: PASSWORD }),
-  })
+  const { response, session } = await signIn(
+    BASE_URL,
+    account("owner").email,
+    PASSWORD
+  )
   expect(response.status, "owner login must succeed").toBe(200)
-  const body = (await response.json()) as { token?: string }
-  expect(body.token, "owner login must return a JWT").toBeTruthy()
-  return body.token as string
+  expect(
+    session,
+    "owner login must return a Better Auth session cookie"
+  ).toBeTruthy()
+  return session as Session
 }
 
 async function rest(

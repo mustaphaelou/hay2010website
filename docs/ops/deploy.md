@@ -212,8 +212,9 @@ off-VPS backup: the nightly `pg_dump` to `hay2010-backups` remains a separate
 operator/Coolify schedule (`scripts/backup-postgres.sh`).
 
 Core production variables (`POSTGRES_PASSWORD`, `PAYLOAD_SECRET`,
-`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `NEXT_PUBLIC_SERVER_URL`) fail fast at
-config time. `DATABASE_URL` is derived from the `POSTGRES_*` values when unset
+`BETTER_AUTH_SECRET`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`,
+`NEXT_PUBLIC_SERVER_URL`) fail fast at config time. `DATABASE_URL` is derived
+from the `POSTGRES_*` values when unset
 and an explicit value overrides it; `CONTENT_SOURCE=cms`, `SITE_ENV=production`
 and `FORMS_ENABLED=false` are the overridable defaults. `APP_VERSION` falls back
 to Coolify's `SOURCE_COMMIT` and is the only build argument `web` passes; the
@@ -221,10 +222,17 @@ site origin is runtime-only and `migrator` takes no build arguments (#80). See
 [`.env.example`](../../.env.example) for the safe placeholders and the URL-safe
 password guidance.
 
-`PAYLOAD_SECRET` carries a strength floor (#109): a running CMS refuses to start
-when it is shorter than 32 characters or uses fewer than 12 different
-characters, so generate it (`openssl rand -base64 32`) rather than inventing a
-passphrase. The image build still runs without the secret.
+`PAYLOAD_SECRET` and the separate `BETTER_AUTH_SECRET` carry a strength floor
+(#109): a running CMS refuses to start when either is shorter than 32
+characters or uses fewer than 12 different characters, so generate each one
+separately (`openssl rand -base64 32`) rather than inventing a passphrase. The
+image build still runs without them. Staff social sign-in is optional per
+provider: `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`,
+`LINKEDIN_CLIENT_ID`/`LINKEDIN_CLIENT_SECRET` and
+`FACEBOOK_CLIENT_ID`/`FACEBOOK_CLIENT_SECRET` are passed through by Compose;
+both values of a pair or neither, and each enabled provider needs the callback
+URL `https://<host>/api/auth/callback/<google|linkedin|facebook>` registered in
+its console (see `docs/ops/runbook.md` §3 and `docs/ops/external-steps.md` §6).
 
 Container hardening is repository-controlled (#112): `web` and `migrator` drop
 every Linux capability, set `no-new-privileges:true` and are capped at 1 CPU and
