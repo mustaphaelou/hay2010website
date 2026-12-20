@@ -127,3 +127,31 @@ These are repository-posture signals, not code vulnerabilities:
 - **CII-Best-Practices** requires an external OpenSSF badge application.
 - **Fuzzing** has no fuzzer integration; Phase 1 exposes no public input or
   parsing surface to fuzz.
+
+## After merge — remote confirmation (2026-12-20)
+
+- Pull request [#175](https://github.com/mustaphaelou/hay2010website/pull/175)
+  was squash-merged to `main` as `6cd7e7db128da09d8252a2467814b56478417f32`.
+  The pull-request gate passed: Docs integrity, Verify, CMS acceptance,
+  CodeQL (0 results), gitleaks and `CI required`.
+- The first post-merge CI attempt failed only at the backup rehearsal step: the
+  disposable Postgres terminated the `createdb` connection. Re-running the
+  failed job succeeded, and the main image
+  `ghcr.io/mustaphaelou/hay2010website:6cd7e7db128da09d8252a2467814b56478417f32`
+  resolved to the index digest
+  `sha256:714605a707f87be51164138f11e6a9d8150e6d33b3c9d4bcab455be9724aa184`.
+- Security scan run
+  [`50607624415`](https://github.com/mustaphaelou/hay2010website/actions/runs/50607624415)
+  (workflow_dispatch on `main` with `image_tag=6cd7e7db…`) succeeded for both
+  `image-scan` and `scorecard`. The latest main analyses report **0 results**
+  for CodeQL and **0 results** for Trivy (`trivy-image`), and the published
+  Scorecard score rose from 4.7 to **7.1**.
+- Scorecard's refreshed checks score **10** for the actionable checks:
+  SAST 10, Vulnerabilities 10 (0 detected), Pinned-Dependencies 10,
+  Token-Permissions 10, Security-Policy 10 and License 10.
+- Five Scorecard posture alerts remained open after the rescan
+  (`CIIBestPracticesID`, `MaintainedID`, `CodeReviewID`, `FuzzingID`,
+  `BranchProtectionID`). They were triaged on 2026-12-20 and dismissed as
+  **won't fix** with the rationale recorded above and repeated in each
+  dismissal comment; the code scanning dashboard then showed **0 open
+  alerts**. Dependabot also reported **0 open alerts**.
