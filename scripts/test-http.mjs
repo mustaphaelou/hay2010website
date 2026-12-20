@@ -99,6 +99,8 @@ const RUNTIME_ENV_KEYS = [
   "DATABASE_URL",
   "PAYLOAD_SECRET",
   "BETTER_AUTH_SECRET",
+  "CLIENT_PORTAL_SOURCE",
+  "CLIENT_AUTH_SECRET",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "LINKEDIN_CLIENT_ID",
@@ -160,6 +162,8 @@ const RUNTIME_DEFAULTS = {
   DATABASE_URL: "",
   PAYLOAD_SECRET: "",
   BETTER_AUTH_SECRET: "",
+  CLIENT_PORTAL_SOURCE: "disabled",
+  CLIENT_AUTH_SECRET: "",
   GOOGLE_CLIENT_ID: "",
   GOOGLE_CLIENT_SECRET: "",
   LINKEDIN_CLIENT_ID: "",
@@ -534,6 +538,49 @@ async function verifyStagingHeaders() {
   }
 }
 
+async function verifyClientPortalFixture() {
+  log(
+    "runtime CLIENT_PORTAL_SOURCE=fixture (staging) — running tests/http/espace-client-fixture.test.ts"
+  )
+  const running = await startServer("p1", {
+    SITE_ENV: "staging",
+    CLIENT_PORTAL_SOURCE: "fixture",
+    CLIENT_AUTH_SECRET: "hay2010-http-test-client-auth-secret-fixture-9f8e7d",
+  })
+  try {
+    const testStatus = run(
+      [
+        vitestBin,
+        "run",
+        "--config",
+        "vitest.config.ts",
+        "tests/http/espace-client-fixture.test.ts",
+      ],
+      {
+        env: {
+          ...process.env,
+          TEST_HTTP_BASE_URL: baseUrl,
+          TEST_HTTP_PORT: port,
+          TEST_HTTP_SCENARIO: "espace-client-fixture",
+        },
+      }
+    )
+    if (testStatus !== 0) {
+      const stderr = running.stderr()
+      if (stderr.trim()) {
+        console.error(
+          `\n[http-test] production server stderr:\n${stderr.trim()}`
+        )
+      }
+      throw new Error(
+        `espace-client-fixture HTTP suite failed with status ${testStatus}`
+      )
+    }
+  } finally {
+    await running.stop()
+  }
+}
+
 /**
  * Build the production app once, in a hostile build environment.
  *
@@ -612,6 +659,7 @@ async function main() {
   await verifyRuntimeOriginSwitching()
   await verifyRuntimeContentSource()
   await verifyStagingHeaders()
+  await verifyClientPortalFixture()
 
   log(
     `all ${scenarios.length} scenario group(s) passed from one build: ${scenarios.join(", ")}`

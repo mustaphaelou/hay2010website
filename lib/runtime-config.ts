@@ -45,10 +45,15 @@ export type SiteEnv = "production" | "staging"
 /** The active content provider. */
 export type ContentMode = "fixture" | "cms"
 
+/** The active Espace client portal source (#182, ADR-0011). */
+export type ClientPortalSourceMode = "disabled" | "fixture" | "odoo"
+
 /** Every variable this module reads. */
 export type RuntimeEnvVar =
   | "CONTENT_SOURCE"
   | "CONTENT_SCENARIO"
+  | "CLIENT_PORTAL_SOURCE"
+  | "CLIENT_AUTH_SECRET"
   | "SITE_ENV"
   | "FORMS_ENABLED"
   | "DATABASE_URL"
@@ -75,9 +80,11 @@ export type RuntimeEnvVar =
 export type RuntimeConfigIssueCode =
   | "missing"
   | "invalid_enum"
+  | "disallowed_mode"
   | "invalid_url"
   | "invalid_database_url"
   | "weak_secret"
+  | "reused_secret"
   | "invalid_number"
   | "incomplete_credentials"
 
@@ -143,7 +150,12 @@ export interface RuntimeConfig {
   readonly databaseUrl: string | null
   readonly payloadSecret: string | null
   readonly betterAuthSecret: string | null
+  readonly clientAuthSecret: string | null
   readonly oauth: OAuthProvidersConfig
+  readonly clientPortal: {
+    readonly source: ClientPortalSourceMode
+    readonly enabled: boolean
+  }
   readonly forms: {
     readonly flagEnabled: boolean
     readonly enabled: boolean
@@ -169,6 +181,10 @@ export type RuntimeConfigInspection = {
   readonly siteEnv: SiteEnv
   readonly isStaging: boolean
   readonly appVersion: string
+  readonly clientPortal: {
+    readonly source: ClientPortalSourceMode
+    readonly enabled: boolean
+  }
   readonly forms: {
     readonly flagEnabled: boolean
     readonly enabled: boolean
@@ -232,21 +248,33 @@ function message(
 ): string {
   switch (code) {
     case "invalid_enum":
-      return 'CONTENT_SOURCE must be "fixture" or "cms".'
+      return variable === "CLIENT_PORTAL_SOURCE"
+        ? 'CLIENT_PORTAL_SOURCE must be "disabled", "fixture" or "odoo".'
+        : 'CONTENT_SOURCE must be "fixture" or "cms".'
+    case "disallowed_mode":
+      return variable === "CLIENT_PORTAL_SOURCE"
+        ? "CLIENT_PORTAL_SOURCE is not permitted in this deployment environment or is reserved."
+        : `${variable} is not permitted in this mode.`
     case "invalid_url":
       return `${variable} must be a valid http:// or https:// URL.`
     case "invalid_database_url":
       return "DATABASE_URL must use a postgres:// or postgresql:// scheme."
     case "weak_secret":
       return `${variable} must be at least 32 characters long and use at least 12 different characters.`
+    case "reused_secret":
+      return `${variable} must be distinct from PAYLOAD_SECRET and BETTER_AUTH_SECRET.`
     case "invalid_number":
       return `${variable} must be a positive integer.`
     case "incomplete_credentials":
       return `${variable} must be set together with its companion OAuth credential.`
     case "missing":
-      return variable.startsWith("S3_")
-        ? `${variable} is required when S3_BUCKET is set.`
-        : `${variable} is required in runtime CMS mode.`
+      if (variable.startsWith("S3_")) {
+        return `${variable} is required when S3_BUCKET is set.`
+      }
+      if (variable === "CLIENT_AUTH_SECRET") {
+        return "CLIENT_AUTH_SECRET is required when the Espace client is enabled in runtime CMS mode."
+      }
+      return `${variable} is required in runtime CMS mode.`
   }
 }
 
@@ -362,6 +390,57 @@ export function inspectRuntimeConfig(
       issues.push(issue("BETTER_AUTH_SECRET", "missing"))
     } else if (!isStrongSecret(betterAuthSecret)) {
       issues.push(issue("BETTER_AUTH_SECRET", "weak_secret"))
+    }
+  }
+
+  /**
+   * Espace client source (#182, ADR-0011). Default is `"disabled"`.
+   * - Unknown values fail closed.
+   * - `"fixture"` is refused when `SITE_ENV === "production"`.
+   * - `"odoo"` fails closed as reserved until #185 lands.
+   */
+  const requestedClientPortalValue = nonBlank(env, "CLIENT_PORTAL_SOURCE")
+  let clientPortalSource: ClientPortalSourceMode = "disabled"
+  let clientPortalEnabled = false
+  if (requestedClientPortalValue !== undefined) {
+    if (requestedClientPortalValue === "disabled") {
+      clientPortalSource = "disabled"
+      clientPortalEnabled = false
+    } else if (requestedClientPortalValue === "fixture") {
+      clientPortalSource = "fixture"
+      if (siteEnv === "production") {
+        issues.push(issue("CLIENT_PORTAL_SOURCE", "disallowed_mode"))
+        clientPortalEnabled = false
+      } else {
+        clientPortalEnabled = true
+      }
+    } else if (requestedClientPortalValue === "odoo") {
+      clientPortalSource = "odoo"
+      issues.push(issue("CLIENT_PORTAL_SOURCE", "disallowed_mode"))
+      clientPortalEnabled = false
+    } else {
+      issues.push(issue("CLIENT_PORTAL_SOURCE", "invalid_enum"))
+      clientPortalEnabled = false
+    }
+  }
+  const clientPortal = {
+    source: clientPortalSource,
+    enabled: clientPortalEnabled,
+  } as const
+
+  const clientAuthSecret = nonBlank(env, "CLIENT_AUTH_SECRET") ?? null
+  if (clientPortalEnabled) {
+    if (clientAuthSecret === null) {
+      if (runtimeCms) {
+        issues.push(issue("CLIENT_AUTH_SECRET", "missing"))
+      }
+    } else if (!isStrongSecret(clientAuthSecret)) {
+      issues.push(issue("CLIENT_AUTH_SECRET", "weak_secret"))
+    } else if (
+      clientAuthSecret === betterAuthSecret ||
+      clientAuthSecret === payloadSecret
+    ) {
+      issues.push(issue("CLIENT_AUTH_SECRET", "reused_secret"))
     }
   }
 
@@ -491,7 +570,9 @@ export function inspectRuntimeConfig(
     databaseUrl: databaseIsPostgres ? databaseUrl : null,
     payloadSecret,
     betterAuthSecret,
+    clientAuthSecret,
     oauth,
+    clientPortal,
     forms,
     /**
      * The configured source is the effective source. There is deliberately no
@@ -510,6 +591,7 @@ export function inspectRuntimeConfig(
     siteEnv,
     isStaging: config.isStaging,
     appVersion,
+    clientPortal,
     forms,
     database,
   } as const

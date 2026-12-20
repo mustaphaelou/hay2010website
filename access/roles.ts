@@ -55,6 +55,10 @@ export const isStaff: Access = ({ req: { user } }) => userRole(user) !== null
 /** Developer-only: accounts, rights clearance, permanent deletion. */
 export const isDeveloper: Access = ({ req: { user } }) => userRole(user) === "developer"
 
+/** Admin-panel visibility restricted to developers (matches `isDeveloper`). */
+export const isDeveloperAdmin = ({ req }: { req: PayloadRequest }): boolean =>
+  userRole(req.user) === "developer"
+
 /** The owner/developer capability, shared by the `Access` and admin signatures. */
 function isOwnerOrDeveloper(user: unknown): boolean {
   const role = userRole(user)

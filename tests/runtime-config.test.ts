@@ -38,11 +38,13 @@ describe("fixture-mode defaults", () => {
       databaseUrl: null,
       payloadSecret: null,
       betterAuthSecret: null,
+      clientAuthSecret: null,
       oauth: {
         google: null,
         linkedin: null,
         facebook: null,
       },
+      clientPortal: { source: "disabled", enabled: false },
       forms: { flagEnabled: false, enabled: false },
       content: {
         mode: "fixture",

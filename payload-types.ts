@@ -74,6 +74,11 @@ export interface Config {
     projects: Project;
     jobs: Job;
     communiques: Communique;
+    client_organizations: ClientOrganization;
+    client_users: ClientUser;
+    client_sessions: ClientSession;
+    client_accounts: ClientAccount;
+    client_verifications: ClientVerification;
     sessions: Session;
     accounts: Account;
     verifications: Verification;
@@ -91,6 +96,11 @@ export interface Config {
     projects: ProjectsSelect<false> | ProjectsSelect<true>;
     jobs: JobsSelect<false> | JobsSelect<true>;
     communiques: CommuniquesSelect<false> | CommuniquesSelect<true>;
+    client_organizations: ClientOrganizationsSelect<false> | ClientOrganizationsSelect<true>;
+    client_users: ClientUsersSelect<false> | ClientUsersSelect<true>;
+    client_sessions: ClientSessionsSelect<false> | ClientSessionsSelect<true>;
+    client_accounts: ClientAccountsSelect<false> | ClientAccountsSelect<true>;
+    client_verifications: ClientVerificationsSelect<false> | ClientVerificationsSelect<true>;
     sessions: SessionsSelect<false> | SessionsSelect<true>;
     accounts: AccountsSelect<false> | AccountsSelect<true>;
     verifications: VerificationsSelect<false> | VerificationsSelect<true>;
@@ -717,6 +727,94 @@ export interface Communique {
   _status?: ('draft' | 'published') | null;
 }
 /**
+ * Organisations autorisées à accéder à l'Espace client. Odoo reste la source de référence des données métier.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_organizations".
+ */
+export interface ClientOrganization {
+  id: number;
+  label: string;
+  /**
+   * Identifiant unique de l'organisation dans la source métier (ex. référence Odoo).
+   */
+  externalRef: string;
+  /**
+   * Une organisation inactive bloque immédiatement l'accès de tous ses contacts client.
+   */
+  active?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Contacts invités à accéder à l'Espace client. Chaque contact est rattaché à une seule organisation client et n'a aucun accès au back-office.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_users".
+ */
+export interface ClientUser {
+  id: number;
+  email: string;
+  name: string;
+  emailVerified?: boolean | null;
+  image?: string | null;
+  organisation: number | ClientOrganization;
+  /**
+   * Un contact inactif ne peut plus se connecter et ses sessions ouvertes sont révoquées immédiatement.
+   */
+  active?: boolean | null;
+  password?: string | null;
+  loginAttempts?: number | null;
+  lockUntil?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_sessions".
+ */
+export interface ClientSession {
+  id: number;
+  expiresAt: string;
+  token: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  user: number | ClientUser;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_accounts".
+ */
+export interface ClientAccount {
+  id: number;
+  accountId: string;
+  providerId: string;
+  user: number | ClientUser;
+  accessToken?: string | null;
+  refreshToken?: string | null;
+  idToken?: string | null;
+  accessTokenExpiresAt?: string | null;
+  refreshTokenExpiresAt?: string | null;
+  scope?: string | null;
+  password?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_verifications".
+ */
+export interface ClientVerification {
+  id: number;
+  identifier: string;
+  value: string;
+  expiresAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Auto-generated from Better Auth schema (session)
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -818,6 +916,26 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'communiques';
         value: number | Communique;
+      } | null)
+    | ({
+        relationTo: 'client_organizations';
+        value: number | ClientOrganization;
+      } | null)
+    | ({
+        relationTo: 'client_users';
+        value: number | ClientUser;
+      } | null)
+    | ({
+        relationTo: 'client_sessions';
+        value: number | ClientSession;
+      } | null)
+    | ({
+        relationTo: 'client_accounts';
+        value: number | ClientAccount;
+      } | null)
+    | ({
+        relationTo: 'client_verifications';
+        value: number | ClientVerification;
       } | null)
     | ({
         relationTo: 'sessions';
@@ -1158,6 +1276,76 @@ export interface CommuniquesSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_organizations_select".
+ */
+export interface ClientOrganizationsSelect<T extends boolean = true> {
+  label?: T;
+  externalRef?: T;
+  active?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_users_select".
+ */
+export interface ClientUsersSelect<T extends boolean = true> {
+  email?: T;
+  name?: T;
+  emailVerified?: T;
+  image?: T;
+  organisation?: T;
+  active?: T;
+  password?: T;
+  loginAttempts?: T;
+  lockUntil?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_sessions_select".
+ */
+export interface ClientSessionsSelect<T extends boolean = true> {
+  expiresAt?: T;
+  token?: T;
+  ipAddress?: T;
+  userAgent?: T;
+  user?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_accounts_select".
+ */
+export interface ClientAccountsSelect<T extends boolean = true> {
+  accountId?: T;
+  providerId?: T;
+  user?: T;
+  accessToken?: T;
+  refreshToken?: T;
+  idToken?: T;
+  accessTokenExpiresAt?: T;
+  refreshTokenExpiresAt?: T;
+  scope?: T;
+  password?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "client_verifications_select".
+ */
+export interface ClientVerificationsSelect<T extends boolean = true> {
+  identifier?: T;
+  value?: T;
+  expiresAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

@@ -1,3 +1,6 @@
+import { existsSync, lstatSync, realpathSync } from "node:fs"
+import path from "node:path"
+
 import { withPayload } from "@payloadcms/next/withPayload"
 import type { NextConfig } from "next"
 
@@ -108,6 +111,16 @@ const LEGACY_REDIRECTS: readonly LegacyRedirect[] = [
  * `Location`, which the proxy gives.
  */
 
+// Next.js 16.5.1 Turbopack refuses to resolve `next/package.json` when
+// `node_modules` is a symlink pointing outside the workspace root (the layout
+// used by git worktrees). This is a no-op when `node_modules` is a real
+// directory (CI, Docker builds).
+const nodeModulesPath = path.resolve(process.cwd(), "node_modules")
+const linkedNodeModules =
+  existsSync(nodeModulesPath) && lstatSync(nodeModulesPath).isSymbolicLink()
+    ? realpathSync(nodeModulesPath)
+    : null
+
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_STANDALONE === "1"
     ? { output: "standalone" as const }
@@ -157,6 +170,13 @@ const nextConfig: NextConfig = {
      */
     globalNotFound: true,
   },
+  ...(linkedNodeModules
+    ? {
+        turbopack: {
+          root: path.dirname(linkedNodeModules),
+        },
+      }
+    : {}),
   async redirects() {
     return [
       ...LEGACY_REDIRECTS.map((redirect) => ({
@@ -194,6 +214,7 @@ const nextConfig: NextConfig = {
       "/admin/:path*",
       "/api/:path*",
       "/preview/:path*",
+      "/espace-client/:path*",
     ].map((source) => ({
       source,
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],

@@ -64,6 +64,11 @@ const STAGING_ROBOTS_TAG = "noindex, nofollow"
 /** Developer surfaces: never redirect, rewrite or 410 them. */
 const DEVELOPER_SURFACE = /^\/(?:admin|api|preview)(?:\/|$)/
 
+/** Espace client surfaces (#182, ADR-0011): gated on runtime config. */
+const CLIENT_PORTAL_PAGE = /^\/espace-client(?:\/|$)/
+const CLIENT_PORTAL_API = /^\/api\/(?:client-auth|espace-client)(?:\/|$)/
+const CLIENT_PORTAL_CACHE_CONTROL = "no-store, private"
+
 /**
  * Case variants of the old WordPress pages (§7.6). The old site served them with
  * 200 and a lowercase self-canonical, so they must 301 to the new equivalent.
@@ -291,12 +296,83 @@ function legacyQueryOutcome(request: NextRequest): "home" | "gone" | null {
   return null
 }
 
+function withClientPortalHeaders(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", CLIENT_PORTAL_CACHE_CONTROL)
+  response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
+  return response
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   // The non-throwing reader: a misconfigured deployment keeps its staging
   // protection and never turns this surface into an HTTP 500.
-  const staging = inspectRuntimeConfig().isStaging
+  const inspection = inspectRuntimeConfig()
+  const staging = inspection.isStaging
+  const clientPortalEnabled =
+    inspection.ok && inspection.config.clientPortal.enabled
   const pathname = request.nextUrl.pathname
   const nonce = createNonce()
+
+  // Espace client APIs (/api/client-auth/*, /api/espace-client/*): fail closed
+  // to 404 with no cookie when disabled; never cache or index when enabled.
+  if (CLIENT_PORTAL_API.test(pathname)) {
+    if (!clientPortalEnabled) {
+      const response = new NextResponse(JSON.stringify({ error: "Not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      })
+      return withClientPortalHeaders(
+        withBaselineHeaders(response, staging, nonce)
+      )
+    }
+    return withClientPortalHeaders(
+      withBaselineHeaders(
+        NextResponse.next({
+          request: { headers: requestHeadersWithNonce(request, nonce) },
+        }),
+        staging,
+        nonce
+      )
+    )
+  }
+
+  // Espace client pages (/espace-client, /espace-client/*): rewrite to the
+  // real 404 document with no cookie when disabled; mark private/noindex when
+  // enabled.
+  if (CLIENT_PORTAL_PAGE.test(pathname)) {
+    if (!clientPortalEnabled) {
+      const url = request.nextUrl.clone()
+      url.pathname = "/_not-found"
+      url.search = ""
+      return withClientPortalHeaders(
+        withBaselineHeaders(
+          NextResponse.rewrite(url, {
+            request: { headers: requestHeadersWithNonce(request, nonce) },
+          }),
+          staging,
+          nonce
+        )
+      )
+    }
+    if (pathname !== "/" && pathname.endsWith("/")) {
+      const target = `${normalisePathname(pathname)}${request.nextUrl.search}`
+      return withClientPortalHeaders(
+        withBaselineHeaders(
+          NextResponse.redirect(new URL(target, request.url), 308),
+          staging,
+          nonce
+        )
+      )
+    }
+    return withClientPortalHeaders(
+      withBaselineHeaders(
+        NextResponse.next({
+          request: { headers: requestHeadersWithNonce(request, nonce) },
+        }),
+        staging,
+        nonce
+      )
+    )
+  }
 
   // Never intercept the developer surfaces: /admin (Payload), /api (health)
   // and /preview keep their own behaviour and status codes.

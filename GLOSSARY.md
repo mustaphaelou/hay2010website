@@ -98,6 +98,28 @@ _Avoid_: visibility flag, published boolean, gate check, publish status
 The revision of a CMS document that the Administrateur explicitly published. A draft is never it: saving a newer draft does not replace the Published revision, and public presence and public content both read the Published revision.
 _Avoid_: latest revision, live draft, current version
 
+## Espace client
+
+**Espace client**:
+The private, read-only, French-first area of the HAY2010 website where invited Contacts client follow their Organisation client's Dossiers client and retrieve Documents partagés. It is strictly separate from the back office and from staff accounts.
+_Avoid_: user dashboard, client portal, tableau de bord, espace membre, back office
+
+**Contact client**:
+An individual invited by HAY2010 and bound to one Organisation client, authorized to sign in to the Espace client while active. A Contact client is distinct from HAY2010 staff accounts (such as the Administrateur) and from a public Référence client record.
+_Avoid_: user, utilisateur, client account, compte membre, administrateur
+
+**Organisation client**:
+A client company represented in the Espace client to scope access for its Contacts client, who share that organisation's view of its Dossiers client and Documents partagés. Company master data stays in Odoo. An Organisation client is distinct from a public Référence client or a Partenaire.
+_Avoid_: tenant, compte entreprise, société, client on its own, référence client
+
+**Dossier client**:
+A request, quote or project recorded for an Organisation client in Odoo and presented read-only in the Espace client with its reference, title, status and latest update. It is distinct from a published Réalisation or a Chantier en cours on the public site.
+_Avoid_: réalisation, chantier en cours, ticket, affaire, projet on its own
+
+**Document partagé**:
+A file recorded in Odoo and explicitly marked by HAY2010 as shared for a specific Dossier client so that active Contacts client of that Organisation client may retrieve it through the Espace client. Internal or unshared files are never Documents partagés, and it is distinct from an internal Preuve documentaire.
+_Avoid_: pièce jointe, fichier interne, preuve documentaire, media, upload
+
 ## Delivery phases
 
 **Phase 1**:
