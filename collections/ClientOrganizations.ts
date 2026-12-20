@@ -50,22 +50,28 @@ export const ClientOrganizations: CollectionConfig = {
         // Deactivating an organisation immediately revokes all live client
         // sessions for its contacts.
         if (previousDoc?.active !== false && doc.active === false) {
-          const members = await req.payload.find({
-            collection: "client_users",
-            where: { organisation: { equals: doc.id } },
-            limit: 1000,
-            depth: 0,
-            overrideAccess: true,
-            req,
-          })
-          const memberIds = members.docs.map((member) => member.id)
-          if (memberIds.length > 0) {
-            await req.payload.delete({
-              collection: "client_sessions",
-              where: { user: { in: memberIds } },
+          let page = 1
+          while (true) {
+            const members = await req.payload.find({
+              collection: "client_users",
+              where: { organisation: { equals: doc.id } },
+              limit: 100,
+              page,
+              depth: 0,
               overrideAccess: true,
               req,
             })
+            const memberIds = members.docs.map((member) => member.id)
+            if (memberIds.length > 0) {
+              await req.payload.delete({
+                collection: "client_sessions",
+                where: { user: { in: memberIds } },
+                overrideAccess: true,
+                req,
+              })
+            }
+            if (!members.hasNextPage) break
+            page += 1
           }
         }
         return doc

@@ -118,7 +118,7 @@ async function DossierListSection({
                     </TableCell>
                     <TableCell className="max-w-sm">
                       <Link
-                        href={`/espace-client/dossiers/${dossier.id}`}
+                        href={`/espace-client/dossiers/${encodeURIComponent(dossier.id)}`}
                         className="rounded-[var(--radius-control)] font-medium text-ink underline-offset-4 hover:underline focus-visible:outline-electric"
                       >
                         {dossier.title}
@@ -142,7 +142,7 @@ async function DossierListSection({
                     </TableCell>
                     <TableCell className="text-right">
                       <Link
-                        href={`/espace-client/dossiers/${dossier.id}`}
+                        href={`/espace-client/dossiers/${encodeURIComponent(dossier.id)}`}
                         aria-label={`Consulter le dossier ${dossier.reference}`}
                         className="inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-control)] px-2 text-sm font-medium text-ink hover:bg-paper focus-visible:outline-electric"
                       >
@@ -168,7 +168,7 @@ async function DossierListSection({
             {dossiers.map((dossier) => (
               <li key={dossier.id} data-dossier-id={dossier.id}>
                 <Link
-                  href={`/espace-client/dossiers/${dossier.id}`}
+                  href={`/espace-client/dossiers/${encodeURIComponent(dossier.id)}`}
                   className="flex flex-col gap-3 p-5 transition-colors duration-150 hover:bg-paper/60 focus-visible:outline-electric focus-visible:outline-offset-[-2px]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">

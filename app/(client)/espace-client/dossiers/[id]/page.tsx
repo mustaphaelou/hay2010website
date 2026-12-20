@@ -136,7 +136,7 @@ export default async function ClientDossierDetailPage({
           <h1 className="text-title-sm font-medium text-ink">{dossier.title}</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-subtle">
             <span className="font-medium tabular-nums text-ink">
-              Référence : {dossier.reference}
+              Référence{"\u00a0"}: {dossier.reference}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <HugeiconsIcon
@@ -145,7 +145,7 @@ export default async function ClientDossierDetailPage({
                 className="size-4 shrink-0"
               />
               <span>
-                Dernière mise à jour :{" "}
+                Dernière mise à jour{"\u00a0"}:{" "}
                 <time dateTime={dossier.updatedAt}>
                   {formatDossierUpdatedAt(dossier.updatedAt)}
                 </time>

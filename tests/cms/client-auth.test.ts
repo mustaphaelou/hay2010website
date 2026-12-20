@@ -186,6 +186,73 @@ describe("Espace client identity domain (CMS + Better Auth)", () => {
       }),
     })
     expect(edCreateUser.status).toBe(403)
+
+    // Owner cannot set virtual password or read lockout counters on client_users
+    const ownerWithPassword = await rest(owner, "/api/client_users", {
+      method: "POST",
+      body: JSON.stringify({
+        email: "owner-pw@exemple.test",
+        name: "Owner Password Attempt",
+        organisation: org.id,
+        password: CLIENT_PASSWORD,
+      }),
+    })
+    expect(ownerWithPassword.status).toBe(201)
+    const ownerCreated = (await ownerWithPassword.json()) as {
+      doc: { id: number; email: string }
+    }
+    const ownerLoginAttempt = await clientSignIn(
+      ownerCreated.doc.email,
+      CLIENT_PASSWORD
+    )
+    expect(ownerLoginAttempt.response.status).toBe(401)
+    expect(ownerLoginAttempt.cookie).toBeNull()
+
+    const ownerReadContact = await rest(
+      owner,
+      `/api/client_users/${ownerCreated.doc.id}`
+    )
+    expect(ownerReadContact.status).toBe(200)
+    const ownerReadBody = (await ownerReadContact.json()) as Record<
+      string,
+      unknown
+    >
+    expect(ownerReadBody.password).toBeUndefined()
+    expect(ownerReadBody.loginAttempts).toBeUndefined()
+    expect(ownerReadBody.lockUntil).toBeUndefined()
+
+    // Owner and editor are denied read/create/update/delete on internal client auth collections
+    for (const collection of [
+      "client_sessions",
+      "client_accounts",
+      "client_verifications",
+    ]) {
+      for (const [roleName, session] of [
+        ["owner", owner],
+        ["editor", editor],
+      ] as const) {
+        const getRes = await rest(session, `/api/${collection}`)
+        expect(getRes.status, `${roleName} GET /api/${collection}`).toBe(403)
+        const postRes = await rest(session, `/api/${collection}`, {
+          method: "POST",
+          body: JSON.stringify({}),
+        })
+        expect(postRes.status, `${roleName} POST /api/${collection}`).toBe(403)
+        const patchRes = await rest(session, `/api/${collection}/1`, {
+          method: "PATCH",
+          body: JSON.stringify({}),
+        })
+        expect(patchRes.status, `${roleName} PATCH /api/${collection}/1`).toBe(
+          403
+        )
+        const delRes = await rest(session, `/api/${collection}/1`, {
+          method: "DELETE",
+        })
+        expect(delRes.status, `${roleName} DELETE /api/${collection}/1`).toBe(
+          403
+        )
+      }
+    }
   })
 
   it("signs in a pre-provisioned contact with hardened disjoint cookies and isolates client/staff domains both ways", async () => {
@@ -227,10 +294,13 @@ describe("Espace client identity domain (CMS + Better Auth)", () => {
     expect(signUp.status).toBeGreaterThanOrEqual(400)
     expect(clientCookiePairFrom(signUp.headers)).toBeNull()
 
-    // Unknown e-mail refused and no account created
+    // Unknown e-mail refused with unified 401 and no account created
     const unknown = await clientSignIn("unknown.client@exemple.test", CLIENT_PASSWORD)
     expect(unknown.response.status).toBe(401)
     expect(unknown.cookie).toBeNull()
+    const wrongPw = await clientSignIn(contact.email, "WrongPassword!999")
+    expect(wrongPw.response.status).toBe(401)
+    expect(wrongPw.body?.message).toBe(unknown.body?.message)
     const checkUnknown = await rest(
       developer,
       "/api/client_users?where[email][equals]=unknown.client@exemple.test"
@@ -318,9 +388,14 @@ describe("Espace client identity domain (CMS + Better Auth)", () => {
       expect(fail.response.status, `attempt ${attempt}`).toBe(401)
     }
 
-    // 6th attempt even with CORRECT password is locked out
+    // 6th attempt even with CORRECT password is locked out with the same unified 401
+    const unknownBeforeLock = await clientSignIn(
+      "nobody-lockout@exemple.test",
+      "WrongPassword!999"
+    )
     const locked = await clientSignIn(contact.email, CLIENT_PASSWORD)
     expect(locked.response.status).toBe(401)
+    expect(locked.body?.message).toBe(unknownBeforeLock.body?.message)
     expect(locked.cookie).toBeNull()
 
     // Owner/editor cannot unlock
@@ -366,6 +441,13 @@ describe("Espace client identity domain (CMS + Better Auth)", () => {
     })
     expect(await afterDeact.json()).toBeNull()
 
+    // Deactivated contact sign-in returns the same unified 401 message as unknown e-mail
+    const unknownRef = await clientSignIn("unknown-ref@exemple.test", CLIENT_PASSWORD)
+    const inactiveSignIn = await clientSignIn(c1.email, CLIENT_PASSWORD)
+    expect(inactiveSignIn.response.status).toBe(401)
+    expect(inactiveSignIn.body?.message).toBe(unknownRef.body?.message)
+    expect(inactiveSignIn.cookie).toBeNull()
+
     // 2. Organisation change
     const c2 = await createClientContact(developer, {
       email: "revoke.org@exemple.test",
@@ -403,6 +485,12 @@ describe("Espace client identity domain (CMS + Better Auth)", () => {
       { headers: { Cookie: login2Again.cookie! } }
     )
     expect(await afterOrgDeact.json()).toBeNull()
+
+    // Contact of a deactivated org returns the same unified 401 message as unknown e-mail
+    const inactiveOrgSignIn = await clientSignIn(c2.email, CLIENT_PASSWORD)
+    expect(inactiveOrgSignIn.response.status).toBe(401)
+    expect(inactiveOrgSignIn.body?.message).toBe(unknownRef.body?.message)
+    expect(inactiveOrgSignIn.cookie).toBeNull()
 
     // 4. Deleting a contact deletes its sessions and accounts
     const c3 = await createClientContact(developer, {

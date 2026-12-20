@@ -14,7 +14,7 @@
  */
 import { inspectRuntimeConfig, readRuntimeConfig } from "../runtime-config"
 import { getOrCreateClientAuth } from "./client-config"
-import { CLIENT_COOKIE_PREFIX } from "./client-policy"
+import { isClientAuthCookieName } from "./client-policy"
 import { handleFixtureClientAuth } from "./fixture-contacts"
 
 function withPrivacyHeaders(response: Response): Response {
@@ -50,14 +50,7 @@ function requestWithClientCookiesOnly(request: Request): Request {
   const kept = cookieHeader
     .split(";")
     .map((part) => part.trim())
-    .filter((part) => {
-      const name = part.split("=")[0]?.trim() ?? ""
-      return (
-        name.startsWith(`${CLIENT_COOKIE_PREFIX}.`) ||
-        name.startsWith(`__Secure-${CLIENT_COOKIE_PREFIX}.`) ||
-        name.startsWith(`__Host-${CLIENT_COOKIE_PREFIX}.`)
-      )
-    })
+    .filter((part) => isClientAuthCookieName(part.split("=")[0]?.trim() ?? ""))
   const headers = new Headers(request.headers)
   if (kept.length > 0) {
     headers.set("cookie", kept.join("; "))

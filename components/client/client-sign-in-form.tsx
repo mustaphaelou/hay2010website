@@ -27,6 +27,7 @@ import {
   CLIENT_LOCKED_ACCOUNT_MESSAGE,
   CLIENT_ORGANIZATION_REQUIRED_MESSAGE,
   clientLoginMethodLabel,
+  isKnownClientLoginMethod,
   type ClientSocialProviderId,
 } from "@/lib/auth/client-policy"
 
@@ -71,6 +72,16 @@ const SOCIAL_ERROR_MAP: Record<string, string> = {
   email_not_found:
     "Le fournisseur n’a pas partagé d’adresse e-mail. Essayez un autre fournisseur ou contactez HAY2010.",
   state_mismatch: "La session de connexion a expiré. Réessayez.",
+}
+
+function isSafeRedirectUrl(raw: string): boolean {
+  if (raw.startsWith("/") && !raw.startsWith("//")) return true
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+  } catch {
+    return false
+  }
 }
 
 export function ClientSignInForm({
@@ -136,7 +147,7 @@ export function ClientSignInForm({
         url?: string
         message?: string
       } | null
-      if (!response.ok || !body?.url) {
+      if (!response.ok || !body?.url || !isSafeRedirectUrl(body.url)) {
         setError(frenchClientError(response.status, body))
         setPending(false)
         return
@@ -149,9 +160,7 @@ export function ClientSignInForm({
   }
 
   const normalizedLastMethod =
-    lastMethod && ["email", "google", "linkedin", "facebook"].includes(lastMethod)
-      ? lastMethod
-      : null
+    lastMethod && isKnownClientLoginMethod(lastMethod) ? lastMethod : null
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
@@ -173,7 +182,7 @@ export function ClientSignInForm({
           {normalizedLastMethod ? (
             <div className="pt-2">
               <Badge variant="outline">
-                Dernière méthode utilisée :{" "}
+                Dernière méthode utilisée{"\u00a0"}:{" "}
                 {clientLoginMethodLabel(normalizedLastMethod)}
               </Badge>
             </div>
@@ -265,7 +274,7 @@ export function ClientSignInForm({
               inscription publique n’est disponible.
             </p>
             <p>
-              Mot de passe oublié ou accès bloqué ? Contactez HAY2010 à{" "}
+              Mot de passe oublié ou accès bloqué{"\u00a0"}? Contactez HAY2010 à{" "}
               <a
                 href="mailto:contact@hay2010.ma"
                 className="text-ink underline underline-offset-4"

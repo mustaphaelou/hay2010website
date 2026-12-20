@@ -99,7 +99,7 @@ function sanitizeDownloadBasename(filename: string): string {
     .trim()
     .replace(/^[. ]+/, "")
   if (!cleaned) return "document"
-  return cleaned.slice(0, 180)
+  return Array.from(cleaned).slice(0, 180).join("")
 }
 
 /**

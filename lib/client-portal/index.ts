@@ -75,11 +75,6 @@ export function formatDossierUpdatedAt(isoTimestamp: string): string {
   return FRENCH_DATE_FORMATTER.format(parsed)
 }
 
-/** Format a shared-document ISO timestamp deterministically in French (Rabat time zone). */
-export function formatSharedDocumentDate(isoTimestamp: string): string {
-  return formatDossierUpdatedAt(isoTimestamp)
-}
-
 /**
  * Resolve the configured read-only `ClientPortalSource`.
  * Never falls back from `odoo`, `disabled`, or misconfiguration to `fixture`.

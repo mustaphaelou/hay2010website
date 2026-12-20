@@ -18,7 +18,23 @@ export const CLIENT_SOCIAL_PROVIDER_IDS = [
 /** One configured client social sign-in provider. */
 export type ClientSocialProviderId = (typeof CLIENT_SOCIAL_PROVIDER_IDS)[number]
 
-/** Human French label for a client sign-in method. */
+/** All recognized client sign-in methods (password + social providers). */
+export const CLIENT_LOGIN_METHOD_IDS = [
+  "email",
+  ...CLIENT_SOCIAL_PROVIDER_IDS,
+] as const
+
+/** One recognized client sign-in method. */
+export type ClientLoginMethod = (typeof CLIENT_LOGIN_METHOD_IDS)[number]
+
+/** Type guard confirming a cookie/string names a known client sign-in method. */
+export function isKnownClientLoginMethod(
+  value: string
+): value is ClientLoginMethod {
+  return (CLIENT_LOGIN_METHOD_IDS as readonly string[]).includes(value)
+}
+
+/** Human French label for a client sign-in method (never echoes untrusted values). */
 export function clientLoginMethodLabel(method: string): string {
   switch (method) {
     case "email":
@@ -30,7 +46,7 @@ export function clientLoginMethodLabel(method: string): string {
     case "facebook":
       return "Facebook"
     default:
-      return method
+      return "Autre méthode"
   }
 }
 
@@ -39,6 +55,15 @@ export const CLIENT_AUTH_BASE_PATH = "/api/client-auth"
 
 /** Disjoint cookie prefix keeping client and staff cookies completely separate. */
 export const CLIENT_COOKIE_PREFIX = "hay2010-client"
+
+/** Predicate matching cookies belonging strictly to the client auth namespace. */
+export function isClientAuthCookieName(name: string): boolean {
+  return (
+    name.startsWith(`${CLIENT_COOKIE_PREFIX}.`) ||
+    name.startsWith(`__Secure-${CLIENT_COOKIE_PREFIX}.`) ||
+    name.startsWith(`__Host-${CLIENT_COOKIE_PREFIX}.`)
+  )
+}
 
 /** The full session cookie name written by the client auth domain. */
 export const CLIENT_SESSION_COOKIE_NAME =
@@ -64,9 +89,13 @@ export const CLIENT_LOCK_TIME_MS = 10 * 60 * 1000
 export const CLIENT_MIN_PASSWORD_LENGTH = 12
 export const CLIENT_MAX_PASSWORD_LENGTH = 128
 
-/** Generic non-enumerating refusal for unknown e-mail or wrong password. */
+/**
+ * Unified non-enumerating refusal for `/api/client-auth/sign-in/email`:
+ * unknown e-mail, wrong password, inactive account, missing/inactive
+ * organisation and locked account all share the same HTTP 401 and message.
+ */
 export const CLIENT_INVALID_CREDENTIALS_MESSAGE =
-  "Adresse e-mail ou mot de passe incorrect."
+  "Adresse e-mail ou mot de passe incorrect. Si le problème persiste ou si votre accès est désactivé, contactez HAY2010."
 
 /** Refusal for any sign-up attempt or uninvited OAuth callback. */
 export const CLIENT_INVITE_ONLY_MESSAGE =
@@ -74,7 +103,7 @@ export const CLIENT_INVITE_ONLY_MESSAGE =
 
 /** Refusal when an invited contact account has been deactivated. */
 export const CLIENT_INACTIVE_ACCOUNT_MESSAGE =
-  "Accès désactivé : la connexion est refusée. Contactez HAY2010."
+  "Accès désactivé\u00a0: la connexion est refusée. Contactez HAY2010."
 
 /** Refusal once five failed password attempts locked the client account. */
 export const CLIENT_LOCKED_ACCOUNT_MESSAGE =

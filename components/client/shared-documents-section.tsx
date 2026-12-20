@@ -23,9 +23,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
+  formatDossierUpdatedAt,
   formatFileSize,
   formatMediaTypeLabel,
-  formatSharedDocumentDate,
   normalizeMediaType,
   type SharedDocumentMeta,
 } from "@/lib/client-portal"
@@ -163,7 +163,7 @@ export function SharedDocumentsSection({
                               dateTime={doc.sharedAt}
                               className="text-subtle"
                             >
-                              {formatSharedDocumentDate(doc.sharedAt)}
+                              {formatDossierUpdatedAt(doc.sharedAt)}
                             </time>
                           </TableCell>
                           <TableCell className="text-right">
@@ -223,7 +223,7 @@ export function SharedDocumentsSection({
                           {formatFileSize(doc.sizeBytes)}
                         </span>
                         <time dateTime={doc.sharedAt}>
-                          {formatSharedDocumentDate(doc.sharedAt)}
+                          {formatDossierUpdatedAt(doc.sharedAt)}
                         </time>
                       </div>
                       <a

@@ -11,12 +11,10 @@ import crypto from "node:crypto"
 
 import {
   CLIENT_AUTH_BASE_PATH,
-  CLIENT_INACTIVE_ACCOUNT_MESSAGE,
   CLIENT_INVALID_CREDENTIALS_MESSAGE,
   CLIENT_INVITE_ONLY_MESSAGE,
   CLIENT_LAST_LOGIN_COOKIE,
   CLIENT_LOCK_TIME_MS,
-  CLIENT_LOCKED_ACCOUNT_MESSAGE,
   CLIENT_MAX_LOGIN_ATTEMPTS,
   CLIENT_SESSION_COOKIE_NAME,
   CLIENT_SESSION_LIFETIME_SECONDS,
@@ -240,7 +238,7 @@ function buildSessionCookie(value: string, maxAge: number): string {
 }
 
 function buildLastLoginCookie(method: string): string {
-  return `${CLIENT_LAST_LOGIN_COOKIE}=${method}; Path=/; Max-Age=2592000; Secure; SameSite=Lax`
+  return `${CLIENT_LAST_LOGIN_COOKIE}=${method}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`
 }
 
 function passwordsMatch(supplied: string, expected: string): boolean {
@@ -273,6 +271,16 @@ export function resolveFixtureClientSession(
     expiresAt: new Date(payload.exp).toISOString(),
     sid: payload.sid,
   }
+}
+
+function invalidCredentialsResponse(): Response {
+  return jsonResponse(
+    {
+      code: "INVALID_EMAIL_OR_PASSWORD",
+      message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+    },
+    401
+  )
 }
 
 /** Handle a request to `/api/client-auth/*` in hermetic fixture mode. */
@@ -340,20 +348,13 @@ export async function handleFixtureClientAuth(
     const contact = FIXTURE_CLIENT_CONTACTS.find(
       (item) => item.email === email
     )
-    if (!contact) {
-      return jsonResponse(
-        {
-          code: "INVALID_EMAIL_OR_PASSWORD",
-          message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
-        },
-        401
-      )
+    if (!contact || !contact.active) {
+      return invalidCredentialsResponse()
     }
-    if (!contact.active) {
-      return jsonResponse(
-        { code: "CLIENT_INACTIVE", message: CLIENT_INACTIVE_ACCOUNT_MESSAGE },
-        403
-      )
+
+    const session = toSession(contact)
+    if (!session) {
+      return invalidCredentialsResponse()
     }
 
     const now = Date.now()
@@ -363,10 +364,7 @@ export async function handleFixtureClientAuth(
     }
     if (lock.lockUntil !== null) {
       if (lock.lockUntil > now) {
-        return jsonResponse(
-          { code: "ACCOUNT_LOCKED", message: CLIENT_LOCKED_ACCOUNT_MESSAGE },
-          401
-        )
+        return invalidCredentialsResponse()
       }
       lock.attempts = 0
       lock.lockUntil = null
@@ -378,23 +376,10 @@ export async function handleFixtureClientAuth(
         lock.lockUntil = now + CLIENT_LOCK_TIME_MS
       }
       lockStateByEmail.set(email, lock)
-      return jsonResponse(
-        {
-          code: "INVALID_EMAIL_OR_PASSWORD",
-          message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
-        },
-        401
-      )
+      return invalidCredentialsResponse()
     }
 
     lockStateByEmail.delete(email)
-    const session = toSession(contact)
-    if (!session) {
-      return jsonResponse(
-        { code: "CLIENT_INACTIVE", message: CLIENT_INACTIVE_ACCOUNT_MESSAGE },
-        403
-      )
-    }
 
     const exp = now + CLIENT_SESSION_LIFETIME_SECONDS * 1000
     const token = signToken(
