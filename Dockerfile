@@ -71,7 +71,7 @@ RUN set -eu; \
 # it once before the new app container takes traffic:
 #
 #   docker build --target migrator -t <image>:<sha>-migrate .
-#   docker run --rm --env-file … <image>:<sha>-migrate npx payload migrate
+#   docker run --rm --env-file … <image>:<sha>-migrate node node_modules/payload/bin.js migrate
 #
 # Based directly on `deps`, not `builder` (#80): building this target never
 # compiles Next.js, never waits on `next build` and takes zero build arguments,
@@ -83,7 +83,20 @@ FROM deps AS migrator
 WORKDIR /app
 COPY . .
 ENV NODE_ENV=production
-CMD ["npx", "payload", "migrate"]
+# The migrator runs `node node_modules/payload/bin.js migrate` directly, so it
+# needs neither the base image's bundled npm/corepack/yarn trees (whose nested
+# dependencies carry CVEs such as cross-spawn 7.0.6) nor the legacy esbuild
+# 0.25.12 (Go 1.23.12) binaries nested under drizzle-kit and
+# @esbuild-kit/core-utils. Top-level esbuild stays intact for tsx when loading
+# migrations/*.ts; local dev and builder still keep the full deps stage.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-v* \
+           /app/node_modules/drizzle-kit/node_modules/esbuild \
+           /app/node_modules/drizzle-kit/node_modules/@esbuild \
+           /app/node_modules/@esbuild-kit/core-utils/node_modules/esbuild \
+           /app/node_modules/@esbuild-kit/core-utils/node_modules/@esbuild \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+          /usr/local/bin/yarn /usr/local/bin/yarnpkg
+CMD ["node", "node_modules/payload/bin.js", "migrate"]
 
 # ---------------------------------------------------------------------------
 # Runtime — non-root, standalone server only, no build toolchain.
