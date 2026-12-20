@@ -60,6 +60,12 @@ export const FIXTURE_CLIENT_ORGANIZATIONS: readonly FixtureOrganization[] = [
     label: "Société Exemple Vide",
     active: true,
   },
+  {
+    id: "org-unavailable",
+    externalRef: "FIX-ORG-UNAVAILABLE",
+    label: "Société Exemple Indisponible",
+    active: true,
+  },
 ] as const
 
 export const FIXTURE_CLIENT_CONTACTS: readonly FixtureContact[] = [
@@ -85,6 +91,14 @@ export const FIXTURE_CLIENT_CONTACTS: readonly FixtureContact[] = [
     name: "Salma Tazi",
     password: FIXTURE_CLIENT_PASSWORD,
     organisationId: "org-empty",
+    active: true,
+  },
+  {
+    id: "contact-unavailable",
+    email: "contact-indisponible@exemple.test",
+    name: "Youssef Bennani",
+    password: FIXTURE_CLIENT_PASSWORD,
+    organisationId: "org-unavailable",
     active: true,
   },
   {
