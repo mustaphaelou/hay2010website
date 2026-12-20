@@ -45,7 +45,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/api/", "/preview/"],
+      disallow: ["/admin", "/api/", "/preview/", "/espace-client"],
     },
     sitemap: `${getSite().url}/sitemap.xml`,
   }

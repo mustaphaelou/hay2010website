@@ -21,6 +21,7 @@
     "migrate:status": "cross-env NODE_OPTIONS=--no-deprecation payload migrate:status",
     "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/seed.ts",
     "auth:create-user": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/create-staff.ts",
+    "auth:create-client-contact": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/create-client-contact.ts",
     "lint": "eslint",
     "og:generate": "node scripts/generate-og-card.mjs",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
