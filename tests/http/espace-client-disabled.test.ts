@@ -20,6 +20,7 @@ describe(`Espace client disabled by default (${scenario.name})`, () => {
       "/espace-client/dossiers/dos-a-projet-bt",
       "/api/client-auth/get-session",
       "/api/espace-client/dossiers",
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-cctp",
     ]) {
       const response = await fetch(`${baseUrl}${pathname}`, {
         redirect: "manual",

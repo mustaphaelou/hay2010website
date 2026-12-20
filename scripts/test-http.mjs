@@ -759,10 +759,10 @@ async function verifyClientPortalFixture() {
     assert(
       !authedHtml.includes("Documents partagés") &&
         !authedHtml.includes("Télécharger"),
-      "ticket #183 must not expose shared documents UI or download links yet"
+      "dossier list must keep shared documents UI on the detail page"
     )
 
-    // 7b. Org A dossier detail returns 200 with full details and zero document UI
+    // 7b. Org A dossier detail returns 200 with full details and Documents partagés
     const detailRes = await fetch(
       `${baseUrl}/espace-client/dossiers/dos-a-projet-bt`,
       {
@@ -789,6 +789,15 @@ async function verifyClientPortalFixture() {
       "En cours d’exécution",
       "Électricité &amp; réseaux",
       "Bâtiment Nord — Rabat (exemple)",
+      "Documents partagés",
+      "cctp-projet-prj-2026-003.pdf",
+      "planning-intervention-prj-2026-003.txt",
+      "compte-rendu-visite-2026-12-18.txt",
+      "PDF",
+      'data-media-type="application/pdf"',
+      'dateTime="2026-12-18T15:10:00.000Z"',
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-cctp",
+      'aria-label="Télécharger cctp-projet-prj-2026-003.pdf"',
     ]) {
       assert(
         detailHtml.includes(needle),
@@ -796,12 +805,166 @@ async function verifyClientPortalFixture() {
       )
     }
     assert(
-      !detailHtml.includes("Documents partagés") &&
-        !detailHtml.includes("note-interne-non-partagee") &&
-        !detailHtml.includes("CONFIDENTIEL INTERNE") &&
-        !detailHtml.includes("planning-intervention-prj-2026-003"),
-      "dossier detail must not render documents UI or leak internal files in #183"
+      /\d+(?:,\d+)?\s*(?:o|ko|Mo|Go)/.test(detailHtml),
+      "Org A dossier detail must render formatted French file size"
     )
+    assert(
+      !detailHtml.includes("note-interne-non-partagee") &&
+        !detailHtml.includes("CONFIDENTIEL INTERNE") &&
+        !detailHtml.includes("doc-a-internal-note") &&
+        !detailHtml.includes("ancien-bordereau-retire") &&
+        !detailHtml.includes("ACCES RETIRE") &&
+        !detailHtml.includes("doc-a-revoked-draft") &&
+        !detailHtml.includes("doc-b-devis-pdf") &&
+        !detailHtml.includes("proposition-dev-2026-088-beta") &&
+        !detailHtml.includes("r2.cloudflarestorage") &&
+        !detailHtml.includes("s3.amazonaws"),
+      "dossier detail must never leak unshared, revoked, foreign or storage URLs"
+    )
+
+    // 7b-ii. Org A dossier with NO shared documents shows the clear empty state
+    const emptyDocsDetailRes = await fetch(
+      `${baseUrl}/espace-client/dossiers/dos-a-demande-eclairage`,
+      { redirect: "manual", headers: { Cookie: sessionCookie } }
+    )
+    assert(
+      emptyDocsDetailRes.status === 200,
+      `Org A empty-docs dossier detail must return 200, got ${emptyDocsDetailRes.status}`
+    )
+    const emptyDocsHtml = await emptyDocsDetailRes.text()
+    assert(
+      emptyDocsHtml.includes("Documents partagés") &&
+        emptyDocsHtml.includes("Aucun document partagé pour ce dossier.") &&
+        !emptyDocsHtml.includes("/api/espace-client/dossiers/dos-a-demande-eclairage/documents/") &&
+        !emptyDocsHtml.includes("Documents temporairement indisponibles"),
+      "dossier with zero shared documents must render the distinct empty state"
+    )
+
+    // 7b-iii. Unauthenticated download must return 401 with private headers
+    const anonDownload = await fetch(
+      `${baseUrl}/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-cctp`,
+      { redirect: "manual" }
+    )
+    assert(
+      anonDownload.status === 401,
+      `unauthenticated document download must return 401, got ${anonDownload.status}`
+    )
+    assert(
+      (anonDownload.headers.get("cache-control") ?? "").includes("no-store"),
+      "unauthenticated download must send Cache-Control: no-store"
+    )
+    assert(
+      (anonDownload.headers.get("x-robots-tag") ?? "").includes("noindex"),
+      "unauthenticated download must send X-Robots-Tag: noindex"
+    )
+    assert(
+      anonDownload.headers.get("x-content-type-options") === "nosniff",
+      "unauthenticated download must send X-Content-Type-Options: nosniff"
+    )
+
+    // 7b-iv. Authenticated Org A downloads its shared PDF with exact headers & bytes
+    const dlPdf = await fetch(
+      `${baseUrl}/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-cctp`,
+      { redirect: "manual", headers: { Cookie: sessionCookie } }
+    )
+    assert(
+      dlPdf.status === 200,
+      `Org A PDF download must return 200, got ${dlPdf.status}`
+    )
+    assert(
+      dlPdf.headers.get("content-type") === "application/pdf",
+      `expected application/pdf, got ${dlPdf.headers.get("content-type")}`
+    )
+    const pdfDisposition = dlPdf.headers.get("content-disposition") ?? ""
+    assert(
+      pdfDisposition.startsWith("attachment;") &&
+        pdfDisposition.includes("cctp-projet-prj-2026-003.pdf"),
+      `expected attachment Content-Disposition, got ${pdfDisposition}`
+    )
+    assert(
+      (dlPdf.headers.get("cache-control") ?? "").includes("no-store"),
+      "download must send Cache-Control: no-store"
+    )
+    assert(
+      dlPdf.headers.get("pragma") === "no-cache",
+      "download must send Pragma: no-cache"
+    )
+    assert(
+      dlPdf.headers.get("x-content-type-options") === "nosniff",
+      "download must send X-Content-Type-Options: nosniff"
+    )
+    assert(
+      (dlPdf.headers.get("x-robots-tag") ?? "").includes("noindex"),
+      "download must send X-Robots-Tag: noindex"
+    )
+    const pdfBytes = new Uint8Array(await dlPdf.arrayBuffer())
+    const pdfText = new TextDecoder().decode(pdfBytes)
+    assert(
+      pdfText.startsWith("%PDF-1.4") && pdfText.includes("PRJ-2026-003") && pdfText.trimEnd().endsWith("%%EOF"),
+      "downloaded PDF bytes must be valid deterministic fixture PDF content"
+    )
+    const contentLengthHeader = dlPdf.headers.get("content-length")
+    if (contentLengthHeader !== null) {
+      assert(
+        contentLengthHeader === String(pdfBytes.byteLength),
+        `Content-Length mismatch: header=${contentLengthHeader} actual=${pdfBytes.byteLength}`
+      )
+    } else {
+      assert(
+        (dlPdf.headers.get("transfer-encoding") ?? "").includes("chunked"),
+        "streaming PDF response without Content-Length must use chunked transfer encoding"
+      )
+    }
+
+    // 7b-v. Download endpoint is strictly read-only (POST/DELETE refused)
+    for (const method of ["POST", "PUT", "DELETE"]) {
+      const writeRes = await fetch(
+        `${baseUrl}/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-cctp`,
+        { method, headers: { Cookie: sessionCookie } }
+      )
+      assert(
+        writeRes.status === 405,
+        `${method} on document download endpoint must return 405, got ${writeRes.status}`
+      )
+    }
+
+    // 7b-vi. Org A receives 404 for unshared, revoked, foreign, mismatched, unknown and malformed docs
+    for (const badDocPath of [
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-internal-note",
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-revoked-draft",
+      "/api/espace-client/dossiers/dos-b-devis-froid/documents/doc-b-devis-pdf",
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-b-devis-pdf",
+      "/api/espace-client/dossiers/dos-b-devis-froid/documents/doc-a-cctp",
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/inexistant-999",
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/bad..id",
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/foo%2Fbar",
+      "/api/espace-client/dossiers/bad..id/documents/doc-a-cctp",
+    ]) {
+      const badDocRes = await fetch(`${baseUrl}${badDocPath}`, {
+        redirect: "manual",
+        headers: { Cookie: sessionCookie },
+      })
+      assert(
+        badDocRes.status === 404,
+        `${badDocPath} must return 404 for Org A, got ${badDocRes.status}`
+      )
+      assert(
+        (badDocRes.headers.get("cache-control") ?? "").includes("no-store"),
+        `${badDocPath} 404 must send Cache-Control: no-store`
+      )
+      assert(
+        (badDocRes.headers.get("x-robots-tag") ?? "").includes("noindex"),
+        `${badDocPath} 404 must send X-Robots-Tag: noindex`
+      )
+      const badDocBody = await badDocRes.text()
+      assert(
+        !badDocBody.includes("CONFIDENTIEL INTERNE") &&
+          !badDocBody.includes("ACCES RETIRE") &&
+          !badDocBody.includes("FIX-ORG-B") &&
+          !badDocBody.includes("DEV-2026-088"),
+        `${badDocPath} must never leak internal or foreign content`
+      )
+    }
 
     // 7c. Org A receives 404 for foreign, unknown and malformed dossier IDs
     for (const badPath of [
@@ -869,6 +1032,42 @@ async function verifyClientPortalFixture() {
       `Org B must receive 404 on Org A dossier, got ${orgBCrossDetail.status}`
     )
 
+    // 7e-ii. Org B symmetric document access: sees and downloads own doc, 404 on Org A docs
+    const orgBDetailRes = await fetch(
+      `${baseUrl}/espace-client/dossiers/dos-b-devis-froid`,
+      { redirect: "manual", headers: { Cookie: orgBCookie } }
+    )
+    assert(orgBDetailRes.status === 200, "Org B detail must return 200")
+    const orgBDetailHtml = await orgBDetailRes.text()
+    assert(
+      orgBDetailHtml.includes("proposition-dev-2026-088-beta.txt") &&
+        !orgBDetailHtml.includes("cctp-projet-prj-2026-003.pdf") &&
+        !orgBDetailHtml.includes("doc-a-cctp"),
+      "Org B detail must list only Org B shared documents"
+    )
+    const orgBOwnDoc = await fetch(
+      `${baseUrl}/api/espace-client/dossiers/dos-b-devis-froid/documents/doc-b-devis-pdf`,
+      { redirect: "manual", headers: { Cookie: orgBCookie } }
+    )
+    assert(
+      orgBOwnDoc.status === 200 &&
+        (await orgBOwnDoc.text()).includes("FIX-ORG-B"),
+      `Org B must download its own shared document, got ${orgBOwnDoc.status}`
+    )
+    for (const crossPath of [
+      "/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-cctp",
+      "/api/espace-client/dossiers/dos-b-devis-froid/documents/doc-a-cctp",
+    ]) {
+      const orgBCrossDoc = await fetch(`${baseUrl}${crossPath}`, {
+        redirect: "manual",
+        headers: { Cookie: orgBCookie },
+      })
+      assert(
+        orgBCrossDoc.status === 404,
+        `Org B must receive 404 on ${crossPath}, got ${orgBCrossDoc.status}`
+      )
+    }
+
     // 7f. Empty Org sees distinct empty state (not unavailable)
     const emptyCookie = await signInFixture("contact-vide@exemple.test")
     const emptyRes = await fetch(`${baseUrl}/espace-client`, {
@@ -914,6 +1113,27 @@ async function verifyClientPortalFixture() {
         unavailableDetailHtml.includes("Service temporairement indisponible") &&
         !unavailableDetailHtml.includes("Renforcement de la distribution"),
       "Unavailable Org detail must render distinct unavailable state"
+    )
+    const unavailableDocRes = await fetch(
+      `${baseUrl}/api/espace-client/dossiers/dos-a-projet-bt/documents/doc-a-cctp`,
+      { redirect: "manual", headers: { Cookie: unavailableCookie } }
+    )
+    assert(
+      unavailableDocRes.status === 503,
+      `Unavailable Org download must return 503, got ${unavailableDocRes.status}`
+    )
+    assert(
+      (unavailableDocRes.headers.get("cache-control") ?? "").includes("no-store") &&
+        (unavailableDocRes.headers.get("x-robots-tag") ?? "").includes("noindex"),
+      "Unavailable Org 503 must send no-store and noindex"
+    )
+    const unavailableDocBody = await unavailableDocRes.text()
+    assert(
+      unavailableDocBody.includes("temporairement indisponible") &&
+        !unavailableDocBody.includes("%PDF-") &&
+        !unavailableDocBody.includes("Error:") &&
+        !unavailableDocBody.includes("at "),
+      "Unavailable Org 503 must return a safe error with no fixture fallback or stack trace"
     )
 
     // 8. Forged staff cookie is ignored by client session endpoint

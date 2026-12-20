@@ -11,6 +11,7 @@ import {
   DossierKindBadge,
   DossierUnavailableState,
 } from "@/components/client/dossier-states"
+import { SharedDocumentsSection } from "@/components/client/shared-documents-section"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -27,6 +28,7 @@ import {
   getClientPortalSource,
   isSafePortalIdentifier,
   type DossierDetail,
+  type SharedDocumentMeta,
 } from "@/lib/client-portal"
 import { inspectRuntimeConfig } from "@/lib/runtime-config"
 
@@ -55,11 +57,35 @@ export default async function ClientDossierDetailPage({
   }
 
   let dossier: DossierDetail | null = null
+  let documents: readonly SharedDocumentMeta[] = []
   let unavailable = false
+  let documentsUnavailable = false
 
   try {
     const source = getClientPortalSource(inspection.config)
     dossier = await source.getDossier(session.organisationRef, id)
+    if (dossier) {
+      try {
+        const listed = await source.listSharedDocuments(
+          session.organisationRef,
+          id
+        )
+        if (listed === null) {
+          dossier = null
+        } else {
+          documents = listed
+        }
+      } catch (docError) {
+        if (
+          docError instanceof ClientPortalUnavailableError ||
+          docError instanceof ClientPortalConfigurationError
+        ) {
+          documentsUnavailable = true
+        } else {
+          throw docError
+        }
+      }
+    }
   } catch (error) {
     if (
       error instanceof ClientPortalUnavailableError ||
@@ -163,6 +189,13 @@ export default async function ClientDossierDetailPage({
             </CardContent>
           </Card>
         ) : null}
+
+        <SharedDocumentsSection
+          dossierId={dossier.id}
+          dossierReference={dossier.reference}
+          documents={documents}
+          unavailable={documentsUnavailable}
+        />
 
         <Separator />
 
