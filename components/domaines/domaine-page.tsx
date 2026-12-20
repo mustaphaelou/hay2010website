@@ -15,6 +15,7 @@ import type {
   PresentationBlock,
   PrestationsBlock,
 } from "@/lib/content/types"
+import { DomaineHero } from "@/components/domaines/domaine-hero"
 import { DomaineRelated } from "@/components/domaines/domaine-related"
 
 /**
@@ -22,15 +23,16 @@ import { DomaineRelated } from "@/components/domaines/domaine-related"
  *
  * The fixed sequence is:
  *
- *   header band → presentation → prestations → methods
- *   → related Réalisations (conditional) → approved claims → orange CTA
+ *   DomaineHero stage → presentation → prestations → methods
+ *   → related Réalisations (conditional) → approved claims → closing CTA
  *
- * Every band is a shared `Band` surface opened by the shared `SectionBand`
- * grammar; the methods use the shared `SpecList`, the related Réalisations use
- * `Tile`/`TileGrid`, and the closing action is the shared Button. A block is
- * read from the content source in its render order; an absent block or an
- * empty related selection is omitted, never placeholdered (#156 "Fixed
- * sequences").
+ * The opening `DomaineHero` is the ink full-bleed product stage (ADR-0009
+ * amended 2026-12-20). Every content band is a shared `Band` surface opened
+ * by the shared `SectionBand` grammar; the methods use the shared `SpecList`,
+ * the related Réalisations use `Tile`/`TileGrid`, and the closing action is
+ * the shared Button. A block is read from the content source in its render
+ * order; an absent block or an empty related selection is omitted, never
+ * placeholdered (#156 "Fixed sequences").
  *
  * `claims` is the route's selection of the conditioned elements eligible on
  * this page (`eligibleForPage`): the renderer never selects behind the gate.
@@ -266,18 +268,16 @@ export function DomainePage({
     }
   }
 
+  const contactLink = contactCta?.link ?? null
+  const relatedHref = related.length > 0 ? "#domaine-realisations" : null
+
   return (
     <>
-      <Band tone="surface" labelledBy="domaine-titre">
-        <SectionBand
-          id="domaine-titre"
-          eyebrow="Domaine d’activité"
-          claim={domain.title}
-          proof={domain.summary}
-          level={1}
-          size="display"
-        />
-      </Band>
+      <DomaineHero
+        domain={domain}
+        contactLink={contactLink}
+        relatedHref={relatedHref}
+      />
 
       {blocks}
 

@@ -278,7 +278,7 @@ describe(`domaines d’activité — page-opening section header band (${scenari
     }
   })
 
-  it("opens every published domain page on the one shared h1 header band", async () => {
+  it("opens every published domain page on the full-bleed Domaine hero and shared h1 band", async () => {
     for (const slug of publishedContentDomains()) {
       const page = await fetchPage(domainPath(slug))
       const { main } = assertCanonicalDocument(page)
@@ -292,6 +292,31 @@ describe(`domaines d’activité — page-opening section header band (${scenari
         `${slug} must compose the Trame from Band surfaces`
       ).toBeGreaterThan(1)
       const header = bands[0]
+      const stage = header.querySelector('[data-slot="domain-hero-stage"]')
+      expect(
+        stage,
+        `${slug} must open on the full-bleed Domaine hero stage`
+      ).not.toBeNull()
+      expect(
+        elementDeclarations(css, stage as HTMLElement).get("min-block-size"),
+        `${slug} hero reads the shared hero measure`
+      ).toBe("var(--spacing-hero)")
+
+      const visual = header.querySelector('[data-slot="domain-hero-visual"]')
+      expect(
+        visual,
+        `${slug} hero carries its original vector scene`
+      ).not.toBeNull()
+      expect(visual?.getAttribute("aria-hidden")).toBe("true")
+      expect(
+        visual?.querySelectorAll('svg[aria-hidden="true"]'),
+        `${slug} hero scene is one decorative DomainVisual`
+      ).toHaveLength(1)
+      expect(
+        header.querySelectorAll("img"),
+        `${slug} hero invents no photograph`
+      ).toHaveLength(0)
+
       const sectionBand = header.querySelector('[data-slot="section-band"]')
       expect(
         sectionBand,
@@ -314,6 +339,10 @@ describe(`domaines d’activité — page-opening section header band (${scenari
       expect(claims[0].tagName).toBe("H1")
       expect(textOf(claims[0])).toBe(DOMAIN_TITLES[slug])
       expect(main.querySelectorAll("h1"), `${slug} has one h1`).toHaveLength(1)
+      expect(
+        elementDeclarations(css, claims[0]).get("font-size"),
+        `${slug} hero headline uses the shared display token`
+      ).toBe("var(--text-display)")
 
       const proof = sectionBand.querySelector(
         '[data-slot="section-band-proof"]'
@@ -326,10 +355,30 @@ describe(`domaines d’activité — page-opening section header band (${scenari
       expect(
         sectionBand.querySelectorAll('[data-slot="section-band-proof"]')
       ).toHaveLength(1)
+
+      const action = sectionBand.querySelector(
+        '[data-slot="section-band-action"]'
+      )
+      expect(action, `${slug} hero carries the page's real actions`).not.toBeNull()
+      const actionLinks = action?.querySelectorAll("a[href]") ?? []
+      expect(actionLinks.length).toBeGreaterThan(0)
+      expect(actionLinks[0].getAttribute("href")).toBe("/contact")
+      expect(textOf(actionLinks[0])).toBe("Nous contacter")
+      expect(actionLinks[0].getAttribute("data-variant")).toBe("primary")
+      expect(actionLinks[0].getAttribute("data-tone")).toBe("hero")
+
+      const relatedJump = [...actionLinks].find(
+        (link) => link.getAttribute("href") === "#domaine-realisations"
+      )
       expect(
-        sectionBand.querySelectorAll('[data-slot="section-band-action"]'),
-        `${slug} header band invents no call to action`
-      ).toHaveLength(0)
+        relatedJump !== undefined,
+        `${slug} offers the related jump only when that band exists`
+      ).toBe(relatedRoutesFor(slug).length > 0)
+      if (relatedJump) {
+        expect(textOf(relatedJump)).toBe("Voir les réalisations")
+        expect(relatedJump.getAttribute("data-variant")).toBe("secondary")
+        expect(relatedJump.getAttribute("data-tone")).toBe("inverse")
+      }
       expect(header.getAttribute("aria-labelledby")).toBe(
         claims[0].getAttribute("id")
       )
@@ -1157,15 +1206,36 @@ describe(`domaines d’activité — shared fluid shell (${scenario.name})`, () 
         .join("\n")
 
       // #156 "Page grammar" / ADR-0007: the template is a stack of Band
-      // surfaces, not one wrapping article shell. Every band's inner shell
-      // carries the same page width, fluid gutter and section rhythm; the
-      // element's compiled declarations are the contract.
+      // surfaces, not one wrapping article shell. Every content band's inner
+      // shell carries the same page width, fluid gutter and section rhythm;
+      // the element's compiled declarations are the contract. The 2026-12-20
+      // amendment gives the opening Domaine hero its own full-bleed stage, so
+      // only its copy layer carries the shared page width and gutter.
       const bands = bandsOf(main)
       expect(
         bands.length,
         `${path} composes the Trame from Band surfaces`
       ).toBeGreaterThan(0)
       for (const band of bands) {
+        if (band.querySelector('[data-slot="domain-hero-stage"]')) {
+          const heroCopy = band.querySelector(
+            '[data-slot="domain-hero-copy"]'
+          )
+          expect(
+            heroCopy,
+            `${path} hero must carry its copy shell`
+          ).not.toBeNull()
+          const copy = elementDeclarations(css, heroCopy as HTMLElement)
+          expect(
+            copy.get("max-width"),
+            `${path} hero copy must use the shared page width`
+          ).toBe("var(--container-page)")
+          expect(
+            copy.get("padding-inline"),
+            `${path} hero copy must use the fluid gutter`
+          ).toBe("var(--spacing-gutter)")
+          continue
+        }
         const shellElement = elementChildren(band)[0]
         expect(shellElement, `${path} band must carry its shell`).toBeDefined()
         const shell = elementDeclarations(css, shellElement)
