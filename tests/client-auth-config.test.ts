@@ -7,12 +7,18 @@
  * revocation, cross-domain isolation); these tests pin the configuration and
  * runtime rules that would otherwise drift silently.
  */
-import { describe, expect, it } from "vitest"
+import { APIError } from "better-auth/api"
+import type { BasePayload } from "payload"
+import { describe, expect, it, vi } from "vitest"
 
-import { buildClientBetterAuthOptions } from "../lib/auth/client-config"
+import {
+  buildClientBetterAuthOptions,
+  getOrCreateClientAuth,
+} from "../lib/auth/client-config"
 import {
   CLIENT_AUTH_BASE_PATH,
   CLIENT_COOKIE_PREFIX,
+  CLIENT_INVALID_CREDENTIALS_MESSAGE,
   CLIENT_LAST_LOGIN_COOKIE,
   CLIENT_LOCK_TIME_MS,
   CLIENT_MAX_LOGIN_ATTEMPTS,
@@ -20,6 +26,8 @@ import {
   CLIENT_SESSION_LIFETIME_SECONDS,
   CLIENT_SOCIAL_PROVIDER_IDS,
   clientLoginMethodLabel,
+  isClientAuthCookieName,
+  isKnownClientLoginMethod,
   type ClientSocialProviderId,
 } from "../lib/auth/client-policy"
 import { inspectRuntimeConfig } from "../lib/runtime-config"
@@ -59,16 +67,42 @@ describe("client authentication policy", () => {
     expect(CLIENT_LOCK_TIME_MS).toBe(10 * 60 * 1000)
   })
 
-  it("labels every client-facing sign-in method in French", () => {
+  it("labels every client-facing sign-in method in French and never echoes unknown values", () => {
     expect(clientLoginMethodLabel("email")).toBe("E-mail")
     expect(clientLoginMethodLabel("google")).toBe("Google")
     expect(clientLoginMethodLabel("linkedin")).toBe("LinkedIn")
     expect(clientLoginMethodLabel("facebook")).toBe("Facebook")
+    expect(clientLoginMethodLabel("<script>alert(1)</script>")).toBe(
+      "Autre méthode"
+    )
+    expect(isKnownClientLoginMethod("email")).toBe(true)
+    expect(isKnownClientLoginMethod("google")).toBe(true)
+    expect(isKnownClientLoginMethod("linkedin")).toBe(true)
+    expect(isKnownClientLoginMethod("facebook")).toBe(true)
+    expect(isKnownClientLoginMethod("unknown")).toBe(false)
     expect(CLIENT_SOCIAL_PROVIDER_IDS).toEqual([
       "google",
       "linkedin",
       "facebook",
     ])
+  })
+
+  it("matches only cookies in the client auth namespace", () => {
+    expect(isClientAuthCookieName("hay2010-client.last_used_login_method")).toBe(
+      true
+    )
+    expect(
+      isClientAuthCookieName("__Secure-hay2010-client.session_token")
+    ).toBe(true)
+    expect(isClientAuthCookieName("__Host-hay2010-client.session_token")).toBe(
+      true
+    )
+    expect(isClientAuthCookieName("__Secure-better-auth.session_token")).toBe(
+      false
+    )
+    expect(isClientAuthCookieName("hay2010-client-evil.session_token")).toBe(
+      false
+    )
   })
 })
 
@@ -162,6 +196,151 @@ describe("Better Auth client options (ADR-0011)", () => {
     expect(options.databaseHooks?.session?.create?.before).toBeTypeOf(
       "function"
     )
+  })
+
+  it("fails closed when initializing client auth without clientAuthSecret", () => {
+    const fakePayload = {} as BasePayload
+    expect(() =>
+      getOrCreateClientAuth(fakePayload, {
+        oauth: { google: null, linkedin: null, facebook: null },
+        serverUrl: "https://staging.hay2010.ma",
+        clientAuthSecret: null,
+      })
+    ).toThrow(/CLIENT_AUTH_SECRET/)
+  })
+
+  it("returns unified non-enumerating 401 before password check and only increments lockout on credential 401", async () => {
+    const userState = {
+      id: "42",
+      email: "contact@exemple.test",
+      active: true,
+      organisation: 7,
+      loginAttempts: 0,
+      lockUntil: null as Date | null,
+    }
+    const updateUser = vi.fn(
+      async (_id: string, data: Partial<typeof userState>) => {
+        Object.assign(userState, data)
+      }
+    )
+    const findUserByEmail = vi.fn(async (email: string) =>
+      email === userState.email ? { user: { ...userState } } : null
+    )
+    let orgActive = true
+    const hookOptions = buildClientBetterAuthOptions(
+      { oauth: CREDENTIALS },
+      async () => orgActive
+    )
+    const before = hookOptions.hooks!.before as unknown as (
+      ctx: unknown
+    ) => Promise<void>
+    const after = hookOptions.hooks!.after as unknown as (
+      ctx: unknown
+    ) => Promise<void>
+
+    const makeCtx = (email: string, returned?: unknown) => ({
+      path: "/sign-in/email",
+      body: { email, password: "Password1234!" },
+      context: {
+        returned,
+        internalAdapter: { findUserByEmail, updateUser },
+      },
+    })
+
+    // Inactive account -> unified 401
+    userState.active = false
+    await expect(before(makeCtx(userState.email))).rejects.toMatchObject({
+      statusCode: 401,
+      body: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+      },
+    })
+    userState.active = true
+
+    // Missing organisation -> unified 401
+    userState.organisation = 0
+    await expect(before(makeCtx(userState.email))).rejects.toMatchObject({
+      statusCode: 401,
+      body: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+      },
+    })
+    userState.organisation = 7
+
+    // Inactive organisation -> unified 401
+    orgActive = false
+    await expect(before(makeCtx(userState.email))).rejects.toMatchObject({
+      statusCode: 401,
+      body: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+      },
+    })
+    orgActive = true
+
+    // Locked account -> unified 401
+    userState.lockUntil = new Date(Date.now() + 60_000)
+    await expect(before(makeCtx(userState.email))).rejects.toMatchObject({
+      statusCode: 401,
+      body: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+      },
+    })
+    userState.lockUntil = null
+
+    // Non-credential errors (400, 403, 500) must NOT increment loginAttempts
+    for (const nonCredentialError of [
+      new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "bad" }),
+      new APIError("FORBIDDEN", { code: "FORBIDDEN", message: "forbidden" }),
+      new APIError("INTERNAL_SERVER_ERROR", { message: "boom" }),
+    ]) {
+      await after(makeCtx(userState.email, nonCredentialError))
+    }
+    expect(updateUser).not.toHaveBeenCalled()
+
+    // Unknown e-mail credential failure normalizes to unified French 401 without updating any user
+    await expect(
+      after(
+        makeCtx(
+          "inconnu@exemple.test",
+          new APIError("UNAUTHORIZED", {
+            code: "INVALID_EMAIL_OR_PASSWORD",
+            message: "Invalid email or password",
+          })
+        )
+      )
+    ).rejects.toMatchObject({
+      statusCode: 401,
+      body: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+      },
+    })
+    expect(updateUser).not.toHaveBeenCalled()
+
+    // Credential 401 increments loginAttempts and normalizes message
+    await expect(
+      after(
+        makeCtx(
+          userState.email,
+          new APIError("UNAUTHORIZED", {
+            code: "INVALID_EMAIL_OR_PASSWORD",
+            message: "Invalid email or password",
+          })
+        )
+      )
+    ).rejects.toMatchObject({
+      statusCode: 401,
+      body: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+      },
+    })
+    expect(updateUser).toHaveBeenCalledTimes(1)
+    expect(userState.loginAttempts).toBe(1)
   })
 })
 

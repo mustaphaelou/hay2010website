@@ -32,10 +32,10 @@ import {
   CLIENT_AUTH_BASE_PATH,
   CLIENT_COOKIE_PREFIX,
   CLIENT_INACTIVE_ACCOUNT_MESSAGE,
+  CLIENT_INVALID_CREDENTIALS_MESSAGE,
   CLIENT_INVITE_ONLY_MESSAGE,
   CLIENT_LAST_LOGIN_COOKIE,
   CLIENT_LOCK_TIME_MS,
-  CLIENT_LOCKED_ACCOUNT_MESSAGE,
   CLIENT_MAX_LOGIN_ATTEMPTS,
   CLIENT_MAX_PASSWORD_LENGTH,
   CLIENT_MIN_PASSWORD_LENGTH,
@@ -99,11 +99,27 @@ function providerOptions(credentials: {
   }
 }
 
+function unifiedInvalidCredentialsError(): APIError {
+  return new APIError("UNAUTHORIZED", {
+    code: "INVALID_EMAIL_OR_PASSWORD",
+    message: CLIENT_INVALID_CREDENTIALS_MESSAGE,
+  })
+}
+
+function isCredentialFailureError(returned: unknown): boolean {
+  if (!isAPIError(returned) || returned.statusCode !== 401) return false
+  const code = (returned.body as { code?: unknown } | undefined)?.code
+  return code === "INVALID_EMAIL_OR_PASSWORD" || code === "INVALID_PASSWORD"
+}
+
 /**
- * Per-account lockout (5 failures / 10 min) on `/sign-in/email` for client
- * contacts. Developer unlocks via `POST /api/client_users/unlock`.
+ * Per-account lockout (5 failures / 10 min) and unified non-enumerating 401
+ * refusal on `/sign-in/email` for client contacts. Developer unlocks via
+ * `POST /api/client_users/unlock`.
  */
-function clientLockoutHooks(): NonNullable<BetterAuthOptions["hooks"]> {
+function clientLockoutHooks(
+  isOrganizationActive?: OrganizationActiveChecker
+): NonNullable<BetterAuthOptions["hooks"]> {
   return {
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/sign-in/email") return
@@ -115,21 +131,19 @@ function clientLockoutHooks(): NonNullable<BetterAuthOptions["hooks"]> {
       if (!user) return
 
       if (user.active === false) {
-        throw new APIError("FORBIDDEN", {
-          message: CLIENT_INACTIVE_ACCOUNT_MESSAGE,
-        })
+        throw unifiedInvalidCredentialsError()
       }
-      if (!extractOrganisationId(user.organisation)) {
-        throw new APIError("FORBIDDEN", {
-          message: CLIENT_ORGANIZATION_REQUIRED_MESSAGE,
-        })
+      const orgId = extractOrganisationId(user.organisation)
+      if (!orgId) {
+        throw unifiedInvalidCredentialsError()
+      }
+      if (isOrganizationActive && !(await isOrganizationActive(orgId))) {
+        throw unifiedInvalidCredentialsError()
       }
       if (user.lockUntil) {
         const lockUntil = new Date(user.lockUntil)
         if (lockUntil.getTime() > Date.now()) {
-          throw new APIError("UNAUTHORIZED", {
-            message: CLIENT_LOCKED_ACCOUNT_MESSAGE,
-          })
+          throw unifiedInvalidCredentialsError()
         }
         await ctx.context.internalAdapter.updateUser(String(user.id), {
           loginAttempts: 0,
@@ -140,13 +154,8 @@ function clientLockoutHooks(): NonNullable<BetterAuthOptions["hooks"]> {
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/sign-in/email") return
       const email = emailFromBody(ctx.body)
-      if (!email) return
-
-      const found = await ctx.context.internalAdapter.findUserByEmail(email)
-      const user = found?.user as ClientAuthUserRecord | undefined
-      if (!user) return
-
       const returned = ctx.context.returned
+
       const signedIn =
         !isAPIError(returned) &&
         returned !== null &&
@@ -156,7 +165,10 @@ function clientLockoutHooks(): NonNullable<BetterAuthOptions["hooks"]> {
         Boolean((returned as { user?: unknown }).user)
 
       if (signedIn) {
-        if ((user.loginAttempts ?? 0) !== 0 || user.lockUntil) {
+        if (!email) return
+        const found = await ctx.context.internalAdapter.findUserByEmail(email)
+        const user = found?.user as ClientAuthUserRecord | undefined
+        if (user && ((user.loginAttempts ?? 0) !== 0 || user.lockUntil)) {
           await ctx.context.internalAdapter.updateUser(String(user.id), {
             loginAttempts: 0,
             lockUntil: null,
@@ -164,17 +176,28 @@ function clientLockoutHooks(): NonNullable<BetterAuthOptions["hooks"]> {
         }
         return
       }
-      if (!isAPIError(returned)) return
 
-      const attempts = (Number(user.loginAttempts ?? 0) || 0) + 1
-      const lockUntil =
-        attempts >= CLIENT_MAX_LOGIN_ATTEMPTS
-          ? new Date(Date.now() + CLIENT_LOCK_TIME_MS)
-          : null
-      await ctx.context.internalAdapter.updateUser(String(user.id), {
-        loginAttempts: attempts,
-        lockUntil,
-      })
+      if (!isCredentialFailureError(returned)) return
+
+      if (email) {
+        const found = await ctx.context.internalAdapter.findUserByEmail(email)
+        const user = found?.user as ClientAuthUserRecord | undefined
+        if (user) {
+          const attempts = (Number(user.loginAttempts ?? 0) || 0) + 1
+          const lockUntil =
+            attempts >= CLIENT_MAX_LOGIN_ATTEMPTS
+              ? new Date(Date.now() + CLIENT_LOCK_TIME_MS)
+              : null
+          await ctx.context.internalAdapter.updateUser(String(user.id), {
+            loginAttempts: attempts,
+            lockUntil,
+          })
+        }
+      }
+
+      // Normalize unknown-e-mail and wrong-password failures to the exact
+      // same French non-enumerating 401 message.
+      throw unifiedInvalidCredentialsError()
     }),
   }
 }
@@ -315,7 +338,7 @@ export function buildClientBetterAuthOptions(
         },
       },
     },
-    hooks: clientLockoutHooks(),
+    hooks: clientLockoutHooks(isOrganizationActive),
   }
 }
 
@@ -339,10 +362,16 @@ function createClientAuthInstance(
     }
   })
 
+  if (!runtime.clientAuthSecret) {
+    throw new Error(
+      "CLIENT_AUTH_SECRET is required to initialize client auth."
+    )
+  }
+
   return betterAuth({
     ...options,
     database: payloadAdapter({ payloadClient: payload }),
-    secret: runtime.clientAuthSecret ?? "",
+    secret: runtime.clientAuthSecret,
     baseURL: runtime.serverUrl,
     trustedOrigins: [runtime.serverUrl],
   })

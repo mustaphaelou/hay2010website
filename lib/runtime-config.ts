@@ -429,19 +429,12 @@ export function inspectRuntimeConfig(
   } as const
 
   const clientAuthSecret = nonBlank(env, "CLIENT_AUTH_SECRET") ?? null
-  if (clientPortalEnabled && runtimeCms) {
+  if (clientPortalEnabled) {
     if (clientAuthSecret === null) {
-      issues.push(issue("CLIENT_AUTH_SECRET", "missing"))
+      if (runtimeCms) {
+        issues.push(issue("CLIENT_AUTH_SECRET", "missing"))
+      }
     } else if (!isStrongSecret(clientAuthSecret)) {
-      issues.push(issue("CLIENT_AUTH_SECRET", "weak_secret"))
-    } else if (
-      clientAuthSecret === betterAuthSecret ||
-      clientAuthSecret === payloadSecret
-    ) {
-      issues.push(issue("CLIENT_AUTH_SECRET", "reused_secret"))
-    }
-  } else if (clientAuthSecret !== null && clientPortalEnabled) {
-    if (!isStrongSecret(clientAuthSecret)) {
       issues.push(issue("CLIENT_AUTH_SECRET", "weak_secret"))
     } else if (
       clientAuthSecret === betterAuthSecret ||

@@ -110,10 +110,11 @@ const CMS_IMPORT = /\bfrom\s+["'](?:payload|@payloadcms\/[^"']*)["']/
  *   the admin, never in the public site's render tree. The exemption is scoped
  *   to that one directory: any other admin component must still justify itself
  *   here instead of silently escaping the guard.
- * - `lib/auth/` and `components/admin/auth/` are the Better Auth staff
- *   authentication layer: server config/hooks/provisioning and the
- *   back-office login/logout views. They serve `/api/auth/*` and `/admin/login`
- *   only and never enter the public render tree.
+ * - `lib/auth/` and `components/admin/auth/` are the Better Auth
+ *   authentication layer (both staff and Espace client server config, hooks
+ *   and provisioning) and the back-office login/logout views. They serve
+ *   `/api/auth/*`, `/api/client-auth/*` and `/admin/login` and never enter the
+ *   public render tree.
  * No `app/(frontend)`, other component or other lib file may be added here.
  */
 const CMS_OWNED_PREFIXES = [
@@ -6450,5 +6451,27 @@ describe("client portal seam architecture (#183)", () => {
       )
 
     expect(offenders, "use @hugeicons/react, never lucide-react").toEqual([])
+  })
+
+  it("isolates Espace client code from staff auth and the public content seam", () => {
+    const STAFF_AUTH_OR_CONTENT_IMPORT =
+      /\bfrom\s+["'](?:@\/|\.\.\/)*(?:lib\/auth\/(?:config|policy|provision)|lib\/content)(?:\/|["'])/
+    const offenders = allSourceFiles()
+      .filter(
+        (file) =>
+          file.startsWith("app/(client)/") ||
+          file.startsWith("components/client/") ||
+          file.startsWith("lib/client-portal/")
+      )
+      .filter((file) =>
+        STAFF_AUTH_OR_CONTENT_IMPORT.test(
+          readFileSync(path.join(ROOT, file), "utf8")
+        )
+      )
+
+    expect(
+      offenders,
+      "Espace client code must not import staff auth or lib/content"
+    ).toEqual([])
   })
 })

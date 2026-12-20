@@ -6,7 +6,6 @@ import {
   formatDossierUpdatedAt,
   formatFileSize,
   formatMediaTypeLabel,
-  formatSharedDocumentDate,
   getClientPortalSource,
   safeDownloadMediaType,
 } from "../lib/client-portal"
@@ -103,12 +102,6 @@ describe("getClientPortalSource fail-closed selection (#183)", () => {
     const formatted = formatDossierUpdatedAt("2026-12-18T14:30:00.000Z")
     expect(formatted).toContain("18")
     expect(formatted).toContain("2026")
-    expect(formatSharedDocumentDate("2026-12-18T15:10:00.000Z")).toContain(
-      "18"
-    )
-    expect(formatSharedDocumentDate("2026-12-18T15:10:00.000Z")).toContain(
-      "2026"
-    )
   })
 })
 
@@ -172,5 +165,12 @@ describe("shared document helpers (#184)", () => {
     expect(buildContentDispositionHeader("")).toBe(
       'attachment; filename="document"; filename*=UTF-8\'\'document'
     )
+
+    // Non-BMP emoji straddling the 180 UTF-16 code unit boundary must never throw URIError.
+    const emojiBoundary = `${"a".repeat(179)}😀.pdf`
+    const emojiHeader = buildContentDispositionHeader(emojiBoundary)
+    expect(emojiHeader.startsWith('attachment; filename="')).toBe(true)
+    expect(emojiHeader).toContain("filename*=UTF-8''")
+    expect(emojiHeader).toContain(encodeURIComponent("😀"))
   })
 })

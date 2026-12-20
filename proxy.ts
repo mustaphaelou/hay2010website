@@ -296,12 +296,19 @@ function legacyQueryOutcome(request: NextRequest): "home" | "gone" | null {
   return null
 }
 
+function withClientPortalHeaders(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", CLIENT_PORTAL_CACHE_CONTROL)
+  response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
+  return response
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   // The non-throwing reader: a misconfigured deployment keeps its staging
   // protection and never turns this surface into an HTTP 500.
   const inspection = inspectRuntimeConfig()
   const staging = inspection.isStaging
-  const clientPortalEnabled = inspection.clientPortal.enabled
+  const clientPortalEnabled =
+    inspection.ok && inspection.config.clientPortal.enabled
   const pathname = request.nextUrl.pathname
   const nonce = createNonce()
 
@@ -311,24 +318,21 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     if (!clientPortalEnabled) {
       const response = new NextResponse(JSON.stringify({ error: "Not found" }), {
         status: 404,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": CLIENT_PORTAL_CACHE_CONTROL,
-          "X-Robots-Tag": STAGING_ROBOTS_TAG,
-        },
+        headers: { "Content-Type": "application/json; charset=utf-8" },
       })
-      return withBaselineHeaders(response, staging, nonce)
+      return withClientPortalHeaders(
+        withBaselineHeaders(response, staging, nonce)
+      )
     }
-    const response = withBaselineHeaders(
-      NextResponse.next({
-        request: { headers: requestHeadersWithNonce(request, nonce) },
-      }),
-      staging,
-      nonce
+    return withClientPortalHeaders(
+      withBaselineHeaders(
+        NextResponse.next({
+          request: { headers: requestHeadersWithNonce(request, nonce) },
+        }),
+        staging,
+        nonce
+      )
     )
-    response.headers.set("Cache-Control", CLIENT_PORTAL_CACHE_CONTROL)
-    response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
-    return response
   }
 
   // Espace client pages (/espace-client, /espace-client/*): rewrite to the
@@ -339,38 +343,35 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       const url = request.nextUrl.clone()
       url.pathname = "/_not-found"
       url.search = ""
-      const response = withBaselineHeaders(
-        NextResponse.rewrite(url, {
+      return withClientPortalHeaders(
+        withBaselineHeaders(
+          NextResponse.rewrite(url, {
+            request: { headers: requestHeadersWithNonce(request, nonce) },
+          }),
+          staging,
+          nonce
+        )
+      )
+    }
+    if (pathname !== "/" && pathname.endsWith("/")) {
+      const target = `${normalisePathname(pathname)}${request.nextUrl.search}`
+      return withClientPortalHeaders(
+        withBaselineHeaders(
+          NextResponse.redirect(new URL(target, request.url), 308),
+          staging,
+          nonce
+        )
+      )
+    }
+    return withClientPortalHeaders(
+      withBaselineHeaders(
+        NextResponse.next({
           request: { headers: requestHeadersWithNonce(request, nonce) },
         }),
         staging,
         nonce
       )
-      response.headers.set("Cache-Control", CLIENT_PORTAL_CACHE_CONTROL)
-      response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
-      return response
-    }
-    if (pathname !== "/" && pathname.endsWith("/")) {
-      const target = `${normalisePathname(pathname)}${request.nextUrl.search}`
-      const response = withBaselineHeaders(
-        NextResponse.redirect(new URL(target, request.url), 308),
-        staging,
-        nonce
-      )
-      response.headers.set("Cache-Control", CLIENT_PORTAL_CACHE_CONTROL)
-      response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
-      return response
-    }
-    const response = withBaselineHeaders(
-      NextResponse.next({
-        request: { headers: requestHeadersWithNonce(request, nonce) },
-      }),
-      staging,
-      nonce
     )
-    response.headers.set("Cache-Control", CLIENT_PORTAL_CACHE_CONTROL)
-    response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
-    return response
   }
 
   // Never intercept the developer surfaces: /admin (Payload), /api (health)

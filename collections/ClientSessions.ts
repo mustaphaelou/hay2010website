@@ -4,7 +4,7 @@
  */
 import type { CollectionConfig } from "payload"
 
-import { isDeveloper } from "../access/roles"
+import { isDeveloper, isDeveloperAdmin } from "../access/roles"
 
 export const ClientSessions: CollectionConfig = {
   slug: "client_sessions",
@@ -13,11 +13,12 @@ export const ClientSessions: CollectionConfig = {
     plural: "Sessions client",
   },
   admin: {
-    useAsTitle: "token",
+    useAsTitle: "expiresAt",
     group: "Espace client",
     defaultColumns: ["user", "expiresAt", "createdAt"],
   },
   access: {
+    admin: isDeveloperAdmin,
     read: isDeveloper,
     create: () => false,
     update: () => false,

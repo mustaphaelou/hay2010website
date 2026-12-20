@@ -9,7 +9,7 @@ import { headers as nextHeaders } from "next/headers"
 import { inspectRuntimeConfig } from "../runtime-config"
 import { extractOrganisationId, getOrCreateClientAuth } from "./client-config"
 import {
-  CLIENT_COOKIE_PREFIX,
+  isClientAuthCookieName,
   type ClientContactSession,
 } from "./client-policy"
 import { resolveFixtureClientSession } from "./fixture-contacts"
@@ -21,14 +21,7 @@ function clientCookiesOnly(incoming: Headers): Headers {
   const kept = raw
     .split(";")
     .map((part) => part.trim())
-    .filter((part) => {
-      const name = part.split("=")[0]?.trim() ?? ""
-      return (
-        name.startsWith(`${CLIENT_COOKIE_PREFIX}.`) ||
-        name.startsWith(`__Secure-${CLIENT_COOKIE_PREFIX}.`) ||
-        name.startsWith(`__Host-${CLIENT_COOKIE_PREFIX}.`)
-      )
-    })
+    .filter((part) => isClientAuthCookieName(part.split("=")[0]?.trim() ?? ""))
   if (kept.length > 0) {
     result.set("cookie", kept.join("; "))
   }

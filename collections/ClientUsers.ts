@@ -139,7 +139,7 @@ export const ClientUsers: CollectionConfig = {
         }
         const supplied = (data as { password?: unknown }).password
         if (supplied !== undefined) {
-          if (userRole(req.user) === "developer" || req.user === undefined) {
+          if (userRole(req.user) === "developer") {
             if (typeof supplied !== "string" || supplied.length === 0) {
               throw new APIError(
                 "Le mot de passe doit être une chaîne non vide.",

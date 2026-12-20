@@ -70,7 +70,7 @@ export function ClientShell({
           <div className="mx-auto flex max-w-[var(--container-page)] flex-wrap items-center justify-between gap-3 px-[var(--spacing-gutter)] text-meta text-subtle">
             <p>Accès privé réservé aux contacts invités par HAY2010.</p>
             <p>
-              Besoin d’aide ?{" "}
+              Besoin d’aide{"\u00a0"}?{" "}
               <a
                 href="mailto:contact@hay2010.ma"
                 className="text-ink underline underline-offset-4"
@@ -125,7 +125,7 @@ export function ClientShell({
               {session.organisationLabel}
             </p>
             <p className="text-meta tabular-nums text-subtle">
-              Réf. : {session.organisationRef}
+              Réf.{"\u00a0"}: {session.organisationRef}
             </p>
           </section>
 
@@ -259,7 +259,7 @@ export function ClientShell({
               HAY2010.
             </p>
             <p>
-              Besoin d’aide ?{" "}
+              Besoin d’aide{"\u00a0"}?{" "}
               <a
                 href="mailto:contact@hay2010.ma"
                 className="text-ink underline underline-offset-4"

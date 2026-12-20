@@ -4,7 +4,7 @@
  */
 import type { CollectionConfig } from "payload"
 
-import { isDeveloper } from "../access/roles"
+import { isDeveloper, isDeveloperAdmin } from "../access/roles"
 
 export const ClientVerifications: CollectionConfig = {
   slug: "client_verifications",
@@ -18,6 +18,7 @@ export const ClientVerifications: CollectionConfig = {
     defaultColumns: ["identifier", "expiresAt"],
   },
   access: {
+    admin: isDeveloperAdmin,
     read: isDeveloper,
     create: () => false,
     update: () => false,

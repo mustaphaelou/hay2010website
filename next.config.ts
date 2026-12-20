@@ -111,6 +111,10 @@ const LEGACY_REDIRECTS: readonly LegacyRedirect[] = [
  * `Location`, which the proxy gives.
  */
 
+// Next.js 16.5.1 Turbopack refuses to resolve `next/package.json` when
+// `node_modules` is a symlink pointing outside the workspace root (the layout
+// used by git worktrees). This is a no-op when `node_modules` is a real
+// directory (CI, Docker builds).
 const nodeModulesPath = path.resolve(process.cwd(), "node_modules")
 const linkedNodeModules =
   existsSync(nodeModulesPath) && lstatSync(nodeModulesPath).isSymbolicLink()
