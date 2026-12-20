@@ -65,6 +65,8 @@ docker run -d --rm --name hay2010-pg-34 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hay2010 -p 5534:5432 postgres:16-alpine
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5534/hay2010
 export PAYLOAD_SECRET=dev-only-placeholder-not-a-real-secret
+export BETTER_AUTH_SECRET=dev-only-better-auth-placeholder-not-a-secret
+export NEXT_PUBLIC_SERVER_URL=http://127.0.0.1:3134
 npm run migrate
 npm run seed
 CONTENT_SOURCE=cms npm run build
@@ -74,7 +76,9 @@ CONTENT_SOURCE=cms npm run start -- -p 3134   # admin : http://127.0.0.1:3134/a
 - L’admin local est **développement uniquement** : les comptes seed sont
   `developpeur@hay2010.test` (Développeur), `proprietaire@hay2010.test` (Propriétaire),
   `contributeur@hay2010.test` (Contributeur), mot de passe `hay2010-dev-only` sauf
-  `CMS_SEED_PASSWORD`. **Ce ne sont pas les identifiants de production.**
+  `CMS_SEED_PASSWORD` (connexion e-mail/mot de passe sur `/admin/login`). Sans
+  identifiants OAuth dans l’environnement, seuls le formulaire e-mail/mot de passe
+  est affiché. **Ce ne sont pas les identifiants de production.**
 - Vérifier : le tableau de bord affiche les actions de conformité (validations de Phase 1 manquantes,
   échéances de **Qualifications**, droits d’image en attente) avec un lien direct vers chaque champ à compléter ;
   une modification de texte publiée apparaît sans reconstruction ; dépublier une page la fait répondre

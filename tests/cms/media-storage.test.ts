@@ -26,6 +26,7 @@ import sharp from "sharp"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { SEED_ACCOUNTS, seedPassword } from "../../lib/payload/seed-accounts"
+import { authHeaders, signIn, type Session } from "./auth-helpers"
 
 const BASE_URL = (process.env.CMS_TEST_BASE_URL ?? "http://127.0.0.1:3130").replace(/\/+$/, "")
 const S3_URL = (process.env.CMS_TEST_S3_URL ?? "").replace(/\/+$/, "")
@@ -34,8 +35,6 @@ const S3_PUBLIC_ORIGIN = (process.env.CMS_TEST_S3_PUBLIC_URL ?? "").replace(/\/+
 const PASSWORD = seedPassword()
 
 const RIGHTS_REFERENCE = "AUT-TEST-R2-86"
-
-type Session = string
 
 interface RestMediaSize {
   filename?: string | null
@@ -74,22 +73,21 @@ function requireHarness() {
 }
 
 function headers(session: Session | null): Record<string, string> {
-  return {
-    "Accept-Language": "fr",
-    ...(session ? { Authorization: `JWT ${session}` } : {}),
-  }
+  return authHeaders(session)
 }
 
 async function login(role: "developer" | "owner"): Promise<Session> {
-  const response = await fetch(`${BASE_URL}/api/users/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
-    body: JSON.stringify({ email: account(role).email, password: PASSWORD }),
-  })
+  const { response, session } = await signIn(
+    BASE_URL,
+    account(role).email,
+    PASSWORD
+  )
   expect(response.status, `${role} login must succeed`).toBe(200)
-  const body = (await response.json()) as { token?: string }
-  expect(body.token, `${role} login must return a JWT`).toBeTruthy()
-  return body.token as string
+  expect(
+    session,
+    `${role} login must return a Better Auth session cookie`
+  ).toBeTruthy()
+  return session as Session
 }
 
 async function json<T>(response: Response): Promise<T> {

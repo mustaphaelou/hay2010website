@@ -69,6 +69,7 @@ const PG_PORT = process.env.TEST_CMS_PG_PORT ?? "5530"
 const PG_IMAGE = "postgres:16-alpine"
 const DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PG_PORT}/hay2010`
 const PAYLOAD_SECRET = "hay2010-test-cms-only-not-a-secret"
+const BETTER_AUTH_SECRET = "hay2010-test-cms-better-auth-not-a-secret"
 const MEDIA_DIR = path.join(projectRoot, "media")
 const NEXT_DIR = path.join(projectRoot, ".next")
 const PARITY_DIR = path.join(NEXT_DIR, "parity")
@@ -87,6 +88,13 @@ const RUNTIME_ENV_KEYS = [
   "CONTENT_SCENARIO",
   "DATABASE_URL",
   "PAYLOAD_SECRET",
+  "BETTER_AUTH_SECRET",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "LINKEDIN_CLIENT_ID",
+  "LINKEDIN_CLIENT_SECRET",
+  "FACEBOOK_CLIENT_ID",
+  "FACEBOOK_CLIENT_SECRET",
   "NEXT_PUBLIC_SERVER_URL",
   "SITE_ENV",
   "FORMS_ENABLED",
@@ -111,6 +119,13 @@ const RUNTIME_DEFAULTS = {
   CONTENT_SCENARIO: "",
   DATABASE_URL: "",
   PAYLOAD_SECRET: "",
+  BETTER_AUTH_SECRET: "",
+  GOOGLE_CLIENT_ID: "",
+  GOOGLE_CLIENT_SECRET: "",
+  LINKEDIN_CLIENT_ID: "",
+  LINKEDIN_CLIENT_SECRET: "",
+  FACEBOOK_CLIENT_ID: "",
+  FACEBOOK_CLIENT_SECRET: "",
   NEXT_PUBLIC_SERVER_URL: "",
   SITE_ENV: "production",
   FORMS_ENABLED: "false",
@@ -159,6 +174,7 @@ const cmsEnv = {
   ...baseEnv,
   DATABASE_URL,
   PAYLOAD_SECRET,
+  BETTER_AUTH_SECRET,
   CONTENT_SOURCE: "cms",
   NEXT_PUBLIC_SERVER_URL: cmsBaseUrl,
   // #86: every upload goes through the real S3 adapter to the in-memory server.
@@ -455,9 +471,15 @@ async function assertWeakSecretRefused({ label, value }) {
       )
     }
 
-    const login = await fetch(`${baseUrl}/api/users/login`, {
+    // Better Auth owns staff credentials now: the sign-in endpoint must be
+    // unreachable while the configuration refuses to initialize.
+    const login = await fetch(`${baseUrl}/api/auth/sign-in/email`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Accept-Language": "fr" },
+      headers: {
+        "Content-Type": "application/json",
+        "Accept-Language": "fr",
+        Origin: baseUrl,
+      },
       body: JSON.stringify({
         email: "developpeur@hay2010.test",
         password: "not-the-password",

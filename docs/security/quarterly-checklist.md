@@ -84,7 +84,8 @@ because "it looked fine last quarter".
 ### INF-1 — Cloudflare Access on the back office
 
 **Why:** Access is the second factor in front of the only authenticated surface
-(L2-1 / V6.3.3). A password alone must never reach Payload's login.
+(L2-1 / V6.3.3). A password alone must never reach the Better Auth staff
+sign-in page.
 
 Check, in the Cloudflare dashboard and from an unauthenticated client:
 
@@ -99,8 +100,11 @@ Check, in the Cloudflare dashboard and from an unauthenticated client:
 - TLS mode for the back-office host is **Full (strict)** and the certificate is
   valid; there is no plain-HTTP fallback.
 - From a private browser with no Access cookie, `GET /admin` returns the Access
-  login (or a 302 to it), not Payload's login page. From the CI path, the
+  login (or a 302 to it), not the Better Auth sign-in page. From the CI path, the
   service token returns the expected response.
+- The OAuth callback path `/api/auth/callback/*` is reachable for the providers
+  enabled in the back office, so an allowlisted employee can complete a real
+  Google/LinkedIn/Facebook sign-in after passing Access.
 - The Access application is not attached only to staging or only to production;
   the host in scope is the one that serves the back office.
 

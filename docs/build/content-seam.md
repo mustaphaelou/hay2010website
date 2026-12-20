@@ -800,6 +800,7 @@ seam methods that still return empty (domains, actualités).
 | `CONTENT_SCENARIO`                         | any name in `scripts/test-http.mjs` `SCENARIOS` (`p1` default; includes the `p1-realisations-*` and `p1-chantiers-*` matrix) | `lib/runtime-config.ts` → fixture provider, `scripts/test-http.mjs` |
 | `NEXT_PUBLIC_SERVER_URL`                   | apex fallback, or the deployment origin       | `lib/runtime-config.ts` → SEO getters, robots, sitemap, Payload `serverURL`; runtime only (#80) |
 | `DATABASE_URL`, `PAYLOAD_SECRET`           | #29 only                                      | `lib/runtime-config.ts` → CMS provider, Payload config        |
+| `BETTER_AUTH_SECRET`, provider client pairs | Better Auth staff sign-in                     | `lib/runtime-config.ts` → `lib/auth/config.ts` (sessions, OAuth providers) |
 | `TEST_HTTP_PORT`                           | `31NN` per ticket                             | HTTP orchestrator                                             |
 | `TEST_HTTP_SCENARIO`, `TEST_HTTP_BASE_URL` | set by the orchestrator                       | tests                                                         |
 

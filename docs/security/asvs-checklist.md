@@ -67,19 +67,19 @@ surface, this section is the first thing to reopen.
 | ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
 |---|---|---|---|---|---|
 | **AUTH-1** | No default or shared accounts exist in a non-local database; the seeded `.test` accounts are deactivated or deleted outside local development. | V6.3.2 | L1 | **Manual** | [`docs/ops/runbook.md`](../ops/runbook.md) §3 documents the seeded `.test` accounts and requires deactivating/deleting them on any non-local database. No dated record yet. |
-| **AUTH-2** | There is no public registration; the first-user bootstrap is the only account-creation path and is closed once a user exists. | — (program control) | L1-support | **Manual** | [`collections/Users.ts`](../../collections/Users.ts) documents "No public sign-up"; the bootstrap path is in [`docs/ops/runbook.md`](../ops/runbook.md) §3. Operator check: `POST /api/users/first-register` is refused once a user exists. No dated record yet. |
-| **AUTH-3** | A staff account locks after five failed logins for ten minutes. | V6.3.1 | L1 | **Met #109** | `collections/Users.ts` sets five attempts and a ten-minute lock; `tests/cms/cms.test.ts` proves it. |
+| **AUTH-2** | There is no public registration: staff accounts are pre-provisioned by the developer, and neither e-mail/password sign-up nor social implicit sign-up can create a user. | — (program control) | L1-support | **Met** | [`lib/auth/config.ts`](../../lib/auth/config.ts): `emailAndPassword.disableSignUp`, `disableSignUp`/`disableImplicitSignUp` on every provider, `user.validateUserInfo` + `user.create.before` refuse creation. Seeded/operator provisioning ([`scripts/seed.ts`](../../scripts/seed.ts), [`scripts/create-staff.ts`](../../scripts/create-staff.ts)) and [`docs/ops/runbook.md`](../ops/runbook.md) §3 are the only paths. `tests/cms/cms.test.ts` asserts `/api/auth/sign-up/email` is refused. |
+| **AUTH-3** | A staff account locks after five failed logins for ten minutes. | V6.3.1 | L1 | **Met** | Better Auth `before`/`after` hooks in [`lib/auth/config.ts`](../../lib/auth/config.ts) keep the Counters on the `users` row; `POST /api/users/unlock` restores the account. `tests/cms/cms.test.ts` proves five 401s, the locked real password, `login_attempts = 5`, `lock_until` ten minutes out and unlock. |
 | **AUTH-4** | A second factor sits in front of the back office (Cloudflare Access), so a stolen password alone is not enough. | V6.3.3 | **L2** | **Manual** | [`docs/ops/external-steps.md`](../ops/external-steps.md) §3 records the Access application as a **verification gap**. The dated proof belongs in [quarterly-checklist.md](quarterly-checklist.md) INF-1. **Phase 1 launch gate.** |
-| **AUTH-5** | The CMS secret is at least 32 characters and passes a simple variety/entropy check; the build may run without it, runtime CMS refuses to start. | — (supports V7.2.2) | L2-support | **Met #109** | `lib/runtime-config.ts` enforces >=32 chars and >=12 distinct chars in runtime CMS; build phase still runs without it; `tests/runtime-config.test.ts`. |
+| **AUTH-5** | The CMS signing secrets (`PAYLOAD_SECRET` and the separate `BETTER_AUTH_SECRET`) are at least 32 characters and pass a simple variety/entropy check; the build may run without them, runtime CMS refuses to start. OAuth client pairs are all-or-nothing. | — (supports V7.2.2) | L2-support | **Met** | `lib/runtime-config.ts` enforces >=32 chars and >=12 distinct chars on both secrets in runtime CMS, tolerates the build phase, and rejects a half-configured OAuth pair; `tests/runtime-config.test.ts`. Compose fails fast without `BETTER_AUTH_SECRET`. |
 
 ### 3.2 Session management
 
 | ID | Control | ASVS 5.0.0 | Level | Status | Evidence |
 |---|---|---|---|---|---|
-| **SESS-1** | Session tokens are generated and verified by a trusted backend service; they are not static API secrets. | V7.2.1, V7.2.2, V7.2.3 | L1 | **Met** | Payload sessions: [`collections/Users.ts`](../../collections/Users.ts) (`tokenExpiration: 8h`), and the login/`/me` flow in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
-| **SESS-2** | The admin session cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, with an eight-hour absolute lifetime. | V3.3.1 (L1); V3.3.2, V3.3.4, V7.3.2 (**L2**) | L1 + L2 | **Met #109** | Login asserts all four attributes in `tests/cms/cms.test.ts`. |
-| **SESS-3** | Disabling an account ends the sessions already issued; a deleted account can no longer be resolved. | V7.4.1, V7.4.2 | L1 | **Met** | [`collections/Users.ts`](../../collections/Users.ts) `beforeLogin` and `afterChange` clear the server-side sessions; the "deactivated account loses sign-in and its live session" test in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
-| **SESS-4** | A new session is created on authentication rather than reusing a pre-login token. | V7.2.4 | L1 | **Partial** | Payload's login creates a session server-side (the login helper in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts)); there is no dedicated rotation assertion. |
+| **SESS-1** | Session tokens are generated and verified by a trusted backend service; they are not static API secrets. | V7.2.1, V7.2.2, V7.2.3 | L1 | **Met** | Better Auth server-side sessions in the generated `sessions` collection, resolved by `betterAuthStrategy()` ([`collections/Users.ts`](../../collections/Users.ts), [`lib/auth/config.ts`](../../lib/auth/config.ts)); the Better Auth cookie sign-in and `/api/users/me` flow in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts). |
+| **SESS-2** | The admin session cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, with an eight-hour absolute lifetime. | V3.3.1 (L1); V3.3.2, V3.3.4, V7.3.2 (**L2**) | L1 + L2 | **Met** | `lib/auth/config.ts`: `session.expiresIn = 28800`, `disableSessionRefresh: true`, `useSecureCookies: true`, `SameSite=Lax`. `tests/cms/cms.test.ts` asserts `__Secure-better-auth.session_token`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Max-Age=28800` and the readable last-used-method cookie. |
+| **SESS-3** | Disabling an account ends the sessions already issued; a deleted account can no longer be resolved. | V7.4.1, V7.4.2 | L1 | **Met** | [`collections/Users.ts`](../../collections/Users.ts) `afterChange` deletes every Better Auth session on deactivation and `beforeDelete` removes sessions and linked accounts; [`lib/auth/config.ts`](../../lib/auth/config.ts) `session.create.before` refuses inactive accounts. The deactivation test in [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts) proves the old session cookie stops resolving. |
+| **SESS-4** | A new session is created on authentication rather than reusing a pre-login token. | V7.2.4 | L1 | **Met** | Better Auth issues a fresh session row and cookie on each sign-in; [`tests/cms/cms.test.ts`](../../tests/cms/cms.test.ts) signs the same account in twice and asserts two distinct session cookies both authenticate (each logout/revocation targets one session). |
 
 ### 3.3 Access control
 
@@ -181,16 +181,15 @@ for the manual dashboard evidence in §3.8.
 These are not hidden in a ticket queue; they are the rows that are **not** green
 and have no implementation ticket, or are manual with no dated record yet:
 
-1. **AUTH-2 / AUTH-4 / INF-1** — the Access proof and the first-user bootstrap
-   check are manual and undated. Access is a Phase 1 launch gate.
+1. **AUTH-1 / AUTH-4 / INF-1** — the seeded-account cleanup record, the Access
+   proof and the quarterly infrastructure evidence are manual and undated.
+   Access is a Phase 1 launch gate.
 2. **INP-2** — admin field validation is framework-provided but not covered by
    a dedicated rejection test. This is acceptable while the admin is the only
    writer; it must be revisited if a public write surface is added.
-3. **SESS-4** — session rotation on login relies on Payload behaviour and has
-   no dedicated assertion. #109 should add it while it is touching the session.
-4. **HDR-4 / INF-2–6 / BKP-1** — external evidence is pending. The quarterly
+3. **HDR-4 / INF-2–6 / BKP-1** — external evidence is pending. The quarterly
    checklist is the place to close them.
-5. **LEG-1** — the legal launch list is HAY2010's, not the repository's. A green
+4. **LEG-1** — the legal launch list is HAY2010's, not the repository's. A green
    CI run must never be read as a filing.
 
 The first CodeQL analysis reported 6 results. That is a finding to triage, not

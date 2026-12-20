@@ -31,6 +31,7 @@ lists every file, what question it answers and its status.
 | `docs/adr/0007-tesla-reference-trame.md` | How did the first web trame reference Tesla without adopting Tesla's identity? | superseded |
 | `docs/adr/0008-one-publication-decision-owns-public-presence.md` | Why does one pure publication decision own public presence, and what stays outside it? | current |
 | `docs/adr/0009-tesla-like-redesign.md` | Why does the website now adopt a Tesla-like product-catalogue identity, and what stays HAY2010? | current |
+| `docs/adr/0010-better-auth-staff-sign-in.md` | Why does staff sign-in use Better Auth, and how are social providers kept staff-only? | current |
 | `docs/agents/worktrees.md` | How do ticket worktrees, ports, the CMS lock and integration merges work? | current |
 | `docs/analysis/frontend-analysis-2026-12-05.md` | What was the state of the live frontend on 2026-12-05, and what did it imply? | record |
 | `docs/analysis/portfolio-homepage-spec.md` | What did the portfolio homepage prototype specify, and which decisions did it record? | record |

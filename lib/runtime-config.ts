@@ -53,6 +53,13 @@ export type RuntimeEnvVar =
   | "FORMS_ENABLED"
   | "DATABASE_URL"
   | "PAYLOAD_SECRET"
+  | "BETTER_AUTH_SECRET"
+  | "GOOGLE_CLIENT_ID"
+  | "GOOGLE_CLIENT_SECRET"
+  | "LINKEDIN_CLIENT_ID"
+  | "LINKEDIN_CLIENT_SECRET"
+  | "FACEBOOK_CLIENT_ID"
+  | "FACEBOOK_CLIENT_SECRET"
   | "NEXT_PUBLIC_SERVER_URL"
   | "APP_VERSION"
   | "S3_BUCKET"
@@ -72,6 +79,7 @@ export type RuntimeConfigIssueCode =
   | "invalid_database_url"
   | "weak_secret"
   | "invalid_number"
+  | "incomplete_credentials"
 
 /**
  * One validation issue. `message` is static rule text: it never interpolates
@@ -107,6 +115,23 @@ export type DatabaseProbeTarget =
   | { readonly status: "invalid"; readonly url: null }
   | { readonly status: "configured"; readonly url: string }
 
+/** One configured social sign-in provider (Google, LinkedIn or Facebook). */
+export interface OAuthProviderCredentials {
+  readonly clientId: string
+  readonly clientSecret: string
+}
+
+/**
+ * The social providers employees may sign in with. Each is all-or-nothing:
+ * absent credentials disable that button; a half-configured pair is a config
+ * error, never a silently missing sign-in method.
+ */
+export interface OAuthProvidersConfig {
+  readonly google: OAuthProviderCredentials | null
+  readonly linkedin: OAuthProviderCredentials | null
+  readonly facebook: OAuthProviderCredentials | null
+}
+
 /** The validated, immutable runtime configuration. */
 export interface RuntimeConfig {
   readonly isBuildPhase: boolean
@@ -117,6 +142,8 @@ export interface RuntimeConfig {
   readonly serverUrl: string
   readonly databaseUrl: string | null
   readonly payloadSecret: string | null
+  readonly betterAuthSecret: string | null
+  readonly oauth: OAuthProvidersConfig
   readonly forms: {
     readonly flagEnabled: boolean
     readonly enabled: boolean
@@ -211,9 +238,11 @@ function message(
     case "invalid_database_url":
       return "DATABASE_URL must use a postgres:// or postgresql:// scheme."
     case "weak_secret":
-      return "PAYLOAD_SECRET must be at least 32 characters long and use at least 12 different characters."
+      return `${variable} must be at least 32 characters long and use at least 12 different characters.`
     case "invalid_number":
       return `${variable} must be a positive integer.`
+    case "incomplete_credentials":
+      return `${variable} must be set together with its companion OAuth credential.`
     case "missing":
       return variable.startsWith("S3_")
         ? `${variable} is required when S3_BUCKET is set.`
@@ -229,7 +258,7 @@ function issue(
 }
 
 /** Is this value long and varied enough to sign a running CMS's sessions? */
-function isStrongPayloadSecret(secret: string): boolean {
+function isStrongSecret(secret: string): boolean {
   return (
     secret.length >= MIN_SECRET_LENGTH &&
     new Set(secret).size >= MIN_SECRET_DISTINCT_CHARACTERS
@@ -322,9 +351,46 @@ export function inspectRuntimeConfig(
   if (runtimeCms) {
     if (payloadSecret === null) {
       issues.push(issue("PAYLOAD_SECRET", "missing"))
-    } else if (!isStrongPayloadSecret(payloadSecret)) {
+    } else if (!isStrongSecret(payloadSecret)) {
       issues.push(issue("PAYLOAD_SECRET", "weak_secret"))
     }
+  }
+
+  const betterAuthSecret = nonBlank(env, "BETTER_AUTH_SECRET") ?? null
+  if (runtimeCms) {
+    if (betterAuthSecret === null) {
+      issues.push(issue("BETTER_AUTH_SECRET", "missing"))
+    } else if (!isStrongSecret(betterAuthSecret)) {
+      issues.push(issue("BETTER_AUTH_SECRET", "weak_secret"))
+    }
+  }
+
+  /**
+   * Social providers are optional, but one half of a client pair is never a
+   * usable provider: both values or neither. Setting them in any mode is
+   * validated here, because a half-configured sign-in button is a support call.
+   */
+  const readProvider = (
+    idVar: RuntimeEnvVar,
+    secretVar: RuntimeEnvVar
+  ): OAuthProviderCredentials | null => {
+    const clientId = nonBlank(env, idVar)
+    const clientSecret = nonBlank(env, secretVar)
+    if (clientId === undefined && clientSecret === undefined) return null
+    if (clientId === undefined) {
+      issues.push(issue(idVar, "incomplete_credentials"))
+      return null
+    }
+    if (clientSecret === undefined) {
+      issues.push(issue(secretVar, "incomplete_credentials"))
+      return null
+    }
+    return { clientId, clientSecret }
+  }
+  const oauth: OAuthProvidersConfig = {
+    google: readProvider("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"),
+    linkedin: readProvider("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"),
+    facebook: readProvider("FACEBOOK_CLIENT_ID", "FACEBOOK_CLIENT_SECRET"),
   }
 
   const serverUrlValue = nonBlank(env, "NEXT_PUBLIC_SERVER_URL")
@@ -424,6 +490,8 @@ export function inspectRuntimeConfig(
     serverUrl,
     databaseUrl: databaseIsPostgres ? databaseUrl : null,
     payloadSecret,
+    betterAuthSecret,
+    oauth,
     forms,
     /**
      * The configured source is the effective source. There is deliberately no
