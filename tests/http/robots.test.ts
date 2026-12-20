@@ -63,6 +63,10 @@ describe(`robots.txt (${scenario.name})`, () => {
       hasDirective(robots.body, "Disallow", "/preview/"),
       "Disallow: /preview/"
     ).toBe(true)
+    expect(
+      hasDirective(robots.body, "Disallow", "/espace-client"),
+      "Disallow: /espace-client"
+    ).toBe(true)
 
     expect(
       robots.body,

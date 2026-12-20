@@ -42,7 +42,12 @@ import sharp from "sharp"
 
 import { isDeveloper } from "./access/roles"
 import { Communiques } from "./collections/Communiques"
+import { ClientAccounts } from "./collections/ClientAccounts"
 import { ClientLogos } from "./collections/ClientLogos"
+import { ClientOrganizations } from "./collections/ClientOrganizations"
+import { ClientSessions } from "./collections/ClientSessions"
+import { ClientUsers } from "./collections/ClientUsers"
+import { ClientVerifications } from "./collections/ClientVerifications"
 import { Domaines } from "./collections/Domaines"
 import { Jobs } from "./collections/Jobs"
 import { Media } from "./collections/Media"
@@ -106,7 +111,20 @@ export default buildConfig({
       beforeDashboard: ["/components/admin/dashboard-panels#DashboardPanels"],
     },
   },
-  collections: [Users, Media, ClientLogos, Domaines, Projects, Jobs, Communiques],
+  collections: [
+    Users,
+    Media,
+    ClientLogos,
+    Domaines,
+    Projects,
+    Jobs,
+    Communiques,
+    ClientOrganizations,
+    ClientUsers,
+    ClientSessions,
+    ClientAccounts,
+    ClientVerifications,
+  ],
   globals: [
     Homepage,
     Entreprise,

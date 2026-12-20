@@ -99,6 +99,8 @@ const RUNTIME_ENV_KEYS = [
   "DATABASE_URL",
   "PAYLOAD_SECRET",
   "BETTER_AUTH_SECRET",
+  "CLIENT_PORTAL_SOURCE",
+  "CLIENT_AUTH_SECRET",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "LINKEDIN_CLIENT_ID",
@@ -160,6 +162,8 @@ const RUNTIME_DEFAULTS = {
   DATABASE_URL: "",
   PAYLOAD_SECRET: "",
   BETTER_AUTH_SECRET: "",
+  CLIENT_PORTAL_SOURCE: "disabled",
+  CLIENT_AUTH_SECRET: "",
   GOOGLE_CLIENT_ID: "",
   GOOGLE_CLIENT_SECRET: "",
   LINKEDIN_CLIENT_ID: "",
@@ -534,6 +538,218 @@ async function verifyStagingHeaders() {
   }
 }
 
+async function verifyClientPortalFixture() {
+  log(
+    "runtime CLIENT_PORTAL_SOURCE=fixture (staging) — client sign-in and shell"
+  )
+  const running = await startServer("p1", {
+    SITE_ENV: "staging",
+    CLIENT_PORTAL_SOURCE: "fixture",
+    CLIENT_AUTH_SECRET: "hay2010-http-test-client-auth-secret-fixture-9f8e7d",
+  })
+  try {
+    // 1. Anonymous landing redirects to sign-in
+    const anonLanding = await fetch(`${baseUrl}/espace-client`, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    })
+    assert(
+      anonLanding.status === 307 &&
+        (anonLanding.headers.get("location") ?? "").includes(
+          "/espace-client/connexion"
+        ),
+      `anonymous /espace-client must redirect to /espace-client/connexion, got ${anonLanding.status} ${anonLanding.headers.get("location")}`
+    )
+    assert(
+      (anonLanding.headers.get("cache-control") ?? "").includes("no-store"),
+      "/espace-client must send Cache-Control: no-store"
+    )
+    assert(
+      (anonLanding.headers.get("x-robots-tag") ?? "").includes("noindex"),
+      "/espace-client must send X-Robots-Tag: noindex"
+    )
+
+    // 2. Sign-in page renders French form, no sign-up link, no-store + noindex
+    const loginPage = await fetch(`${baseUrl}/espace-client/connexion`, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    })
+    assert(
+      loginPage.status === 200,
+      `/espace-client/connexion must return 200, got ${loginPage.status}`
+    )
+    const loginHtml = await loginPage.text()
+    assert(
+      loginHtml.includes("Connexion à l’Espace client"),
+      "sign-in page must render the French title"
+    )
+    assert(
+      !loginHtml.includes("/inscription") &&
+        !loginHtml.includes("Créer un compte"),
+      "sign-in page must expose no sign-up link"
+    )
+
+    // 3. Sign-up refused
+    const signUp = await fetch(`${baseUrl}/api/client-auth/sign-up/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "outsider@exemple.test",
+        password: "Hay2010Client!2026",
+      }),
+    })
+    assert(signUp.status === 403, `sign-up must return 403, got ${signUp.status}`)
+
+    // 4. Non-enumerating error for unknown email vs wrong password
+    const unknown = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "inconnu@exemple.test",
+        password: "WrongPassword!123",
+      }),
+    })
+    const wrongPw = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "contact-a@exemple.test",
+        password: "WrongPassword!123",
+      }),
+    })
+    assert(
+      unknown.status === 401 && wrongPw.status === 401,
+      `unknown and wrong-password must both return 401, got ${unknown.status}/${wrongPw.status}`
+    )
+    const unknownJson = await unknown.json()
+    const wrongPwJson = await wrongPw.json()
+    assert(
+      unknownJson.message === wrongPwJson.message,
+      "unknown email and wrong password must return identical non-enumerating messages"
+    )
+
+    // 5. Inactive contact refused
+    const inactive = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "inactif@exemple.test",
+        password: "Hay2010Client!2026",
+      }),
+    })
+    assert(
+      inactive.status === 403,
+      `inactive contact must return 403, got ${inactive.status}`
+    )
+
+    // 6. Valid fixture contact signs in with exact hardened cookie attributes
+    const login = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "contact-a@exemple.test",
+        password: "Hay2010Client!2026",
+      }),
+    })
+    assert(login.status === 200, `fixture login must return 200, got ${login.status}`)
+    const setCookies =
+      typeof login.headers.getSetCookie === "function"
+        ? login.headers.getSetCookie()
+        : []
+    const sessionHeader = setCookies.find((c) =>
+      c.startsWith("__Secure-hay2010-client.session_token=")
+    )
+    assert(
+      Boolean(sessionHeader),
+      "fixture login must emit __Secure-hay2010-client.session_token"
+    )
+    for (const attr of [/HttpOnly/i, /Secure/i, /SameSite=Lax/i, /Max-Age=28800/i]) {
+      assert(
+        attr.test(sessionHeader),
+        `client session cookie missing ${attr}: ${sessionHeader}`
+      )
+    }
+    const lastLogin = setCookies.find((c) =>
+      c.startsWith("hay2010-client.last_used_login_method=email")
+    )
+    assert(Boolean(lastLogin), "fixture login must emit last-used-method cookie")
+    const sessionCookie = sessionHeader.split(";")[0]
+
+    // 7. Protected landing renders organisation name & sign-out button
+    const authedLanding = await fetch(`${baseUrl}/espace-client`, {
+      redirect: "manual",
+      headers: { Cookie: sessionCookie },
+    })
+    assert(
+      authedLanding.status === 200,
+      `authenticated /espace-client must return 200, got ${authedLanding.status}`
+    )
+    const authedHtml = await authedLanding.text()
+    assert(
+      authedHtml.includes("Société Exemple Alpha"),
+      "authenticated landing must show organisation label"
+    )
+    assert(
+      authedHtml.includes("Se déconnecter"),
+      "authenticated landing must show sign-out button"
+    )
+
+    // 8. Forged staff cookie is ignored by client session endpoint
+    const staffOnly = await fetch(`${baseUrl}/api/client-auth/get-session`, {
+      headers: { Cookie: "__Secure-better-auth.session_token=forged" },
+    })
+    assert(
+      (await staffOnly.json()) === null,
+      "staff cookie must never authenticate /api/client-auth/get-session"
+    )
+
+    // 9. Sign-out revokes session immediately
+    const signOut = await fetch(`${baseUrl}/api/client-auth/sign-out`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: sessionCookie,
+      },
+      body: JSON.stringify({}),
+    })
+    assert(signOut.status === 200, `sign-out must return 200, got ${signOut.status}`)
+    const afterSignOut = await fetch(`${baseUrl}/api/client-auth/get-session`, {
+      headers: { Cookie: sessionCookie },
+    })
+    assert(
+      (await afterSignOut.json()) === null,
+      "revoked client session must return null after sign-out"
+    )
+
+    // 10. Five failed password attempts lock Org B contact
+    for (let i = 1; i <= 5; i += 1) {
+      const fail = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "contact-b@exemple.test",
+          password: "WrongPassword!999",
+        }),
+      })
+      assert(fail.status === 401, `lockout attempt ${i} must return 401`)
+    }
+    const locked = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "contact-b@exemple.test",
+        password: "Hay2010Client!2026",
+      }),
+    })
+    assert(
+      locked.status === 401,
+      `locked account must reject even correct password, got ${locked.status}`
+    )
+  } finally {
+    await running.stop()
+  }
+}
+
 /**
  * Build the production app once, in a hostile build environment.
  *
@@ -612,6 +828,7 @@ async function main() {
   await verifyRuntimeOriginSwitching()
   await verifyRuntimeContentSource()
   await verifyStagingHeaders()
+  await verifyClientPortalFixture()
 
   log(
     `all ${scenarios.length} scenario group(s) passed from one build: ${scenarios.join(", ")}`

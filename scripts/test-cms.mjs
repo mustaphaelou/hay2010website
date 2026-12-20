@@ -70,6 +70,7 @@ const PG_IMAGE = "postgres:16-alpine"
 const DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PG_PORT}/hay2010`
 const PAYLOAD_SECRET = "hay2010-test-cms-only-not-a-secret"
 const BETTER_AUTH_SECRET = "hay2010-test-cms-better-auth-not-a-secret"
+const CLIENT_AUTH_SECRET = "hay2010-test-cms-client-auth-distinct-secret-01"
 const MEDIA_DIR = path.join(projectRoot, "media")
 const NEXT_DIR = path.join(projectRoot, ".next")
 const PARITY_DIR = path.join(NEXT_DIR, "parity")
@@ -89,6 +90,8 @@ const RUNTIME_ENV_KEYS = [
   "DATABASE_URL",
   "PAYLOAD_SECRET",
   "BETTER_AUTH_SECRET",
+  "CLIENT_PORTAL_SOURCE",
+  "CLIENT_AUTH_SECRET",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "LINKEDIN_CLIENT_ID",
@@ -120,6 +123,8 @@ const RUNTIME_DEFAULTS = {
   DATABASE_URL: "",
   PAYLOAD_SECRET: "",
   BETTER_AUTH_SECRET: "",
+  CLIENT_PORTAL_SOURCE: "disabled",
+  CLIENT_AUTH_SECRET: "",
   GOOGLE_CLIENT_ID: "",
   GOOGLE_CLIENT_SECRET: "",
   LINKEDIN_CLIENT_ID: "",
@@ -657,16 +662,67 @@ async function main() {
     // 4. HTTP assertions against the CMS server (they mutate the seeded corpus,
     // which is why the parity phase runs first).
     log(`running tests/cms against ${cmsBaseUrl}`)
-    const tests = run(process.execPath, [vitestBin, "run", "--config", "vitest.cms.config.ts"], {
-      env: {
-        ...cmsEnv,
-        CMS_TEST_BASE_URL: cmsBaseUrl,
-        CMS_TEST_S3_URL: s3Server.url,
-        CMS_TEST_S3_BUCKET: S3_BUCKET,
-        CMS_TEST_S3_PUBLIC_URL: S3_PUBLIC_URL,
-      },
-    })
+    const tests = run(
+      process.execPath,
+      [
+        vitestBin,
+        "run",
+        "--config",
+        "vitest.cms.config.ts",
+        "--exclude",
+        "tests/cms/client-auth.test.ts",
+      ],
+      {
+        env: {
+          ...cmsEnv,
+          CMS_TEST_BASE_URL: cmsBaseUrl,
+          CMS_TEST_S3_URL: s3Server.url,
+          CMS_TEST_S3_BUCKET: S3_BUCKET,
+          CMS_TEST_S3_PUBLIC_URL: S3_PUBLIC_URL,
+        },
+      }
+    )
     if (tests.status !== 0) throw new Error("tests/cms failed")
+
+    // 5. Espace client CMS acceptance tests (#182): boot the same build with
+    //    SITE_ENV=staging, CLIENT_PORTAL_SOURCE=fixture and a distinct
+    //    CLIENT_AUTH_SECRET against the same Postgres container.
+    await stopServer(server)
+    server = null
+    const clientCmsEnv = {
+      ...cmsEnv,
+      SITE_ENV: "staging",
+      CLIENT_PORTAL_SOURCE: "fixture",
+      CLIENT_AUTH_SECRET,
+    }
+    const clientRunning = await startServer(
+      clientCmsEnv,
+      cmsBaseUrl,
+      "CMS provider, Espace client enabled (staging)"
+    )
+    server = clientRunning.server
+    log(`running tests/cms/client-auth.test.ts against ${cmsBaseUrl}`)
+    const clientTests = run(
+      process.execPath,
+      [
+        vitestBin,
+        "run",
+        "--config",
+        "vitest.cms.config.ts",
+        "tests/cms/client-auth.test.ts",
+      ],
+      {
+        env: {
+          ...clientCmsEnv,
+          CMS_TEST_BASE_URL: cmsBaseUrl,
+          CMS_TEST_S3_URL: s3Server.url,
+          CMS_TEST_S3_BUCKET: S3_BUCKET,
+          CMS_TEST_S3_PUBLIC_URL: S3_PUBLIC_URL,
+        },
+      }
+    )
+    if (clientTests.status !== 0)
+      throw new Error("tests/cms/client-auth.test.ts failed")
   } catch (error) {
     failed = true
     throw error
