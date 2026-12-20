@@ -6415,3 +6415,40 @@ describe("homepage Bloc Trame architecture (#156/#157)", () => {
     ])
   })
 })
+
+describe("client portal seam architecture (#183)", () => {
+  const CLIENT_PORTAL_PROVIDER_IMPORT =
+    /\bfrom\s+["'](?:@\/|\.\.\/)*lib\/client-portal\/providers\//
+
+  it("lets only lib/client-portal import a client-portal provider directly", () => {
+    const offenders = allSourceFiles()
+      .filter((file) => !file.startsWith("lib/client-portal/"))
+      .filter((file) =>
+        CLIENT_PORTAL_PROVIDER_IMPORT.test(
+          readFileSync(path.join(ROOT, file), "utf8")
+        )
+      )
+
+    expect(
+      offenders,
+      "Espace client routes and components must go through getClientPortalSource(), never a provider"
+    ).toEqual([])
+  })
+
+  it("keeps client-portal routes and components free of lucide-react", () => {
+    const offenders = allSourceFiles()
+      .filter(
+        (file) =>
+          file.startsWith("app/(client)/") ||
+          file.startsWith("components/client/") ||
+          file.startsWith("lib/client-portal/")
+      )
+      .filter((file) =>
+        /\bfrom\s+["']lucide-react["']/.test(
+          readFileSync(path.join(ROOT, file), "utf8")
+        )
+      )
+
+    expect(offenders, "use @hugeicons/react, never lucide-react").toEqual([])
+  })
+})

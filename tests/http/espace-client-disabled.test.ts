@@ -17,6 +17,7 @@ describe(`Espace client disabled by default (${scenario.name})`, () => {
     for (const pathname of [
       "/espace-client",
       "/espace-client/connexion",
+      "/espace-client/dossiers/dos-a-projet-bt",
       "/api/client-auth/get-session",
       "/api/espace-client/dossiers",
     ]) {

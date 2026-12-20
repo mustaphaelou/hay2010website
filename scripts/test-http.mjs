@@ -569,6 +569,30 @@ async function verifyClientPortalFixture() {
       "/espace-client must send X-Robots-Tag: noindex"
     )
 
+    // 1b. Anonymous dossier detail redirects to sign-in with private headers
+    const anonDetail = await fetch(
+      `${baseUrl}/espace-client/dossiers/dos-a-projet-bt`,
+      {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      }
+    )
+    assert(
+      anonDetail.status === 307 &&
+        (anonDetail.headers.get("location") ?? "").includes(
+          "/espace-client/connexion"
+        ),
+      `anonymous dossier detail must redirect to /espace-client/connexion, got ${anonDetail.status} ${anonDetail.headers.get("location")}`
+    )
+    assert(
+      (anonDetail.headers.get("cache-control") ?? "").includes("no-store"),
+      "anonymous dossier detail must send Cache-Control: no-store"
+    )
+    assert(
+      (anonDetail.headers.get("x-robots-tag") ?? "").includes("noindex"),
+      "anonymous dossier detail must send X-Robots-Tag: noindex"
+    )
+
     // 2. Sign-in page renders French form, no sign-up link, no-store + noindex
     const loginPage = await fetch(`${baseUrl}/espace-client/connexion`, {
       redirect: "manual",
@@ -675,7 +699,7 @@ async function verifyClientPortalFixture() {
     assert(Boolean(lastLogin), "fixture login must emit last-used-method cookie")
     const sessionCookie = sessionHeader.split(";")[0]
 
-    // 7. Protected landing renders organisation name & sign-out button
+    // 7. Protected landing renders organisation name, sorted dossiers & sign-out button
     const authedLanding = await fetch(`${baseUrl}/espace-client`, {
       redirect: "manual",
       headers: { Cookie: sessionCookie },
@@ -683,6 +707,14 @@ async function verifyClientPortalFixture() {
     assert(
       authedLanding.status === 200,
       `authenticated /espace-client must return 200, got ${authedLanding.status}`
+    )
+    assert(
+      (authedLanding.headers.get("cache-control") ?? "").includes("no-store"),
+      "authenticated /espace-client must send Cache-Control: no-store"
+    )
+    assert(
+      (authedLanding.headers.get("x-robots-tag") ?? "").includes("noindex"),
+      "authenticated /espace-client must send X-Robots-Tag: noindex"
     )
     const authedHtml = await authedLanding.text()
     assert(
@@ -692,6 +724,196 @@ async function verifyClientPortalFixture() {
     assert(
       authedHtml.includes("Se déconnecter"),
       "authenticated landing must show sign-out button"
+    )
+    for (const ref of ["PRJ-2026-003", "DEV-2026-041", "DEM-2026-014"]) {
+      assert(
+        authedHtml.includes(ref),
+        `Org A dossier list must include ${ref}`
+      )
+    }
+    for (const label of ["Projet", "Devis", "Demande"]) {
+      assert(
+        authedHtml.includes(label),
+        `Org A dossier list must include kind label ${label}`
+      )
+    }
+    const tbodyStart = authedHtml.indexOf("<tbody")
+    const tbodyEnd = authedHtml.indexOf("</tbody>")
+    assert(
+      tbodyStart !== -1 && tbodyEnd > tbodyStart,
+      "authenticated /espace-client must render a dossier table"
+    )
+    const tbodyHtml = authedHtml.slice(tbodyStart, tbodyEnd)
+    const prjIdx = tbodyHtml.indexOf("PRJ-2026-003")
+    const devIdx = tbodyHtml.indexOf("DEV-2026-041")
+    const demIdx = tbodyHtml.indexOf("DEM-2026-014")
+    assert(
+      prjIdx !== -1 && devIdx !== -1 && demIdx !== -1 && prjIdx < devIdx && devIdx < demIdx,
+      `Org A dossiers must be sorted by updatedAt descending (got ${prjIdx}, ${devIdx}, ${demIdx})`
+    )
+    assert(
+      !authedHtml.includes("DEV-2026-088") &&
+        !authedHtml.includes("Atelier Bêta"),
+      "Org A dossier list must never leak Org B dossiers"
+    )
+    assert(
+      !authedHtml.includes("Documents partagés") &&
+        !authedHtml.includes("Télécharger"),
+      "ticket #183 must not expose shared documents UI or download links yet"
+    )
+
+    // 7b. Org A dossier detail returns 200 with full details and zero document UI
+    const detailRes = await fetch(
+      `${baseUrl}/espace-client/dossiers/dos-a-projet-bt`,
+      {
+        redirect: "manual",
+        headers: { Cookie: sessionCookie },
+      }
+    )
+    assert(
+      detailRes.status === 200,
+      `Org A dossier detail must return 200, got ${detailRes.status}`
+    )
+    assert(
+      (detailRes.headers.get("cache-control") ?? "").includes("no-store"),
+      "dossier detail must send Cache-Control: no-store"
+    )
+    assert(
+      (detailRes.headers.get("x-robots-tag") ?? "").includes("noindex"),
+      "dossier detail must send X-Robots-Tag: noindex"
+    )
+    const detailHtml = await detailRes.text()
+    for (const needle of [
+      "PRJ-2026-003",
+      "Renforcement de la distribution basse tension",
+      "En cours d’exécution",
+      "Électricité &amp; réseaux",
+      "Bâtiment Nord — Rabat (exemple)",
+    ]) {
+      assert(
+        detailHtml.includes(needle),
+        `Org A dossier detail missing expected content: ${needle}`
+      )
+    }
+    assert(
+      !detailHtml.includes("Documents partagés") &&
+        !detailHtml.includes("note-interne-non-partagee") &&
+        !detailHtml.includes("CONFIDENTIEL INTERNE") &&
+        !detailHtml.includes("planning-intervention-prj-2026-003"),
+      "dossier detail must not render documents UI or leak internal files in #183"
+    )
+
+    // 7c. Org A receives 404 for foreign, unknown and malformed dossier IDs
+    for (const badPath of [
+      "/espace-client/dossiers/dos-b-devis-froid",
+      "/espace-client/dossiers/inexistant-999",
+      "/espace-client/dossiers/bad..id",
+      "/espace-client/dossiers/foo%2Fbar",
+    ]) {
+      const badRes = await fetch(`${baseUrl}${badPath}`, {
+        redirect: "manual",
+        headers: { Cookie: sessionCookie },
+      })
+      assert(
+        badRes.status === 404,
+        `${badPath} must return 404 for Org A, got ${badRes.status}`
+      )
+      const badBody = await badRes.text()
+      assert(
+        !badBody.includes("DEV-2026-088") &&
+          !badBody.includes("Atelier Bêta") &&
+          !badBody.includes("Karim Idrissi"),
+        `${badPath} must never leak Org B data in 404 response`
+      )
+    }
+
+    // 7d. Helper to sign in a fixture contact
+    async function signInFixture(email) {
+      const res = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password: "Hay2010Client!2026" }),
+      })
+      assert(res.status === 200, `fixture login for ${email} failed: ${res.status}`)
+      const cookies =
+        typeof res.headers.getSetCookie === "function"
+          ? res.headers.getSetCookie()
+          : []
+      const header = cookies.find((c) =>
+        c.startsWith("__Secure-hay2010-client.session_token=")
+      )
+      assert(Boolean(header), `missing session cookie for ${email}`)
+      return header.split(";")[0]
+    }
+
+    // 7e. Org B sees only Org B dossiers and gets 404 on Org A dossier
+    const orgBCookie = await signInFixture("contact-b@exemple.test")
+    const orgBListRes = await fetch(`${baseUrl}/espace-client`, {
+      redirect: "manual",
+      headers: { Cookie: orgBCookie },
+    })
+    assert(orgBListRes.status === 200, "Org B list must return 200")
+    const orgBListHtml = await orgBListRes.text()
+    assert(
+      orgBListHtml.includes("DEV-2026-088") &&
+        !orgBListHtml.includes("PRJ-2026-003") &&
+        !orgBListHtml.includes("DEV-2026-041"),
+      "Org B list must show only Org B dossiers"
+    )
+    const orgBCrossDetail = await fetch(
+      `${baseUrl}/espace-client/dossiers/dos-a-projet-bt`,
+      { redirect: "manual", headers: { Cookie: orgBCookie } }
+    )
+    assert(
+      orgBCrossDetail.status === 404,
+      `Org B must receive 404 on Org A dossier, got ${orgBCrossDetail.status}`
+    )
+
+    // 7f. Empty Org sees distinct empty state (not unavailable)
+    const emptyCookie = await signInFixture("contact-vide@exemple.test")
+    const emptyRes = await fetch(`${baseUrl}/espace-client`, {
+      redirect: "manual",
+      headers: { Cookie: emptyCookie },
+    })
+    assert(emptyRes.status === 200, "Empty Org list must return 200")
+    const emptyHtml = await emptyRes.text()
+    assert(
+      emptyHtml.includes("Aucun dossier pour le moment") &&
+        !emptyHtml.includes("Service temporairement indisponible") &&
+        !emptyHtml.includes("PRJ-2026-003"),
+      "Empty Org must render distinct empty state"
+    )
+
+    // 7g. Unavailable Org sees distinct unavailable state (never empty or fixture data)
+    const unavailableCookie = await signInFixture(
+      "contact-indisponible@exemple.test"
+    )
+    const unavailableRes = await fetch(`${baseUrl}/espace-client`, {
+      redirect: "manual",
+      headers: { Cookie: unavailableCookie },
+    })
+    assert(
+      unavailableRes.status === 200,
+      `Unavailable Org list must render safe 200 fallback page, got ${unavailableRes.status}`
+    )
+    const unavailableHtml = await unavailableRes.text()
+    assert(
+      unavailableHtml.includes("Service temporairement indisponible") &&
+        !unavailableHtml.includes("Aucun dossier pour le moment") &&
+        !unavailableHtml.includes("PRJ-2026-003") &&
+        !unavailableHtml.includes("DEV-2026-088"),
+      "Unavailable Org must render distinct unavailable state without leaking data"
+    )
+    const unavailableDetailRes = await fetch(
+      `${baseUrl}/espace-client/dossiers/dos-a-projet-bt`,
+      { redirect: "manual", headers: { Cookie: unavailableCookie } }
+    )
+    const unavailableDetailHtml = await unavailableDetailRes.text()
+    assert(
+      unavailableDetailRes.status === 200 &&
+        unavailableDetailHtml.includes("Service temporairement indisponible") &&
+        !unavailableDetailHtml.includes("Renforcement de la distribution"),
+      "Unavailable Org detail must render distinct unavailable state"
     )
 
     // 8. Forged staff cookie is ignored by client session endpoint
