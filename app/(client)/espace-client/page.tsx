@@ -21,43 +21,30 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import type { ClientContactSession } from "@/lib/auth/client-policy"
-import { getClientSession } from "@/lib/auth/client-session"
 import {
-  ClientPortalConfigurationError,
-  ClientPortalUnavailableError,
   formatDossierUpdatedAt,
-  getClientPortalSource,
   type DossierSummary,
 } from "@/lib/client-portal"
-import { inspectRuntimeConfig, type RuntimeConfig } from "@/lib/runtime-config"
+import {
+  getEspaceClientAccess,
+  type EspaceClientPortal,
+} from "@/lib/client-portal/access"
 
 export const metadata = {
   title: "Dossiers",
 }
 
 async function DossierListSection({
-  runtime,
+  portal,
   session,
 }: {
-  runtime: RuntimeConfig
+  portal: EspaceClientPortal
   session: ClientContactSession
 }) {
-  let dossiers: readonly DossierSummary[] | null = null
-  let unavailable = false
-
-  try {
-    const source = getClientPortalSource(runtime)
-    dossiers = await source.listDossiers(session.organisationRef)
-  } catch (error) {
-    if (
-      error instanceof ClientPortalUnavailableError ||
-      error instanceof ClientPortalConfigurationError
-    ) {
-      unavailable = true
-    } else {
-      throw error
-    }
-  }
+  const result = await portal.listDossiers()
+  const unavailable = result.status !== "ok"
+  const dossiers: readonly DossierSummary[] | null =
+    result.status === "ok" ? result.value : null
 
   return (
     <div className="flex flex-col gap-8">
@@ -205,22 +192,16 @@ async function DossierListSection({
 }
 
 export default async function ClientPortalHomePage() {
-  const inspection = inspectRuntimeConfig()
-  if (!inspection.ok || !inspection.config.clientPortal.enabled) {
-    notFound()
-  }
-
   // Run authentication before any Suspense boundary so unauthenticated requests
   // always return a real HTTP 307 redirect instead of a streamed 200 shell.
-  const session = await getClientSession()
-  if (!session) {
-    redirect("/espace-client/connexion")
-  }
+  const access = await getEspaceClientAccess()
+  if (access.status === "disabled") notFound()
+  if (access.status === "anonymous") redirect("/espace-client/connexion")
 
   return (
-    <ClientShell session={session} activeNav="dossiers">
+    <ClientShell session={access.session} activeNav="dossiers">
       <Suspense fallback={<DossierListSkeleton />}>
-        <DossierListSection runtime={inspection.config} session={session} />
+        <DossierListSection portal={access.portal} session={access.session} />
       </Suspense>
     </ClientShell>
   )
