@@ -11,7 +11,9 @@ import {
 } from "../lib/client-portal/errors"
 import type {
   ClientPortalSource,
+  DossierDetail,
   DossierSummary,
+  SharedDocumentMeta,
 } from "../lib/client-portal/types"
 import { readRuntimeConfig } from "../lib/runtime-config"
 
@@ -56,13 +58,27 @@ const DOSSIER: DossierSummary = {
   updatedAt: "2026-12-18T15:10:00.000Z",
 }
 
+const DOSSIER_DETAIL: DossierDetail = {
+  ...DOSSIER,
+  summary: "Résumé du dossier de test.",
+  details: [{ label: "Localisation", value: "Rabat" }],
+}
+
+const SHARED_DOCUMENT: SharedDocumentMeta = {
+  id: "doc-a-cctp",
+  filename: "cctp-projet-prj-2026-003.pdf",
+  mediaType: "application/pdf",
+  sizeBytes: 2048,
+  sharedAt: "2026-12-18T15:10:00.000Z",
+}
+
 function createSource(
   overrides: Partial<ClientPortalSource> = {}
 ): ClientPortalSource {
   return {
     listDossiers: vi.fn(async () => [DOSSIER]),
-    getDossier: vi.fn(async () => null),
-    listSharedDocuments: vi.fn(async () => []),
+    getDossier: vi.fn(async () => DOSSIER_DETAIL),
+    listSharedDocuments: vi.fn(async () => [SHARED_DOCUMENT]),
     openSharedDocument: vi.fn(async () => null),
     ...overrides,
   }
@@ -246,5 +262,182 @@ describe("createEspaceClientAccess — listDossiers", () => {
       throw new Error("Expected authorised access")
     }
     await expect(access.portal.listDossiers()).rejects.toBe(selectionFailure)
+  })
+})
+
+describe("createEspaceClientAccess — getDossier", () => {
+  it("returns the dossier and its Documents partagés bound to the session organisation", async () => {
+    const portalSource = createSource()
+    const { portal, session } = await authorised(portalSource)
+
+    expect(await portal.getDossier(DOSSIER.id)).toEqual({
+      status: "ok",
+      dossier: DOSSIER_DETAIL,
+      documents: { status: "ok", documents: [SHARED_DOCUMENT] },
+    })
+    expect(portalSource.getDossier).toHaveBeenCalledWith(
+      session.organisationRef,
+      DOSSIER.id
+    )
+    expect(portalSource.listSharedDocuments).toHaveBeenCalledWith(
+      session.organisationRef,
+      DOSSIER.id
+    )
+  })
+
+  it("returns ok with an empty Documents partagés list", async () => {
+    const portalSource = createSource({
+      listSharedDocuments: vi.fn(async () => []),
+    })
+    const { portal } = await authorised(portalSource)
+
+    expect(await portal.getDossier(DOSSIER.id)).toEqual({
+      status: "ok",
+      dossier: DOSSIER_DETAIL,
+      documents: { status: "ok", documents: [] },
+    })
+  })
+
+  it("returns not-found for malformed identifiers before selecting a source", async () => {
+    for (const identifier of ["", "bad..id", "../secret", "dossier/secret"]) {
+      const portalSource = createSource()
+      const { portal, resolveSource } = await authorised(portalSource)
+
+      expect(await portal.getDossier(identifier)).toEqual({
+        status: "not-found",
+      })
+      expect(resolveSource).not.toHaveBeenCalled()
+      expect(portalSource.getDossier).not.toHaveBeenCalled()
+      expect(portalSource.listSharedDocuments).not.toHaveBeenCalled()
+    }
+  })
+
+  it("returns not-found when the source does not return the dossier", async () => {
+    const portalSource = createSource({
+      getDossier: vi.fn(async () => null),
+    })
+    const { portal } = await authorised(portalSource)
+
+    expect(await portal.getDossier(DOSSIER.id)).toEqual({
+      status: "not-found",
+    })
+    expect(portalSource.listSharedDocuments).not.toHaveBeenCalled()
+  })
+
+  it("returns not-found when the Documents partagés listing is null", async () => {
+    const portalSource = createSource({
+      listSharedDocuments: vi.fn(async () => null),
+    })
+    const { portal } = await authorised(portalSource)
+
+    expect(await portal.getDossier(DOSSIER.id)).toEqual({
+      status: "not-found",
+    })
+  })
+
+  it("maps expected source-selection failures to unavailable without reading", async () => {
+    for (const failure of [
+      new ClientPortalUnavailableError(),
+      new ClientPortalConfigurationError(),
+    ]) {
+      const portalSource = createSource()
+      const access = await createEspaceClientAccess({
+        inspectRuntime: () => ENABLED_INSPECTION,
+        resolveSession: async () => SESSION,
+        resolveSource: () => {
+          throw failure
+        },
+      })
+      if (access.status !== "authorised") {
+        throw new Error("Expected authorised access")
+      }
+
+      expect(await access.portal.getDossier(DOSSIER.id)).toEqual({
+        status: "unavailable",
+      })
+      expect(portalSource.getDossier).not.toHaveBeenCalled()
+      expect(portalSource.listSharedDocuments).not.toHaveBeenCalled()
+    }
+  })
+
+  it("maps expected dossier failures to unavailable without reading documents", async () => {
+    for (const failure of [
+      new ClientPortalUnavailableError(),
+      new ClientPortalConfigurationError(),
+    ]) {
+      const portalSource = createSource({
+        getDossier: vi.fn(async () => {
+          throw failure
+        }),
+      })
+      const { portal } = await authorised(portalSource)
+
+      expect(await portal.getDossier(DOSSIER.id)).toEqual({
+        status: "unavailable",
+      })
+      expect(portalSource.listSharedDocuments).not.toHaveBeenCalled()
+    }
+  })
+
+  it("keeps the dossier with an unavailable documents sub-result", async () => {
+    for (const failure of [
+      new ClientPortalUnavailableError(),
+      new ClientPortalConfigurationError(),
+    ]) {
+      const portalSource = createSource({
+        listSharedDocuments: vi.fn(async () => {
+          throw failure
+        }),
+      })
+      const { portal } = await authorised(portalSource)
+
+      expect(await portal.getDossier(DOSSIER.id)).toEqual({
+        status: "ok",
+        dossier: DOSSIER_DETAIL,
+        documents: { status: "unavailable" },
+      })
+    }
+  })
+
+  it("propagates unexpected source-selection failures", async () => {
+    const selectionFailure = new Error("unexpected selection failure")
+    const access = await createEspaceClientAccess({
+      inspectRuntime: () => ENABLED_INSPECTION,
+      resolveSession: async () => SESSION,
+      resolveSource: () => {
+        throw selectionFailure
+      },
+    })
+    if (access.status !== "authorised") {
+      throw new Error("Expected authorised access")
+    }
+
+    await expect(access.portal.getDossier(DOSSIER.id)).rejects.toBe(
+      selectionFailure
+    )
+  })
+
+  it("propagates unexpected dossier and Documents partagés failures", async () => {
+    const dossierFailure = new Error("unexpected dossier failure")
+    const withDossierFailure = createSource({
+      getDossier: vi.fn(async () => {
+        throw dossierFailure
+      }),
+    })
+    const first = await authorised(withDossierFailure)
+    await expect(first.portal.getDossier(DOSSIER.id)).rejects.toBe(
+      dossierFailure
+    )
+
+    const documentsFailure = new Error("unexpected documents failure")
+    const withDocumentsFailure = createSource({
+      listSharedDocuments: vi.fn(async () => {
+        throw documentsFailure
+      }),
+    })
+    const second = await authorised(withDocumentsFailure)
+    await expect(second.portal.getDossier(DOSSIER.id)).rejects.toBe(
+      documentsFailure
+    )
   })
 })

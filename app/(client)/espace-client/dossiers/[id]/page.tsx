@@ -20,17 +20,8 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { getClientSession } from "@/lib/auth/client-session"
-import {
-  ClientPortalConfigurationError,
-  ClientPortalUnavailableError,
-  formatDossierUpdatedAt,
-  getClientPortalSource,
-  isSafePortalIdentifier,
-  type DossierDetail,
-  type SharedDocumentMeta,
-} from "@/lib/client-portal"
-import { inspectRuntimeConfig } from "@/lib/runtime-config"
+import { formatDossierUpdatedAt } from "@/lib/client-portal"
+import { getEspaceClientAccess } from "@/lib/client-portal/access"
 
 export const metadata = {
   title: "Détail du dossier",
@@ -41,73 +32,25 @@ export default async function ClientDossierDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  const inspection = inspectRuntimeConfig()
-  if (!inspection.ok || !inspection.config.clientPortal.enabled) {
-    notFound()
-  }
-
-  const session = await getClientSession()
-  if (!session) {
-    redirect("/espace-client/connexion")
-  }
+  const access = await getEspaceClientAccess()
+  if (access.status === "disabled") notFound()
+  if (access.status === "anonymous") redirect("/espace-client/connexion")
 
   const { id } = await params
-  if (!isSafePortalIdentifier(id)) {
-    notFound()
-  }
-
-  let dossier: DossierDetail | null = null
-  let documents: readonly SharedDocumentMeta[] = []
-  let unavailable = false
-  let documentsUnavailable = false
-
-  try {
-    const source = getClientPortalSource(inspection.config)
-    dossier = await source.getDossier(session.organisationRef, id)
-    if (dossier) {
-      try {
-        const listed = await source.listSharedDocuments(
-          session.organisationRef,
-          id
-        )
-        if (listed === null) {
-          dossier = null
-        } else {
-          documents = listed
-        }
-      } catch (docError) {
-        if (
-          docError instanceof ClientPortalUnavailableError ||
-          docError instanceof ClientPortalConfigurationError
-        ) {
-          documentsUnavailable = true
-        } else {
-          throw docError
-        }
-      }
-    }
-  } catch (error) {
-    if (
-      error instanceof ClientPortalUnavailableError ||
-      error instanceof ClientPortalConfigurationError
-    ) {
-      unavailable = true
-    } else {
-      throw error
-    }
-  }
-
-  if (unavailable) {
+  const result = await access.portal.getDossier(id)
+  if (result.status === "not-found") notFound()
+  if (result.status === "unavailable") {
     return (
-      <ClientShell session={session} activeNav="dossier-detail">
+      <ClientShell session={access.session} activeNav="dossier-detail">
         <DossierUnavailableState showBackLink />
       </ClientShell>
     )
   }
 
-  if (!dossier) {
-    notFound()
-  }
+  const { session } = access
+  const { dossier, documents } = result
+  const documentsUnavailable = documents.status === "unavailable"
+  const sharedDocuments = documents.status === "ok" ? documents.documents : []
 
   return (
     <ClientShell session={session} activeNav="dossier-detail">
@@ -193,7 +136,7 @@ export default async function ClientDossierDetailPage({
         <SharedDocumentsSection
           dossierId={dossier.id}
           dossierReference={dossier.reference}
-          documents={documents}
+          documents={sharedDocuments}
           unavailable={documentsUnavailable}
         />
 

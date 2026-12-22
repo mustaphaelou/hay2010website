@@ -14,8 +14,14 @@ import {
   ClientPortalConfigurationError,
   ClientPortalUnavailableError,
 } from "./errors"
+import { isSafePortalIdentifier } from "./id"
 import { getClientPortalSource } from "./index"
-import type { ClientPortalSource, DossierSummary } from "./types"
+import type {
+  ClientPortalSource,
+  DossierDetail,
+  DossierSummary,
+  SharedDocumentMeta,
+} from "./types"
 
 /** Result of resolving the Espace client runtime gate and Contact client session. */
 export type EspaceClientAccess =
@@ -33,9 +39,25 @@ export type EspaceClientReadOutcome<T> =
   | { readonly status: "not-found" }
   | { readonly status: "unavailable" }
 
+/** The Documents partagés sub-result of the aggregate Dossier client read. */
+export type SharedDocumentsOutcome =
+  | { readonly status: "ok"; readonly documents: readonly SharedDocumentMeta[] }
+  | { readonly status: "unavailable" }
+
+/** Result of reading one Dossier client with its Documents partagés. */
+export type DossierDetailReadOutcome =
+  | { readonly status: "not-found" }
+  | { readonly status: "unavailable" }
+  | {
+      readonly status: "ok"
+      readonly dossier: DossierDetail
+      readonly documents: SharedDocumentsOutcome
+    }
+
 /** Organisation-bound read operations exposed to an authorised route. */
 export interface EspaceClientPortal {
   listDossiers(): Promise<EspaceClientReadOutcome<readonly DossierSummary[]>>
+  getDossier(dossierId: string): Promise<DossierDetailReadOutcome>
 }
 
 /** The Runtime Config facts this seam consumes. */
@@ -64,15 +86,54 @@ function createPortal(
   runtime: RuntimeConfig,
   organisationRef: string
 ): EspaceClientPortal {
+  const source = () => resolveSource(runtime)
+
   return {
     async listDossiers() {
       try {
         return {
           status: "ok",
-          value: await resolveSource(runtime).listDossiers(organisationRef),
+          value: await source().listDossiers(organisationRef),
         }
       } catch (error) {
         if (isExpectedPortalFailure(error)) return { status: "unavailable" }
+        throw error
+      }
+    },
+
+    async getDossier(dossierId) {
+      if (!isSafePortalIdentifier(dossierId)) return { status: "not-found" }
+
+      let portalSource: ClientPortalSource
+      let dossier: DossierDetail | null
+      try {
+        portalSource = source()
+        dossier = await portalSource.getDossier(organisationRef, dossierId)
+      } catch (error) {
+        if (isExpectedPortalFailure(error)) return { status: "unavailable" }
+        throw error
+      }
+      if (dossier === null) return { status: "not-found" }
+
+      try {
+        const documents = await portalSource.listSharedDocuments(
+          organisationRef,
+          dossierId
+        )
+        if (documents === null) return { status: "not-found" }
+        return {
+          status: "ok",
+          dossier,
+          documents: { status: "ok", documents },
+        }
+      } catch (error) {
+        if (isExpectedPortalFailure(error)) {
+          return {
+            status: "ok",
+            dossier,
+            documents: { status: "unavailable" },
+          }
+        }
         throw error
       }
     },
