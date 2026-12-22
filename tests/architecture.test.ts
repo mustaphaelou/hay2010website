@@ -6474,4 +6474,71 @@ describe("client portal seam architecture (#183)", () => {
       "Espace client code must not import staff auth or lib/content"
     ).toEqual([])
   })
+
+  it("keeps the three Espace client read surfaces behind the access module", () => {
+    const readSurfaces = [
+      path.join("app", "(client)", "espace-client", "page.tsx"),
+      path.join(
+        "app",
+        "(client)",
+        "espace-client",
+        "dossiers",
+        "[id]",
+        "page.tsx"
+      ),
+      path.join(
+        "app",
+        "api",
+        "espace-client",
+        "dossiers",
+        "[id]",
+        "documents",
+        "[docId]",
+        "route.ts"
+      ),
+    ]
+
+    for (const file of readSurfaces) {
+      const content = readFileSync(path.join(ROOT, file), "utf8")
+      expect(
+        content,
+        `${file} must import the Espace client access module`
+      ).toMatch(/from\s+["']@\/lib\/client-portal\/access["']/)
+      expect(content, `${file} must call getEspaceClientAccess`).toMatch(
+        /\bgetEspaceClientAccess\(/
+      )
+      expect(
+        content,
+        `${file} must not import Runtime Config directly`
+      ).not.toMatch(
+        /from\s+["'](?:@\/|\.\.\/)*lib\/runtime-config(?:\/|["'])/
+      )
+      expect(
+        content,
+        `${file} must not resolve Contact client sessions directly`
+      ).not.toMatch(
+        /from\s+["'](?:@\/|\.\.\/)*lib\/auth\/client-session(?:\/|["'])/
+      )
+      expect(
+        content,
+        `${file} must not call inspectRuntimeConfig directly`
+      ).not.toMatch(/\binspectRuntimeConfig\b/)
+      expect(
+        content,
+        `${file} must not call getClientSession directly`
+      ).not.toMatch(/\bgetClientSession\b/)
+      expect(
+        content,
+        `${file} must not select a client-portal source directly`
+      ).not.toMatch(/\bgetClientPortalSource\b/)
+      expect(
+        content,
+        `${file} must not import a client-portal provider directly`
+      ).not.toMatch(CLIENT_PORTAL_PROVIDER_IMPORT)
+      expect(
+        content,
+        `${file} must not pass an organisationRef into a read`
+      ).not.toMatch(/\borganisationRef\b/)
+    }
+  })
 })
