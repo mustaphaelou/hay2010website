@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { ClientContactSession } from "../lib/auth/client-policy"
 import {
   createEspaceClientAccess,
+  type EspaceClientAccessDependencies,
   type EspaceClientRuntimeInspection,
 } from "../lib/client-portal/access"
 import {
@@ -97,13 +98,20 @@ function createSource(
   }
 }
 
-async function authorised(portalSource: ClientPortalSource = createSource()) {
-  const resolveSource = vi.fn(() => portalSource)
-  const access = await createEspaceClientAccess({
+function dependencies(
+  overrides: Partial<EspaceClientAccessDependencies> = {}
+): EspaceClientAccessDependencies {
+  return {
     inspectRuntime: () => ENABLED_INSPECTION,
     resolveSession: async () => SESSION,
-    resolveSource,
-  })
+    resolveSource: () => createSource(),
+    ...overrides,
+  }
+}
+
+async function authorised(portalSource: ClientPortalSource = createSource()) {
+  const resolveSource = vi.fn(() => portalSource)
+  const access = await createEspaceClientAccess(dependencies({ resolveSource }))
   if (access.status !== "authorised") {
     throw new Error(`Expected authorised access, got ${access.status}`)
   }
@@ -121,11 +129,13 @@ describe("createEspaceClientAccess — access gate", () => {
     const resolveSession = vi.fn(async () => SESSION)
     const resolveSource = vi.fn(() => createSource())
 
-    const access = await createEspaceClientAccess({
-      inspectRuntime: () => INVALID_INSPECTION,
-      resolveSession,
-      resolveSource,
-    })
+    const access = await createEspaceClientAccess(
+      dependencies({
+        inspectRuntime: () => INVALID_INSPECTION,
+        resolveSession,
+        resolveSource,
+      })
+    )
 
     expect(access).toEqual({ status: "disabled" })
     expect(resolveSession).not.toHaveBeenCalled()
@@ -136,11 +146,13 @@ describe("createEspaceClientAccess — access gate", () => {
     const resolveSession = vi.fn(async () => SESSION)
     const resolveSource = vi.fn(() => createSource())
 
-    const access = await createEspaceClientAccess({
-      inspectRuntime: () => DISABLED_INSPECTION,
-      resolveSession,
-      resolveSource,
-    })
+    const access = await createEspaceClientAccess(
+      dependencies({
+        inspectRuntime: () => DISABLED_INSPECTION,
+        resolveSession,
+        resolveSource,
+      })
+    )
 
     expect(access).toEqual({ status: "disabled" })
     expect(resolveSession).not.toHaveBeenCalled()
@@ -155,11 +167,7 @@ describe("createEspaceClientAccess — access gate", () => {
     const resolveSource = vi.fn(() => createSource())
 
     const access = await createEspaceClientAccess(
-      {
-        inspectRuntime: () => ENABLED_INSPECTION,
-        resolveSession,
-        resolveSource,
-      },
+      dependencies({ resolveSession, resolveSource }),
       requestHeaders
     )
 
@@ -172,11 +180,9 @@ describe("createEspaceClientAccess — access gate", () => {
     const portalSource = createSource()
     const resolveSource = vi.fn(() => portalSource)
 
-    const access = await createEspaceClientAccess({
-      inspectRuntime: () => ENABLED_INSPECTION,
-      resolveSession: async () => SESSION,
-      resolveSource,
-    })
+    const access = await createEspaceClientAccess(
+      dependencies({ resolveSource })
+    )
 
     expect(access.status).toBe("authorised")
     if (access.status !== "authorised") return
@@ -237,11 +243,9 @@ describe("createEspaceClientAccess — listDossiers", () => {
       const resolveSource = vi.fn(() => {
         throw failure
       })
-      const access = await createEspaceClientAccess({
-        inspectRuntime: () => ENABLED_INSPECTION,
-        resolveSession: async () => SESSION,
-        resolveSource,
-      })
+      const access = await createEspaceClientAccess(
+        dependencies({ resolveSource })
+      )
       if (access.status !== "authorised") {
         throw new Error("Expected authorised access")
       }
@@ -264,13 +268,13 @@ describe("createEspaceClientAccess — listDossiers", () => {
     await expect(first.portal.listDossiers()).rejects.toBe(listingFailure)
 
     const selectionFailure = new Error("unexpected selection failure")
-    const access = await createEspaceClientAccess({
-      inspectRuntime: () => ENABLED_INSPECTION,
-      resolveSession: async () => SESSION,
-      resolveSource: () => {
-        throw selectionFailure
-      },
-    })
+    const access = await createEspaceClientAccess(
+      dependencies({
+        resolveSource: () => {
+          throw selectionFailure
+        },
+      })
+    )
     if (access.status !== "authorised") {
       throw new Error("Expected authorised access")
     }
@@ -354,13 +358,13 @@ describe("createEspaceClientAccess — getDossier", () => {
       new ClientPortalConfigurationError(),
     ]) {
       const portalSource = createSource()
-      const access = await createEspaceClientAccess({
-        inspectRuntime: () => ENABLED_INSPECTION,
-        resolveSession: async () => SESSION,
-        resolveSource: () => {
-          throw failure
-        },
-      })
+      const access = await createEspaceClientAccess(
+        dependencies({
+          resolveSource: () => {
+            throw failure
+          },
+        })
+      )
       if (access.status !== "authorised") {
         throw new Error("Expected authorised access")
       }
@@ -414,13 +418,13 @@ describe("createEspaceClientAccess — getDossier", () => {
 
   it("propagates unexpected source-selection failures", async () => {
     const selectionFailure = new Error("unexpected selection failure")
-    const access = await createEspaceClientAccess({
-      inspectRuntime: () => ENABLED_INSPECTION,
-      resolveSession: async () => SESSION,
-      resolveSource: () => {
-        throw selectionFailure
-      },
-    })
+    const access = await createEspaceClientAccess(
+      dependencies({
+        resolveSource: () => {
+          throw selectionFailure
+        },
+      })
+    )
     if (access.status !== "authorised") {
       throw new Error("Expected authorised access")
     }
@@ -530,13 +534,13 @@ describe("createEspaceClientAccess — openSharedDocument", () => {
       new ClientPortalConfigurationError(),
     ]) {
       const portalSource = createSource()
-      const access = await createEspaceClientAccess({
-        inspectRuntime: () => ENABLED_INSPECTION,
-        resolveSession: async () => SESSION,
-        resolveSource: () => {
-          throw failure
-        },
-      })
+      const access = await createEspaceClientAccess(
+        dependencies({
+          resolveSource: () => {
+            throw failure
+          },
+        })
+      )
       if (access.status !== "authorised") {
         throw new Error("Expected authorised access")
       }
@@ -562,13 +566,13 @@ describe("createEspaceClientAccess — openSharedDocument", () => {
     ).rejects.toBe(failure)
 
     const selectionFailure = new Error("unexpected selection failure")
-    const access = await createEspaceClientAccess({
-      inspectRuntime: () => ENABLED_INSPECTION,
-      resolveSession: async () => SESSION,
-      resolveSource: () => {
-        throw selectionFailure
-      },
-    })
+    const access = await createEspaceClientAccess(
+      dependencies({
+        resolveSource: () => {
+          throw selectionFailure
+        },
+      })
+    )
     if (access.status !== "authorised") {
       throw new Error("Expected authorised access")
     }

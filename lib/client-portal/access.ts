@@ -9,7 +9,11 @@
  */
 import type { ClientContactSession } from "../auth/client-policy"
 import { getClientSession } from "../auth/client-session"
-import { inspectRuntimeConfig, type RuntimeConfig } from "../runtime-config"
+import {
+  inspectRuntimeConfig,
+  type RuntimeConfig,
+  type RuntimeConfigInspection,
+} from "../runtime-config"
 import {
   ClientPortalConfigurationError,
   ClientPortalUnavailableError,
@@ -65,10 +69,19 @@ export interface EspaceClientPortal {
   ): Promise<EspaceClientReadOutcome<SharedDocumentDownload>>
 }
 
-/** The Runtime Config facts this seam consumes. */
-export type EspaceClientRuntimeInspection =
-  | { readonly ok: true; readonly config: RuntimeConfig }
-  | { readonly ok: false; readonly config: null }
+/** Pick from each union member, so the union's discrimination survives. */
+type DistributivePick<T, K extends keyof T> = T extends unknown
+  ? Pick<T, K>
+  : never
+
+/**
+ * The Runtime Config facts this seam consumes: the `ok`/`config` slice of
+ * RuntimeConfigInspection, without the operational fields this seam does not read.
+ */
+export type EspaceClientRuntimeInspection = DistributivePick<
+  RuntimeConfigInspection,
+  "ok" | "config"
+>
 
 /** Dependencies accepted by the injectable access factory. */
 export interface EspaceClientAccessDependencies {
@@ -86,6 +99,24 @@ function isExpectedPortalFailure(error: unknown): boolean {
   )
 }
 
+type ExpectedPortalRead<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false }
+
+/**
+ * Run one portal read and classify its expected failures. Unexpected failures
+ * propagate unchanged.
+ */
+async function attemptPortalRead<T>(
+  read: () => Promise<T> | T
+): Promise<ExpectedPortalRead<T>> {
+  try {
+    return { ok: true, value: await read() }
+  } catch (error) {
+    if (!isExpectedPortalFailure(error)) throw error
+    return { ok: false }
+  }
+}
+
 function createPortal(
   resolveSource: (runtime: RuntimeConfig) => ClientPortalSource,
   runtime: RuntimeConfig,
@@ -95,51 +126,44 @@ function createPortal(
 
   return {
     async listDossiers() {
-      try {
-        return {
-          status: "ok",
-          value: await source().listDossiers(organisationRef),
-        }
-      } catch (error) {
-        if (isExpectedPortalFailure(error)) return { status: "unavailable" }
-        throw error
-      }
+      const result = await attemptPortalRead(() =>
+        source().listDossiers(organisationRef)
+      )
+      if (!result.ok) return { status: "unavailable" }
+      return { status: "ok", value: result.value }
     },
 
     async getDossier(dossierId) {
       if (!isSafePortalIdentifier(dossierId)) return { status: "not-found" }
 
-      let portalSource: ClientPortalSource
-      let dossier: DossierDetail | null
-      try {
-        portalSource = source()
-        dossier = await portalSource.getDossier(organisationRef, dossierId)
-      } catch (error) {
-        if (isExpectedPortalFailure(error)) return { status: "unavailable" }
-        throw error
-      }
-      if (dossier === null) return { status: "not-found" }
-
-      try {
-        const documents = await portalSource.listSharedDocuments(
+      const dossierRead = await attemptPortalRead(async () => {
+        const portalSource = source()
+        const dossier = await portalSource.getDossier(
           organisationRef,
           dossierId
         )
-        if (documents === null) return { status: "not-found" }
+        return { portalSource, dossier }
+      })
+      if (!dossierRead.ok) return { status: "unavailable" }
+
+      const { portalSource, dossier } = dossierRead.value
+      if (dossier === null) return { status: "not-found" }
+
+      const documentsRead = await attemptPortalRead(() =>
+        portalSource.listSharedDocuments(organisationRef, dossierId)
+      )
+      if (!documentsRead.ok) {
         return {
           status: "ok",
           dossier,
-          documents: { status: "ok", documents },
+          documents: { status: "unavailable" },
         }
-      } catch (error) {
-        if (isExpectedPortalFailure(error)) {
-          return {
-            status: "ok",
-            dossier,
-            documents: { status: "unavailable" },
-          }
-        }
-        throw error
+      }
+      if (documentsRead.value === null) return { status: "not-found" }
+      return {
+        status: "ok",
+        dossier,
+        documents: { status: "ok", documents: documentsRead.value },
       }
     },
 
@@ -151,19 +175,13 @@ function createPortal(
         return { status: "not-found" }
       }
 
-      try {
-        const download = await source().openSharedDocument(
-          organisationRef,
-          dossierId,
-          documentId
-        )
-        return download
-          ? { status: "ok", value: download }
-          : { status: "not-found" }
-      } catch (error) {
-        if (isExpectedPortalFailure(error)) return { status: "unavailable" }
-        throw error
-      }
+      const download = await attemptPortalRead(() =>
+        source().openSharedDocument(organisationRef, dossierId, documentId)
+      )
+      if (!download.ok) return { status: "unavailable" }
+      return download.value
+        ? { status: "ok", value: download.value }
+        : { status: "not-found" }
     },
   }
 }
