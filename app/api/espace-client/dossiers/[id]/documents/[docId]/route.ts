@@ -2,25 +2,21 @@
  * Authenticated, read-only server-side download endpoint for a **Document partagé**
  * (#184, ADR-0011).
  *
- * Re-checks on every request:
- * 1. Espace client runtime gate (`clientPortal.enabled`), else 404.
- * 2. Active authenticated client session (`getClientSession`), else 401.
- * 3. Safe identifier validation for both `id` and `docId`, else 404.
- * 4. Organisation-scoped, sharing-flagged source lookup (`openSharedDocument`):
- *    - `null` (missing, unshared, revoked or foreign) → 404 without leaking existence.
+ * The Espace client access module resolves the runtime gate and Organisation-bound
+ * source on every request:
+ * 1. Disabled portal → 404; anonymous Contact client → 401.
+ * 2. Safe identifier validation happens inside the module before any read;
+ *    malformed identifiers answer 404.
+ * 3. Organisation-scoped, sharing-flagged lookup:
+ *    - `not-found` (missing, unshared, revoked or foreign) → 404 without leaking existence.
  *    - unavailable/configuration error → 503 safe JSON error (no fixture fallback).
  *    - found → stream bytes directly with `attachment`, `nosniff`, `no-store` and `noindex`.
  */
-import { getClientSession } from "@/lib/auth/client-session"
 import {
   buildContentDispositionHeader,
-  ClientPortalConfigurationError,
-  ClientPortalUnavailableError,
-  getClientPortalSource,
-  isSafePortalIdentifier,
   safeDownloadMediaType,
 } from "@/lib/client-portal"
-import { inspectRuntimeConfig } from "@/lib/runtime-config"
+import { getEspaceClientAccess } from "@/lib/client-portal/access"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -44,31 +40,28 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string; docId: string }> }
 ): Promise<Response> {
-  const inspection = inspectRuntimeConfig()
-  if (!inspection.ok || !inspection.config.clientPortal.enabled) {
+  const access = await getEspaceClientAccess(request.headers)
+  if (access.status === "disabled") {
     return jsonError("Document introuvable.", 404)
   }
-
-  const session = await getClientSession(request.headers)
-  if (!session) {
+  if (access.status === "anonymous") {
     return jsonError("Authentification requise.", 401)
   }
 
   const { id, docId } = await params
-  if (!isSafePortalIdentifier(id) || !isSafePortalIdentifier(docId)) {
-    return jsonError("Document introuvable.", 404)
-  }
 
   try {
-    const source = getClientPortalSource(inspection.config)
-    const download = await source.openSharedDocument(
-      session.organisationRef,
-      id,
-      docId
-    )
-    if (!download) {
+    const result = await access.portal.openSharedDocument(id, docId)
+    if (result.status === "not-found") {
       return jsonError("Document introuvable.", 404)
     }
+    if (result.status === "unavailable") {
+      return jsonError(
+        "Le service de téléchargement est temporairement indisponible.",
+        503
+      )
+    }
+    const download = result.value
 
     const headers = basePrivateHeaders()
     headers.set("Content-Type", safeDownloadMediaType(download.meta.mediaType))
@@ -84,16 +77,7 @@ export async function GET(
     }
 
     return new Response(download.stream, { status: 200, headers })
-  } catch (error) {
-    if (
-      error instanceof ClientPortalUnavailableError ||
-      error instanceof ClientPortalConfigurationError
-    ) {
-      return jsonError(
-        "Le service de téléchargement est temporairement indisponible.",
-        503
-      )
-    }
+  } catch {
     return jsonError("Impossible de récupérer le document demandé.", 500)
   }
 }

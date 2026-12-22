@@ -13,6 +13,7 @@ import type {
   ClientPortalSource,
   DossierDetail,
   DossierSummary,
+  SharedDocumentDownload,
   SharedDocumentMeta,
 } from "../lib/client-portal/types"
 import { readRuntimeConfig } from "../lib/runtime-config"
@@ -72,6 +73,18 @@ const SHARED_DOCUMENT: SharedDocumentMeta = {
   sharedAt: "2026-12-18T15:10:00.000Z",
 }
 
+function createDownload(): SharedDocumentDownload {
+  return {
+    meta: SHARED_DOCUMENT,
+    stream: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("shared-document"))
+        controller.close()
+      },
+    }),
+  }
+}
+
 function createSource(
   overrides: Partial<ClientPortalSource> = {}
 ): ClientPortalSource {
@@ -79,7 +92,7 @@ function createSource(
     listDossiers: vi.fn(async () => [DOSSIER]),
     getDossier: vi.fn(async () => DOSSIER_DETAIL),
     listSharedDocuments: vi.fn(async () => [SHARED_DOCUMENT]),
-    openSharedDocument: vi.fn(async () => null),
+    openSharedDocument: vi.fn(async () => createDownload()),
     ...overrides,
   }
 }
@@ -439,5 +452,129 @@ describe("createEspaceClientAccess — getDossier", () => {
     await expect(second.portal.getDossier(DOSSIER.id)).rejects.toBe(
       documentsFailure
     )
+  })
+})
+
+describe("createEspaceClientAccess — openSharedDocument", () => {
+  it("returns not-found for malformed dossier or document identifiers without selecting a source", async () => {
+    for (const [dossierId, documentId] of [
+      ["bad..id", SHARED_DOCUMENT.id],
+      [DOSSIER.id, "bad..id"],
+      ["", SHARED_DOCUMENT.id],
+      [DOSSIER.id, ""],
+      ["../secret", SHARED_DOCUMENT.id],
+      [DOSSIER.id, "dossier/secret"],
+    ]) {
+      const portalSource = createSource()
+      const { portal, resolveSource } = await authorised(portalSource)
+
+      expect(await portal.openSharedDocument(dossierId, documentId)).toEqual({
+        status: "not-found",
+      })
+      expect(resolveSource).not.toHaveBeenCalled()
+      expect(portalSource.openSharedDocument).not.toHaveBeenCalled()
+    }
+  })
+
+  it("returns the Organisation-bound download", async () => {
+    const download = createDownload()
+    const portalSource = createSource({
+      openSharedDocument: vi.fn(async () => download),
+    })
+    const { portal, session } = await authorised(portalSource)
+
+    const outcome = await portal.openSharedDocument(
+      DOSSIER.id,
+      SHARED_DOCUMENT.id
+    )
+    expect(outcome).toEqual({ status: "ok", value: download })
+    expect(portalSource.openSharedDocument).toHaveBeenCalledWith(
+      session.organisationRef,
+      DOSSIER.id,
+      SHARED_DOCUMENT.id
+    )
+  })
+
+  it("returns not-found when the source returns no download", async () => {
+    const portalSource = createSource({
+      openSharedDocument: vi.fn(async () => null),
+    })
+    const { portal } = await authorised(portalSource)
+
+    expect(
+      await portal.openSharedDocument(DOSSIER.id, SHARED_DOCUMENT.id)
+    ).toEqual({ status: "not-found" })
+  })
+
+  it("maps expected source failures to unavailable", async () => {
+    for (const failure of [
+      new ClientPortalUnavailableError(),
+      new ClientPortalConfigurationError(),
+    ]) {
+      const portalSource = createSource({
+        openSharedDocument: vi.fn(async () => {
+          throw failure
+        }),
+      })
+      const { portal } = await authorised(portalSource)
+
+      expect(
+        await portal.openSharedDocument(DOSSIER.id, SHARED_DOCUMENT.id)
+      ).toEqual({ status: "unavailable" })
+    }
+  })
+
+  it("maps expected source-selection failures to unavailable without reading", async () => {
+    for (const failure of [
+      new ClientPortalUnavailableError(),
+      new ClientPortalConfigurationError(),
+    ]) {
+      const portalSource = createSource()
+      const access = await createEspaceClientAccess({
+        inspectRuntime: () => ENABLED_INSPECTION,
+        resolveSession: async () => SESSION,
+        resolveSource: () => {
+          throw failure
+        },
+      })
+      if (access.status !== "authorised") {
+        throw new Error("Expected authorised access")
+      }
+
+      expect(
+        await access.portal.openSharedDocument(DOSSIER.id, SHARED_DOCUMENT.id)
+      ).toEqual({ status: "unavailable" })
+      expect(portalSource.openSharedDocument).not.toHaveBeenCalled()
+    }
+  })
+
+  it("propagates unexpected source and source-selection failures", async () => {
+    const failure = new Error("unexpected download failure")
+    const portalSource = createSource({
+      openSharedDocument: vi.fn(async () => {
+        throw failure
+      }),
+    })
+    const { portal } = await authorised(portalSource)
+
+    await expect(
+      portal.openSharedDocument(DOSSIER.id, SHARED_DOCUMENT.id)
+    ).rejects.toBe(failure)
+
+    const selectionFailure = new Error("unexpected selection failure")
+    const access = await createEspaceClientAccess({
+      inspectRuntime: () => ENABLED_INSPECTION,
+      resolveSession: async () => SESSION,
+      resolveSource: () => {
+        throw selectionFailure
+      },
+    })
+    if (access.status !== "authorised") {
+      throw new Error("Expected authorised access")
+    }
+
+    await expect(
+      access.portal.openSharedDocument(DOSSIER.id, SHARED_DOCUMENT.id)
+    ).rejects.toBe(selectionFailure)
   })
 })

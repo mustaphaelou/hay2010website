@@ -20,6 +20,7 @@ import type {
   ClientPortalSource,
   DossierDetail,
   DossierSummary,
+  SharedDocumentDownload,
   SharedDocumentMeta,
 } from "./types"
 
@@ -58,6 +59,10 @@ export type DossierDetailReadOutcome =
 export interface EspaceClientPortal {
   listDossiers(): Promise<EspaceClientReadOutcome<readonly DossierSummary[]>>
   getDossier(dossierId: string): Promise<DossierDetailReadOutcome>
+  openSharedDocument(
+    dossierId: string,
+    documentId: string
+  ): Promise<EspaceClientReadOutcome<SharedDocumentDownload>>
 }
 
 /** The Runtime Config facts this seam consumes. */
@@ -134,6 +139,29 @@ function createPortal(
             documents: { status: "unavailable" },
           }
         }
+        throw error
+      }
+    },
+
+    async openSharedDocument(dossierId, documentId) {
+      if (
+        !isSafePortalIdentifier(dossierId) ||
+        !isSafePortalIdentifier(documentId)
+      ) {
+        return { status: "not-found" }
+      }
+
+      try {
+        const download = await source().openSharedDocument(
+          organisationRef,
+          dossierId,
+          documentId
+        )
+        return download
+          ? { status: "ok", value: download }
+          : { status: "not-found" }
+      } catch (error) {
+        if (isExpectedPortalFailure(error)) return { status: "unavailable" }
         throw error
       }
     },
