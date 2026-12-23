@@ -85,6 +85,9 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 | `DATABASE_URL` | runtime secret | internal Postgres URL; absent in fixture mode |
 | `PAYLOAD_SECRET` | runtime secret | Payload internal signing (#29); must be at least 32 characters with at least 12 different characters or the CMS refuses to start (#109) |
 | `BETTER_AUTH_SECRET` | runtime secret | Better Auth staff sessions, OAuth state and last-used-method cookie signing. **Separate** from `PAYLOAD_SECRET`; same strength floor (32+ characters, 12+ distinct characters); the CMS refuses to start when missing or weak. |
+| `CLIENT_PORTAL_SOURCE` | runtime | Espace client source (#182/#185/#186, ADR-0011): `disabled` (committed default), `fixture` (local/staging tests only; refused in production), or `odoo` (Odoo 19+/20 read-only JSON-2 source). While `disabled` or when the Odoo connection is missing/invalid (portal-local), every `/espace-client` route and `/api/client-auth/*` request answers 404 with no client cookie and no link while the public site keeps serving. An unknown source or `fixture` in production invalidates Runtime Config globally: portal page renders fail closed through the 500 app error boundary (no portal content/cookie), portal/auth APIs answer 404, the public site answers non-200 and `/api/health` reports 503 `checks.config=error`. |
+| `CLIENT_AUTH_SECRET` | runtime secret | Better Auth secret for the **separate** Espace client identity domain (`hay2010-client` cookie namespace, `/api/client-auth`). Required (32+ characters, 12+ distinct) and distinct from `PAYLOAD_SECRET` and `BETTER_AUTH_SECRET` when the portal is enabled in runtime CMS mode. Never reuse or print it. |
+| `ODOO_URL`, `ODOO_DATABASE`, `ODOO_API_KEY` | runtime secret | Read-only Odoo 19+/20 JSON-2 connection (#185/#186), read only when `CLIENT_PORTAL_SOURCE=odoo`. All three are required together: `ODOO_URL` is an http(s) base URL without userinfo/query/fragment (optional path allowed, trailing slashes stripped), `ODOO_DATABASE` is the header-safe database name sent as `X-Odoo-Database`, `ODOO_API_KEY` is the bearer key of the dedicated read-only Odoo bot user. Missing/invalid values disable the portal (404) without bringing the public site down; never commit a real key or expose it in logs, health, browser output or a build arg. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | runtime (optional) | Google/Gmail staff sign-in; both or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/google` |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | runtime (optional) | LinkedIn staff sign-in; both or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/linkedin` |
 | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | runtime (optional) | Facebook staff sign-in; both or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/facebook` |
@@ -181,6 +184,168 @@ public repository.
 
 Record the real account list in [`docs/handover/ownership.md`](../handover/ownership.md) §3; never in
 this public repository.
+
+### Espace client — activation, provisioning, revocation and unlock (#179/#186)
+
+The Espace client is the invite-only, read-only client area at `/espace-client`
+(sign-in at `/espace-client/connexion`). It has its **own** identity domain
+(`client_organizations`, `client_users`, `client_accounts`, `client_sessions`
+in Payload; Better Auth at `/api/client-auth`, cookie prefix `hay2010-client`).
+Client contacts never sign in to `/admin`, and staff accounts never access the
+Espace client. Odoo remains the system of record for dossiers and shared
+documents; the portal stores only identity, membership, credential and session
+records. The vocabulary and decisions are in ADR-0011 and [GLOSSARY.md](../../GLOSSARY.md).
+
+**Activation prerequisites (do not skip).** In production the committed default
+`CLIENT_PORTAL_SOURCE=disabled` keeps every Espace client route at 404 with no
+cookie and no link. Before enabling real client identities:
+
+1. The privacy policy (Espace client processing §2.6 and the two client cookies
+   in §7) is published, and the HAY2010/counsel/CNDP confirmation is recorded —
+   see [`docs/legal/2026-12-23-espace-client-privacy-review.md`](../legal/2026-12-23-espace-client-privacy-review.md)
+   and [`docs/legal/cndp-filings-launch-compliance.md`](../legal/cndp-filings-launch-compliance.md) §2.4.
+   No receipt or confirmation exists until one is issued in writing; never invent one.
+2. The real-Odoo staging checklist in [`docs/ops/external-steps.md`](external-steps.md) §7
+   is executed and dated (Odoo 19+/20, portal module, read-only bot user and ACLs,
+   server-side-only URL, exact bytes, 404/503, no leak).
+3. The Cloudflare rate-limit rule covering `/api/client-auth/*` is armed and
+   recorded (`external-steps.md` §7); there is no app-level in-memory limiter.
+
+Then set in Coolify → application → Environment Variables:
+`CLIENT_PORTAL_SOURCE=odoo`, `ODOO_URL`, `ODOO_DATABASE`, `ODOO_API_KEY` and a
+dedicated `CLIENT_AUTH_SECRET` (32+ chars, 12+ distinct, distinct from
+`PAYLOAD_SECRET` and `BETTER_AUTH_SECRET`), and redeploy. If an Odoo connection
+value is missing or invalid the portal stays closed (404, no cookie, no link)
+while the public site keeps serving. A missing/weak/reused `CLIENT_AUTH_SECRET`
+when the portal is enabled, an unknown source or `fixture` in production
+invalidates Runtime Config globally (fix the variables): portal page renders
+hit the 500 error boundary, portal/auth APIs answer 404, the public site fails
+closed and `/api/health` reports 503 `checks.config=error`. To roll back an enablement, set `CLIENT_PORTAL_SOURCE=disabled` (or
+remove the Odoo values) and redeploy/restart: routes return 404, no cookie is
+set and existing client sessions can no longer reach the portal. Never use
+`fixture` in production; Runtime Config refuses it.
+
+**Who can manage access.** Only the **Administrateur** (`owner`) and the
+**Développeur** (`developer`) can see or change the group **Espace client** in
+the Payload back office and can call `client_organizations` / `client_users`.
+The **Contributeur** (`editor`) gets 403 on both collections. The internal
+`client_sessions`, `client_accounts` and `client_verifications` collections are
+developer-only (never readable from the admin UI). Granting fields
+(organisation, active, e-mail verified, credential) are protected by field
+access; the `Mot de passe` field is write-only and hidden.
+
+**Invite an Organisation client.** In `/admin` → **Espace client** →
+**Organisations client** → **Créer**:
+
+- **Nom affiché** — the label shown to the client in the Espace client;
+- **Référence externe (Odoo)** — the exact `externalRef` used by Odoo's
+  `hay2010.dossier.organisation_ref` (the portal scopes every read by it;
+  unique and required);
+- **Active** — leave checked. Unchecking revokes every live session of every
+  contact in the organisation and refuses their sign-in. An organisation with
+  attached contacts cannot be deleted (409).
+
+The same record can be created by the operator CLI when it does not exist
+(below) — it creates an org from `--org-ref` / `CLIENT_ORG_REF` with the label
+from `--org-label` / `CLIENT_ORG_LABEL` (defaults to the reference).
+
+**Invite a Contact client.** In `/admin` → **Espace client** → **Contacts
+client** → **Créer**:
+
+- **E-mail** — required and unique; stored trimmed and lowercased
+  (`Contact@Exemple.ma` → `contact@exemple.ma`). It is the identity matched
+  against e-mail/password and social sign-in; a duplicate is rejected;
+- **Nom** — required;
+- **E-mail vérifié** — leave checked (default) for an invited contact;
+- **Organisation client** — required, exactly one organisation; a contact
+  without a valid organisation cannot be created or sign in;
+- **Actif** — leave checked; unchecking is the revocation switch.
+
+Changing the **Organisation client** of an existing contact also revokes all
+its live sessions immediately (the new scope applies at the next sign-in).
+
+**Issue or reset an e-mail/password credential.** Credentials are
+operator-issued only; there is no self-service sign-up, magic link or password
+reset (no mail adapter). Two developer-only paths:
+
+```bash
+# from a full source checkout on the server, with the app environment exported
+# (DATABASE_URL, PAYLOAD_SECRET, CLIENT_AUTH_SECRET and the provider variables)
+read -rs CLIENT_INITIAL_PASSWORD && export CLIENT_INITIAL_PASSWORD
+CLIENT_EMAIL='contact@client.ma' CLIENT_NAME='Prénom Nom' \
+CLIENT_ORG_REF='ODOO-ORG-REF' CLIENT_ORG_LABEL='Société Cliente' \
+  npm run auth:create-client-contact
+unset CLIENT_INITIAL_PASSWORD
+```
+
+The CLI also accepts flags `--email`, `--name`, `--org-ref`, `--org-label`,
+`--password`. The password is **optional** and must be 12–128 characters when
+provided: omit it for social-only access. The command is idempotent: it
+creates the missing organisation, creates or updates the contact, stores only
+Better Auth's hash in the linked `client_accounts` row and **never prints the
+password**. Re-running it with the same e-mail and a new password resets the
+credential. To reset without the CLI, a signed-in **developer** can call
+Payload's REST update `PATCH /api/client_users/:id` with `{ "password": "…" }`
+(the developer-only write-only virtual `Mot de passe` field; it is hidden in
+the admin form and never returned). The Administrateur cannot set or read it.
+A password reset does not by itself close existing sessions: to cut access
+off, deactivate the contact (or change its organisation) and reactivate it;
+the next sign-in is required.
+
+**Social sign-in.** Google, LinkedIn and Facebook are offered only when the
+corresponding `*_CLIENT_ID` / `*_CLIENT_SECRET` pair is configured (the same
+provider credentials as staff sign-in). Register these additional callback URLs
+at each provider:
+
+- `${NEXT_PUBLIC_SERVER_URL}/api/client-auth/callback/google`
+- `${NEXT_PUBLIC_SERVER_URL}/api/client-auth/callback/linkedin`
+- `${NEXT_PUBLIC_SERVER_URL}/api/client-auth/callback/facebook`
+
+A social sign-in is admitted only when the provider-returned e-mail matches an
+active **Contact client** in an active organisation; uninvited e-mails are
+refused and no account is created implicitly. Password sign-in and social
+refusals share the same generic French 401 so an outsider cannot enumerate
+contacts.
+
+**Revoke access.** Open the contact in **Espace client → Contacts client** and
+uncheck **Actif**, then save. That is the revocation procedure: every live
+`client_sessions` row for the contact is deleted immediately and further
+sign-in attempts get the generic 401. Alternative equivalent revocations:
+change the contact's **Organisation client**, uncheck **Active** on the
+organisation (all its contacts), or delete the contact (also deletes its
+credential accounts). **Reactivating does not restore old sessions** — the
+contact must sign in again. Prefer deactivation over deletion to keep the
+record; deletion is developer-only. Record the access change in the private
+ownership/access log.
+
+**Unlock a locked account.** Five failed password attempts lock the contact
+for **10 minutes** (the generic 401 is returned even with the right password
+while locked). Either wait ten minutes, or — signed in as the **developer** in
+the back office — call Payload's developer-only endpoint with the contact's
+e-mail and your staff session cookie:
+
+```bash
+curl -sS -X POST "$SITE_URL/api/client_users/unlock" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept-Language: fr' \
+  -H "Cookie: __Secure-better-auth.session_token=$STAFF_DEVELOPER_SESSION" \
+  --data '{"email":"contact@client.ma"}'
+```
+
+The endpoint answers `{ "message": "Contact client déverrouillé." }` and clears
+`loginAttempts` / `lockUntil`. The owner and editor get 403; an unknown e-mail
+gets 404; a missing e-mail gets 400. Reactivating a contact does **not** clear
+a lock. A successful sign-in after the lock expires also clears the counters.
+
+**Forgotten password / support.** The sign-in page tells the contact to write
+to `contact@hay2010.ma`; there is no self-service reset. Verify the identity
+through the existing HAY2010 channel, then issue a fresh credential with the
+CLI or developer REST update above. The client cookies are the strictly
+necessary `__Secure-hay2010-client.session_token` (8 hours absolute, HttpOnly,
+Secure, SameSite=Lax) and the display-only
+`hay2010-client.last_used_login_method` (30 days); both are disclosed in the
+privacy policy §7. No analytics or third-party tracker is loaded in the Espace
+client.
 
 ---
 
@@ -383,6 +548,15 @@ token; R2 buckets and the nightly Coolify backup schedule; an external uptime
 check; a restore into the production Postgres 17. Do not claim these until they
 have been executed and this section is updated with the date and observer.
 
+**Espace client (#179/#186), not verified here:** real Odoo 19+/20 staging
+(module install, read-only bot user and ACLs, server-side URL, dossiers and
+shared-document bytes) — the repository tests use the loopback JSON-2 fake
+only; HAY2010/counsel/CNDP confirmation of the client processing and the
+cookie disclosure; the Cloudflare rate-limit rule for `/api/client-auth/*`;
+and the production deployment with `CLIENT_PORTAL_SOURCE=odoo`. Until those
+are executed and dated, the portal stays `disabled` in production and no real
+client identity or document is admitted. See `external-steps.md` §7.
+
 ---
 
 ## 8. Reste à faire côté HAY2010 / opérateur
@@ -402,6 +576,7 @@ handover as complete while a line is open.
 | 7 | Read the **P1 audit** (#33) before public launch and archive its evidence | Developer + owner | `docs/build/p1-audit.md` | [`docs/build/`](../build/) |
 | 8 | Run a backup **restore test** against the real R2 bucket and the production Postgres major version; record it | Operator | Restore rehearsal record dated | §5 above; `external-steps.md` §4 |
 | 9 | Complete the **contacts** block (names, phones, support channels) in the printed runbook | Owner + developer | Filled block kept outside the repo | §1 above |
+| 10 | **Espace client activation gate (#186):** confirm the client processing and cookie disclosure with counsel/CNDP; execute the real-Odoo staging checklist; arm the Cloudflare rate-limit rule for `/api/client-auth/*`; record all three and only then set `CLIENT_PORTAL_SOURCE=odoo` | Owner + counsel; developer | Dated privacy/CNDP confirmation, `external-steps.md` §7 checked with date + observer, rule export kept private | [`docs/legal/2026-12-23-espace-client-privacy-review.md`](../legal/2026-12-23-espace-client-privacy-review.md), [`external-steps.md`](external-steps.md) §7 |
 
 Re-run the technical verification any time with the commands in
 [`docs/handover/README.md`](../handover/README.md) §2 (repo gate, local fixture site, local CMS, `npm run test:cms`).

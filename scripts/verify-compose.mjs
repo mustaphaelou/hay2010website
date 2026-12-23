@@ -342,6 +342,47 @@ function verifyConfig() {
       "https://staging.example.test",
     "the runtime environment anchor still requires NEXT_PUBLIC_SERVER_URL"
   )
+  check(
+    services.web.environment.CLIENT_PORTAL_SOURCE === "disabled",
+    "the Espace client defaults to disabled when CLIENT_PORTAL_SOURCE is unset"
+  )
+  check(
+    services.web.environment.CLIENT_AUTH_SECRET === "" &&
+      services.web.environment.ODOO_URL === "" &&
+      services.web.environment.ODOO_DATABASE === "" &&
+      services.web.environment.ODOO_API_KEY === "",
+    "the Espace client secret and Odoo connection stay optional pass-throughs"
+  )
+  const portalEnv = envFile("client-portal", {
+    CLIENT_PORTAL_SOURCE: "odoo",
+    CLIENT_AUTH_SECRET: "verify-only-client-auth-secret",
+    ODOO_URL: "https://odoo.internal.example",
+    ODOO_DATABASE: "hay2010_portal",
+    ODOO_API_KEY: "verify-only-odoo-key",
+  })
+  const portal = config(portalEnv)
+  const portalWithMigrator = JSON.parse(
+    mustPass(
+      portalEnv,
+      ["--profile", "migrate", "config", "--format", "json"],
+      "resolve the Espace client environment on the migrator"
+    )
+  )
+  check(
+    portal.services.web.environment.CLIENT_PORTAL_SOURCE === "odoo" &&
+      portal.services.web.environment.CLIENT_AUTH_SECRET ===
+        "verify-only-client-auth-secret" &&
+      portal.services.web.environment.ODOO_URL ===
+        "https://odoo.internal.example" &&
+      portal.services.web.environment.ODOO_DATABASE === "hay2010_portal" &&
+      portal.services.web.environment.ODOO_API_KEY === "verify-only-odoo-key",
+    "CLIENT_PORTAL_SOURCE=odoo and its Odoo connection pass through to web"
+  )
+  check(
+    JSON.stringify(portalWithMigrator.services.migrator.environment) ===
+      JSON.stringify(portal.services.web.environment),
+    "the migrator receives the same Espace client environment as web"
+  )
   const fromOverride = config(
     envFile("version", { SOURCE_COMMIT: "abc123def", APP_VERSION: "v1.2.3" })
   )

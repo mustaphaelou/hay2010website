@@ -18,7 +18,12 @@
  *      rebuild;
  *   4. boots it once with `CONTENT_SOURCE=cms` and no database, asserting the
  *      health probe fails closed instead of silently serving fixture content;
- *   5. stops at the first failure and exits with its status.
+ *   5. boots the staging header phase and the Espace client runtime phases:
+ *      `CLIENT_PORTAL_SOURCE=fixture` (staging), `CLIENT_PORTAL_SOURCE=odoo`
+ *      (production, against the loopback Odoo JSON-2 fake), `odoo` with a
+ *      portal-local missing ODOO_API_KEY (404), and the globally invalid
+ *      unknown/fixture-in-production sources (app error boundary, APIs 404);
+ *   6. stops at the first failure and exits with its status.
  *
  * One build, many runtime environments: that is what proves the artifact is
  * content- and origin-agnostic, instead of rebuilding six times and baking the
@@ -42,6 +47,7 @@ import {
   HOSTILE_BUILD_OVERRIDES,
   runtimeEnv,
 } from "./lib/hermetic-runtime-env.mjs"
+import { startOdooTestProcess } from "./odoo-test-process.mjs"
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -502,6 +508,257 @@ async function verifyClientPortalFixture() {
   }
 }
 
+const ODOO_TEST_API_KEY = "hay2010-odoo-gate-api-key-7c2f4a1e-not-a-secret"
+const ODOO_TEST_DATABASE = "hay2010_odoo_gate_test"
+
+async function verifyClientPortalOdoo() {
+  log(
+    "runtime CLIENT_PORTAL_SOURCE=odoo (production) — loopback JSON-2 fake + tests/http/espace-client-odoo.test.ts"
+  )
+  const fake = await startOdooTestProcess({
+    apiKey: ODOO_TEST_API_KEY,
+    database: ODOO_TEST_DATABASE,
+  })
+  let running
+  try {
+    running = await startServer("p1", {
+      CLIENT_PORTAL_SOURCE: "odoo",
+      ODOO_URL: fake.url,
+      ODOO_DATABASE: ODOO_TEST_DATABASE,
+      ODOO_API_KEY: ODOO_TEST_API_KEY,
+      CLIENT_AUTH_SECRET:
+        "hay2010-http-test-client-auth-secret-odoo-4b8d2e6f9a1c",
+    })
+    const testStatus = run(
+      [
+        vitestBin,
+        "run",
+        "--config",
+        "vitest.config.ts",
+        "tests/http/espace-client-odoo.test.ts",
+      ],
+      {
+        env: {
+          ...process.env,
+          TEST_HTTP_BASE_URL: baseUrl,
+          TEST_HTTP_PORT: port,
+          TEST_HTTP_SCENARIO: "espace-client-odoo",
+          TEST_ODOO_BASE_URL: fake.url,
+          TEST_ODOO_API_KEY: ODOO_TEST_API_KEY,
+          TEST_ODOO_DATABASE: ODOO_TEST_DATABASE,
+        },
+      }
+    )
+    if (testStatus !== 0) {
+      const stderr = running.stderr()
+      if (stderr.trim()) {
+        console.error(
+          `\n[http-test] production server stderr:\n${stderr.trim()}`
+        )
+      }
+      throw new Error(
+        `espace-client-odoo HTTP suite failed with status ${testStatus}`
+      )
+    }
+  } finally {
+    if (running) await running.stop()
+    await fake.stop()
+  }
+}
+
+/**
+ * `CLIENT_PORTAL_SOURCE=odoo` without `ODOO_API_KEY` must fail closed at the
+ * runtime configuration gate: 404, no client cookie, no public link.
+ */
+async function verifyClientPortalOdooInvalidConfig() {
+  log(
+    "runtime CLIENT_PORTAL_SOURCE=odoo with missing ODOO_API_KEY — the portal must fail closed"
+  )
+  const running = await startServer("p1", {
+    CLIENT_PORTAL_SOURCE: "odoo",
+    ODOO_URL: "http://127.0.0.1:9",
+    ODOO_DATABASE: "hay2010_odoo_gate_invalid",
+    ODOO_API_KEY: "",
+    CLIENT_AUTH_SECRET:
+      "hay2010-http-test-client-auth-secret-odoo-invalid-6a1c",
+  })
+  try {
+    for (const pathname of [
+      "/espace-client",
+      "/espace-client/connexion",
+      "/espace-client/dossiers/101",
+      "/api/client-auth/get-session",
+      "/api/espace-client/dossiers/101/documents/9001",
+    ]) {
+      const response = await fetch(`${baseUrl}${pathname}`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      await response.body?.cancel()
+      assert(
+        response.status === 404,
+        `${pathname} must answer 404 when the Odoo config is incomplete, got ${response.status}`
+      )
+      assert(
+        !(response.headers.get("set-cookie") ?? "").includes("hay2010-client"),
+        `${pathname} must set no client cookie when the Odoo config is incomplete`
+      )
+    }
+
+    const login = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "contact-a@exemple.test",
+        password: "Hay2010Client!2026",
+      }),
+    })
+    await login.body?.cancel()
+    assert(
+      login.status === 404,
+      `client sign-in must answer 404 when the Odoo config is incomplete, got ${login.status}`
+    )
+    assert(
+      !(login.headers.get("set-cookie") ?? "").includes("hay2010-client"),
+      "client sign-in must set no cookie when the Odoo config is incomplete"
+    )
+
+    const home = await fetchText("/")
+    assert(
+      !home.includes("/espace-client"),
+      "the homepage must not link /espace-client when the Odoo config is incomplete"
+    )
+    const sitemap = await fetchText("/sitemap.xml")
+    assert(
+      !sitemap.includes("/espace-client"),
+      "the sitemap must not list /espace-client when the Odoo config is incomplete"
+    )
+  } finally {
+    await running.stop()
+  }
+}
+
+/**
+ * Unknown or fixture-in-production `CLIENT_PORTAL_SOURCE` must fail closed:
+ * Runtime Config is invalid, the portal and its auth API answer 404 with no
+ * client cookie, the public site never links `/espace-client`, and `/api/health`
+ * reports the configuration error instead of pretending to be healthy.
+ */
+async function verifyClientPortalFailClosedSources() {
+  const cases = [
+    { label: "unknown source", extraEnv: { CLIENT_PORTAL_SOURCE: "unknown" } },
+    {
+      label: "fixture source in production",
+      extraEnv: { CLIENT_PORTAL_SOURCE: "fixture", SITE_ENV: "production" },
+    },
+  ]
+  for (const testCase of cases) {
+    log(
+      `runtime CLIENT_PORTAL_SOURCE=${testCase.extraEnv.CLIENT_PORTAL_SOURCE} (${testCase.label}) — fail-closed portal checks`
+    )
+    const running = await startServer("p1", testCase.extraEnv)
+    try {
+      // Unknown/fixture-in-production values invalidate Runtime Config
+      // outright. The proxy still gates the portal surfaces, but rendering the
+      // 404 document itself needs the invalid runtime config, so a portal page
+      // fails closed through the app error boundary (HTTP 500, not a 404
+      // document); the API routes are cut off by the proxy with 404. In both
+      // cases the portal is never served (no portal content, no client cookie).
+      for (const pathname of [
+        "/espace-client",
+        "/espace-client/connexion",
+        "/espace-client/dossiers/101",
+      ]) {
+        const response = await fetch(`${baseUrl}${pathname}`, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(10_000),
+        })
+        const body = await response.text()
+        assert(
+          response.status === 500,
+          `${testCase.label}: ${pathname} must fail closed through the 500 error boundary, got ${response.status}`
+        )
+        assert(
+          !body.includes("Connexion à l’Espace client") &&
+            !body.includes("FIX-ORG"),
+          `${testCase.label}: ${pathname} must not render portal content`
+        )
+        assert(
+          !(response.headers.get("set-cookie") ?? "").includes(
+            "hay2010-client"
+          ),
+          `${testCase.label}: ${pathname} must set no client cookie`
+        )
+      }
+
+      for (const pathname of [
+        "/api/client-auth/get-session",
+        "/api/espace-client/dossiers/101/documents/9001",
+      ]) {
+        const response = await fetch(`${baseUrl}${pathname}`, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(10_000),
+        })
+        await response.body?.cancel()
+        assert(
+          response.status === 404,
+          `${testCase.label}: ${pathname} must answer 404, got ${response.status}`
+        )
+        assert(
+          !(response.headers.get("set-cookie") ?? "").includes(
+            "hay2010-client"
+          ),
+          `${testCase.label}: ${pathname} must set no client cookie`
+        )
+      }
+
+      const signIn = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "contact-a@exemple.test",
+          password: "Hay2010Client!2026",
+        }),
+      })
+      await signIn.body?.cancel()
+      assert(
+        signIn.status === 404,
+        `${testCase.label}: client sign-in must answer 404, got ${signIn.status}`
+      )
+      assert(
+        !(signIn.headers.get("set-cookie") ?? "").includes("hay2010-client"),
+        `${testCase.label}: client sign-in must set no client cookie`
+      )
+
+      const home = await fetch(`${baseUrl}/`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      const homeHtml = await home.text()
+      assert(
+        home.status === 500,
+        `${testCase.label}: the public site must fail closed with 500, got ${home.status}`
+      )
+      assert(
+        !homeHtml.includes("/espace-client"),
+        `${testCase.label}: the homepage must not link /espace-client`
+      )
+
+      const health = await fetch(`${baseUrl}/api/health`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      const healthBody = await health.json().catch(() => null)
+      assert(
+        health.status === 503 && healthBody?.checks?.config === "error",
+        `${testCase.label}: /api/health must report the configuration error (status ${health.status})`
+      )
+    } finally {
+      await running.stop()
+    }
+  }
+}
+
 /**
  * Build the production app once, in a hostile build environment.
  *
@@ -569,6 +826,9 @@ async function main() {
   await verifyRuntimeContentSource()
   await verifyStagingHeaders()
   await verifyClientPortalFixture()
+  await verifyClientPortalOdoo()
+  await verifyClientPortalOdooInvalidConfig()
+  await verifyClientPortalFailClosedSources()
 
   log(
     `all ${scenarios.length} scenario group(s) passed from one build: ${scenarios.join(", ")}`

@@ -1,33 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { baseUrl } from "./helpers"
+import { FIXTURE_PASSWORD, signInFixture } from "./espace-client-helpers"
+import { baseUrl, getSetCookies } from "./helpers"
 
-const FIXTURE_PASSWORD = "Hay2010Client!2026"
 const IS_FIXTURE_PORTAL_SCENARIO =
   process.env.TEST_HTTP_SCENARIO === "espace-client-fixture"
-
-function getSetCookies(headers: Headers): string[] {
-  const withCookies = headers as Headers & { getSetCookie?: () => string[] }
-  if (typeof withCookies.getSetCookie === "function") {
-    return withCookies.getSetCookie()
-  }
-  const raw = headers.get("set-cookie")
-  return raw ? raw.split(/,(?=\s*[^;,=]+=)/u) : []
-}
-
-async function signInFixture(email: string): Promise<string> {
-  const res = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: FIXTURE_PASSWORD }),
-  })
-  expect(res.status, `fixture login for ${email} failed`).toBe(200)
-  const header = getSetCookies(res.headers).find((c) =>
-    c.startsWith("__Secure-hay2010-client.session_token=")
-  )
-  expect(header, `missing session cookie for ${email}`).toBeTruthy()
-  return header!.split(";")[0]!
-}
 
 describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
   "Espace client fixture HTTP suite (CLIENT_PORTAL_SOURCE=fixture)",

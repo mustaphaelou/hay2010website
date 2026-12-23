@@ -361,6 +361,7 @@ describe("CLIENT_PORTAL_SOURCE and CLIENT_AUTH_SECRET runtime validation", () =>
       expect(result.config.clientPortal).toEqual({
         source: "disabled",
         enabled: false,
+        odoo: null,
       })
       expect(result.config.clientAuthSecret).toBeNull()
     }
@@ -396,18 +397,47 @@ describe("CLIENT_PORTAL_SOURCE and CLIENT_AUTH_SECRET runtime validation", () =>
     }
   })
 
-  it("refuses CLIENT_PORTAL_SOURCE=odoo as reserved until #185", () => {
-    const result = inspectRuntimeConfig({
+  it("accepts CLIENT_PORTAL_SOURCE=odoo with its complete connection and rejects it when a value is missing", () => {
+    const odooEnv = {
+      ODOO_URL: "https://odoo.internal.example",
+      ODOO_DATABASE: "hay2010_portal",
+      ODOO_API_KEY: "odoo-api-key-value-0123456789abcdef",
+    }
+    const valid = inspectRuntimeConfig({
       ...cmsBase,
       CLIENT_PORTAL_SOURCE: "odoo",
       CLIENT_AUTH_SECRET: STRONG_CLIENT_SECRET,
+      ...odooEnv,
     })
-    expect(result.ok).toBe(false)
-    expect(result.clientPortal.enabled).toBe(false)
-    if (!result.ok) {
-      expect(
-        result.issues.some((i) => i.variable === "CLIENT_PORTAL_SOURCE")
-      ).toBe(true)
+    expect(valid.ok).toBe(true)
+    if (valid.ok) {
+      expect(valid.config.clientPortal).toEqual({
+        source: "odoo",
+        enabled: true,
+        odoo: {
+          url: "https://odoo.internal.example",
+          database: odooEnv.ODOO_DATABASE,
+          apiKey: odooEnv.ODOO_API_KEY,
+        },
+      })
+    }
+
+    const incomplete = inspectRuntimeConfig({
+      ...cmsBase,
+      CLIENT_PORTAL_SOURCE: "odoo",
+      CLIENT_AUTH_SECRET: STRONG_CLIENT_SECRET,
+      ODOO_URL: odooEnv.ODOO_URL,
+      ODOO_DATABASE: odooEnv.ODOO_DATABASE,
+    })
+    expect(incomplete.ok).toBe(true)
+    expect(incomplete.clientPortal.enabled).toBe(false)
+    expect(
+      incomplete.clientPortalIssues.some(
+        (i) => i.variable === "ODOO_API_KEY" && i.code === "missing"
+      )
+    ).toBe(true)
+    if (incomplete.ok) {
+      expect(incomplete.config.clientPortal.odoo).toBeNull()
     }
   })
 
@@ -422,6 +452,7 @@ describe("CLIENT_PORTAL_SOURCE and CLIENT_AUTH_SECRET runtime validation", () =>
       expect(withoutSecret.config.clientPortal).toEqual({
         source: "fixture",
         enabled: true,
+        odoo: null,
       })
     }
 
@@ -505,6 +536,7 @@ describe("CLIENT_PORTAL_SOURCE and CLIENT_AUTH_SECRET runtime validation", () =>
       expect(valid.config.clientPortal).toEqual({
         source: "fixture",
         enabled: true,
+        odoo: null,
       })
       expect(valid.config.clientAuthSecret).toBe(STRONG_CLIENT_SECRET)
     }

@@ -247,6 +247,65 @@ L’**Administrateur** ne peut pas inventer une Rubrique ou un Domaine, modifier
 4. Un fait, un chiffre, un nom, une coordonnée ou une image ne devient public qu’avec sa check-list et sa preuve — jamais en touchant au code.
 5. En cas de doute : dépubliez et demandez la relecture ; le repli honnête vaut mieux qu’une affirmation non prouvée.
 
+## 17. Espace client — inviter, révoquer, réinitialiser, déverrouiller
+
+L’**Espace client** (`/espace-client`) est privé et en lecture seule. Il est réservé aux **Contacts client**
+invités par HAY2010, chacun rattaché à une seule **Organisation client** ; Odoo reste la source de référence
+des dossiers et des documents partagés. L’**Administrateur** et le **Développeur** gèrent le groupe
+**Espace client** du back-office ; le **Contributeur** n’y a aucun accès (403). En production, le portail
+reste désactivé (`CLIENT_PORTAL_SOURCE=disabled`) tant que la porte d’activation — revue de confidentialité
+et confirmation HAY2010/conseil/CNDP, vérification sur un Odoo réel de staging, règle de limitation de débit
+Cloudflare — n’est pas franchie. Tant qu’il est désactivé, `/espace-client` répond 404 sans cookie ni lien
+public ; ce n’est pas une panne.
+
+**Inviter une Organisation client.** `/admin` → **Espace client** → **Organisations client** → **Créer** :
+**Nom affiché** (ce que voit le client), **Référence externe (Odoo)** (l’`externalRef` exact utilisé par
+Odoo, unique) et **Active** coché. Décocher **Active** bloque tous les contacts de l’organisation et
+révoque leurs sessions. Une organisation qui a encore des contacts ne peut pas être supprimée.
+
+**Inviter un Contact client.** **Espace client** → **Contacts client** → **Créer** : **E-mail** (obligatoire,
+unique, enregistré en minuscules), **Nom**, **E-mail vérifié** (coché), **Organisation client** (obligatoire,
+une seule) et **Actif** (coché). Un contact sans organisation valide ne peut pas être créé ni se connecter.
+Changer son **Organisation client** révoque immédiatement ses sessions ouvertes.
+
+**Émettre ou réinitialiser un identifiant e-mail/mot de passe.** Il n’y a ni inscription publique, ni lien
+magique, ni réinitialisation en libre-service : un mot de passe perdu ou un premier accès se règle avec le
+**Développeur**. Celui-ci exécute `npm run auth:create-client-contact` (variables `CLIENT_EMAIL`,
+`CLIENT_NAME`, `CLIENT_ORG_REF`, `CLIENT_ORG_LABEL`, `CLIENT_INITIAL_PASSWORD`, ou options `--email`,
+`--name`, `--org-ref`, `--org-label`, `--password`). Le mot de passe est facultatif et doit faire 12 à 128
+caractères ; la commande est idempotente, crée l’organisation manquante si besoin et n’affiche jamais le mot
+de passe. Pour un contact existant, le développeur peut aussi appeler
+`PATCH /api/client_users/:id` avec `{ "password": "…" }` en session développeur : le champ **Mot de passe**
+est en écriture seule et masqué dans le formulaire d’admin. L’Administrateur ne peut ni le définir ni le
+lire. Sans mot de passe, le contact se connecte uniquement par fournisseur social.
+
+**Connexion sociale.** Google, LinkedIn et Facebook ne sont proposés que si la paire de secrets du
+fournisseur est configurée (mêmes secrets que le personnel) et si l’e-mail du fournisseur correspond à un
+Contact client actif. Les URL de retour à déclarer chez chaque fournisseur sont
+`${NEXT_PUBLIC_SERVER_URL}/api/client-auth/callback/{google,linkedin,facebook}`. Un e-mail non invité est
+refusé et aucun compte n’est créé.
+
+**Révoquer l’accès.** Décochez **Actif** sur le contact puis enregistrez : c’est la révocation. Toutes les
+sessions clientes ouvertes de ce contact sont supprimées immédiatement et sa connexion renvoie le même 401
+générique. Donner le même effet : changer son **Organisation client**, décocher **Active** sur
+l’organisation (tous ses contacts), ou supprimer le contact (développeur). **Réactiver ne restaure pas les
+anciennes sessions** : le contact doit se reconnecter. Préférez désactiver plutôt que supprimer, et notez
+l’accès dans le journal privé de propriété.
+
+**Déverrouiller un compte.** Après cinq échecs de mot de passe, le contact est bloqué dix minutes (même le
+bon mot de passe reçoit le 401 générique pendant ce délai). Attendez dix minutes, ou en session
+**Développeur** appelez `POST /api/client_users/unlock` avec `{ "email": "…" }` et le cookie de session du
+personnel ; la réponse est `{ "message": "Contact client déverrouillé." }`. L’Administrateur et le
+Contributeur reçoivent 403. Réactiver le contact ne lève pas le verrou.
+
+**Mot de passe oublié ou accès bloqué.** La page de connexion indique au contact d’écrire à
+`contact@hay2010.ma`. Vérifiez son identité par le canal habituel, puis réémettez un mot de passe avec
+l’outil ci-dessus. Les cookies strictement nécessaires
+(`__Secure-hay2010-client.session_token`, 8 heures ;
+`hay2010-client.last_used_login_method`, 30 jours) et l’absence de mesure d’audience ou de traceur sont
+décrits dans la politique de confidentialité, section 7. Procédure complète :
+[`docs/ops/runbook.md`](../ops/runbook.md) §3 « Espace client ».
+
 ### Références
 
 - [Référentiel éditorial](../spec/referentiel-editorial.md) — structure, voix, palette, phases.

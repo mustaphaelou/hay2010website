@@ -29,12 +29,14 @@ export const LEGAL_IDENTITY = {
 /**
  * Date of the last legal review, not the publication date: §4.1 says the
  * “Dernière mise à jour” line carries `lastReviewed`. The decision document
- * was last amended on 2026-11-09 (mailbox, forms and ONEE amendments); counsel
- * review is the public-launch gate owned by #16, not this ticket.
+ * was last amended on 2026-12-23 (#186: Espace client processing and the two
+ * client cookies); the mentions légales were re-read at the same date and are
+ * unchanged. This is a repository-side review, not a counsel opinion or a
+ * CNDP receipt — see docs/legal/2026-12-23-espace-client-privacy-review.md.
  */
-export const LAST_REVIEWED = "2026-11-09" as const
+export const LAST_REVIEWED = "2026-12-23" as const
 
-/** The review date in the approved French long form (“9 novembre 2026”). */
+/** The review date in the approved French long form (“23 décembre 2026”). */
 export const LAST_REVIEWED_LABEL = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric",
   month: "long",

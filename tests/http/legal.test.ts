@@ -381,7 +381,7 @@ describe("/mentions-legales — ticket #28", () => {
     const text = bodyTextOf(canonical)
     expect(text).toMatch(/dernière mise à jour\s*:\s*\d{1,2}\s+\S+\s+\d{4}/i)
     expect(text, "the last-reviewed date is the legal review date").toContain(
-      "9 novembre 2026"
+      "23 décembre 2026"
     )
   })
 
@@ -515,13 +515,14 @@ describe("/politique-de-confidentialite — ticket #28", () => {
     const subsections = canonical.main
       .querySelectorAll("h3")
       .map((heading) => textOf(heading))
-    expect(subsections.length).toBeGreaterThanOrEqual(6)
+    expect(subsections.length).toBeGreaterThanOrEqual(7)
     expect(subsections[0]).toMatch(/^2\.1\s+demandes de contact et de devis/i)
     expect(subsections[1]).toMatch(/^2\.2\s+candidatures/i)
     expect(subsections[2]).toMatch(/^2\.3\s+sécurité et journaux serveur/i)
     expect(subsections[3]).toMatch(/^2\.4\s+mesure d’audience/i)
     expect(subsections[4]).toMatch(/^2\.5\s+administration du site/i)
-    expect(subsections[5]).toMatch(/^2\.6\s+cookies/i)
+    expect(subsections[5]).toMatch(/^2\.6\s+espace client/i)
+    expect(subsections[6]).toMatch(/^2\.7\s+cookies/i)
 
     expect(bodyTextOf(canonical)).toMatch(
       /dernière mise à jour\s*:\s*\d{1,2}\s+\S+\s+\d{4}/i
@@ -549,12 +550,53 @@ describe("/politique-de-confidentialite — ticket #28", () => {
       "_cfuvid",
       "__Secure-better-auth.session_token",
       "better-auth.last_used_login_method",
+      "__Secure-hay2010-client.session_token",
+      "hay2010-client.last_used_login_method",
     ]) {
       expect(
         cookiesText,
         `the launch cookie table must list ${cookie}`
       ).toContain(cookie)
     }
+
+    // The two Espace client cookies (#186): name, issuer, purpose and
+    // lifetime are copied from the decision record, not from the code.
+    const cookieRows = cookiesSection
+      .querySelectorAll("tr")
+      .map((row) => row.querySelectorAll("td").map((cell) => textOf(cell)))
+      .filter((cells) => cells.length === 4)
+    const clientCookies = [
+      {
+        name: "__Secure-hay2010-client.session_token",
+        purpose: /session authentifiée de l’espace client/i,
+        hardening: /HttpOnly, Secure, SameSite=Lax/i,
+        lifetime: "8 heures",
+      },
+      {
+        name: "hay2010-client.last_used_login_method",
+        purpose:
+          /mémorise le dernier moyen de connexion du client \(Google, LinkedIn, Facebook ou e-mail\) pour l’afficher sur la page de connexion de l’espace client/i,
+        hardening: null,
+        lifetime: "30 jours",
+      },
+    ] as const
+    for (const expected of clientCookies) {
+      const row = cookieRows.find((cells) => cells[0] === expected.name)
+      expect(
+        row,
+        `the cookie table must have a row for ${expected.name}`
+      ).toBeTruthy()
+      if (!row) continue
+      expect(row[1], `${expected.name} issuer`).toBe("HAY2010 (Better Auth)")
+      expect(row[2], `${expected.name} purpose`).toMatch(expected.purpose)
+      if (expected.hardening) {
+        expect(row[2], `${expected.name} cookie attributes`).toMatch(
+          expected.hardening
+        )
+      }
+      expect(row[3], `${expected.name} lifetime`).toBe(expected.lifetime)
+    }
+
     expect(cookiesText).toMatch(/aucun cookie de mesure d’audience/i)
     expect(cookiesText).toMatch(/ne requièrent pas de consentement/i)
     expect(cookiesText).toMatch(/ne bloque pas l’accès/i)
@@ -568,6 +610,54 @@ describe("/politique-de-confidentialite — ticket #28", () => {
     assertNotFoundDocument(await fetchPage("/cookies"))
   })
 
+  it("publishes the Espace client processing: invite-only, read-only, no dossier copy (#186)", async () => {
+    const canonical = assertCanonicalDocument(await fetchPage(POLICY_PATH))
+    const text = mainTextOf(canonical)
+
+    // The processing subsection sits inside §2 and is anchored by its heading.
+    const espace = text.match(
+      /2\.6\s+espace client([\s\S]*?)2\.7\s+cookies/i
+    )?.[1]
+    expect(
+      espace,
+      "the policy must describe the Espace client processing before Cookies"
+    ).toBeTruthy()
+    if (!espace) return
+
+    for (const required of [
+      /nom, adresse e-mail, organisation client de rattachement/i,
+      /mot de passe conservé uniquement sous forme de condensat/i,
+      /comptes liés \(jetons d’accès, de rafraîchissement et d’identité fournis par Google, LinkedIn ou Facebook\)/i,
+      /sessions actives \(identifiant de session, adresse IP, agent utilisateur et dates d’expiration\)/i,
+      /tentatives de connexion/i,
+      /sécuriser les sessions et prévenir les accès non autorisés/i,
+      /adresse IP et l’agent utilisateur associés à une session servent uniquement à sécuriser la connexion/i,
+      /jetons d’accès, de rafraîchissement et d’identité fournis par le fournisseur de connexion sociale sont conservés dans le compte lié par Better Auth/i,
+      /l’Espace client ne les utilise pas pour accéder à des services tiers/i,
+      /contacts client invités par HAY2010/i,
+      /lecture seule les dossiers et documents partagés/i,
+      /article 4-b de la loi n° 09-08/i,
+      /pendant la durée de l’accès accordé par HAY2010/i,
+      /les données du compte et les jetons du compte lié sont conservés pendant la durée de l’accès accordé/i,
+      /sessions expirent après 8 heures au maximum/i,
+      /supprimées à la déconnexion ou lors de la révocation de l’accès/i,
+      /rôles Administrateur et Développeur/i,
+      /Odoo reste la source de référence des dossiers et documents partagés/i,
+      /le portail ne conserve aucune copie de ces dossiers ou documents/i,
+      /aucune inscription publique n’est possible/i,
+      /aucune mesure d’audience, aucune publicité et aucun traceur/i,
+    ]) {
+      expect(
+        espace,
+        `the Espace client processing must state ${required}`
+      ).toMatch(required)
+    }
+
+    // No CNDP receipt/authorization number is invented for this new processing.
+    expect(espace).not.toMatch(/CNDP|récépissé|autorisation n°/i)
+    expect(bodyTextOf(canonical)).not.toMatch(/CNDP n°/i)
+  })
+
   it("publishes the retention periods and the rights procedure", async () => {
     const canonical = assertCanonicalDocument(await fetchPage(POLICY_PATH))
     const text = bodyTextOf(canonical)
@@ -579,6 +669,9 @@ describe("/politique-de-confidentialite — ticket #28", () => {
       "Journaux serveur et sécurité",
       "Compte d’administration",
       "Durée légale de conservation applicable",
+      "Espace client (contact, organisation, comptes liés, sessions)",
+      "Durée de l’accès accordé",
+      "jetons du compte lié supprimés avec le compte",
     ]) {
       expect(text, `the retention table must state "${period}"`).toContain(
         period
@@ -1000,7 +1093,7 @@ describe("legal pages — trame header band (#161)", () => {
         "the existing review date is the one proof line"
       ).not.toBeNull()
       expect(textOf(band.proof as HTMLElement)).toMatch(
-        /^Dernière mise à jour\s*:\s*9 novembre 2026$/
+        /^Dernière mise à jour\s*:\s*23 décembre 2026$/
       )
       expect(band.action, "a legal page carries no call to action").toBeNull()
       // (The approved mentions copy repeats the date in its last section;
