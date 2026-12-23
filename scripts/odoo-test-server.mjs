@@ -18,34 +18,23 @@
  *   document ids 9001..9005 / 9101, attachment ids 7001..7005 / 7101
  *
  * `/__test/*` is the assertions' window (health, request log, response queue,
- * corrupted attachment); it is not part of the Odoo API contract.
+ * corrupted attachment, misreported dossier id); it is not part of the Odoo
+ * API contract.
  */
 import { createServer } from "node:http"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 
+import {
+  NOTE_101,
+  NOTE_102,
+  PDF_101,
+  PLAN_101,
+  PROPOSAL_201,
+  REVOKED_101,
+} from "./odoo-test-fixtures.mjs"
+
 const UNAVAILABLE_ORG = "FIX-ORG-UNAVAILABLE"
-
-const PDF_101 = [
-  "%PDF-1.4",
-  "% Odoo JSON-2 loopback fixture - dossier 101",
-  "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-  "2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj",
-  "trailer << /Root 1 0 R >>",
-  "%%EOF",
-  "",
-].join("\n")
-
-const PLAN_101 =
-  "HAY2010 - Planning d'intervention (Odoo)\nDossier : ODOO-PRJ-101\nOrganisation : FIX-ORG-A\n"
-const NOTE_101 =
-  "CONFIDENTIEL INTERNE ODOO - ne doit jamais etre expose dans l'Espace client.\n"
-const REVOKED_101 =
-  "ACCES RETIRE ODOO - ancien bordereau retire, ne doit jamais etre expose.\n"
-const NOTE_102 =
-  "NOTE INTERNE ODOO - dossier 102, aucun document partage.\n"
-const PROPOSAL_201 =
-  "HAY2010 - Proposition reservee a FIX-ORG-B (Odoo)\nDossier : ODOO-DEV-201\n"
 
 /** @param {string} name @param {string} content */
 function attachment(name, content) {
@@ -356,6 +345,7 @@ export async function startOdooTestServer(options = {}) {
   /** @type {Array<{ status?: number, raw?: string, json?: unknown }>} */
   let queuedResponses = []
   let corruptNextAttachment = false
+  let misreportNextDossierId = false
 
   const server = createServer(async (req, res) => {
     try {
@@ -375,6 +365,7 @@ export async function startOdooTestServer(options = {}) {
         requestLog = []
         queuedResponses = []
         corruptNextAttachment = false
+        misreportNextDossierId = false
         res.writeHead(204)
         res.end()
         return
@@ -410,6 +401,15 @@ export async function startOdooTestServer(options = {}) {
         req.method === "POST"
       ) {
         corruptNextAttachment = true
+        res.writeHead(204)
+        res.end()
+        return
+      }
+      if (
+        pathname === "/__test/misreport-next-dossier-id" &&
+        req.method === "POST"
+      ) {
+        misreportNextDossierId = true
         res.writeHead(204)
         res.end()
         return
@@ -525,13 +525,16 @@ export async function startOdooTestServer(options = {}) {
         const offset = Number.isInteger(body.offset) ? body.offset : 0
         const limit = Number.isInteger(body.limit) ? body.limit : undefined
         const sliced = ordered.slice(offset, limit ? offset + limit : undefined)
-        sendJson(
-          res,
-          200,
-          sliced.map((record) =>
-            serializeRecord(modelName, record, body.fields, models)
-          )
+        const serialized = sliced.map((record) =>
+          serializeRecord(modelName, record, body.fields, models)
         )
+        if (misreportNextDossierId && modelName === "hay2010.dossier") {
+          misreportNextDossierId = false
+          for (const row of serialized) {
+            row.id = Number(row.id) + 1000
+          }
+        }
+        sendJson(res, 200, serialized)
         return
       }
 
@@ -592,6 +595,7 @@ export async function startOdooTestServer(options = {}) {
       requestLog = []
       queuedResponses = []
       corruptNextAttachment = false
+      misreportNextDossierId = false
     },
     close: () =>
       new Promise((resolve, reject) => {

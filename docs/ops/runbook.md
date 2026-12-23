@@ -85,7 +85,7 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 | `DATABASE_URL` | runtime secret | internal Postgres URL; absent in fixture mode |
 | `PAYLOAD_SECRET` | runtime secret | Payload internal signing (#29); must be at least 32 characters with at least 12 different characters or the CMS refuses to start (#109) |
 | `BETTER_AUTH_SECRET` | runtime secret | Better Auth staff sessions, OAuth state and last-used-method cookie signing. **Separate** from `PAYLOAD_SECRET`; same strength floor (32+ characters, 12+ distinct characters); the CMS refuses to start when missing or weak. |
-| `CLIENT_PORTAL_SOURCE` | runtime | Espace client source (#182/#185/#186, ADR-0011): `disabled` (committed default), `fixture` (local/staging tests only; refused in production), or `odoo` (Odoo 19+/20 read-only JSON-2 source). Unknown, partial or `fixture`-in-production configuration fails closed. While disabled/invalid every `/espace-client` route and `/api/client-auth/*` request answers 404 with no client cookie and no public link. |
+| `CLIENT_PORTAL_SOURCE` | runtime | Espace client source (#182/#185/#186, ADR-0011): `disabled` (committed default), `fixture` (local/staging tests only; refused in production), or `odoo` (Odoo 19+/20 read-only JSON-2 source). While `disabled` or when the Odoo connection is missing/invalid (portal-local), every `/espace-client` route and `/api/client-auth/*` request answers 404 with no client cookie and no link while the public site keeps serving. An unknown source or `fixture` in production invalidates Runtime Config globally: portal page renders fail closed through the 500 app error boundary (no portal content/cookie), portal/auth APIs answer 404, the public site answers non-200 and `/api/health` reports 503 `checks.config=error`. |
 | `CLIENT_AUTH_SECRET` | runtime secret | Better Auth secret for the **separate** Espace client identity domain (`hay2010-client` cookie namespace, `/api/client-auth`). Required (32+ characters, 12+ distinct) and distinct from `PAYLOAD_SECRET` and `BETTER_AUTH_SECRET` when the portal is enabled in runtime CMS mode. Never reuse or print it. |
 | `ODOO_URL`, `ODOO_DATABASE`, `ODOO_API_KEY` | runtime secret | Read-only Odoo 19+/20 JSON-2 connection (#185/#186), read only when `CLIENT_PORTAL_SOURCE=odoo`. All three are required together: `ODOO_URL` is an http(s) base URL without userinfo/query/fragment (optional path allowed, trailing slashes stripped), `ODOO_DATABASE` is the header-safe database name sent as `X-Odoo-Database`, `ODOO_API_KEY` is the bearer key of the dedicated read-only Odoo bot user. Missing/invalid values disable the portal (404) without bringing the public site down; never commit a real key or expose it in logs, health, browser output or a build arg. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | runtime (optional) | Google/Gmail staff sign-in; both or neither. Redirect URI: `${NEXT_PUBLIC_SERVER_URL}/api/auth/callback/google` |
@@ -215,9 +215,12 @@ Then set in Coolify → application → Environment Variables:
 `CLIENT_PORTAL_SOURCE=odoo`, `ODOO_URL`, `ODOO_DATABASE`, `ODOO_API_KEY` and a
 dedicated `CLIENT_AUTH_SECRET` (32+ chars, 12+ distinct, distinct from
 `PAYLOAD_SECRET` and `BETTER_AUTH_SECRET`), and redeploy. If an Odoo connection
-value is missing or invalid the portal stays closed (404) while the public site
-keeps serving; a missing or weak `CLIENT_AUTH_SECRET` or an unknown source
-fails Runtime Config closed entirely (fix the variables). To roll back an enablement, set `CLIENT_PORTAL_SOURCE=disabled` (or
+value is missing or invalid the portal stays closed (404, no cookie, no link)
+while the public site keeps serving. A missing/weak/reused `CLIENT_AUTH_SECRET`
+when the portal is enabled, an unknown source or `fixture` in production
+invalidates Runtime Config globally (fix the variables): portal page renders
+hit the 500 error boundary, portal/auth APIs answer 404, the public site fails
+closed and `/api/health` reports 503 `checks.config=error`. To roll back an enablement, set `CLIENT_PORTAL_SOURCE=disabled` (or
 remove the Odoo values) and redeploy/restart: routes return 404, no cookie is
 set and existing client sessions can no longer reach the portal. Never use
 `fixture` in production; Runtime Config refuses it.

@@ -1,56 +1,24 @@
 import { beforeAll, describe, expect, it } from "vitest"
 
-import { baseUrl } from "./helpers"
+import {
+  PDF_101,
+  PLAN_101,
+  PROPOSAL_201,
+} from "../../scripts/odoo-test-fixtures.mjs"
+import { signInFixture } from "./espace-client-helpers"
+import { baseUrl, getSetCookies } from "./helpers"
 
 /**
  * Production-build HTTP acceptance for `CLIENT_PORTAL_SOURCE=odoo` against the
  * loopback JSON-2 Odoo fake (#185, ADR-0011). Only runs in the dedicated
  * scenario started by `scripts/test-http.mjs`.
  */
-const FIXTURE_PASSWORD = "Hay2010Client!2026"
 const IS_ODOO_PORTAL_SCENARIO =
   process.env.TEST_HTTP_SCENARIO === "espace-client-odoo"
 
 const ODOO_BASE_URL = (process.env.TEST_ODOO_BASE_URL ?? "").replace(/\/+$/, "")
 const ODOO_API_KEY = process.env.TEST_ODOO_API_KEY ?? ""
 const ODOO_DATABASE = process.env.TEST_ODOO_DATABASE ?? ""
-
-const PDF_101 = [
-  "%PDF-1.4",
-  "% Odoo JSON-2 loopback fixture - dossier 101",
-  "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-  "2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj",
-  "trailer << /Root 1 0 R >>",
-  "%%EOF",
-  "",
-].join("\n")
-const PLAN_101 =
-  "HAY2010 - Planning d'intervention (Odoo)\nDossier : ODOO-PRJ-101\nOrganisation : FIX-ORG-A\n"
-const PROPOSAL_201 =
-  "HAY2010 - Proposition reservee a FIX-ORG-B (Odoo)\nDossier : ODOO-DEV-201\n"
-
-function getSetCookies(headers: Headers): string[] {
-  const withCookies = headers as Headers & { getSetCookie?: () => string[] }
-  if (typeof withCookies.getSetCookie === "function") {
-    return withCookies.getSetCookie()
-  }
-  const raw = headers.get("set-cookie")
-  return raw ? raw.split(/,(?=\s*[^;,=]+=)/u) : []
-}
-
-async function signIn(email: string): Promise<string> {
-  const res = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: FIXTURE_PASSWORD }),
-  })
-  expect(res.status, `login for ${email} failed`).toBe(200)
-  const header = getSetCookies(res.headers).find((cookie) =>
-    cookie.startsWith("__Secure-hay2010-client.session_token=")
-  )
-  expect(header, `missing session cookie for ${email}`).toBeTruthy()
-  return header!.split(";")[0]!
-}
 
 function expectPrivateHeaders(response: Response, label: string): void {
   expect(
@@ -86,7 +54,7 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       expect(ODOO_BASE_URL, "TEST_ODOO_BASE_URL must be set").toBeTruthy()
       expect(ODOO_API_KEY, "TEST_ODOO_API_KEY must be set").toBeTruthy()
       expect(ODOO_DATABASE, "TEST_ODOO_DATABASE must be set").toBeTruthy()
-      orgACookie = await signIn("contact-a@exemple.test")
+      orgACookie = await signInFixture("contact-a@exemple.test")
     })
 
     it("keeps the portal out of the sitemap and answers anonymous reads with private redirects/401", async () => {
@@ -190,7 +158,9 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
         "an uninvited sign-in must set no client cookie"
       ).toEqual([])
       const uninvitedBody = await uninvited.text()
-      expect(uninvitedBody).toContain("Adresse e-mail ou mot de passe incorrect")
+      expect(uninvitedBody).toContain(
+        "Adresse e-mail ou mot de passe incorrect"
+      )
       expect(uninvitedBody).not.toContain("invite-inconnu@exemple.test")
       expect(uninvitedBody).not.toContain("FIX-ORG")
     })
@@ -413,8 +383,46 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       }
     })
 
+    it("answers 404 when Odoo returns a different dossier id than the one requested (#179 review)", async () => {
+      const misreport = async () => {
+        const response = await fetch(
+          `${ODOO_BASE_URL}/__test/misreport-next-dossier-id`,
+          { method: "POST" }
+        )
+        expect(response.status).toBe(204)
+      }
+
+      await misreport()
+      const detail = await fetch(`${baseUrl}/espace-client/dossiers/101`, {
+        redirect: "manual",
+        headers: { Cookie: orgACookie },
+      })
+      expect(detail.status).toBe(404)
+      expectPrivateHeaders(detail, "/espace-client/dossiers/101 mismatched id")
+      const detailHtml = await detail.text()
+      expect(detailHtml).not.toContain("ODOO-PRJ-101")
+      expect(detailHtml).not.toContain(
+        "Renforcement de la distribution basse tension"
+      )
+      expectNoOdooLeak(detail, detailHtml)
+
+      await misreport()
+      const download = await fetch(
+        `${baseUrl}/api/espace-client/dossiers/101/documents/9001`,
+        { redirect: "manual", headers: { Cookie: orgACookie } }
+      )
+      expect(download.status).toBe(404)
+      expectPrivateHeaders(
+        download,
+        "/api/espace-client/dossiers/101/documents/9001 mismatched id"
+      )
+      const downloadBody = await download.text()
+      expect(downloadBody).not.toContain("%PDF-")
+      expectNoOdooLeak(download, downloadBody)
+    })
+
     it("scopes Org B symmetrically and streams only its own shared document", async () => {
-      const orgBCookie = await signIn("contact-b@exemple.test")
+      const orgBCookie = await signInFixture("contact-b@exemple.test")
       const list = await fetch(`${baseUrl}/espace-client`, {
         redirect: "manual",
         headers: { Cookie: orgBCookie },
@@ -472,7 +480,7 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
     })
 
     it("distinguishes an empty organisation from an upstream Odoo failure", async () => {
-      const emptyCookie = await signIn("contact-vide@exemple.test")
+      const emptyCookie = await signInFixture("contact-vide@exemple.test")
       const empty = await fetch(`${baseUrl}/espace-client`, {
         redirect: "manual",
         headers: { Cookie: emptyCookie },
@@ -484,7 +492,7 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       expect(emptyHtml).not.toContain("ODOO-PRJ-101")
       expectNoOdooLeak(empty, emptyHtml)
 
-      const unavailableCookie = await signIn(
+      const unavailableCookie = await signInFixture(
         "contact-indisponible@exemple.test"
       )
       const unavailable = await fetch(`${baseUrl}/espace-client`, {
@@ -505,7 +513,9 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       )
       expect(unavailableDetail.status).toBe(200)
       const unavailableDetailHtml = await unavailableDetail.text()
-      expect(unavailableDetailHtml).toContain("Service temporairement indisponible")
+      expect(unavailableDetailHtml).toContain(
+        "Service temporairement indisponible"
+      )
       expect(unavailableDetailHtml).not.toContain(
         "Renforcement de la distribution basse tension"
       )

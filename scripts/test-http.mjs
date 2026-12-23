@@ -18,7 +18,12 @@
  *      rebuild;
  *   4. boots it once with `CONTENT_SOURCE=cms` and no database, asserting the
  *      health probe fails closed instead of silently serving fixture content;
- *   5. stops at the first failure and exits with its status.
+ *   5. boots the staging header phase and the Espace client runtime phases:
+ *      `CLIENT_PORTAL_SOURCE=fixture` (staging), `CLIENT_PORTAL_SOURCE=odoo`
+ *      (production, against the loopback Odoo JSON-2 fake), `odoo` with a
+ *      portal-local missing ODOO_API_KEY (404), and the globally invalid
+ *      unknown/fixture-in-production sources (app error boundary, APIs 404);
+ *   6. stops at the first failure and exits with its status.
  *
  * One build, many runtime environments: that is what proves the artifact is
  * content- and origin-agnostic, instead of rebuilding six times and baking the
@@ -37,6 +42,8 @@ import { once } from "node:events"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+
+import { startOdooTestProcess } from "./odoo-test-process.mjs"
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -587,88 +594,17 @@ async function verifyClientPortalFixture() {
   }
 }
 
-/**
- * The loopback JSON-2 Odoo stand-in for the #185 acceptance scenario. It is a
- * separate process because `run()` uses spawnSync (blocking this event loop).
- */
 const ODOO_TEST_API_KEY = "hay2010-odoo-gate-api-key-7c2f4a1e-not-a-secret"
 const ODOO_TEST_DATABASE = "hay2010_odoo_gate_test"
-
-async function startOdooFake() {
-  const script = path.join(projectRoot, "scripts", "odoo-test-server.mjs")
-  const fake = spawn(process.execPath, [script], {
-    cwd: projectRoot,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      ...process.env,
-      ODOO_TEST_HOST: "127.0.0.1",
-      ODOO_TEST_PORT: "0",
-      ODOO_TEST_API_KEY,
-      ODOO_TEST_DATABASE,
-    },
-  })
-  let stdout = ""
-  let stderr = ""
-  fake.stdout?.setEncoding("utf8")
-  fake.stderr?.setEncoding("utf8")
-  fake.stdout?.on("data", (chunk) => {
-    stdout += chunk
-  })
-  fake.stderr?.on("data", (chunk) => {
-    stderr = (stderr + chunk).slice(-STDERR_KEEP)
-  })
-
-  let url
-  try {
-    url = await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () =>
-          reject(
-            new Error(
-              `the Odoo test server did not report a URL within 15000ms. stderr: ${stderr}`
-            )
-          ),
-        15_000
-      )
-      const onData = () => {
-        const match = /\[odoo-test\] listening on (http:\/\/\S+)/.exec(stdout)
-        if (match) {
-          clearTimeout(timer)
-          resolve(match[1])
-        }
-      }
-      fake.stdout?.on("data", onData)
-      fake.once("exit", (code) => {
-        clearTimeout(timer)
-        reject(
-          new Error(
-            `the Odoo test server exited before reporting its URL (code ${code}). stderr: ${stderr}`
-          )
-        )
-      })
-      fake.once("error", (error) => {
-        clearTimeout(timer)
-        reject(error)
-      })
-    })
-  } catch (error) {
-    await stopServer(fake)
-    throw error
-  }
-
-  return {
-    url,
-    async stop() {
-      await stopServer(fake)
-    },
-  }
-}
 
 async function verifyClientPortalOdoo() {
   log(
     "runtime CLIENT_PORTAL_SOURCE=odoo (production) — loopback JSON-2 fake + tests/http/espace-client-odoo.test.ts"
   )
-  const fake = await startOdooFake()
+  const fake = await startOdooTestProcess({
+    apiKey: ODOO_TEST_API_KEY,
+    database: ODOO_TEST_DATABASE,
+  })
   let running
   try {
     running = await startServer("p1", {
@@ -809,10 +745,11 @@ async function verifyClientPortalFailClosedSources() {
     const running = await startServer("p1", testCase.extraEnv)
     try {
       // Unknown/fixture-in-production values invalidate Runtime Config
-      // outright, so a portal page render fails closed through the app error
-      // boundary (not a 404 document); the API routes are cut off by the
-      // proxy. In both cases the portal is never served (no 200, no portal
-      // content, no client cookie).
+      // outright. The proxy still gates the portal surfaces, but rendering the
+      // 404 document itself needs the invalid runtime config, so a portal page
+      // fails closed through the app error boundary (HTTP 500, not a 404
+      // document); the API routes are cut off by the proxy with 404. In both
+      // cases the portal is never served (no portal content, no client cookie).
       for (const pathname of [
         "/espace-client",
         "/espace-client/connexion",
@@ -824,8 +761,8 @@ async function verifyClientPortalFailClosedSources() {
         })
         const body = await response.text()
         assert(
-          response.status !== 200,
-          `${testCase.label}: ${pathname} must not serve a portal page (got 200)`
+          response.status === 500,
+          `${testCase.label}: ${pathname} must fail closed through the 500 error boundary, got ${response.status}`
         )
         assert(
           !body.includes("Connexion à l’Espace client") &&
@@ -885,8 +822,8 @@ async function verifyClientPortalFailClosedSources() {
       })
       const homeHtml = await home.text()
       assert(
-        home.status !== 200,
-        `${testCase.label}: the public site must fail closed, not answer 200`
+        home.status === 500,
+        `${testCase.label}: the public site must fail closed with 500, got ${home.status}`
       )
       assert(
         !homeHtml.includes("/espace-client"),

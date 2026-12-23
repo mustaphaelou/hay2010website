@@ -211,11 +211,11 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               items: [
                 field(
                   "Données :",
-                  "nom, adresse e-mail, organisation client de rattachement, identifiant de connexion (mot de passe conservé uniquement sous forme de condensat), sessions actives et tentatives de connexion."
+                  "nom, adresse e-mail, organisation client de rattachement, identifiant de connexion (mot de passe conservé uniquement sous forme de condensat), comptes liés (jetons d’accès, de rafraîchissement et d’identité fournis par Google, LinkedIn ou Facebook), sessions actives (identifiant de session, adresse IP, agent utilisateur et dates d’expiration) et tentatives de connexion."
                 ),
                 field(
                   "Finalité :",
-                  "permettre aux contacts client invités par HAY2010 de se connecter à l’Espace client et de consulter en lecture seule les dossiers et documents partagés de leur organisation."
+                  "permettre aux contacts client invités par HAY2010 de se connecter à l’Espace client et de consulter en lecture seule les dossiers et documents partagés de leur organisation ; sécuriser les sessions et prévenir les accès non autorisés."
                 ),
                 field(
                   "Base légale :",
@@ -223,12 +223,15 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
                 ),
                 field(
                   "Conservation :",
-                  "les données du compte sont conservées pendant la durée de l’accès accordé par HAY2010, puis supprimées à la fin de la relation ; les sessions expirent après 8 heures au maximum et les journaux de sécurité sont conservés 6 mois."
+                  "les données du compte et les jetons du compte lié sont conservés pendant la durée de l’accès accordé par HAY2010, puis supprimés avec le compte à la fin de la relation ; les sessions expirent après 8 heures au maximum et sont supprimées à la déconnexion ou lors de la révocation de l’accès ; les journaux de sécurité sont conservés 6 mois."
                 ),
                 field(
                   "Destinataires :",
                   "le personnel HAY2010 autorisé (rôles Administrateur et Développeur) et l’hébergeur. Odoo reste la source de référence des dossiers et documents partagés : le portail ne conserve aucune copie de ces dossiers ou documents."
                 ),
+                [
+                  "L’adresse IP et l’agent utilisateur associés à une session servent uniquement à sécuriser la connexion et à prévenir les accès non autorisés. Les jetons d’accès, de rafraîchissement et d’identité fournis par le fournisseur de connexion sociale sont conservés dans le compte lié par Better Auth pour établir et maintenir ce lien ; l’Espace client ne les utilise pas pour accéder à des services tiers.",
+                ],
                 [
                   "L’accès est réservé aux contacts invités par HAY2010 : aucune inscription publique n’est possible. Aucune mesure d’audience, aucune publicité et aucun traceur n’est utilisé dans l’Espace client.",
                 ],
@@ -242,9 +245,7 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
           blocks: [
             {
               kind: "paragraphs",
-              items: [
-                ["Voir la section ", { link: POLICY_COOKIES_LINK }, "."],
-              ],
+              items: [["Voir la section ", { link: POLICY_COOKIES_LINK }, "."]],
             },
           ],
         },
@@ -261,7 +262,9 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               LEGAL_IDENTITY.legalName,
               ", dans la limite de leurs attributions.",
             ],
-            ["Elles sont également traitées par les sous-traitants techniques suivants :"],
+            [
+              "Elles sont également traitées par les sous-traitants techniques suivants :",
+            ],
           ],
         },
         {
@@ -320,12 +323,18 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
             ],
             ["Journaux serveur et sécurité", "6 mois"],
             ["Mesure d’audience", "6 mois maximum"],
-            ["Compte d’administration", "Durée du compte ; journaux de connexion 6 mois"],
             [
-              "Espace client (contact, organisation, sessions)",
-              "Durée de l’accès accordé ; sessions 8 heures maximum ; journaux de sécurité 6 mois",
+              "Compte d’administration",
+              "Durée du compte ; journaux de connexion 6 mois",
             ],
-            ["Comptabilité et contrats", "Durée légale de conservation applicable"],
+            [
+              "Espace client (contact, organisation, comptes liés, sessions)",
+              "Durée de l’accès accordé ; jetons du compte lié supprimés avec le compte ; sessions 8 heures maximum ; journaux de sécurité 6 mois",
+            ],
+            [
+              "Comptabilité et contrats",
+              "Durée légale de conservation applicable",
+            ],
           ],
         },
         {
@@ -347,7 +356,9 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
         {
           kind: "paragraphs",
           items: [
-            ["Conformément à la loi n° 09-08, vous disposez des droits suivants :"],
+            [
+              "Conformément à la loi n° 09-08, vous disposez des droits suivants :",
+            ],
           ],
         },
         {
@@ -507,11 +518,7 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               { link: CONTACT_EMAIL_LINK },
               ".",
             ],
-            [
-              "Adresse postale : ",
-              LEGAL_IDENTITY.registeredAddress,
-              ".",
-            ],
+            ["Adresse postale : ", LEGAL_IDENTITY.registeredAddress, "."],
           ],
         },
       ],

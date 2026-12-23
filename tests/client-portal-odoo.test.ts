@@ -7,7 +7,11 @@ import {
 import { ClientPortalUnavailableError } from "../lib/client-portal/errors"
 import { createOdooClientPortalSource } from "../lib/client-portal/providers/odoo"
 import { readRuntimeConfig } from "../lib/runtime-config"
-import { runClientPortalSourceContract } from "./client-portal-source.contract"
+import { PDF_101, PLAN_101 } from "../scripts/odoo-test-fixtures.mjs"
+import {
+  readStreamBytes,
+  runClientPortalSourceContract,
+} from "./client-portal-source.contract"
 import {
   startOdooTestServer,
   type OdooTestServerHandle,
@@ -35,45 +39,6 @@ function createSource(): ReturnType<typeof createOdooClientPortalSource> {
     apiKey: server.apiKey,
   })
 }
-
-async function readStreamBytes(
-  stream: ReadableStream<Uint8Array>
-): Promise<Uint8Array> {
-  const reader = stream.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) {
-        chunks.push(value)
-        total += value.byteLength
-      }
-    }
-  } finally {
-    reader.releaseLock()
-  }
-  const combined = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    combined.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return combined
-}
-
-const PDF_101 = [
-  "%PDF-1.4",
-  "% Odoo JSON-2 loopback fixture - dossier 101",
-  "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-  "2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj",
-  "trailer << /Root 1 0 R >>",
-  "%%EOF",
-  "",
-].join("\n")
-const PLAN_101 =
-  "HAY2010 - Planning d'intervention (Odoo)\nDossier : ODOO-PRJ-101\nOrganisation : FIX-ORG-A\n"
 
 runClientPortalSourceContract("odoo JSON-2", createSource, {
   orgA: ORG_A,
@@ -200,9 +165,10 @@ describe("Odoo JSON-2 provider mapping and fail-closed behaviour (#185)", () => 
     const secretMessages = [server.apiKey, server.database, server.url]
 
     await server.failNext(1)
-    const httpError = await source
-      .listDossiers(ORG_A)
-      .then(() => null, (error: unknown) => error)
+    const httpError = await source.listDossiers(ORG_A).then(
+      () => null,
+      (error: unknown) => error
+    )
     expect(httpError).toBeInstanceOf(ClientPortalUnavailableError)
     expect((httpError as Error).message).toBe(
       "Le service de suivi des dossiers est temporairement indisponible."
@@ -226,9 +192,10 @@ describe("Odoo JSON-2 provider mapping and fail-closed behaviour (#185)", () => 
       database: server.database,
       apiKey: "wrong-api-key-value",
     })
-    const authError = await wrongKey
-      .listDossiers(ORG_A)
-      .then(() => null, (error: unknown) => error)
+    const authError = await wrongKey.listDossiers(ORG_A).then(
+      () => null,
+      (error: unknown) => error
+    )
     expect(authError).toBeInstanceOf(ClientPortalUnavailableError)
     for (const secret of secretMessages) {
       expect(String(authError)).not.toContain(secret)
@@ -242,6 +209,59 @@ describe("Odoo JSON-2 provider mapping and fail-closed behaviour (#185)", () => 
     await expect(
       source.openSharedDocument(ORG_A, "101", "9001")
     ).rejects.toBeInstanceOf(ClientPortalUnavailableError)
+  })
+
+  it("rejects a dossier row whose returned id differs from the requested id (exact-ID re-authorisation)", async () => {
+    const source = createSource()
+    try {
+      await server.reset()
+      await server.misreportNextDossierId()
+      expect(await source.getDossier(ORG_A, "101")).toBeNull()
+      expect(await server.requests()).toEqual([
+        expect.objectContaining({
+          model: "hay2010.dossier",
+          method: "search_read",
+        }),
+      ])
+
+      await server.reset()
+      await server.misreportNextDossierId()
+      expect(await source.listSharedDocuments(ORG_A, "101")).toBeNull()
+      expect(await server.requests()).toEqual([
+        expect.objectContaining({
+          model: "hay2010.dossier",
+          method: "search_read",
+        }),
+      ])
+
+      await server.reset()
+      await server.misreportNextDossierId()
+      expect(await source.openSharedDocument(ORG_A, "101", "9001")).toBeNull()
+      expect(await server.requests()).toEqual([
+        expect.objectContaining({
+          model: "hay2010.dossier",
+          method: "search_read",
+        }),
+      ])
+    } finally {
+      await server.reset()
+    }
+  })
+
+  it("treats a malformed dossier id in the upstream payload as unavailable", async () => {
+    const source = createSource()
+    try {
+      await server.reset()
+      await server.enqueueResponse({
+        status: 200,
+        json: [{ id: "not-an-integer", organisation_ref: ORG_A }],
+      })
+      await expect(source.getDossier(ORG_A, "101")).rejects.toBeInstanceOf(
+        ClientPortalUnavailableError
+      )
+    } finally {
+      await server.reset()
+    }
   })
 
   it("resolves the configured Odoo source from Runtime Config and fails closed when its connection is absent", async () => {

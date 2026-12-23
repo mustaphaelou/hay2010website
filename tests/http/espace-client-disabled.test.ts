@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { baseUrl, fetchPage } from "./helpers"
+import { baseUrl, fetchPage, getSetCookies } from "./helpers"
 import { scenario } from "./scenarios"
-
-function setCookieHeaders(headers: Headers): string[] {
-  const withCookies = headers as Headers & { getSetCookie?: () => string[] }
-  if (typeof withCookies.getSetCookie === "function") {
-    return withCookies.getSetCookie()
-  }
-  const raw = headers.get("set-cookie")
-  return raw ? raw.split(/,(?=\s*[^;,=]+=)/u) : []
-}
 
 describe(`Espace client disabled by default (${scenario.name})`, () => {
   it("answers 404 with no cookie on every Espace client route and auth API", async () => {
@@ -29,7 +20,7 @@ describe(`Espace client disabled by default (${scenario.name})`, () => {
         404
       )
       expect(
-        setCookieHeaders(response.headers),
+        getSetCookies(response.headers),
         `${pathname} must set no cookie when disabled`
       ).toEqual([])
       expect(response.headers.get("x-robots-tag") ?? "").toContain("noindex")
