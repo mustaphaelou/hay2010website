@@ -17,6 +17,14 @@
 #                checks (staging noindex + robots, forms floor, /api/health with
 #                and without a database) and a real Postgres backup/restore
 #                rehearsal. Every merge is blocked on this job.
+#   1b. browser — the card-system browser gate (`npm run test:browser`, ADR-0013):
+#                builds the production app once, serves the fixture scenarios,
+#                drives Chromium and WebKit (desktop + mobile) through the card
+#                system, the 200 % text resize, worst-case contrast, media
+#                provenance, filter reset, multi-carousel isolation and the
+#                site-wide sitemap crawl, and compares the Linux visual
+#                baselines. Runs in the pinned Playwright 1.66.1 noble image on
+#                ubuntu-24.04-arm; `npm test` stays browser-free.
 #   2. cms     — the CMS acceptance check (`npm run test:cms`): disposable
 #                Postgres, migrations from empty, idempotent seed, fixture-vs-CMS
 #                parity and tests/cms over HTTP. Runs beside `verify` (no
@@ -354,6 +362,49 @@ jobs:
       # Real postgres:16-alpine container, real dump, real restore, verified rows.
       - name: Backup and restore rehearsal
         run: bash scripts/rehearse-backup-restore.sh
+
+  # Card-system browser gate (ADR-0013). A separate required job rather than a
+  # second phase of `npm test`: the HTTP suite stays browser-free for every
+  # ticket while every card change must also pass the real browsers. The job
+  # runs inside the pinned Playwright image so Chromium, WebKit and the Linux
+  # visual baselines match local `npm run test:browser:baselines` byte for byte.
+  # `scripts/test-browser.mjs` owns the hermetic build, fixture servers, network
+  # guard and failure artifacts; this job only installs, runs and uploads.
+  browser:
+    name: Browser (card system, Chromium + WebKit)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      # Builds the production app, serves its fixture scenarios, drives both
+      # browsers and compares the committed Linux visual baselines.
+      - name: Build and run the browser suite
+        run: TEST_BROWSER_PORT=3141 npm run test:browser
+
+      # Traces, screenshots, page HTML, axe JSON and baseline diffs. On a pass
+      # the directory only holds report.json, which is cheap to keep.
+      - name: Upload browser artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-artifacts
+          path: browser-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Secret scanning (#123). This runs on every pull request and push, including
   # a documentation-only change: a token in a note is still a leaked token. The
@@ -874,12 +925,14 @@ jobs:
   # failed, every heavy job is skipped, and without its result the aggregate
   # would see all-skipped and go green. `docs` is in `needs` because a docs-only
   # run skips verify and must still run the documentation-integrity gate.
-  # To add a gate job later (`audit`, `secrets`), add its id to `needs`: the shell below reads every entry, so
-  # there is no second list to keep in sync. It never deploys: no action, no
-  # container or Coolify command, `contents: read` only.
+  # `browser` is in `needs` for the same reason: the card system's real-browser
+  # assertions and visual baselines are part of the required check (ADR-0013).
+  # To add a gate job later, add its id to `needs`: the shell below reads every
+  # entry, so there is no second list to keep in sync. It never deploys: no
+  # action, no container or Coolify command, `contents: read` only.
   required:
     name: CI required
-    needs: [verify, cms, image, changes, secrets, docs]
+    needs: [verify, browser, cms, image, changes, secrets, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

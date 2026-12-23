@@ -27,7 +27,7 @@ import {
  *
  * One renderer serves both publication states from the seam: the zero-published
  * index renders the approved « Références sur demande. » fallback, from the
- * first published fiche the tile grid appears, and the server-side tab switch
+ * first published fiche the card carousel appears, and the server-side tab switch
  * exists only once two Domaines d'activité carry published Réalisations. The
  * fiche is the fixed #156 order: breadcrumb → header band with the meta spec
  * list → cleared cover → Contexte / Solution / Résultats as text-with-media →
@@ -72,8 +72,7 @@ const REFERENCES_MAILTO =
   "mailto:contact@hay2010.ma?subject=Demande%20de%20r%C3%A9f%C3%A9rences"
 
 /** The closing band's approved claim; whitespace is collapsed by `textOf`. */
-const CLOSING_TITLE =
-  "Un projet d’éclairage public ou d’électrification ?"
+const CLOSING_TITLE = "Un projet d’éclairage public ou d’électrification ?"
 
 const BODY_LABELS = ["Contexte", "Solution", "Résultats"] as const
 
@@ -93,7 +92,8 @@ const GATED_CLAIM =
 const GATED_REFERENCE_EVIDENCE =
   /Al Omrane|CHU Mohammed|Bank Al-Maghrib|AMEE|Aïn Taoujdate|Khemisset|Sania|Ribat Al Fath|187\s?607|78[,.]66|14 marchés|attributaire|admissible|non retenu|marché remporté|losing bid/i
 
-const PUBLISHED: readonly ExpectedRealisation[] = scenario.realisations.published
+const PUBLISHED: readonly ExpectedRealisation[] =
+  scenario.realisations.published
 const TABS: readonly string[] = scenario.realisations.tabs
 const STATE_B = scenario.hasPublishedRealisations
 /** Ongoing Chantiers en cours, newest first (#156/#162); the index shows all. */
@@ -102,7 +102,9 @@ const ONGOING_TITLES = ONGOING.map((ongoing) => ongoing.title)
 const HAS_ONGOING = ONGOING.length > 0
 /** Header → [Chantiers en cours] → completed grid/fallback → closing CTA. */
 const SECTION_COUNT = 3 + (HAS_ONGOING ? 1 : 0)
-const COMPLETED_BAND_ID = STATE_B ? "realisations-liste" : "realisations-references"
+const COMPLETED_BAND_ID = STATE_B
+  ? "realisations-liste"
+  : "realisations-references"
 
 /** Fetch /realisations and assert the shared shell; returns the observable parts. */
 async function fetchOpen(): Promise<CanonicalDocument> {
@@ -137,13 +139,16 @@ function hasToken(element: HTMLElement, token: string): boolean {
 
 /** The `p` or `dd` elements whose role is body copy. */
 function bodyCopy(main: HTMLElement): HTMLElement[] {
-  const candidates = [...main.querySelectorAll("p"), ...main.querySelectorAll("dd")]
+  const candidates = [
+    ...main.querySelectorAll("p"),
+    ...main.querySelectorAll("dd"),
+  ]
   return candidates.filter((element) => {
     const tokens = tokensOf(element)
     return (
       tokens.includes("text-copy") ||
       tokens.includes("text-lead") ||
-      element.getAttribute("data-slot") === "tile-description"
+      element.getAttribute("data-slot") === "feature-card-description"
     )
   })
 }
@@ -156,15 +161,18 @@ function relatedTo(expected: ExpectedRealisation): ExpectedRealisation[] {
   ).slice(0, 3)
 }
 
-/** The tile whose whole-tile link points at this fiche. */
-function tileFor(main: HTMLElement, slug: string): HTMLElement | null {
+/** The feature card whose primary action points at this fiche. */
+function cardFor(main: HTMLElement, slug: string): HTMLElement | null {
   return (
     main
-      .querySelectorAll('[data-slot="tile"]')
+      .querySelectorAll('[data-slot="feature-card"]')
       .find(
-        (tile) =>
-          tile.querySelector("a[href]")?.getAttribute("href") ===
-          `${REALISATIONS}/${slug}`
+        (card) =>
+          card
+            .querySelector(
+              '[data-slot="feature-card-actions"] a[data-variant="primary"]'
+            )
+            ?.getAttribute("href") === `${REALISATIONS}/${slug}`
       ) ?? null
   )
 }
@@ -254,7 +262,8 @@ function sectionByLabel(main: HTMLElement, id: string): HTMLElement | null {
 /** The completed grid or fallback band of the index. */
 function completedBand(main: HTMLElement): HTMLElement {
   const band = sectionByLabel(main, COMPLETED_BAND_ID)
-  if (!band) throw new Error(`the index must render the ${COMPLETED_BAND_ID} band`)
+  if (!band)
+    throw new Error(`the index must render the ${COMPLETED_BAND_ID} band`)
   return band
 }
 
@@ -347,9 +356,9 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
     for (const heading of main.querySelectorAll("h1, h2")) {
       const id = heading.getAttribute("id")
       expect(id, "every heading must carry an id").toBeTruthy()
-      expect(
-        heading.closest("section")?.getAttribute("aria-labelledby")
-      ).toBe(id)
+      expect(heading.closest("section")?.getAttribute("aria-labelledby")).toBe(
+        id
+      )
     }
 
     // #156 "Réalisations index": the retired institutional bands do not
@@ -373,13 +382,21 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
     expect(textOf(closing)).toContain("Nous contacter")
   })
 
-  it("is anchor-only and form-free: no button control reaches <main>", async () => {
+  it("stays form-free and uses buttons only for the shared carousel controls", async () => {
     const { main } = await fetchOpen()
-    for (const selector of ["form", "input", "select", "textarea", "button"]) {
+    for (const selector of ["form", "input", "select", "textarea"]) {
       expect(
         main.querySelectorAll(selector),
         `unexpected <${selector}>`
       ).toHaveLength(0)
+    }
+    for (const button of main.querySelectorAll("button")) {
+      expect(
+        button.closest('[data-slot="card-carousel"]'),
+        "no button competes with the carousel controls"
+      ).not.toBeNull()
+      expect(button.getAttribute("type")).toBe("button")
+      expect(button.getAttribute("aria-label")).toBeTruthy()
     }
     expect(main.querySelectorAll("dialog, [role='dialog']")).toHaveLength(0)
     expect(hrefsIn(main).length).toBeGreaterThan(2)
@@ -432,7 +449,7 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
 
 describe(`réalisations index — publication states (${scenario.name})`, () => {
   it.runIf(!STATE_B)(
-    "zero published: the approved « Références sur demande » fallback, no empty grid, no placeholder tile",
+    "zero published: the approved « Références sur demande » fallback, no empty carousel, no placeholder card",
     async () => {
       const { main } = await fetchOpen()
       const text = textOf(main)
@@ -445,15 +462,15 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
       const content = sectionByLabel(main, "realisations-references")
       expect(content, "the fallback band must render").not.toBeNull()
       const fallback = content as HTMLElement
-      expect(fallback.querySelector('[data-slot="tile-grid"]')).toBeNull()
+      expect(fallback.querySelector('[data-slot="card-carousel"]')).toBeNull()
       expect(
-        fallback.querySelectorAll('[data-slot="tile"], article')
+        fallback.querySelectorAll('[data-slot="feature-card"], article')
       ).toHaveLength(0)
       expect(
         fallback.querySelectorAll(
-          "img, picture, figure, video, [data-slot='tile-grid'], [data-slot='tab-switch']"
+          "img, picture, figure, video, [data-slot='card-carousel'], [data-slot='feature-card'], [data-slot='tab-switch']"
         ),
-        "the fallback renders no cards, photography, grid or tab switch"
+        "the fallback renders no cards, photography, carousel or tab switch"
       ).toHaveLength(0)
       expect(main.querySelector('[data-slot="tab-switch"]')).toBeNull()
 
@@ -483,78 +500,146 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
   )
 
   it.runIf(STATE_B)(
-    "from the first published fiche: one typographic/no-photo tile per record, in seam order",
+    "from the first published fiche: one image-led card per record, in seam order",
     async () => {
       const { main } = await fetchOpen()
-      // #156/#162: the completed grid carries the completed Réalisations only;
-      // the ongoing band is a separate section with its own tiles.
+      // The completed band carries the completed Réalisations only; the
+      // ongoing band is a separate carousel with its own records.
       const completed = completedBand(main)
-      const tiles = completed.querySelectorAll('[data-slot="tile"]')
-      expect(tiles).toHaveLength(PUBLISHED.length)
+      expect(completed.querySelector('[data-slot="tile-grid"]')).toBeNull()
+      expect(completed.querySelector('[data-slot="tile"]')).toBeNull()
+      const carousel = completed.querySelector('[data-slot="card-carousel"]')
+      expect(
+        carousel,
+        "the completed band uses the shared CardCarousel"
+      ).not.toBeNull()
+      expect(carousel?.getAttribute("aria-label")).toBe(
+        "Réalisations livrées — cartes"
+      )
+      expect(carousel?.getAttribute("role")).toBe("region")
+      expect(carousel?.getAttribute("aria-roledescription")).toBe("carrousel")
+      expect(
+        carousel?.querySelector('[data-slot="card-carousel-track"]')?.tagName
+      ).toBe("UL")
+
+      const cards = [
+        ...completed.querySelectorAll('[data-slot="feature-card"]'),
+      ]
+      expect(cards).toHaveLength(PUBLISHED.length)
       for (const expected of PUBLISHED) {
         expect(
-          tileFor(completed, expected.slug),
-          `${expected.slug} has a tile in the completed band`
+          cardFor(completed, expected.slug),
+          `${expected.slug} has a card in the completed band`
         ).not.toBeNull()
       }
-
       expect(
-        tiles.map((tile) => textOf(tile.querySelector("h3 a") as HTMLElement)),
+        cards.map((card) =>
+          textOf(
+            card.querySelector(
+              '[data-slot="feature-card-title"]'
+            ) as HTMLElement
+          )
+        ),
         "titles follow the seam order (featured first, then newest)"
       ).toEqual(PUBLISHED.map((realisation) => realisation.title))
 
-      const grid = completed.querySelector('[data-slot="tile-grid"]')
-      expect(grid, "the shared TileGrid renders the flat card grid").not.toBeNull()
-      for (const token of [
-        "grid",
-        "grid-cols-1",
-        "sm:grid-cols-2",
-        "lg:grid-cols-3",
-        "gap-6",
-      ]) {
-        expect(hasToken(grid as HTMLElement, token), `grid carries ${token}`).toBe(true)
-      }
-      expect(hasToken(grid as HTMLElement, "gap-px"), "the old hairline grid is retired").toBe(false)
-      expect(hasToken(grid as HTMLElement, "bg-line"), "the old hairline grid is retired").toBe(false)
-
-      tiles.forEach((tile, index) => {
+      cards.forEach((card, index) => {
         const expected = PUBLISHED[index]
-        expect(tile.getAttribute("data-slot")).toBe("tile")
-        expect(tile.querySelector("h3"), "a tile has a title").not.toBeNull()
-        expect(tile.querySelector('[data-slot="tile-meta"]')).not.toBeNull()
-        const meta = textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)
-        expect(meta).toContain(expected.domaineTitre)
-        expect(meta).toContain(expected.maitreOuvrage)
-        expect(meta).toContain(String(expected.annee))
+        expect(card.tagName).toBe("ARTICLE")
+        expect(card.getAttribute("data-slot")).toBe("feature-card")
+        expect(
+          card.querySelector('[data-slot="feature-card-title"]')?.tagName
+        ).toBe("H3")
 
-        const description = tile.querySelector(
-          '[data-slot="tile-description"]'
+        const eyebrow = textOf(
+          card.querySelector(
+            '[data-slot="feature-card-eyebrow"]'
+          ) as HTMLElement
+        )
+        expect(eyebrow).toContain(expected.domaineTitre)
+        expect(eyebrow).toContain(expected.maitreOuvrage)
+        expect(eyebrow).toContain(expected.lieu)
+        expect(eyebrow).toContain(String(expected.annee))
+        expect(eyebrow).not.toContain("En cours")
+
+        const description = card.querySelector(
+          '[data-slot="feature-card-description"]'
         ) as HTMLElement | null
-        expect(description, "a tile has a short description").not.toBeNull()
+        expect(
+          description,
+          "a project card carries its approved scope"
+        ).not.toBeNull()
         expect(textOf(description as HTMLElement)).toBe(expected.scope)
-        expect(hasToken(description as HTMLElement, "line-clamp-3")).toBe(true)
+        expect(hasToken(description as HTMLElement, "text-copy")).toBe(true)
+        expect(hasToken(description as HTMLElement, "md:text-lead")).toBe(true)
 
-        const arrow = tile.querySelector('[data-icon="inline-end"]')
-        expect(arrow, "a tile carries its arrow").not.toBeNull()
-        expect(arrow?.getAttribute("aria-hidden")).toBe("true")
-
-        const field = tile.querySelector('[data-slot="tile-media"]')
-        expect(field, "the 3:2 field exists").not.toBeNull()
-        expect(hasToken(field as HTMLElement, "aspect-[3/2]")).toBe(true)
-
-        const images = field?.querySelectorAll("img") ?? []
+        const media = card.querySelector('[data-slot="feature-card-media"]')
+        expect(media, "the full-bleed media layer exists").not.toBeNull()
+        const images = media?.querySelectorAll("img") ?? []
         if (expected.media) {
-          expect(images, "a cleared cover renders in the 3:2 field").toHaveLength(1)
+          expect(images, "a cleared cover fills the card").toHaveLength(1)
+          expect(images[0].getAttribute("alt")).toBeTruthy()
         } else {
-          expect(images, "no cleared cover → no image").toHaveLength(0)
+          expect(images, "no cleared cover → no photograph").toHaveLength(0)
           expect(
-            field?.querySelector('[data-slot="tile-fallback"]'),
-            "the no-photo state is the navy typographic field"
-          ).not.toBeNull()
+            media?.querySelectorAll('svg[aria-hidden="true"]'),
+            "the no-cover state uses original HAY2010 Domaine art"
+          ).toHaveLength(1)
         }
+
+        const actions = [
+          ...card.querySelectorAll('[data-slot="feature-card-actions"] a'),
+        ]
+        expect(
+          actions,
+          "every project card pairs two real routes"
+        ).toHaveLength(2)
+        expect(textOf(actions[0])).toBe("Voir la réalisation")
+        expect(actions[0].getAttribute("href")).toBe(
+          `${REALISATIONS}/${expected.slug}`
+        )
+        expect(actions[0].getAttribute("data-variant")).toBe("primary")
+        expect(actions[0].getAttribute("data-tone")).toBe("inverse")
+        expect(actions[0].getAttribute("aria-label")).toBe(
+          `Voir la réalisation : ${expected.title}`
+        )
+        expect(textOf(actions[1])).toBe("Nous contacter")
+        expect(actions[1].getAttribute("href")).toBe("/contact")
+        expect(actions[1].getAttribute("data-variant")).toBe("secondary")
+        expect(actions[1].getAttribute("data-tone")).toBe("inverse")
+        expect(actions[1].getAttribute("aria-label")).toBe(
+          `Nous contacter : ${expected.title}`
+        )
+        expect(card.querySelectorAll('[data-icon="inline-end"]')).toHaveLength(
+          0
+        )
       })
 
-      // #162: the completed grid never carries the ongoing status word; the
+      const dots = completed.querySelectorAll('[data-slot="card-carousel-dot"]')
+      if (PUBLISHED.length > 1) {
+        expect(dots).toHaveLength(PUBLISHED.length)
+        expect(dots[0].getAttribute("aria-current")).toBe("true")
+        expect(dots[0].getAttribute("aria-label")).toBe(
+          `Afficher ${PUBLISHED[0].title}`
+        )
+        expect(
+          completed
+            .querySelector('[data-slot="card-carousel-prev"]')
+            ?.hasAttribute("disabled")
+        ).toBe(true)
+        expect(
+          completed
+            .querySelector('[data-slot="card-carousel-next"]')
+            ?.hasAttribute("disabled")
+        ).toBe(false)
+      } else {
+        expect(dots).toHaveLength(0)
+        expect(
+          completed.querySelector('[data-slot="card-carousel-prev"]')
+        ).toBeNull()
+      }
+
+      // The completed carousel never carries the ongoing status word; the
       // conditional band in its own section is where « En cours » belongs.
       expect(textOf(completed)).not.toContain("En cours")
       if (HAS_ONGOING) {
@@ -564,44 +649,57 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
   )
 
   it.runIf(STATE_B)(
-    "makes each tile one whole-tile link named by its title with one focus ring",
+    "gives each completed card two focusable actions inside one shared article",
     async () => {
       const { main } = await fetchOpen()
-      const tiles = completedBand(main).querySelectorAll('[data-slot="tile"]')
-      expect(tiles.length).toBeGreaterThan(0)
+      const cards = completedBand(main).querySelectorAll(
+        '[data-slot="feature-card"]'
+      )
+      expect(cards.length).toBeGreaterThan(0)
 
-      tiles.forEach((tile, index) => {
+      cards.forEach((card, index) => {
         const expected = PUBLISHED[index]
-        const anchors = tile.querySelectorAll("a[href]")
-        expect(anchors, "a tile exposes exactly one link").toHaveLength(1)
-        expect(textOf(anchors[0]), "the link is named by the title").toBe(
-          expected.title
-        )
-        expect(anchors[0].getAttribute("href")).toBe(
+        const actions = [
+          ...card.querySelectorAll('[data-slot="feature-card-actions"] a'),
+        ]
+        expect(
+          actions,
+          "the two actions are anchors styled by the shared Button"
+        ).toHaveLength(2)
+        for (const action of actions) {
+          expect(action.getAttribute("data-slot")).toBe("button")
+          expect(action.getAttribute("href")).toMatch(
+            /^(?:\/contact|\/realisations\/)/u
+          )
+          expect(action.getAttribute("aria-label")).toBeTruthy()
+        }
+        expect(textOf(actions[0])).toBe("Voir la réalisation")
+        expect(actions[0].getAttribute("href")).toBe(
           `${REALISATIONS}/${expected.slug}`
         )
+        expect(textOf(actions[1])).toBe("Nous contacter")
+        expect(actions[1].getAttribute("href")).toBe("/contact")
         expect(
-          tile.querySelectorAll("a, button, input, select, textarea"),
-          "the whole tile is the one target"
-        ).toHaveLength(1)
+          card.querySelectorAll("a, button, input, select, textarea"),
+          "no third control or whole-card overlay link competes with the actions"
+        ).toHaveLength(2)
 
-        // The anchor's inset overlay makes the whole tile clickable; the
-        // focus ring is drawn once on the article through :has().
-        const anchorTokens = tokensOf(anchors[0])
-        expect(anchorTokens).toContain("after:absolute")
-        expect(anchorTokens).toContain("after:inset-0")
-        expect(anchorTokens).toContain("focus-visible:outline-transparent")
-        const articleTokens = tokensOf(tile)
-        expect(articleTokens).toContain("relative")
-        expect(articleTokens).toContain("has-[a:focus-visible]:outline-2")
-        expect(articleTokens).toContain("has-[a:focus-visible]:outline-offset-2")
-        expect(articleTokens).toContain("has-[a:focus-visible]:outline-electric")
-
-        // ADR-0009 §4: no border, no shadow, no lift — the flat grey card in a
-        // 24 px grid is the separation.
-        expect(articleTokens.some((token) => /^border(?:-|$)/u.test(token))).toBe(false)
-        expect(articleTokens.some((token) => /^shadow(?:-|$)/u.test(token))).toBe(false)
-        expect(articleTokens.some((token) => /^hover:.*(?:translate|scale)/u.test(token))).toBe(false)
+        // The card owns the artwork and copy; the buttons own interaction, so
+        // the card itself is not a link, border, shadow or lift.
+        const cardTokens = tokensOf(card)
+        expect(cardTokens).toContain("feature-card")
+        expect(cardTokens.some((token) => /^border(?:-|$)/u.test(token))).toBe(
+          false
+        )
+        expect(cardTokens.some((token) => /^shadow(?:-|$)/u.test(token))).toBe(
+          false
+        )
+        expect(cardTokens).not.toContain("relative")
+        expect(
+          cardTokens.some((token) =>
+            /^hover:.*(?:translate|scale)/u.test(token)
+          )
+        ).toBe(false)
       })
     }
   )
@@ -636,9 +734,9 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
         "no filter tab at zero or one Domaine"
       ).toBeNull()
       expect(main.querySelector('[data-slot="tab-switch"]')).toBeNull()
-      expect(
-        hrefsIn(main).filter((href) => /[?&]domaine=/.test(href))
-      ).toEqual([])
+      expect(hrefsIn(main).filter((href) => /[?&]domaine=/.test(href))).toEqual(
+        []
+      )
 
       // `?domaine=` is not a filter while the tab switch does not exist.
       const slug = PUBLISHED[0]?.domaine ?? "eclairage-public"
@@ -646,15 +744,16 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
       expect(queried.status).toBe(200)
       const queriedMain = assertCanonicalDocument(queried).main
       expect(
-        completedBand(queriedMain).querySelectorAll('[data-slot="tile"]').length,
-        "the query must not filter the completed grid without tabs"
+        completedBand(queriedMain).querySelectorAll(
+          '[data-slot="feature-card"]'
+        ).length,
+        "the query must not filter the completed carousel without tabs"
       ).toBe(PUBLISHED.length)
-      expect(
-        queriedMain.querySelector('[data-slot="tab-switch"]')
-      ).toBeNull()
+      expect(queriedMain.querySelector('[data-slot="tab-switch"]')).toBeNull()
       // #156/#162: the ongoing band is not filtered by ?domaine= either.
       expect(
-        ongoingBand(queriedMain)?.querySelectorAll('[data-slot="tile"]').length ?? 0,
+        ongoingBand(queriedMain)?.querySelectorAll('[data-slot="feature-card"]')
+          .length ?? 0,
         "the ongoing band stays unfiltered without tabs"
       ).toBe(ONGOING.length)
     }
@@ -726,25 +825,34 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
           (realisation) => realisation.domaine === slug
         )
         expect(expected.length).toBeGreaterThan(0)
-        const filteredTiles = completedBand(filteredMain).querySelectorAll(
-          '[data-slot="tile"]'
+        const filteredCards = completedBand(filteredMain).querySelectorAll(
+          '[data-slot="feature-card"]'
         )
-        expect(filteredTiles).toHaveLength(expected.length)
+        expect(filteredCards).toHaveLength(expected.length)
         expect(
-          filteredTiles.map((tile) =>
-            textOf(tile.querySelector("h3 a") as HTMLElement)
+          [...filteredCards].map((card) =>
+            textOf(
+              card.querySelector(
+                '[data-slot="feature-card-title"]'
+              ) as HTMLElement
+            )
           )
         ).toEqual(expected.map((realisation) => realisation.title))
 
-        // #156/#162: the domain query filters the completed grid only; the
+        // #156/#162: the domain query filters the completed carousel only; the
         // ongoing band above it stays complete and newest first.
-        const ongoingTiles = ongoingBand(filteredMain)?.querySelectorAll(
-          '[data-slot="tile"]'
-        ) ?? []
-        expect(ongoingTiles).toHaveLength(ONGOING.length)
+        const ongoingCards =
+          ongoingBand(filteredMain)?.querySelectorAll(
+            '[data-slot="feature-card"]'
+          ) ?? []
+        expect(ongoingCards).toHaveLength(ONGOING.length)
         expect(
-          [...ongoingTiles].map((tile) =>
-            textOf(tile.querySelector("h3 a") as HTMLElement)
+          [...ongoingCards].map((card) =>
+            textOf(
+              card.querySelector(
+                '[data-slot="feature-card-title"]'
+              ) as HTMLElement
+            )
           )
         ).toEqual(ONGOING_TITLES)
       }
@@ -754,10 +862,13 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
       expect(unknown.status).toBe(200)
       const unknownMain = assertCanonicalDocument(unknown).main
       expect(
-        completedBand(unknownMain).querySelectorAll('[data-slot="tile"]')
+        completedBand(unknownMain).querySelectorAll(
+          '[data-slot="feature-card"]'
+        )
       ).toHaveLength(PUBLISHED.length)
       expect(
-        ongoingBand(unknownMain)?.querySelectorAll('[data-slot="tile"]').length ?? 0
+        ongoingBand(unknownMain)?.querySelectorAll('[data-slot="feature-card"]')
+          .length ?? 0
       ).toBe(ONGOING.length)
       expect(
         textOf(
@@ -782,7 +893,12 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
 
       const list = nav!.querySelector("ul") as HTMLElement
       expect(tokensOf(list)).toEqual(
-        expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:flex-wrap"])
+        expect.arrayContaining([
+          "flex",
+          "flex-col",
+          "sm:flex-row",
+          "sm:flex-wrap",
+        ])
       )
       expect(tokensOf(nav as HTMLElement)).toContain("bg-paper")
       for (const link of nav!.querySelectorAll("a")) {
@@ -801,9 +917,7 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
       expect(declarationsFor(css, "flex-col").join(";")).toMatch(
         /flex-direction:\s*column/
       )
-      expect(declarationsFor(css, "w-full").join(";")).toMatch(
-        /width:\s*100%/
-      )
+      expect(declarationsFor(css, "w-full").join(";")).toMatch(/width:\s*100%/)
       const sm = mediaBlockBodies(css, /min-width:\s*40rem/).join("\n")
       expect(sm).toMatch(/\.sm\\:flex-row\{[^}]*flex-direction:\s*row/)
       expect(sm).toMatch(/\.sm\\:w-auto\{[^}]*width:\s*auto/)
@@ -847,34 +961,44 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
           .querySelectorAll("li")
           .filter((item) => item.getAttribute("aria-hidden") !== "true")
         expect(crumbs).toHaveLength(3)
-        expect(
-          crumbs[0].querySelector("a")?.getAttribute("href")
-        ).toBe("/")
+        expect(crumbs[0].querySelector("a")?.getAttribute("href")).toBe("/")
         expect(textOf(crumbs[0])).toBe("Accueil")
-        expect(
-          crumbs[1].querySelector("a")?.getAttribute("href")
-        ).toBe("/realisations")
+        expect(crumbs[1].querySelector("a")?.getAttribute("href")).toBe(
+          "/realisations"
+        )
         expect(textOf(crumbs[1])).toBe("Réalisations")
         expect(crumbs[2].getAttribute("aria-current")).toBe("page")
         expect(textOf(crumbs[2])).toBe(expected.title)
 
         const header = sectionByLabel(main, "fiche-titre")
-        expect(header, "the fiche carries the section-band header").not.toBeNull()
+        expect(
+          header,
+          "the fiche carries the section-band header"
+        ).not.toBeNull()
         const band = header!.querySelector('[data-slot="section-band"]')
-        expect(textOf(band!.querySelector('[data-slot="section-band-eyebrow"]') as HTMLElement)).toBe(
-          expected.domaineTitre
-        )
+        expect(
+          textOf(
+            band!.querySelector(
+              '[data-slot="section-band-eyebrow"]'
+            ) as HTMLElement
+          )
+        ).toBe(expected.domaineTitre)
         expect(textOf(header!.querySelector("h1") as HTMLElement)).toBe(
           expected.title
         )
 
         // Meta spec list: maître d'ouvrage, lieu, année, domaines.
         const specs = header!.querySelector('[data-slot="spec-list"]')
-        expect(specs, "the header band carries the meta spec list").not.toBeNull()
+        expect(
+          specs,
+          "the header band carries the meta spec list"
+        ).not.toBeNull()
         const specItems = specs!.querySelectorAll('[data-slot="spec-item"]')
         expect(specItems).toHaveLength(4)
         expect(
-          specItems.map((item) => textOf(item.querySelector("dt") as HTMLElement))
+          specItems.map((item) =>
+            textOf(item.querySelector("dt") as HTMLElement)
+          )
         ).toEqual(["Maître d’ouvrage", "Lieu", "Année", "Domaines"])
         const specText = textOf(specs as HTMLElement)
         expect(specText).toContain(expected.maitreOuvrage)
@@ -938,9 +1062,9 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
         } else {
           expect(main.querySelector('[data-slot="fiche-cover"]')).toBeNull()
         }
-        expect(
-          orderIn(main, '[data-slot="text-with-media"]')
-        ).toBeLessThan(orderIn(main, "#accueil-contact"))
+        expect(orderIn(main, '[data-slot="text-with-media"]')).toBeLessThan(
+          orderIn(main, "#accueil-contact")
+        )
 
         if (expected.gallery > 0) {
           expect(orderIn(main, '[data-slot="text-with-media"]')).toBeLessThan(
@@ -965,7 +1089,8 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
           )
         } else {
           expect(main.querySelector("#fiche-liees")).toBeNull()
-          expect(main.querySelector('[data-slot="tile-grid"]')).toBeNull()
+          expect(main.querySelector('[data-slot="card-carousel"]')).toBeNull()
+          expect(main.querySelector('[data-slot="feature-card"]')).toBeNull()
         }
       }
     }
@@ -1013,7 +1138,9 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
           ).not.toBeNull()
           expect(
             textOf(
-              figure.querySelector('[data-slot="gallery-credit"]') as HTMLElement
+              figure.querySelector(
+                '[data-slot="gallery-credit"]'
+              ) as HTMLElement
             ).length
           ).toBeGreaterThan(0)
           expect(
@@ -1030,7 +1157,9 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
           .map((stylesheet) => stylesheet.text)
           .join("\n")
         const md = mediaBlockBodies(css, /min-width:\s*48rem/).join("\n")
-        expect(md).toMatch(/\.md\\:grid-cols-2\{[^}]*grid-template-columns:\s*repeat\(2/)
+        expect(md).toMatch(
+          /\.md\\:grid-cols-2\{[^}]*grid-template-columns:\s*repeat\(2/
+        )
       }
     }
   )
@@ -1061,9 +1190,7 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
       // seam must withhold it everywhere (its alt text and src never render).
       if (scenario.name === "p1-realisations-media") {
         const pending = assertCanonicalDocument(
-          await fetchPage(
-            `${REALISATIONS}/postes-transformation-kenitra-2023`
-          )
+          await fetchPage(`${REALISATIONS}/postes-transformation-kenitra-2023`)
         )
         expect(pending.main.querySelectorAll("img")).toHaveLength(0)
         for (const forbidden of [
@@ -1087,7 +1214,9 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
           canonical.main.querySelectorAll("img, picture, figure"),
           "no photograph renders without a cleared right"
         ).toHaveLength(0)
-        expect(canonical.main.querySelector('[data-slot="fiche-cover"]')).toBeNull()
+        expect(
+          canonical.main.querySelector('[data-slot="fiche-cover"]')
+        ).toBeNull()
       }
     }
   )
@@ -1107,7 +1236,8 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
 
         if (related.length === 0) {
           expect(relatedBand, "no related band without a match").toBeNull()
-          expect(main.querySelector('[data-slot="tile-grid"]')).toBeNull()
+          expect(main.querySelector('[data-slot="card-carousel"]')).toBeNull()
+          expect(main.querySelector('[data-slot="feature-card"]')).toBeNull()
           continue
         }
 
@@ -1115,18 +1245,44 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
         expect(textOf(relatedBand as HTMLElement)).toContain(
           "Réalisations dans ce domaine"
         )
-        const tiles = relatedBand!.querySelectorAll('[data-slot="tile"]')
-        expect(tiles).toHaveLength(related.length)
+        const carousel = relatedBand!.querySelector(
+          '[data-slot="card-carousel"]'
+        )
         expect(
-          tiles.map((tile) =>
-            textOf(tile.querySelector("h3 a") as HTMLElement)
+          carousel,
+          "the related band uses the shared CardCarousel"
+        ).not.toBeNull()
+        expect(carousel?.getAttribute("aria-label")).toBe(
+          "Réalisations dans ce domaine — cartes"
+        )
+        expect(relatedBand!.querySelector('[data-slot="tile-grid"]')).toBeNull()
+        const cards = relatedBand!.querySelectorAll(
+          '[data-slot="feature-card"]'
+        )
+        expect(cards).toHaveLength(related.length)
+        expect(
+          [...cards].map((card) =>
+            textOf(
+              card.querySelector(
+                '[data-slot="feature-card-title"]'
+              ) as HTMLElement
+            )
           )
         ).toEqual(related.map((item) => item.title))
         expect(
-          tiles.map(
-            (tile) => tile.querySelector("a[href]")?.getAttribute("href")
+          [...cards].map((card) =>
+            card
+              .querySelector(
+                '[data-slot="feature-card-actions"] a[data-variant="primary"]'
+              )
+              ?.getAttribute("href")
           )
         ).toEqual(related.map((item) => `${REALISATIONS}/${item.slug}`))
+        for (const card of cards) {
+          expect([
+            ...card.querySelectorAll('[data-slot="feature-card-actions"] a'),
+          ]).toHaveLength(2)
+        }
 
         // Every related link points at a published fiche of this scenario.
         for (const href of hrefsIn(main).filter((link) =>
@@ -1169,39 +1325,37 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
         const page = await fetchPage(route)
         const signature = assertNotFoundDocument(page)
         expect(page.status, `${route} must be a 404`).toBe(404)
-        expect(signature.heading, `${route} must serve the branded 404`).toMatch(
-          /introuvable/i
-        )
+        expect(
+          signature.heading,
+          `${route} must serve the branded 404`
+        ).toMatch(/introuvable/i)
       }
     }
   )
 
-  it(
-    "keeps every unpublished or unknown fiche out of reach, including before the first published member",
-    async () => {
-      const publicSlugs = new Set(
-        [...PUBLISHED, ...ONGOING].map((item) => item.slug)
+  it("keeps every unpublished or unknown fiche out of reach, including before the first published member", async () => {
+    const publicSlugs = new Set(
+      [...PUBLISHED, ...ONGOING].map((item) => item.slug)
+    )
+    const unpublished = ALL_PROJECT_SLUGS.filter(
+      (slug) => !publicSlugs.has(slug)
+    )
+    const routes = [
+      ...new Set([
+        ...GATED_CASE_STUDY_ROUTES,
+        UNKNOWN_CASE_STUDY,
+        ...unpublished.map((slug) => `${REALISATIONS}/${slug}`),
+      ]),
+    ]
+    for (const route of routes) {
+      const page = await fetchPage(route)
+      const signature = assertNotFoundDocument(page)
+      expect(page.status, `${route} must be a 404`).toBe(404)
+      expect(signature.heading, `${route} must serve the branded 404`).toMatch(
+        /introuvable/i
       )
-      const unpublished = ALL_PROJECT_SLUGS.filter(
-        (slug) => !publicSlugs.has(slug)
-      )
-      const routes = [
-        ...new Set([
-          ...GATED_CASE_STUDY_ROUTES,
-          UNKNOWN_CASE_STUDY,
-          ...unpublished.map((slug) => `${REALISATIONS}/${slug}`),
-        ]),
-      ]
-      for (const route of routes) {
-        const page = await fetchPage(route)
-        const signature = assertNotFoundDocument(page)
-        expect(page.status, `${route} must be a 404`).toBe(404)
-        expect(signature.heading, `${route} must serve the branded 404`).toMatch(
-          /introuvable/i
-        )
-      }
     }
-  )
+  })
 
   it.runIf(PUBLISHED.length === 1)(
     "opens the detail family at exactly ONE published member",
@@ -1239,9 +1393,10 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
     expect(band, "the index renders the conditional band").not.toBeNull()
     const ongoing = band as HTMLElement
     const sections = sectionsOf(main)
-    expect(sections[1], "the band sits above the completed grid or fallback").toBe(
-      ongoing
-    )
+    expect(
+      sections[1],
+      "the band sits above the completed grid or fallback"
+    ).toBe(ongoing)
     expect(sections.indexOf(ongoing)).toBeLessThan(
       sections.indexOf(completedBand(main))
     )
@@ -1257,36 +1412,72 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
     expect(textOf(claim as HTMLElement)).toBe("Chantiers en cours")
     expect(claim?.getAttribute("id")).toBe("realisations-chantiers")
 
-    const grid = ongoing.querySelector('[data-slot="tile-grid"]')
-    expect(grid, "the band uses the shared TileGrid").not.toBeNull()
-    const tiles = ongoing.querySelectorAll('[data-slot="tile"]')
-    expect(tiles).toHaveLength(ONGOING.length)
+    expect(ongoing.querySelector('[data-slot="tile-grid"]')).toBeNull()
+    const carousel = ongoing.querySelector('[data-slot="card-carousel"]')
+    expect(carousel, "the band uses the shared CardCarousel").not.toBeNull()
+    expect(carousel?.getAttribute("aria-label")).toBe(
+      "Chantiers en cours — cartes"
+    )
+    expect(carousel?.getAttribute("role")).toBe("region")
+    expect(carousel?.getAttribute("aria-roledescription")).toBe("carrousel")
+    const cards = ongoing.querySelectorAll('[data-slot="feature-card"]')
+    expect(cards).toHaveLength(ONGOING.length)
     expect(
-      tiles.map((tile) =>
-        textOf(tile.querySelector("h3 a") as HTMLElement)
+      [...cards].map((card) =>
+        textOf(
+          card.querySelector('[data-slot="feature-card-title"]') as HTMLElement
+        )
       ),
       "the index shows every ongoing record, newest first"
     ).toEqual(ONGOING_TITLES)
 
-    tiles.forEach((tile, index) => {
+    cards.forEach((card, index) => {
       const expected = ONGOING[index]
-      const anchor = tile.querySelector("a[href]")
-      expect(anchor?.getAttribute("href")).toBe(
+      const eyebrowText = textOf(
+        card.querySelector('[data-slot="feature-card-eyebrow"]') as HTMLElement
+      )
+      expect(eyebrowText).toContain("En cours")
+      expect(eyebrowText).toContain(expected.domaineTitre)
+      expect(eyebrowText).toContain(expected.lieu)
+      expect(eyebrowText).toContain(String(expected.annee))
+
+      const actions = [
+        ...card.querySelectorAll('[data-slot="feature-card-actions"] a'),
+      ]
+      expect(actions, "an ongoing card exposes two real routes").toHaveLength(2)
+      expect(textOf(actions[0])).toBe("Voir le chantier")
+      expect(textOf(actions[0])).not.toContain("Voir la réalisation")
+      expect(actions[0].getAttribute("href")).toBe(
         `${REALISATIONS}/${expected.slug}`
       )
-      expect(textOf(anchor as HTMLElement)).toBe(expected.title)
+      expect(actions[0].getAttribute("data-variant")).toBe("primary")
+      expect(actions[0].getAttribute("aria-label")).toBe(
+        `Voir le chantier : ${expected.title}`
+      )
+      expect(textOf(actions[1])).toBe("Nous contacter")
+      expect(actions[1].getAttribute("href")).toBe("/contact")
+      expect(actions[1].getAttribute("data-variant")).toBe("secondary")
+      expect(card.querySelector("progress, meter")).toBeNull()
+      expect(textOf(card)).not.toMatch(/\d+\s*%|progression|avancement/i)
       expect(
-        textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)
-      ).toContain("En cours")
-      expect(
-        textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)
-      ).toContain(String(expected.annee))
-      const cta = tile.querySelector('[data-slot="tile-cta"]')
-      expect(textOf(cta as HTMLElement)).toContain("Voir le chantier")
-      expect(textOf(cta as HTMLElement)).not.toContain("Voir la réalisation")
-      expect(tile.querySelector("progress, meter")).toBeNull()
-      expect(textOf(tile)).not.toMatch(/\d+\s*%|progression|avancement/i)
+        card.querySelector(
+          '[data-slot="feature-card-media"] svg[aria-hidden="true"]'
+        )
+      ).not.toBeNull()
     })
+
+    const dots = ongoing.querySelectorAll('[data-slot="card-carousel-dot"]')
+    if (ONGOING.length > 1) {
+      expect(dots).toHaveLength(ONGOING.length)
+      expect(dots[0].getAttribute("aria-current")).toBe("true")
+      expect(
+        ongoing
+          .querySelector('[data-slot="card-carousel-prev"]')
+          ?.hasAttribute("disabled")
+      ).toBe(true)
+    } else {
+      expect(dots).toHaveLength(0)
+    }
 
     // No progress bar, percentage, unverified completion date, result or
     // testimonial renders in the band.
@@ -1315,7 +1506,9 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
         await fetchPage(`${REALISATIONS}?domaine=${ongoing.domaine}`)
       )
       expect(
-        completedBand(filtered.main).querySelectorAll('[data-slot="tile"]'),
+        completedBand(filtered.main).querySelectorAll(
+          '[data-slot="feature-card"]'
+        ),
         "an ongoing-only Domaine is not a filter: the completed set stays full"
       ).toHaveLength(PUBLISHED.length)
       expect(
@@ -1326,7 +1519,9 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
         )
       ).toBe("Tous")
       expect(
-        ongoingBand(filtered.main)?.querySelectorAll('[data-slot="tile"]')
+        ongoingBand(filtered.main)?.querySelectorAll(
+          '[data-slot="feature-card"]'
+        )
       ).toHaveLength(ONGOING.length)
     }
 
@@ -1336,7 +1531,9 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
           await fetchPage(`${REALISATIONS}?domaine=${ongoing.domaine}`)
         )
         expect(
-          ongoingBand(filtered.main)?.querySelectorAll('[data-slot="tile"]')
+          ongoingBand(filtered.main)?.querySelectorAll(
+            '[data-slot="feature-card"]'
+          )
         ).toHaveLength(ONGOING.length)
       }
       expect(nav).toBeNull()
@@ -1357,10 +1554,16 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
           expected.title
         )
         const breadcrumb = main.querySelector('[data-slot="breadcrumb"]')
-        expect(breadcrumb, "the ongoing fiche opens on its breadcrumb").not.toBeNull()
+        expect(
+          breadcrumb,
+          "the ongoing fiche opens on its breadcrumb"
+        ).not.toBeNull()
 
         const header = sectionByLabel(main, "fiche-titre")
-        expect(header, "the fiche carries the section-band header").not.toBeNull()
+        expect(
+          header,
+          "the fiche carries the section-band header"
+        ).not.toBeNull()
         expect(
           textOf(
             header!.querySelector(
@@ -1371,12 +1574,19 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
 
         // Meta spec list: the four completed labels plus Statut → En cours,
         // and the start-year label for an ongoing record.
-        const specs = header!.querySelector('[data-slot="spec-list"]') as HTMLElement
-        expect(specs, "the header band carries the meta spec list").not.toBeNull()
+        const specs = header!.querySelector(
+          '[data-slot="spec-list"]'
+        ) as HTMLElement
+        expect(
+          specs,
+          "the header band carries the meta spec list"
+        ).not.toBeNull()
         const specItems = specs.querySelectorAll('[data-slot="spec-item"]')
         expect(specItems).toHaveLength(5)
         expect(
-          specItems.map((item) => textOf(item.querySelector("dt") as HTMLElement))
+          specItems.map((item) =>
+            textOf(item.querySelector("dt") as HTMLElement)
+          )
         ).toEqual([
           "Maître d’ouvrage",
           "Lieu",
@@ -1405,7 +1615,9 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
 
         // No progress bar, percentage, unverified completion date, result or
         // testimonial ever renders for an en-cours record.
-        expect(main.querySelectorAll("progress, meter, blockquote, q")).toHaveLength(0)
+        expect(
+          main.querySelectorAll("progress, meter, blockquote, q")
+        ).toHaveLength(0)
         const text = textOf(main)
         expect(text).not.toMatch(/\d+\s*%|progression|avancement/i)
         expect(text).not.toContain("Livraison prévue")
@@ -1428,18 +1640,29 @@ describe(`réalisations — Chantiers en cours (#156/#162) (${scenario.name})`, 
         const relatedBand = sectionByLabel(main, "fiche-liees")
         if (expectedRelated.length === 0) {
           expect(relatedBand, "no completed match → no related band").toBeNull()
-          expect(main.querySelector('[data-slot="tile-grid"]')).toBeNull()
+          expect(main.querySelector('[data-slot="card-carousel"]')).toBeNull()
+          expect(main.querySelector('[data-slot="feature-card"]')).toBeNull()
         } else {
           expect(relatedBand).not.toBeNull()
-          const relatedTiles = relatedBand!.querySelectorAll('[data-slot="tile"]')
+          const relatedCards = relatedBand!.querySelectorAll(
+            '[data-slot="feature-card"]'
+          )
           expect(
-            [...relatedTiles].map((tile) =>
-              textOf(tile.querySelector("h3 a") as HTMLElement)
+            [...relatedCards].map((card) =>
+              textOf(
+                card.querySelector(
+                  '[data-slot="feature-card-title"]'
+                ) as HTMLElement
+              )
             )
           ).toEqual(expectedRelated.map((item) => item.title))
           expect(
-            [...relatedTiles].map((tile) =>
-              tile.querySelector("a[href]")?.getAttribute("href")
+            [...relatedCards].map((card) =>
+              card
+                .querySelector(
+                  '[data-slot="feature-card-actions"] a[data-variant="primary"]'
+                )
+                ?.getAttribute("href")
             )
           ).toEqual(
             expectedRelated.map((item) => `${REALISATIONS}/${item.slug}`)
@@ -1504,15 +1727,17 @@ describe(`réalisations — metadata, sitemap and data (${scenario.name})`, () =
       if (route === REALISATIONS) continue
       const other = await fetchPage(route)
       expect(other.status, `${route} must be served`).toBe(200)
-      const otherTitle = other.document.querySelector("title")?.text.trim() ?? ""
+      const otherTitle =
+        other.document.querySelector("title")?.text.trim() ?? ""
       const otherDescription =
         other.document
           .querySelector('meta[name="description"]')
           ?.getAttribute("content")
           ?.trim() ?? ""
-      expect(otherTitle, `title of ${route} collides with Réalisations`).not.toBe(
-        canonical.title
-      )
+      expect(
+        otherTitle,
+        `title of ${route} collides with Réalisations`
+      ).not.toBe(canonical.title)
       expect(
         otherDescription,
         `description of ${route} collides with Réalisations`
@@ -1563,7 +1788,10 @@ describe(`réalisations — call to action primitive (${scenario.name})`, () => 
   it("renders its actions as text-only anchor Buttons", async () => {
     const { main } = await fetchOpen()
     const ctas = main.querySelectorAll("a[data-slot='button']")
-    expect(ctas.length, "the Trame must keep its calls to action").toBeGreaterThan(0)
+    expect(
+      ctas.length,
+      "the Trame must keep its calls to action"
+    ).toBeGreaterThan(0)
 
     for (const cta of ctas) {
       const label = textOf(cta)
@@ -1620,7 +1848,10 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
         declarationsOf(token)
       )
     )
-    expect(container, "every band is capped by the 1440 px page width").toBeDefined()
+    expect(
+      container,
+      "every band is capped by the 1440 px page width"
+    ).toBeDefined()
 
     const gutter = [...common].find((token) =>
       /padding-inline\s*:\s*var\(--spacing-gutter\)/.test(declarationsOf(token))
@@ -1648,9 +1879,10 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
       .filter((child): child is HTMLElement => Boolean(child))
     const homeCommon = commonTokens(homeShells)
     for (const token of [container, gutter, centered] as string[]) {
-      expect(homeCommon.has(token), `Accueil must share the « ${token} » shell`).toBe(
-        true
-      )
+      expect(
+        homeCommon.has(token),
+        `Accueil must share the « ${token} » shell`
+      ).toBe(true)
     }
 
     for (const token of sections.flatMap((section) => tokensOf(section))) {
@@ -1669,10 +1901,15 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
     const variables = cssVariables(css)
     const prose = bodyCopy(canonical.main)
 
-    expect(prose.length, "the page must keep its prose").toBeGreaterThanOrEqual(3)
+    expect(prose.length, "the page must keep its prose").toBeGreaterThanOrEqual(
+      3
+    )
     for (const element of prose) {
       const sizes = fontSizesOf(element, css, variables)
-      expect(sizes.length, "body copy must declare its size role").toBeGreaterThan(0)
+      expect(
+        sizes.length,
+        "body copy must declare its size role"
+      ).toBeGreaterThan(0)
       for (const size of sizes) {
         expect(size, "a body font size must resolve to a length").not.toBeNull()
         expect(
@@ -1704,8 +1941,12 @@ describe(`réalisations — fluid layout and type (${scenario.name})`, () => {
         value ?? ""
       )
       expect(parts, `${name} must interpolate`).not.toBeNull()
-      expect(parts?.[1].trim(), `${name} lower bound must be rem`).toMatch(/rem$/)
-      expect(parts?.[3].trim(), `${name} upper bound must be rem`).toMatch(/rem$/)
+      expect(parts?.[1].trim(), `${name} lower bound must be rem`).toMatch(
+        /rem$/
+      )
+      expect(parts?.[3].trim(), `${name} upper bound must be rem`).toMatch(
+        /rem$/
+      )
       expect(
         parts?.[2].trim(),
         `${name} preferred value must mix rem with vw`

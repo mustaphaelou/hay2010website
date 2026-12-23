@@ -11,11 +11,14 @@ npm ci
 npm run dev
 npm run typecheck
 npm test
+npm run test:browser
 ```
 
 `npm test` builds the production app and runs the HTTP acceptance suite; [the
 verification guide](docs/build/verification.md) covers its scenarios and the
-merge gate.
+merge gate. `npm run test:browser` is the required Chromium + WebKit card
+browser gate with Linux visual baselines (refresh them with
+`npm run test:browser:baselines`).
 
 ## Documentation
 

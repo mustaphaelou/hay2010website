@@ -28,6 +28,7 @@ export type ScenarioName =
   | "p1-realisations-one"
   | "p1-realisations-same-domaine"
   | "p1-realisations-media"
+  | "p1-realisations-filter"
   | "p1-chantiers-en-cours"
   | "p1-chantiers-mixte"
 
@@ -42,6 +43,7 @@ export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1-realisations-one",
   "p1-realisations-same-domaine",
   "p1-realisations-media",
+  "p1-realisations-filter",
   "p1-chantiers-en-cours",
   "p1-chantiers-mixte",
 ]
@@ -857,6 +859,37 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
           "installations-electriques",
           "infrastructures-reseaux-electriques",
         ],
+      },
+    },
+
+    /*
+     * Browser filter-reset state: two sample Réalisations in Éclairage public
+     * (Rabat-Salé and Témara) and one in Installations électriques (CFO/CFA).
+     * The three-record size matches the homepage's featured-first cap, so the
+     * existing homepage assertions hold; ?domaine=eclairage-public keeps two
+     * cards so the browser gate can scroll before switching tabs. Expectations
+     * follow the provider order: featured first, then newest publishedAt.
+     */
+    "p1-realisations-filter": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-realisations-filter",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_CFO_CFA),
+        fichePath(REALISATION_TEMARA),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_CFO_CFA),
+        fichePath(REALISATION_TEMARA),
+      ],
+      hasPublishedRealisations: true,
+      realisations: {
+        published: [REALISATION_ECLAIRAGE, REALISATION_CFO_CFA, REALISATION_TEMARA],
+        ongoing: [],
+        tabs: ["eclairage-public", "installations-electriques"],
       },
     },
 

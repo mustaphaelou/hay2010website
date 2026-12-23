@@ -1,7 +1,6 @@
-import { ProjectTile } from "@/components/realisations/project-tile"
+import { ProjectCardCarousel } from "@/components/realisations/project-card-carousel"
 import { Band } from "@/components/site/band"
 import { SectionBand } from "@/components/site/section-band"
-import { TileGrid } from "@/components/site/tile"
 import type {
   CaseStudyDocument,
   DomainDocument,
@@ -15,12 +14,12 @@ export const CHANTIERS_EN_COURS_LABEL = "Chantiers en cours"
  * The conditional « Chantiers en cours » band (#156/#162), shared by the
  * homepage and the `/realisations` index.
  *
- * It composes the existing Blocs — `Band`, `SectionBand`, `TileGrid` and
- * `ProjectTile` — over ongoing records only; it is not a new content-block
+ * It composes the existing Blocs — `Band`, `SectionBand` and the shared
+ * `ProjectCardCarousel` — over ongoing records only; it is not a new block
  * kind and it creates no route. The caller picks the position (after the
- * completed tiles in homepage state B, after the fallback in state A, above
- * the completed grid on the index) and passes the resolved covers. With no
- * ongoing record the band renders nothing — never an empty grid.
+ * completed cards in homepage state B, after the fallback in state A, above
+ * the completed carousel on the index) and passes the resolved covers. With no
+ * ongoing record the band renders nothing — never an empty carousel.
  */
 export function ChantiersEnCours({
   id,
@@ -39,9 +38,6 @@ export function ChantiersEnCours({
   readonly priority?: boolean
 }) {
   if (projects.length === 0) return null
-  const domainTitles = new Map(
-    domains.map((domain) => [domain.slug, domain.title])
-  )
 
   return (
     <Band tone="surface" labelledBy={id}>
@@ -50,18 +46,15 @@ export function ChantiersEnCours({
         eyebrow="Réalisations"
         claim={CHANTIERS_EN_COURS_LABEL}
       />
-      <TileGrid className="mbs-10">
-        {projects.map((project, index) => (
-          <li key={project.slug} className="flex bg-surface">
-            <ProjectTile
-              project={project}
-              cover={covers[index] ?? null}
-              domainTitles={domainTitles}
-              priority={priority && index === 0}
-            />
-          </li>
-        ))}
-      </TileGrid>
+      <ProjectCardCarousel
+        projects={projects}
+        covers={covers}
+        domains={domains}
+        ariaLabel={CHANTIERS_EN_COURS_LABEL}
+        headingLevel={3}
+        className="mbs-10"
+        priority={priority}
+      />
     </Band>
   )
 }

@@ -49,3 +49,6 @@ next-env.d.ts
 # Local gate logs
 .gate.log
 .test-run.log
+
+# Browser gate report and failure artifacts (uploaded by CI, never committed)
+/browser-artifacts/

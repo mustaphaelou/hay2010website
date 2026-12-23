@@ -111,7 +111,7 @@ export function HomeHero({
           data-slot="hero-copy"
           className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-between gap-12 px-gutter pbs-16 pbe-10 text-center sm:pbs-20 sm:pbe-12 lg:pbs-24 lg:pbe-14"
         >
-          <div className="flex flex-col items-center">
+          <div className="flex w-full flex-col items-center">
             <p
               data-slot="hero-eyebrow"
               className="text-label text-surface/80"
@@ -121,7 +121,7 @@ export function HomeHero({
 
             <h1
               id="accueil-titre"
-              className="mbs-3 max-w-[18ch] text-display text-balance text-surface [text-shadow:0_2px_28px_rgb(0_0_0/0.45)]"
+              className="mbs-3 max-w-[18ch] text-display text-balance wrap-anywhere text-surface [text-shadow:0_2px_28px_rgb(0_0_0/0.45)]"
             >
               {headline}
             </h1>
@@ -137,7 +137,7 @@ export function HomeHero({
           </div>
 
           {orderedLinks.length > 0 ? (
-            <div className="flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+            <div className="flex w-full max-w-[28rem] flex-col flex-wrap items-stretch gap-3 sm:w-auto sm:max-w-full sm:flex-row sm:items-center sm:justify-center sm:gap-4">
               {orderedLinks.map((link, index) => {
                 const isPrimary = link.href === "/contact" || (primaryIndex < 0 && index === 0)
                 return (

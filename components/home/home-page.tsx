@@ -35,8 +35,8 @@ import {
  *   hero → logos → intro → domaines → proof → fallback → Chantiers en cours
  *   (only when ongoing records are published) → contact;
  * - state B, one or more published completed Réalisation:
- *   hero → logos → tiles → Chantiers en cours (only when ongoing records are
- *   published) → intro → domaines → proof → contact.
+ *   hero → logos → completed Réalisation cards → Chantiers en cours (only when
+ *   ongoing records are published) → intro → domaines → proof → contact.
  *
  * The switch reads the published completed set only; a « Chantiers en cours »
  * band (spec #162) never promotes the page to the projects-first order. The
@@ -128,6 +128,7 @@ export function HomePage({
           <HomeRealisations
             projects={projects}
             covers={covers}
+            domains={domains}
             fallback={credentials}
           />
           {ongoingBand}
@@ -145,6 +146,7 @@ export function HomePage({
           <HomeRealisations
             projects={[]}
             covers={[]}
+            domains={domains}
             fallback={credentials}
           />
           {ongoingBand}

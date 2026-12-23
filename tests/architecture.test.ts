@@ -2375,6 +2375,7 @@ describe("conditioned-element architecture (#97)", () => {
       "qualifications-section.tsx",
       "trame.tsx",
       "project-card.tsx",
+      "project-tile.tsx",
     ]) {
       expect(
         existsSync(path.join("components", "realisations", file)),
@@ -2399,8 +2400,12 @@ describe("conditioned-element architecture (#97)", () => {
     ).not.toMatch(/switch\s*\(\s*block\.kind\s*\)/)
     expect(
       index,
-      "the index composes the shared Bloc primitives, not its own card"
-    ).toMatch(/from\s+["']@\/components\/site\/tile["']/)
+      "the index composes the shared image-led project card carousel, not its own card"
+    ).toMatch(
+      /from\s+["']@\/components\/realisations\/project-card-carousel["']/
+    )
+    expect(index).toMatch(/<ProjectCardCarousel\b/)
+    expect(index).not.toMatch(/<TileGrid\b/)
     expect(index).toMatch(/<TabSwitch\b/)
     expect(index).toMatch(/<SpecList\b/)
 
@@ -2410,7 +2415,19 @@ describe("conditioned-element architecture (#97)", () => {
       "the fiche body renders as text_with_media Blocs (#156)"
     ).toMatch(/<TextWithMedia\b/)
     expect(fiche).toMatch(/<SpecList\b/)
-    expect(fiche).toMatch(/<TileGrid\b/)
+    expect(fiche).toMatch(/<ProjectCardCarousel\b/)
+    expect(fiche).not.toMatch(/<TileGrid\b/)
+
+    for (const file of [
+      "components/site/tile.tsx",
+      "components/site/domain-tiles.tsx",
+      "components/site/info-card-group.tsx",
+    ]) {
+      expect(
+        existsSync(path.join(ROOT, file)),
+        `${file} is retired from the card system`
+      ).toBe(false)
+    }
   })
 
   it("retires the qualifications marker block everywhere", () => {
@@ -3348,8 +3365,8 @@ describe("required aggregate check (#115)", () => {
     expect(
       sortedNeeds(job),
       "the aggregate names the detector and the gate jobs, and only those"
-    ).toEqual(["changes", "cms", "docs", "image", "secrets", "verify"])
-    for (const id of ["verify", "cms", "docs", "image", "changes", "secrets"]) {
+    ).toEqual(["browser", "changes", "cms", "docs", "image", "secrets", "verify"])
+    for (const id of ["verify", "browser", "cms", "docs", "image", "changes", "secrets"]) {
       expect(jobs[id], `${id} is in needs and must still exist`).toBeDefined()
     }
     expect(
@@ -4193,8 +4210,8 @@ describe("documentation-only change scope (#116)", () => {
     )
   })
 
-  it("skips verification, CMS acceptance and the image on docs-only changes", () => {
-    for (const jobId of ["verify", "cms"]) {
+  it("skips verification, the browser gate, CMS acceptance and the image on docs-only changes", () => {
+    for (const jobId of ["verify", "browser", "cms"]) {
       expect(
         sortedNeeds(jobId),
         `${jobId} must depend on the detector to read its output`
@@ -4238,7 +4255,7 @@ describe("documentation-only change scope (#116)", () => {
     expect(
       sortedNeeds(matches[0][0]),
       "the aggregate reads the detector's result too, so a failed detection fails closed"
-    ).toEqual(["changes", "cms", "docs", "image", "secrets", "verify"])
+    ).toEqual(["browser", "changes", "cms", "docs", "image", "secrets", "verify"])
     expect(
       matches[0][1].if,
       "always() is what reports the gate after a failed need"
@@ -6392,13 +6409,28 @@ describe("homepage Bloc Trame architecture (#156/#157)", () => {
 
     for (const file of [
       "components/site/band.tsx",
-      "components/site/tile.tsx",
+      "components/site/card-carousel.tsx",
+      "components/site/feature-card.tsx",
       "components/site/spec-list.tsx",
-      "components/site/info-card-group.tsx",
       "components/site/row-list.tsx",
       "components/site/section-band.tsx",
+      "components/domaines/domain-card-carousel.tsx",
+      "components/realisations/project-card-carousel.tsx",
+      "components/home/engagement-card-carousel.tsx",
     ]) {
       expect(existsSync(path.join(ROOT, file)), `${file} exists`).toBe(true)
+    }
+
+    for (const file of [
+      "components/site/tile.tsx",
+      "components/site/domain-tiles.tsx",
+      "components/site/info-card-group.tsx",
+      "components/realisations/project-tile.tsx",
+    ]) {
+      expect(
+        existsSync(path.join(ROOT, file)),
+        `${file} is retired: the shared FeatureCard/CardCarousel pair replaces it`
+      ).toBe(false)
     }
 
     // #156/#158: the one index renderer is ProjectIndex; the institutional
@@ -6554,5 +6586,144 @@ describe("client portal seam architecture (#183)", () => {
         `${file} must not pass an organisationRef into a read`
       ).not.toMatch(/\borganisationRef\b/)
     }
+  })
+})
+
+
+/**
+ * Card-system browser gate (ADR-0013, 2026-12-23).
+ *
+ * The user-approved verification plan added a separate required browser job
+ * beside the browser-free HTTP suite. These guards keep its shape: docs-only
+ * runs skip it, CI required aggregates it, the job runs the real command in
+ * the pinned Playwright image, the same image tag+digest is in the Dockerfile
+ * that refreshes the committed baselines, and every snapshot has a baseline.
+ */
+describe("card-system browser gate (ADR-0013)", () => {
+  const CI = path.join(ROOT, ".github", "workflows", "ci.yml")
+  const PACKAGE = JSON.parse(
+    readFileSync(path.join(ROOT, "package.json"), "utf8")
+  ) as { scripts?: Record<string, string> }
+  const ADR = path.join(ROOT, "docs", "adr", "0013-required-card-browser-gate.md")
+  const DOCKERFILE = path.join(ROOT, "scripts", "browser", "Dockerfile")
+
+  interface BrowserJob {
+    name?: string
+    needs?: string | string[]
+    if?: string
+    "runs-on"?: string
+    "timeout-minutes"?: number
+    container?: { image?: string; options?: string }
+    steps?: Array<{
+      name?: string
+      run?: string
+      if?: string
+      uses?: string
+      with?: Record<string, string>
+    }>
+  }
+
+  interface Workflow {
+    jobs: Record<string, BrowserJob>
+  }
+
+  function workflow(): Workflow {
+    return yaml.load(readFileSync(CI, "utf8")) as Workflow
+  }
+
+  function needsOf(job: BrowserJob | undefined): string[] {
+    if (!job?.needs) return []
+    return (Array.isArray(job.needs) ? job.needs : [job.needs]).slice().sort()
+  }
+
+  it("runs the browser suite in a required docs-only-aware CI job", () => {
+    const jobs = workflow().jobs
+    const browser = jobs.browser
+    expect(browser, "ci.yml must define the browser job").toBeDefined()
+    expect(needsOf(browser)).toEqual(["changes"])
+    expect(
+      browser?.if,
+      "a docs-only change must skip the browser job like verify/cms"
+    ).toContain("needs.changes.outputs.docs_only != 'true'")
+    expect(browser?.if).not.toMatch(/\b(?:always|failure|cancelled)\s*\(/)
+    expect(browser?.["runs-on"]).toBe("ubuntu-24.04-arm")
+    expect(browser?.container?.options ?? "").toContain("--ipc=host")
+    expect(needsOf(jobs.required)).toContain("browser")
+
+    const commands = (browser?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(commands).toContain("npm ci --no-audit --no-fund")
+    expect(commands).toContain("TEST_BROWSER_PORT=3141 npm run test:browser")
+
+    const upload = (browser?.steps ?? []).find((step) =>
+      step.uses?.startsWith("actions/upload-artifact@")
+    )
+    expect(upload, "the browser job must upload its failure artifacts").toBeDefined()
+    expect(upload?.if, "artifacts upload even when the suite failed").toBe("always()")
+    expect(upload?.with?.path).toBe("browser-artifacts/")
+    expect(upload?.uses).toMatch(
+      /^actions\/upload-artifact@[0-9a-f]{40}$/u
+    )
+  })
+
+  it("pins the same Playwright image in CI and the baseline Dockerfile", () => {
+    const ciImage = workflow().jobs.browser?.container?.image
+    expect(ciImage).toMatch(
+      /^mcr\.microsoft\.com\/playwright:v1\.66\.1-noble@sha256:[0-9a-f]{64}$/u
+    )
+    const dockerfile = readFileSync(DOCKERFILE, "utf8")
+    const from = dockerfile.match(/^FROM\s+(\S+)/mu)?.[1]
+    expect(
+      from,
+      "the Dockerfile FROM must be the exact tag@digest pinned in ci.yml"
+    ).toBe(ciImage)
+    expect(dockerfile).toContain("npm ci --no-audit --no-fund")
+  })
+
+  it("keeps npm test browser-free and exposes the dedicated browser commands", () => {
+    expect(PACKAGE.scripts?.test).toBe("node scripts/test-http.mjs")
+    expect(PACKAGE.scripts?.["test:browser"]).toBe("node scripts/test-browser.mjs")
+    expect(PACKAGE.scripts?.["test:browser:baselines"]).toBe(
+      "bash scripts/browser/run-linux-baselines.sh"
+    )
+  })
+
+  it("has a committed Linux baseline for every declared snapshot", () => {
+    const visuals = readFileSync(
+      path.join(ROOT, "scripts", "browser", "visuals.mjs"),
+      "utf8"
+    )
+    const names = [...visuals.matchAll(/^\s+name: "([a-z0-9-]+)",$/gmu)].map(
+      (match) => match[1]
+    )
+    expect(names.length, "the snapshot list must not be empty").toBeGreaterThanOrEqual(15)
+    for (const name of names) {
+      expect(
+        existsSync(path.join(ROOT, "tests", "browser", "baselines", `${name}.png`)),
+        `missing Linux baseline for snapshot ${name}`
+      ).toBe(true)
+    }
+    expect(existsSync(path.join(ROOT, "tests", "browser", "fixtures", "cleared-cover-test.svg"))).toBe(true)
+    expect(existsSync(path.join(ROOT, "tests", "browser", "fixtures", "cleared-gallery-test.svg"))).toBe(true)
+  })
+
+  it("records the gate decision in an ADR and the verification document", () => {
+    expect(existsSync(ADR), "ADR-0013 must be tracked").toBe(true)
+    const adr = readFileSync(ADR, "utf8")
+    expect(adr).toContain("Status: accepted")
+    expect(adr).toContain("npm run test:browser")
+    expect(adr).toContain("npm run test:browser:baselines")
+    const verification = readFileSync(
+      path.join(ROOT, "docs", "build", "verification.md"),
+      "utf8"
+    )
+    expect(verification).toContain("npm run test:browser")
+    expect(verification).toContain("npm run test:browser:baselines")
+    expect(verification).toContain("ADR-0013")
+    expect(
+      verification,
+      "the browser suite's honest limits must stay documented"
+    ).toMatch(/real (?:iOS|device|iPhone)/iu)
+    const readme = readFileSync(path.join(ROOT, "docs", "README.md"), "utf8")
+    expect(readme).toContain("0013-required-card-browser-gate.md")
   })
 })

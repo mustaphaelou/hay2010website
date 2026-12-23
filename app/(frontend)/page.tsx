@@ -19,11 +19,11 @@ import { pageMetadata } from "@/lib/seo"
  * Accueil — the single homepage renderer (#156/#157).
  *
  * The homepage's two orders are content-driven: the hero, the optional logo
- * band, the intro, Domaines d'activité and the one ink proof band are fixed;
- * the completed Réalisation tile grid moves ahead of the intro from the first
+ * band, the intro, Domaines d'activité and the paper proof band are fixed; the
+ * completed Réalisation card carousel moves ahead of the intro from the first
  * published completed project, replacing the « Références sur demande »
- * fallback in place. From #162 the conditional « Chantiers en cours » band
- * renders ongoing records after the completed tiles (state B) or after the
+ * fallback in place. From #162 the conditional « Chantiers en cours » carousel
+ * renders ongoing records after the completed cards (state B) or after the
  * fallback (state A); an ongoing record alone never flips the state. Everything
  * content-like comes through the content seam.
  */
@@ -71,9 +71,10 @@ export default async function Page() {
     ? { label: aPropos.navLabel, href: aPropos.href }
     : null
 
-  // Only cleared covers leave the seam; a project without one renders the navy
-  // typographic tile field instead of a placeholder image. Completed tiles and
-  // ongoing Chantiers en cours are separate bands with their own cover lists.
+  // Only cleared covers leave the seam; a project without one renders the
+  // original HAY2010 Domaine art on its card instead of a placeholder image.
+  // Completed Réalisations and ongoing Chantiers en cours are separate carousels
+  // with their own cover lists.
   const [covers, ongoingCovers] = await Promise.all([
     resolveCaseStudyCovers(projects),
     resolveCaseStudyCovers(ongoingProjects),

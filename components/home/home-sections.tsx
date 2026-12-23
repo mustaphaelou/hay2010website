@@ -2,12 +2,12 @@ import { ArrowRight02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
+import { DomainCardCarousel } from "@/components/domaines/domain-card-carousel"
+import { EngagementCardCarousel } from "@/components/home/engagement-card-carousel"
+import { ProjectCardCarousel } from "@/components/realisations/project-card-carousel"
 import { Band } from "@/components/site/band"
-import { DomainTiles } from "@/components/site/domain-tiles"
-import { InfoCardGroup } from "@/components/site/info-card-group"
 import { SectionBand } from "@/components/site/section-band"
 import { SpecList, type SpecListItem } from "@/components/site/spec-list"
-import { Tile, TileGrid } from "@/components/site/tile"
 import { Button } from "@/components/ui/button"
 import type {
   CaseStudyDocument,
@@ -21,17 +21,16 @@ import type {
   IntroBlock,
   MediaRecord,
 } from "@/lib/content/types"
-import { getProjectPath } from "@/lib/site/projects"
 
 /**
  * The Accueil bands (ADR-0009), still assembled by `home-page.tsx` in its two
  * content-driven orders. Every band uses the shared `BandSurface`,
  * `SectionBand` grammar and one of the reusable content primitives.
  *
- * Changes from the old trame: section headers are centred, the domaines are a
- * Tesla-like visual tile catalogue instead of numbered rows, the proof band is
- * near-black with filled info cards, and the closing band is near-black with
- * the electric-blue primary button instead of a full orange field.
+ * Section headers stay centred. The domaines, Réalisations and engagements
+ * are image-led `FeatureCard` carousels on the approved card system; the proof
+ * band is paper so its artwork carries the visual weight, and the closing band
+ * stays near-black with the electric-blue primary button.
  *
  * Section labels stay code-owned interface copy; all claim and body text comes
  * from the content source. An absent block is omitted, never rendered empty.
@@ -49,7 +48,6 @@ const LABELS = {
   engagements: "Engagements",
   guarantee: "Ce que nous garantissons",
   contact: "Contact",
-  discover: "Découvrir",
 } as const
 
 function Arrow() {
@@ -110,9 +108,14 @@ export function HomeIntro({
 }
 
 /**
- * Domaines d'activité: a product-style catalogue of visual tiles (ADR-0009
- * §4). One whole-tile link per published Domaine, named by its title; the
- * scene is an original HAY2010 illustration, not a stock photograph.
+ * Domaines d'activité — the shared image-led domain card carousel.
+ *
+ * Each published Domaine is one full-bleed `FeatureCard` inside a native
+ * `CardCarousel` (the same `DomainCardCarousel` as the Domaine index):
+ * original HAY2010 vector art fills the rounded frame, the domain title and
+ * its one-line summary sit on the legibility scrim, and two real routes (the
+ * Domaine page and Contact) give the card its primary and light secondary
+ * actions. Nothing renders when the seam publishes no Domaine.
  */
 export function HomeDomaines({
   block,
@@ -130,18 +133,23 @@ export function HomeDomaines({
         eyebrow={LABELS.domaines}
         claim={block.title ?? LABELS.domainesClaim}
       />
-      <DomainTiles
-        className="mbs-10"
+
+      <DomainCardCarousel
         domains={domains}
         headingLevel={3}
+        ariaLabel={LABELS.domaines}
+        className="mbs-10"
       />
     </Band>
   )
 }
 
 /**
- * The one near-black proof band: repères as a definition-list spec list and
- * the engagements as filled info cards.
+ * The paper proof band: repères as a definition-list spec list and the
+ * engagements as image-led cards. Every engagement card carries an original
+ * decorative scene, its title and approved body, Contact as the solid primary
+ * action and Réalisations as the light secondary action. An empty list or
+ * empty card set is omitted, never placeholdered.
  */
 export function HomeProof({
   reperes,
@@ -157,10 +165,8 @@ export function HomeProof({
   )
   const claimIndex = experienceIndex >= 0 ? experienceIndex : -1
   const baseIndex = reperes.findIndex((item) => item.label === "Base")
-  const proofIndex =
-    baseIndex >= 0 && baseIndex !== claimIndex ? baseIndex : -1
-  const claim =
-    claimIndex >= 0 ? reperes[claimIndex].value : LABELS.guarantee
+  const proofIndex = baseIndex >= 0 && baseIndex !== claimIndex ? baseIndex : -1
+  const claim = claimIndex >= 0 ? reperes[claimIndex].value : LABELS.guarantee
   const proof = proofIndex >= 0 ? reperes[proofIndex].value : undefined
   const rest = reperes.filter(
     (_, index) => index !== claimIndex && index !== proofIndex
@@ -172,24 +178,23 @@ export function HomeProof({
   }))
 
   return (
-    <Band tone="ink" labelledBy="accueil-preuve">
+    <Band tone="paper" labelledBy="accueil-preuve">
       <SectionBand
         id="accueil-preuve"
         eyebrow={reperes.length > 0 ? LABELS.reperes : LABELS.engagements}
         claim={claim}
         proof={proof}
-        tone="dark"
       />
 
       {specItems.length > 0 ? (
-        <SpecList className="mbs-10" items={specItems} tone="ink" />
+        <SpecList className="mbs-10" items={specItems} />
       ) : null}
 
       {engagements.length > 0 ? (
-        <InfoCardGroup
+        <EngagementCardCarousel
           className="mbs-12"
           items={engagements}
-          tone="ink"
+          headingLevel={3}
         />
       ) : null}
     </Band>
@@ -197,17 +202,22 @@ export function HomeProof({
 }
 
 /**
- * Réalisations: the completed-project tile grid, or the approved
+ * Réalisations: the image-led completed-project carousel, or the approved
  * « Références sur demande » fallback when no completed project is published.
+ * Every card keeps its factual eyebrow (Domaine, buyer when publishable,
+ * location, year) and the approved scope.
  */
 export function HomeRealisations({
   projects,
   covers,
+  domains,
   fallback,
 }: {
   readonly projects: readonly CaseStudyDocument[]
   /** One resolved cover per project, in the same order. */
   readonly covers: readonly (MediaRecord | null)[]
+  /** Published Domaines, used to label the project cards from the seam. */
+  readonly domains: readonly DomainDocument[]
   readonly fallback: CredentialsBlock | null
 }) {
   if (projects.length > 0) {
@@ -229,51 +239,15 @@ export function HomeRealisations({
           }
         />
 
-        <TileGrid className="mbs-10">
-          {projects.map((project, index) => {
-            const cover = covers[index] ?? null
-            const meta = [
-              project.clientName,
-              project.location,
-              String(project.year),
-            ]
-              .filter(Boolean)
-              .join(" · ")
-
-            return (
-              <li key={project.slug} className="flex">
-                <Tile
-                  href={getProjectPath(project.slug)}
-                  title={project.title}
-                  meta={meta}
-                  description={project.scope}
-                  cover={
-                    cover?.src
-                      ? {
-                          src: cover.src,
-                          srcLarge: cover.srcLarge,
-                          alt: cover.alt,
-                          width: cover.width,
-                          height: cover.height,
-                        }
-                      : null
-                  }
-                  fallback={
-                    <>
-                      <span className="text-label text-surface/70">
-                        {project.service}
-                      </span>
-                      <span className="text-title-sm text-surface/90">
-                        {project.year}
-                      </span>
-                    </>
-                  }
-                  priority={index === 0}
-                />
-              </li>
-            )
-          })}
-        </TileGrid>
+        <ProjectCardCarousel
+          projects={projects}
+          covers={covers}
+          domains={domains}
+          ariaLabel={LABELS.realisationsClaim}
+          headingLevel={3}
+          className="mbs-10"
+          priority
+        />
       </Band>
     )
   }
