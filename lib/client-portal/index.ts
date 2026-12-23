@@ -8,8 +8,9 @@
  * - `disabled` (or `!enabled`): throws `ClientPortalConfigurationError`.
  * - `fixture`: allowed strictly outside `production`; defense-in-depth check
  *   here backs up `lib/runtime-config.ts`.
- * - `odoo`: reserved until #185; throws `ClientPortalConfigurationError` with
- *   no fallback to fixture data.
+ * - `odoo`: requires the validated `clientPortal.odoo` connection; a missing
+ *   connection throws `ClientPortalConfigurationError` with no fallback to
+ *   fixture data.
  */
 import { readRuntimeConfig, type RuntimeConfig } from "../runtime-config"
 import {
@@ -25,6 +26,7 @@ import {
 } from "./errors"
 import { isSafePortalIdentifier } from "./id"
 import { getFixtureClientPortalSource } from "./providers/fixture"
+import { createOdooClientPortalSource } from "./providers/odoo"
 import {
   DOSSIER_KIND_LABELS,
   type ClientPortalSource,
@@ -97,9 +99,12 @@ export function getClientPortalSource(
       }
       return getFixtureClientPortalSource()
     case "odoo":
-      throw new ClientPortalConfigurationError(
-        "L’adaptateur Odoo n’est pas encore activé."
-      )
+      if (runtime.clientPortal.odoo === null) {
+        throw new ClientPortalConfigurationError(
+          "La connexion Odoo de l’Espace client n’est pas configurée."
+        )
+      }
+      return createOdooClientPortalSource(runtime.clientPortal.odoo)
     case "disabled":
     default:
       throw new ClientPortalConfigurationError()

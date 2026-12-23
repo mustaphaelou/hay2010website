@@ -3,6 +3,11 @@
 **Status:** adopted 2026-12-13 (ticket #106, spec #104). This note describes the
 program; it does not certify the site. The live status and evidence for each
 control are in the [ASVS checklist](asvs-checklist.md).
+**Updated 2026-12-23 (#179/#186):** the Espace client adds a second authenticated
+surface — a separate client identity domain, an invite-only, read-only portal
+and a read-only Odoo seam. Its scope, threat note and control rows are in §4.5
+and the [ASVS checklist](asvs-checklist.md) §3.9; the evidence recorded on that
+date is in [evidence/2026-12-23-espace-client.md](evidence/2026-12-23-espace-client.md).
 **Owner:** HAY2010 owns risk acceptance, the legal launch list and the quarterly
 signature; the developer/operator owns implementation, evidence and the
 dependency waiver register.
@@ -78,6 +83,31 @@ say the first two are solved; they are the reason most of this program is
 planned work. It does not rank legal obligations: the CNDP filings and the
 privacy position are a separate launch list owned by HAY2010 (§4.3).
 
+**Post-Phase-1 addition — Espace client (#179/#186, 2026-12-23).** A second
+authenticated surface now exists: invited client contacts at HAY2010 client
+organisations read their organisation's dossiers and shared documents through
+`/espace-client` while Odoo stays the system of record. It is **separate** from
+staff auth and `/admin` (own Better Auth instance, `/api/client-auth`, cookie
+prefix `hay2010-client`, manual `client_*` collections), invite-only (no public
+sign-up, no implicit social sign-up), read-only, and disabled by default
+(`CLIENT_PORTAL_SOURCE=disabled`). Its threat is a client-identity or scoping
+failure exposing one client's dossiers or documents to another, or letting a
+client session reach staff surfaces (and the reverse). Primary controls:
+disjoint identity domain and cookies; invite-only membership bound to one
+active organisation; server-side organisation-scope derivation on every read;
+ownership checked inside the read-only Odoo adapter on detail/download; safe
+404/503 with no existence leak; `noindex`/`no-store` and absence from sitemap
+and public navigation; session parity (8 h absolute, `Secure`/`HttpOnly`/
+`SameSite=Lax`, revocation on deactivation/organisation change); 5-attempt /
+10-minute per-account lockout with a developer unlock; fail-closed source
+selection with no fixture fallback; Odoo API key and `CLIENT_AUTH_SECRET`
+handled as runtime secrets; Cloudflare volume rate limiting with no in-memory
+app limiter; privacy-policy and CNDP gate before real client data. The rows and
+their evidence are in the [ASVS checklist](asvs-checklist.md) §3.9. The
+production enablement gate (real-Odoo staging, HAY2010/counsel/CNDP
+confirmation, Cloudflare rule) remains **manual and open**; the repository
+default stays disabled.
+
 ---
 
 ## 3. Standard
@@ -129,6 +159,7 @@ column says whether that is true today.
 | Deploy and rollback | One queue, no push cancellation, served-version assertion, honest unconfigured state | `.github/workflows/ci.yml`, `rollback.yml` | Implemented #118–#120 |
 | Dependencies and secrets | Runtime-reachable high/critical advisories block; gitleaks; dated waivers; grouped updates; CodeQL; secret scanning and push protection | CI, `.github/dependabot.yml`, register | Partly operating: #113 records CodeQL, Dependabot alerts/security updates and secret scanning/push protection; #121–#123 implemented |
 | Image and build | Digest-pinned bases and pinned runtime; image scan; SBOM and attestation; bounded GHCR retention | `Dockerfile`, `docker-compose.yml`, workflows | Implemented #111, #124–#126 (scan/retention first runs pending an image) |
+| Espace client surface (post-Phase 1, #179) | Separate client identity domain and cookie namespace; invite-only membership; read-only, organisation-scoped portal and Odoo source; fail-closed `disabled` default; noindex/no-store; privacy policy and cookie disclosure; runtime secrets only | `lib/auth/client-*`, `collections/Client*.ts`, `lib/client-portal/`, `app/(client)/`, `proxy.ts`, `lib/legal/`, `tests/cms/client-auth.test.ts`, `tests/http/espace-client-*.test.ts` | Implemented and verified against the fixture source, loopback Odoo JSON-2 fake and real Postgres CMS stack (#182–#186); **production enablement pending** real-Odoo staging, privacy/CNDP confirmation and the Cloudflare rule (see §4.5) |
 
 ### 4.2 Verified quarterly from the dashboards
 
@@ -162,6 +193,7 @@ are tracked so they cannot hide inside a technical checklist.
 | CNDP **F-113** recruitment authorization | HAY2010 owner | Not filed (2026-11-09); careers route stays email-only and does not invite CVs until it exists | Same |
 | CNDP **F-118** transfer authorization | HAY2010 owner | Not filed (2026-11-09) | Same |
 | Privacy policy and rights contact | HAY2010 owner + counsel | Draft/plan; counsel review before launch | [`analytics-consent-legal-pages.md`](../legal/analytics-consent-legal-pages.md) |
+| Espace client processing and the two client cookies | HAY2010 owner + counsel / CNDP | Repository-side review recorded 2026-12-23 ([privacy review](../legal/2026-12-23-espace-client-privacy-review.md)); **HAY2010/counsel/CNDP confirmation pending**; no receipt/authorization exists | [`cndp-filings-launch-compliance.md`](../legal/cndp-filings-launch-compliance.md) §2.4 |
 | Publication rules (see §9) | HAY2010 owner / Administrateur | Operating, unchanged by this program | ADR-0002, ADR-0004, ADR-0005 |
 
 The legal list may block launch. It never blocks a pull request. A green CI run
@@ -183,6 +215,33 @@ is not evidence that HAY2010 may publish personal data.
   line-coverage target would reward the wrong tests.
 - **Any change to the Payload content model**, collections, globals, fields,
   migrations or the public media design of ADR-0004.
+
+### 4.5 Espace client — post-Phase-1 scope and threat note (#179/#186)
+
+The Espace client is a post-Phase-1, read-only client area and is **not** a
+reopening of the Phase 1 gates. It is in scope of this program from 2026-12-23
+because it is a second authenticated surface and reads client documents from
+Odoo. The decisions are in [ADR-0011](../adr/0011-espace-client.md); the domain
+terms are in [GLOSSARY.md](../../GLOSSARY.md).
+
+| Aspect | Control in the codebase | Verification path |
+|---|---|---|
+| Separate identity domain | Standalone `betterAuth()` at `/api/client-auth`, cookie prefix `hay2010-client`, manual `client_organizations`, `client_users`, `client_sessions`, `client_accounts`, `client_verifications` collections — never `users` or the staff `/api/auth` plugin | [`lib/auth/client-config.ts`](../../lib/auth/client-config.ts), [`lib/auth/client-policy.ts`](../../lib/auth/client-policy.ts), [`tests/client-auth-config.test.ts`](../../tests/client-auth-config.test.ts), [`tests/cms/client-auth.test.ts`](../../tests/cms/client-auth.test.ts) |
+| Invite-only access | `disableSignUp` + `disableImplicitSignUp`, `validateUserInfo` / create hook, active contact in an active organisation required at sign-in; no public link, no self-service reset | Same + [`tests/http/espace-client-fixture.test.ts`](../../tests/http/espace-client-fixture.test.ts), [`tests/http/espace-client-odoo.test.ts`](../../tests/http/espace-client-odoo.test.ts) |
+| Session parity | 8 h absolute (`CLIENT_SESSION_LIFETIME_SECONDS = 28800`), no sliding refresh, `Secure`/`HttpOnly`/`SameSite=Lax`; last-used cookie display only | [`tests/http/espace-client-fixture.test.ts`](../../tests/http/espace-client-fixture.test.ts), [`tests/cms/client-auth.test.ts`](../../tests/cms/client-auth.test.ts) |
+| Revocation | Deactivating a contact, changing its organisation, deactivating the organisation or deleting the contact revokes live `client_sessions`; reactivation does not restore them | [`collections/ClientUsers.ts`](../../collections/ClientUsers.ts), [`collections/ClientOrganizations.ts`](../../collections/ClientOrganizations.ts), [`tests/cms/client-auth.test.ts`](../../tests/cms/client-auth.test.ts) |
+| Lockout / unlock | Five failed password attempts lock for ten minutes; unified non-enumerating 401; developer-only `POST /api/client_users/unlock`; owner/editor 403 | [`lib/auth/client-config.ts`](../../lib/auth/client-config.ts), [`tests/cms/client-auth.test.ts`](../../tests/cms/client-auth.test.ts) |
+| Read-only, org-bound source | One `ClientPortalSource` seam; organisation reference derived from the active contact/session, never from the URL; Odoo provider re-checks organisation, exact returned dossier ID, sharing and revocation on detail/download; no write method; malformed/foreign/mismatched/unshared → 404; upstream failure → safe 503, never fixture fallback | [`lib/client-portal/`](../../lib/client-portal/), [`tests/client-portal-source.contract.ts`](../../tests/client-portal-source.contract.ts), [`tests/client-portal-odoo.test.ts`](../../tests/client-portal-odoo.test.ts), [`tests/http/espace-client-odoo.test.ts`](../../tests/http/espace-client-odoo.test.ts) |
+| Runtime fail-closed default | `CLIENT_PORTAL_SOURCE=disabled` in the committed template; `fixture` refused in production; missing/invalid Odoo connection is portal-local (portal 404, no cookie, no link; public site keeps serving); unknown source or `fixture`-in-production invalidates Runtime Config globally (portal page renders fail closed through the 500 error boundary with no portal content/cookie, portal/auth APIs answer 404, public site non-200, `/api/health` 503 `checks.config=error`); Odoo config validated in `lib/runtime-config.ts` with secret-free issues | [`lib/runtime-config.ts`](../../lib/runtime-config.ts), [`tests/runtime-config.test.ts`](../../tests/runtime-config.test.ts), [`tests/client-auth-config.test.ts`](../../tests/client-auth-config.test.ts), `scripts/test-http.mjs` boots |
+| Private-by-default surface | Dynamic, `Cache-Control: no-store, private`, `X-Robots-Tag: noindex, nofollow`, absent from sitemap and public navigation; no analytics/tracker; existing security headers/CSP still applied | `proxy.ts`, [`tests/http/espace-client-fixture.test.ts`](../../tests/http/espace-client-fixture.test.ts), [`tests/http/espace-client-odoo.test.ts`](../../tests/http/espace-client-odoo.test.ts), [`tests/http/espace-client-disabled.test.ts`](../../tests/http/espace-client-disabled.test.ts) |
+| Secrets and credentials | Developer-only write-only password virtual field + operator CLI; passwords hashed by Better Auth, never readable/printed; `ODOO_API_KEY`/`CLIENT_AUTH_SECRET` runtime-only, distinct, never baked or logged; compose passes them without exposing them; Docker build scrubs them | [`collections/ClientUsers.ts`](../../collections/ClientUsers.ts), [`scripts/create-client-contact.ts`](../../scripts/create-client-contact.ts), [`tests/architecture.test.ts`](../../tests/architecture.test.ts), [`tests/runtime-config.test.ts`](../../tests/runtime-config.test.ts), `scripts/verify-compose.mjs` |
+| Privacy / CNDP gate | Espace client processing §2.6 and two client cookies in §7 of the code-owned policy; dated repository-side review; **HAY2010/counsel/CNDP confirmation, real-Odoo staging and Cloudflare rule remain manual pre-enablement gates** | [`lib/legal/politique-de-confidentialite.ts`](../../lib/legal/politique-de-confidentialite.ts), [`tests/http/legal.test.ts`](../../tests/http/legal.test.ts), [privacy review](../legal/2026-12-23-espace-client-privacy-review.md), [`external-steps.md`](../ops/external-steps.md) §7 |
+
+**Not claimed:** the loopback JSON-2 fake is not a real Odoo instance; the
+repository-side legal review is not Moroccan counsel advice, a CNDP filing or a
+CNDP decision; no Cloudflare rate-limit rule is configured by this repository.
+The production posture therefore remains `disabled` until those manual gates
+are recorded, and this program does not claim the Espace client is launched.
 
 ---
 
@@ -364,6 +423,7 @@ tickets. The checklist is deliberately not greener than the repository.
 | #125 | SBOM and artifact attestation per image | Landed 2026-12-13 |
 | #126 | GHCR retention keeping at least ten versions | Landed 2026-12-13 |
 | #106 | **This program, the checklist, the register, the quarterly template and the two claim corrections** | **This ticket** |
+| #179–#186 | Espace client: separate client identity domain, invite-only read-only portal, Odoo `ClientPortalSource` adapter, privacy/cookies, runbook/handover, security evidence | #182–#185 merged; **#186** adds production enablement docs, privacy disclosure and acceptance with the manual activation gate still open; default stays `disabled` |
 
 **Definition of done for the program.** When a ticket lands, its author updates
 the matching row in the [ASVS checklist](asvs-checklist.md) with the evidence

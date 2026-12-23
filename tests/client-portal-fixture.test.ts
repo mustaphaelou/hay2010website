@@ -9,7 +9,10 @@ import {
   getClientPortalSource,
   safeDownloadMediaType,
 } from "../lib/client-portal"
-import { createFixtureClientPortalSource } from "../lib/client-portal/providers/fixture"
+import {
+  createFixtureClientPortalSource,
+  getFixtureClientPortalSource,
+} from "../lib/client-portal/providers/fixture"
 import { readRuntimeConfig, RuntimeConfigError } from "../lib/runtime-config"
 import { runClientPortalSourceContract } from "./client-portal-source.contract"
 
@@ -46,7 +49,7 @@ describe("getClientPortalSource fail-closed selection (#183)", () => {
       ...disabledRuntime,
       siteEnv: "production" as const,
       isStaging: false,
-      clientPortal: { source: "fixture" as const, enabled: true },
+      clientPortal: { source: "fixture" as const, enabled: true, odoo: null },
     }
     expect(() => getClientPortalSource(craftedProdFixture)).toThrow(
       ClientPortalConfigurationError
@@ -54,7 +57,7 @@ describe("getClientPortalSource fail-closed selection (#183)", () => {
 
     const craftedOdoo = {
       ...disabledRuntime,
-      clientPortal: { source: "odoo" as const, enabled: true },
+      clientPortal: { source: "odoo" as const, enabled: true, odoo: null },
     }
     expect(() => getClientPortalSource(craftedOdoo)).toThrow(
       ClientPortalConfigurationError
@@ -72,7 +75,7 @@ describe("getClientPortalSource fail-closed selection (#183)", () => {
     expect(dossiers.length).toBeGreaterThan(0)
   })
 
-  it("rejects fixture in production, odoo, and unknown values in Runtime Config", () => {
+  it("rejects fixture in production and unknown values, and disables odoo without its connection", () => {
     expect(() =>
       readRuntimeConfig({
         CONTENT_SOURCE: "fixture",
@@ -81,13 +84,19 @@ describe("getClientPortalSource fail-closed selection (#183)", () => {
       })
     ).toThrow(RuntimeConfigError)
 
-    expect(() =>
-      readRuntimeConfig({
-        CONTENT_SOURCE: "fixture",
-        SITE_ENV: "staging",
-        CLIENT_PORTAL_SOURCE: "odoo",
-      })
-    ).toThrow(RuntimeConfigError)
+    const missingOdoo = readRuntimeConfig({
+      CONTENT_SOURCE: "fixture",
+      SITE_ENV: "staging",
+      CLIENT_PORTAL_SOURCE: "odoo",
+    })
+    expect(missingOdoo.clientPortal).toEqual({
+      source: "odoo",
+      enabled: false,
+      odoo: null,
+    })
+    expect(() => getClientPortalSource(missingOdoo)).toThrow(
+      ClientPortalConfigurationError
+    )
 
     expect(() =>
       readRuntimeConfig({
@@ -96,6 +105,25 @@ describe("getClientPortalSource fail-closed selection (#183)", () => {
         CLIENT_PORTAL_SOURCE: "unknown",
       })
     ).toThrow(RuntimeConfigError)
+  })
+
+  it("selects the Odoo source for a complete odoo runtime and never the fixture source", () => {
+    const runtime = readRuntimeConfig({
+      CONTENT_SOURCE: "fixture",
+      SITE_ENV: "production",
+      CLIENT_PORTAL_SOURCE: "odoo",
+      ODOO_URL: "https://odoo.internal.example/",
+      ODOO_DATABASE: "hay2010_portal",
+      ODOO_API_KEY: "odoo-api-key-value-0123456789abcdef",
+    })
+    const source = getClientPortalSource(runtime)
+    expect(source).not.toBe(getFixtureClientPortalSource())
+    expect(Object.keys(source).sort()).toEqual([
+      "getDossier",
+      "listDossiers",
+      "listSharedDocuments",
+      "openSharedDocument",
+    ])
   })
 
   it("formats dossier timestamps deterministically in French", () => {
