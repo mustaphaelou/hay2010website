@@ -54,6 +54,9 @@ export type RuntimeEnvVar =
   | "CONTENT_SCENARIO"
   | "CLIENT_PORTAL_SOURCE"
   | "CLIENT_AUTH_SECRET"
+  | "ODOO_URL"
+  | "ODOO_DATABASE"
+  | "ODOO_API_KEY"
   | "SITE_ENV"
   | "FORMS_ENABLED"
   | "DATABASE_URL"
@@ -87,6 +90,7 @@ export type RuntimeConfigIssueCode =
   | "reused_secret"
   | "invalid_number"
   | "incomplete_credentials"
+  | "unsafe_header_value"
 
 /**
  * One validation issue. `message` is static rule text: it never interpolates
@@ -139,6 +143,18 @@ export interface OAuthProvidersConfig {
   readonly facebook: OAuthProviderCredentials | null
 }
 
+/**
+ * Validated read-only Odoo 19+/20 JSON-2 connection (#185, ADR-0011).
+ * Only present when `CLIENT_PORTAL_SOURCE=odoo` validated completely. The API
+ * key is a runtime-only secret: never log, serialise or expose it.
+ */
+export interface OdooClientPortalConfig {
+  /** HTTP(S) base URL, trailing slash stripped, optional path preserved. */
+  readonly url: string
+  readonly database: string
+  readonly apiKey: string
+}
+
 /** The validated, immutable runtime configuration. */
 export interface RuntimeConfig {
   readonly isBuildPhase: boolean
@@ -155,6 +171,7 @@ export interface RuntimeConfig {
   readonly clientPortal: {
     readonly source: ClientPortalSourceMode
     readonly enabled: boolean
+    readonly odoo: OdooClientPortalConfig | null
   }
   readonly forms: {
     readonly flagEnabled: boolean
@@ -185,6 +202,12 @@ export type RuntimeConfigInspection = {
     readonly source: ClientPortalSourceMode
     readonly enabled: boolean
   }
+  /**
+   * Portal-local validation issues. They disable the Espace client without
+   * invalidating the rest of Runtime Config, so the public site and its 404
+   * document keep rendering while the portal answers 404.
+   */
+  readonly clientPortalIssues: readonly RuntimeConfigIssue[]
   readonly forms: {
     readonly flagEnabled: boolean
     readonly enabled: boolean
@@ -253,9 +276,12 @@ function message(
         : 'CONTENT_SOURCE must be "fixture" or "cms".'
     case "disallowed_mode":
       return variable === "CLIENT_PORTAL_SOURCE"
-        ? "CLIENT_PORTAL_SOURCE is not permitted in this deployment environment or is reserved."
+        ? "CLIENT_PORTAL_SOURCE is not permitted in this deployment environment."
         : `${variable} is not permitted in this mode.`
     case "invalid_url":
+      if (variable === "ODOO_URL") {
+        return "ODOO_URL must be an http(s) base URL without userinfo, query or fragment."
+      }
       return `${variable} must be a valid http:// or https:// URL.`
     case "invalid_database_url":
       return "DATABASE_URL must use a postgres:// or postgresql:// scheme."
@@ -267,9 +293,14 @@ function message(
       return `${variable} must be a positive integer.`
     case "incomplete_credentials":
       return `${variable} must be set together with its companion OAuth credential.`
+    case "unsafe_header_value":
+      return `${variable} must be a non-blank, single-line header-safe value (printable ASCII, no spaces).`
     case "missing":
       if (variable.startsWith("S3_")) {
         return `${variable} is required when S3_BUCKET is set.`
+      }
+      if (variable.startsWith("ODOO_")) {
+        return `${variable} is required when CLIENT_PORTAL_SOURCE=odoo.`
       }
       if (variable === "CLIENT_AUTH_SECRET") {
         return "CLIENT_AUTH_SECRET is required when the Espace client is enabled in runtime CMS mode."
@@ -320,6 +351,23 @@ function normalizeOrigin(raw: string): string | undefined {
 function normalizeBaseUrl(raw: string): string | undefined {
   const url = httpUrl(raw)
   return url ? `${url.origin}${url.pathname.replace(/\/+$/, "")}` : undefined
+}
+
+/** A single line of printable, space-free ASCII: safe as an HTTP header value. */
+function isHeaderSafeValue(value: string): boolean {
+  return /^[\x21-\x7e]+$/.test(value)
+}
+
+/**
+ * A validated Odoo base URL (#185): HTTP(S), no userinfo/query/fragment,
+ * optional path preserved, trailing slashes stripped.
+ */
+function normalizeOdooBaseUrl(raw: string): string | undefined {
+  if (/[\s\u0000-\u001f\u007f]/.test(raw)) return undefined
+  const url = httpUrl(raw)
+  if (!url) return undefined
+  if (url.username || url.password || url.search || url.hash) return undefined
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`
 }
 
 /**
@@ -397,11 +445,20 @@ export function inspectRuntimeConfig(
    * Espace client source (#182, ADR-0011). Default is `"disabled"`.
    * - Unknown values fail closed.
    * - `"fixture"` is refused when `SITE_ENV === "production"`.
-   * - `"odoo"` fails closed as reserved until #185 lands.
+   * - `"odoo"` (#185) requires the full validated read-only JSON-2
+   *   connection (`ODOO_URL`, `ODOO_DATABASE`, `ODOO_API_KEY`) together; a
+   *   partial or invalid connection fails closed and never falls back.
    */
   const requestedClientPortalValue = nonBlank(env, "CLIENT_PORTAL_SOURCE")
   let clientPortalSource: ClientPortalSourceMode = "disabled"
   let clientPortalEnabled = false
+  let odooConnection: OdooClientPortalConfig | null = null
+  /**
+   * Odoo connection issues are portal-local: an incomplete connection must
+   * disable the portal (404) without invalidating the whole Runtime Config —
+   * otherwise every public page (and the 404 document itself) would throw.
+   */
+  const clientPortalIssues: RuntimeConfigIssue[] = []
   if (requestedClientPortalValue !== undefined) {
     if (requestedClientPortalValue === "disabled") {
       clientPortalSource = "disabled"
@@ -416,14 +473,66 @@ export function inspectRuntimeConfig(
       }
     } else if (requestedClientPortalValue === "odoo") {
       clientPortalSource = "odoo"
-      issues.push(issue("CLIENT_PORTAL_SOURCE", "disallowed_mode"))
-      clientPortalEnabled = false
+      const odooUrlValue = nonBlank(env, "ODOO_URL")
+      const odooDatabase = nonBlank(env, "ODOO_DATABASE")
+      const odooApiKey = nonBlank(env, "ODOO_API_KEY")
+
+      let odooUrl: string | undefined
+      if (odooUrlValue === undefined) {
+        clientPortalIssues.push(issue("ODOO_URL", "missing"))
+      } else {
+        odooUrl = normalizeOdooBaseUrl(odooUrlValue)
+        if (odooUrl === undefined) {
+          clientPortalIssues.push(issue("ODOO_URL", "invalid_url"))
+        }
+      }
+
+      let databaseIsSafe = false
+      if (odooDatabase === undefined) {
+        clientPortalIssues.push(issue("ODOO_DATABASE", "missing"))
+      } else if (!isHeaderSafeValue(odooDatabase)) {
+        clientPortalIssues.push(issue("ODOO_DATABASE", "unsafe_header_value"))
+      } else {
+        databaseIsSafe = true
+      }
+
+      let apiKeyIsSafe = false
+      if (odooApiKey === undefined) {
+        clientPortalIssues.push(issue("ODOO_API_KEY", "missing"))
+      } else if (!isHeaderSafeValue(odooApiKey)) {
+        clientPortalIssues.push(issue("ODOO_API_KEY", "unsafe_header_value"))
+      } else {
+        apiKeyIsSafe = true
+      }
+
+      if (
+        odooUrl !== undefined &&
+        odooDatabase !== undefined &&
+        databaseIsSafe &&
+        odooApiKey !== undefined &&
+        apiKeyIsSafe
+      ) {
+        odooConnection = {
+          url: odooUrl,
+          database: odooDatabase,
+          apiKey: odooApiKey,
+        }
+        clientPortalEnabled = true
+      } else {
+        clientPortalEnabled = false
+      }
     } else {
       issues.push(issue("CLIENT_PORTAL_SOURCE", "invalid_enum"))
       clientPortalEnabled = false
     }
   }
   const clientPortal = {
+    source: clientPortalSource,
+    enabled: clientPortalEnabled,
+    odoo: odooConnection,
+  } as const
+  /** Operational, credential-free slice for inspections and health output. */
+  const clientPortalOperational = {
     source: clientPortalSource,
     enabled: clientPortalEnabled,
   } as const
@@ -591,7 +700,8 @@ export function inspectRuntimeConfig(
     siteEnv,
     isStaging: config.isStaging,
     appVersion,
-    clientPortal,
+    clientPortal: clientPortalOperational,
+    clientPortalIssues,
     forms,
     database,
   } as const

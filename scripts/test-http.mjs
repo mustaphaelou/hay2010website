@@ -101,6 +101,9 @@ const RUNTIME_ENV_KEYS = [
   "BETTER_AUTH_SECRET",
   "CLIENT_PORTAL_SOURCE",
   "CLIENT_AUTH_SECRET",
+  "ODOO_URL",
+  "ODOO_DATABASE",
+  "ODOO_API_KEY",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "LINKEDIN_CLIENT_ID",
@@ -164,6 +167,9 @@ const RUNTIME_DEFAULTS = {
   BETTER_AUTH_SECRET: "",
   CLIENT_PORTAL_SOURCE: "disabled",
   CLIENT_AUTH_SECRET: "",
+  ODOO_URL: "",
+  ODOO_DATABASE: "",
+  ODOO_API_KEY: "",
   GOOGLE_CLIENT_ID: "",
   GOOGLE_CLIENT_SECRET: "",
   LINKEDIN_CLIENT_ID: "",
@@ -582,6 +588,207 @@ async function verifyClientPortalFixture() {
 }
 
 /**
+ * The loopback JSON-2 Odoo stand-in for the #185 acceptance scenario. It is a
+ * separate process because `run()` uses spawnSync (blocking this event loop).
+ */
+const ODOO_TEST_API_KEY = "hay2010-odoo-gate-api-key-7c2f4a1e-not-a-secret"
+const ODOO_TEST_DATABASE = "hay2010_odoo_gate_test"
+
+async function startOdooFake() {
+  const script = path.join(projectRoot, "scripts", "odoo-test-server.mjs")
+  const fake = spawn(process.execPath, [script], {
+    cwd: projectRoot,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      ODOO_TEST_HOST: "127.0.0.1",
+      ODOO_TEST_PORT: "0",
+      ODOO_TEST_API_KEY,
+      ODOO_TEST_DATABASE,
+    },
+  })
+  let stdout = ""
+  let stderr = ""
+  fake.stdout?.setEncoding("utf8")
+  fake.stderr?.setEncoding("utf8")
+  fake.stdout?.on("data", (chunk) => {
+    stdout += chunk
+  })
+  fake.stderr?.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-STDERR_KEEP)
+  })
+
+  let url
+  try {
+    url = await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `the Odoo test server did not report a URL within 15000ms. stderr: ${stderr}`
+            )
+          ),
+        15_000
+      )
+      const onData = () => {
+        const match = /\[odoo-test\] listening on (http:\/\/\S+)/.exec(stdout)
+        if (match) {
+          clearTimeout(timer)
+          resolve(match[1])
+        }
+      }
+      fake.stdout?.on("data", onData)
+      fake.once("exit", (code) => {
+        clearTimeout(timer)
+        reject(
+          new Error(
+            `the Odoo test server exited before reporting its URL (code ${code}). stderr: ${stderr}`
+          )
+        )
+      })
+      fake.once("error", (error) => {
+        clearTimeout(timer)
+        reject(error)
+      })
+    })
+  } catch (error) {
+    await stopServer(fake)
+    throw error
+  }
+
+  return {
+    url,
+    async stop() {
+      await stopServer(fake)
+    },
+  }
+}
+
+async function verifyClientPortalOdoo() {
+  log(
+    "runtime CLIENT_PORTAL_SOURCE=odoo (production) — loopback JSON-2 fake + tests/http/espace-client-odoo.test.ts"
+  )
+  const fake = await startOdooFake()
+  let running
+  try {
+    running = await startServer("p1", {
+      CLIENT_PORTAL_SOURCE: "odoo",
+      ODOO_URL: fake.url,
+      ODOO_DATABASE: ODOO_TEST_DATABASE,
+      ODOO_API_KEY: ODOO_TEST_API_KEY,
+      CLIENT_AUTH_SECRET:
+        "hay2010-http-test-client-auth-secret-odoo-4b8d2e6f9a1c",
+    })
+    const testStatus = run(
+      [
+        vitestBin,
+        "run",
+        "--config",
+        "vitest.config.ts",
+        "tests/http/espace-client-odoo.test.ts",
+      ],
+      {
+        env: {
+          ...process.env,
+          TEST_HTTP_BASE_URL: baseUrl,
+          TEST_HTTP_PORT: port,
+          TEST_HTTP_SCENARIO: "espace-client-odoo",
+          TEST_ODOO_BASE_URL: fake.url,
+          TEST_ODOO_API_KEY: ODOO_TEST_API_KEY,
+          TEST_ODOO_DATABASE: ODOO_TEST_DATABASE,
+        },
+      }
+    )
+    if (testStatus !== 0) {
+      const stderr = running.stderr()
+      if (stderr.trim()) {
+        console.error(
+          `\n[http-test] production server stderr:\n${stderr.trim()}`
+        )
+      }
+      throw new Error(
+        `espace-client-odoo HTTP suite failed with status ${testStatus}`
+      )
+    }
+  } finally {
+    if (running) await running.stop()
+    await fake.stop()
+  }
+}
+
+/**
+ * `CLIENT_PORTAL_SOURCE=odoo` without `ODOO_API_KEY` must fail closed at the
+ * runtime configuration gate: 404, no client cookie, no public link.
+ */
+async function verifyClientPortalOdooInvalidConfig() {
+  log(
+    "runtime CLIENT_PORTAL_SOURCE=odoo with missing ODOO_API_KEY — the portal must fail closed"
+  )
+  const running = await startServer("p1", {
+    CLIENT_PORTAL_SOURCE: "odoo",
+    ODOO_URL: "http://127.0.0.1:9",
+    ODOO_DATABASE: "hay2010_odoo_gate_invalid",
+    ODOO_API_KEY: "",
+    CLIENT_AUTH_SECRET:
+      "hay2010-http-test-client-auth-secret-odoo-invalid-6a1c",
+  })
+  try {
+    for (const pathname of [
+      "/espace-client",
+      "/espace-client/connexion",
+      "/espace-client/dossiers/101",
+      "/api/client-auth/get-session",
+      "/api/espace-client/dossiers/101/documents/9001",
+    ]) {
+      const response = await fetch(`${baseUrl}${pathname}`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      await response.body?.cancel()
+      assert(
+        response.status === 404,
+        `${pathname} must answer 404 when the Odoo config is incomplete, got ${response.status}`
+      )
+      assert(
+        !(response.headers.get("set-cookie") ?? "").includes("hay2010-client"),
+        `${pathname} must set no client cookie when the Odoo config is incomplete`
+      )
+    }
+
+    const login = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "contact-a@exemple.test",
+        password: "Hay2010Client!2026",
+      }),
+    })
+    await login.body?.cancel()
+    assert(
+      login.status === 404,
+      `client sign-in must answer 404 when the Odoo config is incomplete, got ${login.status}`
+    )
+    assert(
+      !(login.headers.get("set-cookie") ?? "").includes("hay2010-client"),
+      "client sign-in must set no cookie when the Odoo config is incomplete"
+    )
+
+    const home = await fetchText("/")
+    assert(
+      !home.includes("/espace-client"),
+      "the homepage must not link /espace-client when the Odoo config is incomplete"
+    )
+    const sitemap = await fetchText("/sitemap.xml")
+    assert(
+      !sitemap.includes("/espace-client"),
+      "the sitemap must not list /espace-client when the Odoo config is incomplete"
+    )
+  } finally {
+    await running.stop()
+  }
+}
+
+/**
  * Build the production app once, in a hostile build environment.
  *
  * This is the regression gate for the Coolify source-build failure: the image
@@ -660,6 +867,8 @@ async function main() {
   await verifyRuntimeContentSource()
   await verifyStagingHeaders()
   await verifyClientPortalFixture()
+  await verifyClientPortalOdoo()
+  await verifyClientPortalOdooInvalidConfig()
 
   log(
     `all ${scenarios.length} scenario group(s) passed from one build: ${scenarios.join(", ")}`
