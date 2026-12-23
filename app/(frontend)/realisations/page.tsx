@@ -17,7 +17,7 @@ import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
  *
  * One renderer serves every publication state from the seam: zero published
  * Réalisation renders the approved « Références sur demande. » fallback; from
- * the first published fiche the tile grid appears; the domain tab switch is
+ * the first published fiche the image-led card carousel appears; the tab switch is
  * generated only once two Domaines d'activité carry a published Réalisation.
  * `?domaine=` is the server-side filter — a link, never client state — and is
  * ignored while the tab switch does not exist.
@@ -83,7 +83,7 @@ export default async function Page({
     : completedProjects
 
   // Only cleared media leaves the seam: a project without a rights-cleared
-  // cover gets `null` and renders the navy typographic tile field.
+  // cover gets `null` and renders the original HAY2010 Domaine art on its card.
   const [covers, ongoingCovers] = await Promise.all([
     resolveCaseStudyCovers(projects),
     resolveCaseStudyCovers(ongoingProjects),

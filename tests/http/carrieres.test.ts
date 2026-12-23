@@ -877,6 +877,12 @@ describe(`carrieres — Bloc Trame (#160) (${scenario.name})`, () => {
     // card grid, and nothing links to /carrieres/<slug>.
     expect(list.tagName).toBe("OL")
     expect(list.querySelectorAll('[data-slot="domain-row"]')).toHaveLength(0)
+    expect(
+      canonical.main.querySelectorAll(
+        '[data-slot="feature-card"], [data-slot="card-carousel"]'
+      ),
+      "carrières keeps its row list and invents no image cards"
+    ).toHaveLength(0)
   })
 
   it("caps every section-band claim at three lines below 48rem and two from 48rem", async () => {

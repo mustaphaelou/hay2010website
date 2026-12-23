@@ -1,0 +1,515 @@
+{
+  "pass": true,
+  "meta": {
+    "baseUrl": "http://localhost:3100",
+    "scenario": "p1-realisations-same-domaine",
+    "routes": [
+      "/domaines-activite/eclairage-public",
+      "/realisations/eclairage-public-rabat-sale-2024"
+    ],
+    "sweepWidths": [
+      320,
+      360,
+      390,
+      768,
+      1024,
+      1280,
+      1440
+    ],
+    "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "timestamp": "2026-12-23T15:28:23.647Z",
+    "playwrightCore": "1.66.0",
+    "axeCore": "4.14.1"
+  },
+  "checks": [
+    {
+      "label": "desktop metrics — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "desktop load — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "desktop carousel interactions — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "desktop axe — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "mobile metrics — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "mobile load — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "mobile touch swipe — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "mobile axe — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "width sweep 320–1440 px — /domaines-activite/eclairage-public",
+      "findings": []
+    },
+    {
+      "label": "desktop metrics — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "desktop load — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "desktop carousel interactions — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "desktop axe — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "mobile metrics — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "mobile load — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "mobile axe — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "width sweep 320–1440 px — /realisations/eclairage-public-rabat-sale-2024",
+      "findings": []
+    },
+    {
+      "label": "reduced motion — /domaines-activite/eclairage-public",
+      "findings": []
+    }
+  ],
+  "routes": {
+    "/domaines-activite/eclairage-public": {
+      "desktop": {
+        "status": 200,
+        "errors": [],
+        "cardCount": 2,
+        "carousels": [
+          {
+            "label": "Réalisations dans ce domaine — cartes",
+            "roleDescription": "carrousel",
+            "slides": 2,
+            "dots": 2,
+            "activeDot": 0,
+            "prevLabel": "Élément précédent : Réalisations dans ce domaine",
+            "nextLabel": "Élément suivant : Réalisations dans ce domaine",
+            "prevDisplay": "flex",
+            "nextDisplay": "flex",
+            "prevDisabled": true,
+            "nextDisabled": false,
+            "trackTabIndex": "0",
+            "scrollSnapType": "x mandatory",
+            "overflowX": "auto",
+            "scrollBehavior": "smooth"
+          }
+        ],
+        "cards": [
+          {
+            "title": "Rénovation de l’éclairage public",
+            "headingTag": "H3",
+            "eyebrow": "Éclairage public · Maître d’ouvrage public · Rabat-Salé-Kénitra · 2024",
+            "description": 77,
+            "actions": [
+              {
+                "label": "Voir la réalisation",
+                "href": "/realisations/eclairage-public-rabat-sale-2024",
+                "variant": "primary",
+                "tone": "inverse",
+                "ariaLabel": "Voir la réalisation : Rénovation de l’éclairage public",
+                "height": 44,
+                "width": 200,
+                "within": true
+              },
+              {
+                "label": "Nous contacter",
+                "href": "/contact",
+                "variant": "secondary",
+                "tone": "inverse",
+                "ariaLabel": "Nous contacter : Rénovation de l’éclairage public",
+                "height": 44,
+                "width": 200,
+                "within": true
+              }
+            ],
+            "visual": {
+              "hasSvg": true,
+              "hasImage": false,
+              "imageAlt": null,
+              "fillsCard": true
+            },
+            "card": {
+              "width": 988,
+              "height": 556,
+              "borderRadius": "16px",
+              "boxShadow": "none",
+              "borderTopWidth": "0px",
+              "overflow": "clip"
+            },
+            "childrenWithinCard": true
+          },
+          {
+            "title": "Rénovation de l’éclairage public à Témara",
+            "headingTag": "H3",
+            "eyebrow": "Éclairage public · Collectivité locale · Témara · 2022",
+            "description": 67,
+            "actions": [
+              {
+                "label": "Voir la réalisation",
+                "href": "/realisations/eclairage-public-temara-2022",
+                "variant": "primary",
+                "tone": "inverse",
+                "ariaLabel": "Voir la réalisation : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 200,
+                "within": true
+              },
+              {
+                "label": "Nous contacter",
+                "href": "/contact",
+                "variant": "secondary",
+                "tone": "inverse",
+                "ariaLabel": "Nous contacter : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 200,
+                "within": true
+              }
+            ],
+            "visual": {
+              "hasSvg": true,
+              "hasImage": false,
+              "imageAlt": null,
+              "fillsCard": true
+            },
+            "card": {
+              "width": 988,
+              "height": 556,
+              "borderRadius": "16px",
+              "boxShadow": "none",
+              "borderTopWidth": "0px",
+              "overflow": "clip"
+            },
+            "childrenWithinCard": true
+          }
+        ],
+        "axe": {
+          "violations": 0,
+          "passes": 43,
+          "incomplete": 1
+        }
+      },
+      "mobile": {
+        "status": 200,
+        "errors": [],
+        "cardCount": 2,
+        "carousels": [
+          {
+            "label": "Réalisations dans ce domaine — cartes",
+            "roleDescription": "carrousel",
+            "slides": 2,
+            "dots": 2,
+            "activeDot": 0,
+            "prevLabel": "Élément précédent : Réalisations dans ce domaine",
+            "nextLabel": "Élément suivant : Réalisations dans ce domaine",
+            "prevDisplay": "none",
+            "nextDisplay": "none",
+            "prevDisabled": true,
+            "nextDisabled": false,
+            "trackTabIndex": "0",
+            "scrollSnapType": "x mandatory",
+            "overflowX": "auto",
+            "scrollBehavior": "smooth"
+          }
+        ],
+        "cards": [
+          {
+            "title": "Rénovation de l’éclairage public",
+            "headingTag": "H3",
+            "eyebrow": "Éclairage public · Maître d’ouvrage public · Rabat-Salé-Kénitra · 2024",
+            "description": 77,
+            "actions": [
+              {
+                "label": "Voir la réalisation",
+                "href": "/realisations/eclairage-public-rabat-sale-2024",
+                "variant": "primary",
+                "tone": "inverse",
+                "ariaLabel": "Voir la réalisation : Rénovation de l’éclairage public",
+                "height": 44,
+                "width": 285,
+                "within": true
+              },
+              {
+                "label": "Nous contacter",
+                "href": "/contact",
+                "variant": "secondary",
+                "tone": "inverse",
+                "ariaLabel": "Nous contacter : Rénovation de l’éclairage public",
+                "height": 44,
+                "width": 285,
+                "within": true
+              }
+            ],
+            "visual": {
+              "hasSvg": true,
+              "hasImage": false,
+              "imageAlt": null,
+              "fillsCard": true
+            },
+            "card": {
+              "width": 333,
+              "height": 480,
+              "borderRadius": "16px",
+              "boxShadow": "none",
+              "borderTopWidth": "0px",
+              "overflow": "clip"
+            },
+            "childrenWithinCard": true
+          },
+          {
+            "title": "Rénovation de l’éclairage public à Témara",
+            "headingTag": "H3",
+            "eyebrow": "Éclairage public · Collectivité locale · Témara · 2022",
+            "description": 67,
+            "actions": [
+              {
+                "label": "Voir la réalisation",
+                "href": "/realisations/eclairage-public-temara-2022",
+                "variant": "primary",
+                "tone": "inverse",
+                "ariaLabel": "Voir la réalisation : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 285,
+                "within": true
+              },
+              {
+                "label": "Nous contacter",
+                "href": "/contact",
+                "variant": "secondary",
+                "tone": "inverse",
+                "ariaLabel": "Nous contacter : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 285,
+                "within": true
+              }
+            ],
+            "visual": {
+              "hasSvg": true,
+              "hasImage": false,
+              "imageAlt": null,
+              "fillsCard": true
+            },
+            "card": {
+              "width": 333,
+              "height": 480,
+              "borderRadius": "16px",
+              "boxShadow": "none",
+              "borderTopWidth": "0px",
+              "overflow": "clip"
+            },
+            "childrenWithinCard": true
+          }
+        ],
+        "axe": {
+          "violations": 0,
+          "passes": 43,
+          "incomplete": 1
+        }
+      },
+      "sweep": {
+        "widths": [
+          320,
+          360,
+          390,
+          768,
+          1024,
+          1280,
+          1440
+        ],
+        "findings": []
+      }
+    },
+    "/realisations/eclairage-public-rabat-sale-2024": {
+      "desktop": {
+        "status": 200,
+        "errors": [],
+        "cardCount": 1,
+        "carousels": [
+          {
+            "label": "Réalisations dans ce domaine — cartes",
+            "roleDescription": "carrousel",
+            "slides": 1,
+            "dots": 0,
+            "activeDot": -1,
+            "prevLabel": null,
+            "nextLabel": null,
+            "prevDisplay": null,
+            "nextDisplay": null,
+            "prevDisabled": null,
+            "nextDisabled": null,
+            "trackTabIndex": null,
+            "scrollSnapType": "x mandatory",
+            "overflowX": "auto",
+            "scrollBehavior": "smooth"
+          }
+        ],
+        "cards": [
+          {
+            "title": "Rénovation de l’éclairage public à Témara",
+            "headingTag": "H3",
+            "eyebrow": "Éclairage public · Collectivité locale · Témara · 2022",
+            "description": 67,
+            "actions": [
+              {
+                "label": "Voir la réalisation",
+                "href": "/realisations/eclairage-public-temara-2022",
+                "variant": "primary",
+                "tone": "inverse",
+                "ariaLabel": "Voir la réalisation : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 200,
+                "within": true
+              },
+              {
+                "label": "Nous contacter",
+                "href": "/contact",
+                "variant": "secondary",
+                "tone": "inverse",
+                "ariaLabel": "Nous contacter : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 200,
+                "within": true
+              }
+            ],
+            "visual": {
+              "hasSvg": true,
+              "hasImage": false,
+              "imageAlt": null,
+              "fillsCard": true
+            },
+            "card": {
+              "width": 988,
+              "height": 556,
+              "borderRadius": "16px",
+              "boxShadow": "none",
+              "borderTopWidth": "0px",
+              "overflow": "clip"
+            },
+            "childrenWithinCard": true
+          }
+        ],
+        "axe": {
+          "violations": 0,
+          "passes": 41,
+          "incomplete": 1
+        }
+      },
+      "mobile": {
+        "status": 200,
+        "errors": [],
+        "cardCount": 1,
+        "carousels": [
+          {
+            "label": "Réalisations dans ce domaine — cartes",
+            "roleDescription": "carrousel",
+            "slides": 1,
+            "dots": 0,
+            "activeDot": -1,
+            "prevLabel": null,
+            "nextLabel": null,
+            "prevDisplay": null,
+            "nextDisplay": null,
+            "prevDisabled": null,
+            "nextDisabled": null,
+            "trackTabIndex": null,
+            "scrollSnapType": "x mandatory",
+            "overflowX": "auto",
+            "scrollBehavior": "smooth"
+          }
+        ],
+        "cards": [
+          {
+            "title": "Rénovation de l’éclairage public à Témara",
+            "headingTag": "H3",
+            "eyebrow": "Éclairage public · Collectivité locale · Témara · 2022",
+            "description": 67,
+            "actions": [
+              {
+                "label": "Voir la réalisation",
+                "href": "/realisations/eclairage-public-temara-2022",
+                "variant": "primary",
+                "tone": "inverse",
+                "ariaLabel": "Voir la réalisation : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 302,
+                "within": true
+              },
+              {
+                "label": "Nous contacter",
+                "href": "/contact",
+                "variant": "secondary",
+                "tone": "inverse",
+                "ariaLabel": "Nous contacter : Rénovation de l’éclairage public à Témara",
+                "height": 44,
+                "width": 302,
+                "within": true
+              }
+            ],
+            "visual": {
+              "hasSvg": true,
+              "hasImage": false,
+              "imageAlt": null,
+              "fillsCard": true
+            },
+            "card": {
+              "width": 350,
+              "height": 480,
+              "borderRadius": "16px",
+              "boxShadow": "none",
+              "borderTopWidth": "0px",
+              "overflow": "clip"
+            },
+            "childrenWithinCard": true
+          }
+        ],
+        "axe": {
+          "violations": 0,
+          "passes": 42,
+          "incomplete": 1
+        }
+      },
+      "sweep": {
+        "widths": [
+          320,
+          360,
+          390,
+          768,
+          1024,
+          1280,
+          1440
+        ],
+        "findings": []
+      }
+    },
+    "reducedMotion": {
+      "trackBehavior": "auto",
+      "mediaTransition": "0s",
+      "findings": []
+    }
+  }
+}

@@ -2,12 +2,11 @@ import Image from "next/image"
 import Link from "next/link"
 
 import { HomeContactCta } from "@/components/home/home-sections"
-import { ProjectTile } from "@/components/realisations/project-tile"
+import { ProjectCardCarousel } from "@/components/realisations/project-card-carousel"
 import { Band } from "@/components/site/band"
 import { SectionBand } from "@/components/site/section-band"
 import { SpecList } from "@/components/site/spec-list"
 import { TextWithMedia } from "@/components/site/text-with-media"
-import { TileGrid } from "@/components/site/tile"
 import type {
   CaseStudyDocument,
   ContactCtaBlock,
@@ -98,7 +97,8 @@ export function ProjectFiche({
     ...(ongoing ? [{ label: "Statut", value: "En cours" }] : []),
     {
       label: "Domaines",
-      value: projectDomains.length > 0 ? projectDomains.join(", ") : "Non précisé",
+      value:
+        projectDomains.length > 0 ? projectDomains.join(", ") : "Non précisé",
     },
   ]
 
@@ -119,7 +119,9 @@ export function ProjectFiche({
                 Accueil
               </Link>
             </li>
-            <li aria-hidden="true" className="text-line-strong">/</li>
+            <li aria-hidden="true" className="text-line-strong">
+              /
+            </li>
             <li>
               <Link
                 href="/realisations"
@@ -128,7 +130,9 @@ export function ProjectFiche({
                 Réalisations
               </Link>
             </li>
-            <li aria-hidden="true" className="text-line-strong">/</li>
+            <li aria-hidden="true" className="text-line-strong">
+              /
+            </li>
             <li aria-current="page" className="font-medium text-ink">
               {project.title}
             </li>
@@ -234,17 +238,14 @@ export function ProjectFiche({
             eyebrow="Réalisations"
             claim={RELATED_TITLE}
           />
-          <TileGrid className="mbs-10">
-            {related.map((other, index) => (
-              <li key={other.slug} className="flex bg-surface">
-                <ProjectTile
-                  project={other}
-                  cover={relatedCovers[index] ?? null}
-                  domainTitles={domainTitles}
-                />
-              </li>
-            ))}
-          </TileGrid>
+          <ProjectCardCarousel
+            projects={related}
+            covers={relatedCovers}
+            domains={domains}
+            ariaLabel={RELATED_TITLE}
+            headingLevel={3}
+            className="mbs-10"
+          />
         </Band>
       ) : null}
 

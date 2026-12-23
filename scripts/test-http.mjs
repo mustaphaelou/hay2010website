@@ -43,6 +43,10 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import {
+  HOSTILE_BUILD_OVERRIDES,
+  runtimeEnv,
+} from "./lib/hermetic-runtime-env.mjs"
 import { startOdooTestProcess } from "./odoo-test-process.mjs"
 
 const projectRoot = path.resolve(
@@ -61,12 +65,6 @@ const nextBin = path.join(
   "next"
 )
 const vitestBin = path.join(projectRoot, "node_modules", "vitest", "vitest.mjs")
-
-/**
- * The canonical origin the HTTP expectations are written against
- * (`tests/http/helpers.ts` SITEMAP_ORIGIN).
- */
-const FIXTURE_ORIGIN = "https://hay2010.ma"
 
 /**
  * Fixture scenarios to run. Each name is a file in
@@ -89,48 +87,12 @@ const SCENARIOS = [
   "p1-realisations-one",
   "p1-realisations-same-domaine",
   "p1-realisations-media",
+  // Browser filter-reset state: four sample projects, two in Éclairage public.
+  "p1-realisations-filter",
   // #162 Chantiers en cours: one ongoing only (state A, no tabs) and one
   // completed plus three ongoing (state B, newest-first band capped at two).
   "p1-chantiers-en-cours",
   "p1-chantiers-mixte",
-]
-
-/**
- * Every variable the running app reads (plus the standalone build switch).
- * The harness owns the whole environment it gives a build or a server, so a
- * developer's shell can never turn the merge gate into a different test.
- */
-const RUNTIME_ENV_KEYS = [
-  "CONTENT_SOURCE",
-  "CONTENT_SCENARIO",
-  "DATABASE_URL",
-  "PAYLOAD_SECRET",
-  "BETTER_AUTH_SECRET",
-  "CLIENT_PORTAL_SOURCE",
-  "CLIENT_AUTH_SECRET",
-  "ODOO_URL",
-  "ODOO_DATABASE",
-  "ODOO_API_KEY",
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET",
-  "LINKEDIN_CLIENT_ID",
-  "LINKEDIN_CLIENT_SECRET",
-  "FACEBOOK_CLIENT_ID",
-  "FACEBOOK_CLIENT_SECRET",
-  "NEXT_PUBLIC_SERVER_URL",
-  "SITE_ENV",
-  "FORMS_ENABLED",
-  "APP_VERSION",
-  "S3_BUCKET",
-  "S3_ENDPOINT",
-  "S3_REGION",
-  "S3_ACCESS_KEY_ID",
-  "S3_SECRET_ACCESS_KEY",
-  "S3_PUBLIC_URL",
-  "HSTS_MAX_AGE",
-  "HSTS_INCLUDE_SUBDOMAINS",
-  "NEXT_PHASE",
-  "NEXT_STANDALONE",
 ]
 
 const READINESS_TIMEOUT_MS = 60_000
@@ -160,43 +122,6 @@ const STATIC_ASSET_SECURITY_HEADERS = DOCUMENT_SECURITY_HEADERS.filter(
 /** The report-only nonce (#108): base64 with at least 128 bits of material. */
 const NONCE_PATTERN = /'nonce-([A-Za-z0-9+/]{32,}={0,2})'/
 
-/**
- * Explicit values for every runtime variable. This matters beyond tidiness:
- * `next start` loads the developer's `.env`, and a variable that is *defined*
- * (even as an empty string) is not overwritten by that file. The harness — not
- * the shell or a local `.env` — decides what the merge gate tests.
- */
-const RUNTIME_DEFAULTS = {
-  CONTENT_SOURCE: "fixture",
-  CONTENT_SCENARIO: "p1",
-  DATABASE_URL: "",
-  PAYLOAD_SECRET: "",
-  BETTER_AUTH_SECRET: "",
-  CLIENT_PORTAL_SOURCE: "disabled",
-  CLIENT_AUTH_SECRET: "",
-  ODOO_URL: "",
-  ODOO_DATABASE: "",
-  ODOO_API_KEY: "",
-  GOOGLE_CLIENT_ID: "",
-  GOOGLE_CLIENT_SECRET: "",
-  LINKEDIN_CLIENT_ID: "",
-  LINKEDIN_CLIENT_SECRET: "",
-  FACEBOOK_CLIENT_ID: "",
-  FACEBOOK_CLIENT_SECRET: "",
-  NEXT_PUBLIC_SERVER_URL: FIXTURE_ORIGIN,
-  SITE_ENV: "production",
-  FORMS_ENABLED: "false",
-  APP_VERSION: "",
-  S3_BUCKET: "",
-  S3_ENDPOINT: "",
-  S3_REGION: "",
-  S3_ACCESS_KEY_ID: "",
-  S3_SECRET_ACCESS_KEY: "",
-  S3_PUBLIC_URL: "",
-  HSTS_MAX_AGE: "300",
-  HSTS_INCLUDE_SUBDOMAINS: "false",
-}
-
 /** @param {string} message */
 function log(message) {
   console.log(`\n[http-test] ${message}`)
@@ -205,17 +130,6 @@ function log(message) {
 /** @param {number} ms */
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-/**
- * The environment of one build or one server: the developer's PATH etc. with
- * every runtime variable defined by the harness, then the explicit overrides.
- * @param {Record<string, string>} overrides
- */
-function runtimeEnv(overrides) {
-  const env = { ...process.env, NODE_ENV: "production" }
-  for (const key of RUNTIME_ENV_KEYS) delete env[key]
-  return { ...env, ...RUNTIME_DEFAULTS, ...overrides }
 }
 
 /**
@@ -859,19 +773,7 @@ function buildOnce() {
   )
   fs.rmSync(path.join(projectRoot, ".next"), { recursive: true, force: true })
   return run([nextBin, "build"], {
-    env: runtimeEnv({
-      NEXT_TELEMETRY_DISABLED: "1",
-      // The exact combination Coolify injected into the image build. Every
-      // runtime value is blank or hostile, so a build-time content read fails.
-      CONTENT_SOURCE: "cms",
-      CONTENT_SCENARIO: "",
-      DATABASE_URL: "",
-      PAYLOAD_SECRET: "",
-      NEXT_PUBLIC_SERVER_URL: "",
-      SITE_ENV: "",
-      FORMS_ENABLED: "",
-      APP_VERSION: "",
-    }),
+    env: runtimeEnv(HOSTILE_BUILD_OVERRIDES),
   })
 }
 

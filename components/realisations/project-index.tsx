@@ -2,12 +2,11 @@ import Link from "next/link"
 
 import { HomeContactCta } from "@/components/home/home-sections"
 import { ChantiersEnCours } from "@/components/realisations/chantiers-en-cours"
-import { ProjectTile } from "@/components/realisations/project-tile"
+import { ProjectCardCarousel } from "@/components/realisations/project-card-carousel"
 import { Band } from "@/components/site/band"
 import { SectionBand } from "@/components/site/section-band"
 import { SpecList } from "@/components/site/spec-list"
 import { TabSwitch } from "@/components/site/tab-switch"
-import { TileGrid } from "@/components/site/tile"
 import { Button } from "@/components/ui/button"
 import type {
   CaseStudyDocument,
@@ -25,9 +24,9 @@ import type {
  * `/realisations` — the single Réalisations index on the Bloc Trame (#156/#158).
  *
  * The fixed code-owned order is: header band → the conditional « Chantiers en
- * cours » band when an ongoing record is published (#162) → the completed grid
- * with its domain tab switch (or the approved fallback when no completed
- * Réalisation is published) → closing call to action. No institutional block
+ * cours » band when an ongoing record is published (#162) → the completed
+ * card carousel with its domain tab switch (or the approved fallback when no
+ * completed Réalisation is published) → closing call to action. No institutional block
  * from the retired credentials-led renderer survives: the page document
  * supplies copy and content, never the sequence.
  *
@@ -53,7 +52,8 @@ function HeaderAction({
   readonly link: ContentLink
   readonly variant?: "primary" | "secondary"
 }) {
-  const leavesSite = link.href.startsWith("mailto:") || link.href.startsWith("http")
+  const leavesSite =
+    link.href.startsWith("mailto:") || link.href.startsWith("http")
   return (
     <Button
       render={leavesSite ? <a href={link.href} /> : <Link href={link.href} />}
@@ -85,7 +85,7 @@ export function ProjectIndex({
   readonly ongoingProjects: readonly CaseStudyDocument[]
   /** One resolved cover per ongoing record, in the same order. */
   readonly ongoingCovers: readonly (MediaRecord | null)[]
-  /** The published Domaines d'activité, for the tab labels and tile metadata. */
+  /** The published Domaines d'activité, for the tab labels and card metadata. */
   readonly domains: readonly DomainDocument[]
   /**
    * The Domaines that carry a published Réalisation, computed by the route
@@ -110,9 +110,6 @@ export function ProjectIndex({
       (block): block is ContactCtaBlock => block.kind === "contact-cta"
     ) ?? null
 
-  const domainTitles = new Map(
-    domains.map((domain) => [domain.slug, domain.title])
-  )
   const showTabs = tabs.length >= 2 && projects.length > 0
   const hasProjects = projects.length > 0
 
@@ -162,23 +159,23 @@ export function ProjectIndex({
           />
 
           {showTabs ? (
-            <TabSwitch label={LABELS.filter} items={tabItems} className="mbs-8" />
+            <TabSwitch
+              label={LABELS.filter}
+              items={tabItems}
+              className="mbs-8"
+            />
           ) : null}
 
-          <TileGrid className="mbs-10">
-            {projects.map((project, index) => {
-              return (
-                <li key={project.slug} className="flex bg-surface">
-                  <ProjectTile
-                    project={project}
-                    cover={covers[index] ?? null}
-                    domainTitles={domainTitles}
-                    priority={index === 0}
-                  />
-                </li>
-              )
-            })}
-          </TileGrid>
+          <ProjectCardCarousel
+            key={projects.map((project) => project.slug).join("|")}
+            projects={projects}
+            covers={covers}
+            domains={domains}
+            ariaLabel={LABELS.completed}
+            headingLevel={3}
+            className="mbs-10"
+            priority
+          />
         </Band>
       ) : fallback?.statement ? (
         <Band tone="surface" labelledBy="realisations-references">

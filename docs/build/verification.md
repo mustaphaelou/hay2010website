@@ -1,13 +1,22 @@
-# Verification — the HTTP test suite
+# Verification — the HTTP suite and the card browser gate
 
-> **Read this first if** you are changing the HTTP suite, a gate or the merge gate — start at §The one command and §Merge gate.
+> **Read this first if** you are changing the HTTP suite, the card system, a gate or the merge gate — start at §The one command, §The browser gate (cards) and §Merge gate.
 > **Sections:**
-> The one command · Merge gate · Reading CI failures · Scenarios · What the suites assert ·
+> The one command · The browser gate (cards) · Merge gate · Reading CI failures · Scenarios · What the suites assert ·
 > Gate semantics and why there is a `proxy.ts` · What the suite cannot see (browser-only) · Lab audit · Files · Extending it (later tickets)
 
-The single verification seam for the site: one command builds the production
-app, serves it, and checks what a visitor or a crawler actually receives. No
-component tests, no second runner, no browser.
+The site has **two required verification seams**, both building the production
+app themselves and both aggregated by `CI required`:
+
+1. the **browser-free HTTP suite** — `npm test` builds the production app once,
+   serves it per fixture scenario and asserts what a visitor or a crawler
+   receives (status, headers, HTML). No component tests, no browser;
+2. the **card-system browser gate** ([ADR-0013](../adr/0013-required-card-browser-gate.md)) —
+   `npm run test:browser` builds the production app once, serves its own
+   scenario matrix and drives Chromium and WebKit through the card behaviour
+   and 200 % text that HTTP cannot see, including deterministic Linux visual
+   baselines. It is a separate required CI job (`browser`), so `npm test` stays
+   browser-free for every other ticket.
 
 ## The one command
 
@@ -39,8 +48,9 @@ runtime environment:
 2. refuses to start if the port already answers HTTP (never test an unknown
    server);
 3. for each fixture scenario (`p1`, `p2`, `p3`, `p1-gates-closed`,
-   `p1-recrutement`, `p1-hero-image`, `p1-portfolio`, the three
-   `p1-realisations-*` states and the two `p1-chantiers-*` states), starts
+   `p1-recrutement`, `p1-hero-image`, `p1-portfolio`, the four
+   `p1-realisations-*` states (including the browser filter scenario) and the
+   two `p1-chantiers-*` states), starts
    **that same build** with
    `next start` on `127.0.0.1:$TEST_HTTP_PORT`, setting
    `CONTENT_SOURCE=fixture CONTENT_SCENARIO=<scenario>`;
@@ -85,23 +95,193 @@ deploys, not a dev-server rendering. One build serves every scenario, content
 source and origin, so the assertions prove the artifact is content- and
 origin-agnostic instead of baking the expected answer into it.
 
+## The browser gate (cards)
+
+```bash
+TEST_BROWSER_PORT=3140 npm run test:browser
+```
+
+[ADR-0013](../adr/0013-required-card-browser-gate.md) records the decision. The
+gate is a separate required CI job (`browser`, `CI required`) and never part of
+`npm test`.
+
+### What the command does
+
+`scripts/test-browser.mjs` owns the whole run; `scripts/browser/` holds the
+suite, the metrics/contrast/axe/visual helpers and the committed test media
+fixtures.
+
+1. refuses to start if `TEST_BROWSER_PORT` (default `3140`) already answers
+   HTTP — it never tests against an unknown server;
+2. removes `.next` and runs `next build` **once** under the same hostile
+   Coolify-like build environment as the HTTP gate (`CONTENT_SOURCE=cms`,
+   blank database/secrets/origin);
+3. for each browser-matrix scenario, starts **that same build** with `next
+   start` on `127.0.0.1:$TEST_BROWSER_PORT` and an explicit runtime
+   environment (`CONTENT_SOURCE=fixture`, `CONTENT_SCENARIO=<scenario>`,
+   production, forms off), then stops it when the scenario is done;
+4. launches the installed `playwright-core` engines — **Chromium 161** and
+   **WebKit 27.2** (Playwright 1.66.1) — with a fresh context per check. Every
+   non-local request is aborted and recorded; same-origin only is part of the
+   assertion (self-hosted fonts, scripts, styles and imagery);
+5. writes `browser-artifacts/report.json` and, for a failing check, its
+   screenshot, page HTML, network log, axe JSON and (where tracing is on)
+   Playwright trace under `browser-artifacts/failures/`;
+6. runs every check to completion, then exits non-zero if any check failed
+   (the report lists every failure); CI always uploads `browser-artifacts/`
+   (failure evidence; on a pass only the report).
+
+Local iteration switches (never the gate): `BROWSER_SKIP_BUILD=1` reuses
+`.next`; `BROWSER_SCENARIOS=p3` and `BROWSER_ENGINES=chromium` narrow the
+matrix; `BROWSER_GREP=resize-200,contrast` filters check ids. `SKIP_BUILD` for
+the HTTP suite is unrelated.
+
+### Scenario matrix
+
+| Scenario | Routes in the browser gate |
+| --- | --- |
+| `p1-chantiers-mixte` | `/`, `/domaines-activite`, `/realisations`, `/domaines-activite/eclairage-public`, `/realisations/eclairage-public-rabat-sale-2024` |
+| `p1-realisations-same-domaine` | related band on `/domaines-activite/eclairage-public`, the single-card related band on `/realisations/eclairage-public-rabat-sale-2024` |
+| `p3` | `/`, `/domaines-activite`, `/realisations` plus the site-wide sitemap crawl on every published page at 1440 and 390 px |
+| `p1-realisations-media` | `/realisations`, `/realisations/cfo-cfa-casablanca-2024` (cleared cover + gallery), `/realisations/postes-transformation-kenitra-2023` (pending-right fallback) |
+| `p1-realisations-filter` | `/realisations` (three cards, tabs), `?domaine=eclairage-public` (two cards), `?domaine=installations-electriques` (single card), `/domaines-activite/eclairage-public` (two-card related band) |
+
+`p1-realisations-filter` is a browser-only fixture scenario: three existing
+sample Réalisations are published so one filtered tab keeps two cards, letting
+the filter-reset check scroll before switching the real `?domaine=` links. It
+adds no route, copy, photograph or claim; `p1` remains the zero-project launch
+corpus.
+
+### What the gate asserts
+
+- **Card anatomy at 1440 and 390 px, Chromium and WebKit:** every `FeatureCard`
+  has one title, decorative SVG (`aria-hidden`) or a cleared `<img>` with alt
+  filling the card, 1–2 actions with primary first, 44 px targets, no border or
+  shadow, rounded frame, copy/actions inside the card and no clipped content.
+  One slide holds exactly one card; every carousel is a `region` with
+  `aria-roledescription="carrousel"`, unique track ids and wired `aria-controls`.
+- **Controls and keyboard:** desktop arrows, every dot, disabled boundary
+  states, focusable track with `Home`, `End`, `ArrowLeft`, `ArrowRight` and
+  return to offset 0; a single-card rail renders no arrows, dots or tab stop.
+  Mobile styles hide the arrows, dots stay 32 × 44 px. Chromium performs a real
+  CDP touch swipe; WebKit checks native `scroll-snap`/`overflow-x`, dot taps and
+  that a native `scrollTo` syncs the dot. No autoplay: no rail moves without
+  input. Reduced motion: `scroll-behavior: auto`, zero transitions, no artwork
+  hover transform, immediate arrow movement. Fine-pointer hover scales the
+  artwork by 1.025 and returns to rest; a touch tap leaves no stuck scale.
+- **Layout at 100 %:** a 320/360/390/768/1024/1280/1440 px width sweep on every
+  matrix route — no page horizontal overflow, card anatomy, arrows hidden below
+  768 and visible from 768, no clipped card content.
+- **200 % text resize:** `document.documentElement.style.fontSize = '32px'` at
+  320, 390, 640, 768, 1024, 1200 and 1440 px on every matrix route (plus
+  WebKit on `/` and `/realisations`). No horizontal page overflow, no visible
+  element outside the layout viewport (excluding the rail's own slides),
+  no clipped card content, no action-label overflow. The fixes: the arrow
+  gutter step is bounded by the real room, the 16:9 card ratio is a
+  `56.25cqi` minimum instead of a fixed height, and card/hero/action groups wrap.
+- **Worst-case contrast, from rendered pixels:** a pure-white SVG is injected
+  into every card's real full-bleed media slot, the copy is hidden and the
+  scrim-over-white is screenshotted. Text colour is resolved to sRGB (including
+  `color-mix(… transparent)` alpha) and the worst pixel behind every eyebrow,
+  title, description and action is measured: AA 4.5:1 normal, 3:1 large. The
+  strengthened scrim passes on Chromium desktop/mobile and WebKit. axe runs on
+  every route in both engines; violations fail, and every `color-contrast`
+  incomplete inside a FeatureCard must map to one of the probed slots (an
+  unreviewed card node fails). axe color-contrast incompletes outside cards
+  (page chrome, hero copy) are counted and sampled in the report but are not
+  asserted by this gate.
+- **Cleared/pending media provenance:** the cleared cover and two gallery URLs
+  of `p1-realisations-media` are fulfilled by committed, clearly labelled
+  abstract test SVGs through a test-only route interception — no fake
+  real-project photograph, no new public fixture. The pending-rights URL is
+  never mapped: requesting or rendering it fails. The cleared card/fiche show
+  `<img>` with alt text and loaded gallery images; the pending card keeps the
+  original vector art with no `<img>`, and the pending fiche renders no cover
+  or gallery. No console errors, 404s or external requests.
+- **Filter reset:** on `/realisations` scroll the three-card rail to slide 3,
+  click the real Éclairage public tab, assert the filtered two-card rail starts
+  at card 1 (active dot 0, offset 0); switch to the single-card tab (no
+  controls), return to Tous and filter again — every result starts at card 1.
+- **Multi-carousel isolation:** the homepage's four rails share unique ids and
+  wired controls; arrows on rail 1/2 and `End` on the last rail move only that
+  rail.
+- **Vertical scroll and site-wide invariants:** a wheel over the rail scrolls
+  the page; a touch gesture inside the rail does too (Chromium). The `p3`
+  sitemap crawl visits every published page at 1440 and 390 px: HTTP 200, no
+  non-local request or resource, loaded self-hosted fonts, no broken eager
+  image, no retired tile/info-card selector, every card inside a native
+  carousel slide, no card media painted through CSS `url()`, and the expected
+  card count per surface (8 on `/`, 5 on `/domaines-activite`, 0 elsewhere).
+
+### Visual baselines
+
+Deterministic screenshots of focused regions (one carousel or one card) live
+in `tests/browser/baselines/*.png` and cover: homepage domain/completed/ongoing/
+engagement rails, domain index, a domain without summary, Réalisations index and
+ongoing band, the filtered result, related bands (multi and single card),
+cleared-cover and pending-fallback media, desktop and mobile. Capture uses the
+pinned environment only: Chromium 161 in the Playwright 1.66.1 noble image tag
+and digest shared by `.github/workflows/ci.yml` and
+`scripts/browser/Dockerfile`; fixed clock (`2026-01-15T12:00:00Z`), reduced
+motion, animations disabled, `fr-FR`, `Africa/Casablanca`, DPR 1. Comparison
+allows ±12/255 per channel and at most 0.05 % differing pixels; a mismatch
+saves the actual and a red-marked diff under `browser-artifacts/snapshots/`.
+
+**Update policy.** Refresh baselines only inside the pinned Linux image and
+commit the reviewed PNGs:
+
+```bash
+npm run test:browser:baselines
+```
+
+It builds `scripts/browser/Dockerfile` (same Playwright image digest as CI),
+runs the whole browser suite with `UPDATE_BROWSER_BASELINES=1` and writes
+`tests/browser/baselines/`. A baseline change is a reviewed change like code;
+never hand-edit a PNG. On macOS/Linux outside the image, `npm run test:browser`
+checks all behaviour and skips only the pixel comparison (the report lists the
+skipped snapshots); set `BROWSER_REQUIRE_VISUALS=1` to force the comparison
+locally, and `BROWSER_SKIP_VISUALS=1` never applies in CI.
+
+### Honest limits
+
+The gate proves Chromium and WebKit on Linux in Playwright's emulated mobile
+contexts. It does **not** run real iOS Safari or Android Chrome, does not
+simulate WebKit touch-momentum (WebKit checks native scroll-snap, dots and
+native scrolling; Chromium performs the CDP touch swipe), and does not replace
+human sign-off for taste, « inspired by Tesla but original » judgement, or
+image/copy rights provenance. axe color-contrast incompletes outside cards are
+reported, not asserted. See [ADR-0013](../adr/0013-required-card-browser-gate.md).
+
 ## Merge gate
 
-Every ticket merges only when the following passes from its worktree:
+Every ticket merges only when the following passes from its worktree **and**
+the required CI jobs (`verify`, `browser`, `cms`, `docs`, `secrets`;
+`CI required` aggregates them) pass:
 
 ```bash
 npm run typecheck && npm run lint && npm test
+# card browser gate: Chromium + WebKit + Linux visual baselines
+npm run test:browser   # or npm run test:browser:baselines to refresh the pinned Linux baselines
 ```
 
-The suite must pass from an empty `.next`; `npm test` builds it itself.
+The HTTP suite must pass from an empty `.next`; `npm test` builds it itself.
+`npm run test:browser` likewise builds the production app itself (the
+`browser` CI job runs it inside the pinned Playwright image on
+`ubuntu-24.04-arm`). A local macOS run without Playwright browsers can use
+Docker: `docker build -f scripts/browser/Dockerfile -t hay2010-browser-gate .`
+then run the same command in the image with the worktree mounted, or simply
+`npm run test:browser:baselines` for the full Linux run.
 
 ## Reading CI failures
 
 `gh run view … --log-failed` needs a writable cache; `npm run ci:log -- --job <id> --log-failed`
 runs the same command with `XDG_CACHE_HOME` under `TMPDIR`. The wrapper writes only under `TMPDIR` and reads no secret.
 
-A docs-only pull request skips `verify`, but `Docs integrity` still runs and is
-part of `CI required`.
+A docs-only pull request skips `verify`, `browser`, `cms` and `image`, but
+`Docs integrity` still runs and is part of `CI required`. The `browser` job
+runs beside `verify` (needs only `changes`) inside the pinned Playwright image;
+its failure artifacts (`browser-artifacts/`) are uploaded even when a check
+fails.
 
 ## Scenarios
 
@@ -132,6 +312,7 @@ silently.
 | `p1-realisations-one` | P1 plus one published Réalisation | one-Domaine state: no filter tab; the fiche is complete without a cover, gallery or related fiches |
 | `p1-realisations-same-domaine` | P1 plus two published Réalisations in the same Domaine | the tab switch keys on two Domaines, not two records: no tab; each fiche has one related published fiche |
 | `p1-realisations-media` | P1 plus two published Réalisations in two Domaines, one cleared cover with a two-image gallery and one pending-right cover | rights gating: only cleared media renders on the tile and fiche; captions and credits, 2-up gallery; the pending cover stays unseen |
+| `p1-realisations-filter` | P1 plus three published sample Réalisations in two Domaines (two in Éclairage public) | browser filter-reset state: `?domaine=eclairage-public` keeps two cards to scroll before the tab switch; adds no route, copy or photograph |
 | `p1-chantiers-en-cours` | P1 plus one synthetic ongoing Chantier en cours and no completed Réalisation | #156/#162: homepage stays state A with the conditional « Chantiers en cours » band after the fallback; index shows the band above the fallback; the ongoing fiche says « En cours » and omits Résultats; no tab; sitemap keeps the published ongoing fiche; `/realisations/en-cours` is 404 |
 | `p1-chantiers-mixte` | P1 plus two completed Réalisations in two Domaines and three synthetic ongoing Chantiers en cours in three Domaines | #156/#162: homepage state B keeps completed tiles first and caps the newest-first ongoing band at two; the index shows all three above the completed grid; tabs and `?domaine=` key on completed Réalisations only and never filter the ongoing band; related fiches exclude ongoing records; no percentage, progress bar, unverified date, result or testimonial renders |
 
@@ -497,7 +678,7 @@ browser measurements and the red run on the old code.
   target is gated or on `/en`/`/admin`/`/api`/`/preview`; `/api/health` and
   `/admin` are not intercepted; WP internals are 404.
 
-`tests/architecture.test.ts` (structural guards, not HTTP)
+`tests/architecture.test.ts` (structural guards, not HTTP; including the required browser-job topology, shared pinned Playwright digest and committed-baseline guard of ADR-0013)
 
 - no file outside `lib/content/providers/` imports Payload — the CMS stays
   behind the adapter (#29 must keep this);
@@ -567,10 +748,19 @@ no-JS drawer and a 0-violation axe scan on the header. Evidence is recorded in
 records the measured values and the red run on the old implementation.
 
 Container queries need Safari 16+; the site's floor is already there
-(`:has()`, `@starting-style`), so no `@supports` fallback is added. The browser
-pass was added with the navbar regression that justified it; it is not wired
-into the merge gate, and pixel baselines stay deferred (spec: "Deferred"). The
-audit is release evidence, not a second gate.
+(`:has()`, `@starting-style`), so no `@supports` fallback is added. The header
+audit (`scripts/audit/header.mjs`) remains release evidence, not a merge gate.
+
+The **card system** is different: after the ADR-0012 rollout its browser
+behaviour stopped being manual evidence. The required `browser` job (§The
+browser gate (cards)) owns card anatomy, carousel controls/keyboard/touch,
+200 % text, worst-case contrast, cleared-cover provenance, filter reset,
+multi-carousel isolation, the site-wide sitemap crawl and the deterministic
+Linux visual baselines. `docs/analysis/cards/rollout-audit.md` is kept as a
+historical record and is no longer the release requirement. The drawer's focus
+trap, Escape, scroll lock and focus return are still covered structurally by
+the HTTP/CSS suite and by the historical keyboard audit; they are not part of
+the card browser gate.
 
 ### Lab audit
 
@@ -581,6 +771,13 @@ audit is release evidence, not a second gate.
 | File | Role |
 | --- | --- |
 | `scripts/test-http.mjs` | one hermetic build → serve per scenario/origin → test → clean up |
+| `scripts/test-browser.mjs` | required card browser gate: hermetic build → own servers → Chromium + WebKit → report/artifacts |
+| `scripts/browser/harness.mjs` · `suite.mjs` · `run.mjs` | build/server/browser launchers, per-check sessions + evidence, scenario matrix and special checks |
+| `scripts/browser/dom.mjs` · `checks.mjs` · `contrast.mjs` · `axe.mjs` | served-DOM card metrics, carousel/pointer/keyboard/200 %/crawl checks, pixel-sampled worst-case contrast, axe review |
+| `scripts/browser/visuals.mjs` · `Dockerfile` · `run-linux-baselines.sh` | focused snapshot definitions + sharp diff, pinned Playwright image, Linux baseline refresh |
+| `tests/browser/baselines/*.png` | committed Chromium 161 Linux visual baselines |
+| `tests/browser/fixtures/cleared-*.svg` | clearly labelled abstract test-only media for the cleared cover/gallery interception |
+| `scripts/lib/hermetic-runtime-env.mjs` | shared hostile-build and runtime environment contract for both gates |
 | `vitest.config.ts` | node environment, `tests/**/*.test.ts`, 20 s timeouts |
 | `tests/http/helpers.ts` | fetch + parse + canonical-document/404/sitemap assertions |
 | `tests/http/scenarios.ts` | spec-derived expected public shape per scenario |
@@ -639,7 +836,13 @@ visitor-facing byte changed.
   `requirePublishedCaseStudy()` first, and `GATED_CASE_STUDY_ROUTES` asserted in
   every scenario.
 - **New scenario**: JSON file + provider map + `SCENARIOS` in the orchestrator +
-  expectations block.
+  expectations block. A browser-only state also goes in `BROWSER_MATRIX`
+  (`scripts/browser/run.mjs`); `p1-realisations-filter` is the model.
+- **New browser assertion / snapshot**: extend `scripts/browser/checks.mjs`
+  or the snapshot list in `scripts/browser/visuals.mjs`, then refresh the
+  baselines only inside the pinned image with `npm run test:browser:baselines`.
+  A new Playwright version means updating the playwright-core pin, the image
+  in both `ci.yml` and `scripts/browser/Dockerfile`, and the baselines together.
 - **Legacy redirects/410s** (#32): fetch with `redirect: "manual"` (already the
   default in `fetchPage`) and assert status and `location`, or use the
   terminal-response helper in `tests/http/legacy-urls.test.ts` when the generic

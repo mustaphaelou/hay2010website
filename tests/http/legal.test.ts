@@ -1132,7 +1132,7 @@ describe("legal pages — trame header band (#161)", () => {
       // #156: the legal pages stay prose only — no tile and no spec list.
       expect(
         canonical.main.querySelectorAll(
-          '[data-slot="tile"], [data-slot="tile-grid"], [data-slot="spec-list"]'
+          '[data-slot="feature-card"], [data-slot="card-carousel"], [data-slot="tile"], [data-slot="tile-grid"], [data-slot="spec-list"]'
         )
       ).toHaveLength(0)
 
