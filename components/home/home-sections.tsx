@@ -3,7 +3,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
 import { Band } from "@/components/site/band"
-import { DomainTiles } from "@/components/site/domain-tiles"
+import { CardCarousel } from "@/components/site/card-carousel"
+import { DomainVisual } from "@/components/site/domain-visual"
+import { FeatureCard } from "@/components/site/feature-card"
 import { InfoCardGroup } from "@/components/site/info-card-group"
 import { SectionBand } from "@/components/site/section-band"
 import { SpecList, type SpecListItem } from "@/components/site/spec-list"
@@ -49,7 +51,8 @@ const LABELS = {
   engagements: "Engagements",
   guarantee: "Ce que nous garantissons",
   contact: "Contact",
-  discover: "Découvrir",
+  discoverDomain: "Découvrir le domaine",
+  contactAboutDomain: "Nous contacter",
 } as const
 
 function Arrow() {
@@ -110,9 +113,16 @@ export function HomeIntro({
 }
 
 /**
- * Domaines d'activité: a product-style catalogue of visual tiles (ADR-0009
- * §4). One whole-tile link per published Domaine, named by its title; the
- * scene is an original HAY2010 illustration, not a stock photograph.
+ * Domaines d'activité — the first image-led card section.
+ *
+ * Each published Domaine is one full-bleed `FeatureCard` inside a native
+ * `CardCarousel`: original HAY2010 vector art fills the rounded frame, the
+ * domain title and its one-line summary sit on the legibility scrim, and two
+ * real routes (the Domaine page and Contact) give the card its primary and
+ * light secondary actions. Nothing renders when the seam publishes no Domaine.
+ *
+ * The carousel is the first sample of the card system; it is intentionally the
+ * only consumer until that sample is approved.
  */
 export function HomeDomaines({
   block,
@@ -123,6 +133,11 @@ export function HomeDomaines({
 }) {
   if (domains.length === 0) return null
 
+  const items = domains.map((domain) => ({
+    id: domain.slug,
+    label: domain.title,
+  }))
+
   return (
     <Band tone="surface" labelledBy="accueil-domaines">
       <SectionBand
@@ -130,11 +145,37 @@ export function HomeDomaines({
         eyebrow={LABELS.domaines}
         claim={block.title ?? LABELS.domainesClaim}
       />
-      <DomainTiles
+
+      <CardCarousel
+        ariaLabel={LABELS.domaines}
+        items={items}
         className="mbs-10"
-        domains={domains}
-        headingLevel={3}
-      />
+      >
+        {domains.map((domain, index) => (
+          <FeatureCard
+            key={domain.slug}
+            eyebrow={`Domaine d’activité · ${String(index + 1).padStart(2, "0")}`}
+            title={domain.title}
+            description={domain.summary}
+            headingLevel={3}
+            visual={<DomainVisual slug={domain.slug} />}
+            actions={[
+              {
+                label: LABELS.discoverDomain,
+                href: `/domaines-activite/${domain.slug}`,
+                emphasis: "primary",
+                ariaLabel: `${LABELS.discoverDomain} : ${domain.title}`,
+              },
+              {
+                label: LABELS.contactAboutDomain,
+                href: "/contact",
+                emphasis: "secondary",
+                ariaLabel: `${LABELS.contactAboutDomain} : ${domain.title}`,
+              },
+            ]}
+          />
+        ))}
+      </CardCarousel>
     </Band>
   )
 }
@@ -157,10 +198,8 @@ export function HomeProof({
   )
   const claimIndex = experienceIndex >= 0 ? experienceIndex : -1
   const baseIndex = reperes.findIndex((item) => item.label === "Base")
-  const proofIndex =
-    baseIndex >= 0 && baseIndex !== claimIndex ? baseIndex : -1
-  const claim =
-    claimIndex >= 0 ? reperes[claimIndex].value : LABELS.guarantee
+  const proofIndex = baseIndex >= 0 && baseIndex !== claimIndex ? baseIndex : -1
+  const claim = claimIndex >= 0 ? reperes[claimIndex].value : LABELS.guarantee
   const proof = proofIndex >= 0 ? reperes[proofIndex].value : undefined
   const rest = reperes.filter(
     (_, index) => index !== claimIndex && index !== proofIndex
@@ -186,11 +225,7 @@ export function HomeProof({
       ) : null}
 
       {engagements.length > 0 ? (
-        <InfoCardGroup
-          className="mbs-12"
-          items={engagements}
-          tone="ink"
-        />
+        <InfoCardGroup className="mbs-12" items={engagements} tone="ink" />
       ) : null}
     </Band>
   )

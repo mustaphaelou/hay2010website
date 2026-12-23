@@ -133,9 +133,7 @@ function sectionByLabel(main: HTMLElement, id: string): HTMLElement {
 /** The band section whose `SectionBand` eyebrow is `eyebrow`. */
 function sectionByEyebrow(main: HTMLElement, eyebrow: string): HTMLElement {
   const section = sectionsOf(main).find((candidate) => {
-    const label = candidate.querySelector(
-      '[data-slot="section-band-eyebrow"]'
-    )
+    const label = candidate.querySelector('[data-slot="section-band-eyebrow"]')
     return label !== null && textOf(label) === eyebrow
   })
   if (!section) {
@@ -785,13 +783,11 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
       expect(tokens).toContain("text-center")
 
       const section = sectionsOf(main).find((candidate) =>
-        [
-          candidate,
-          ...candidate.querySelectorAll("section"),
-        ].some((candidateSection) =>
-          candidateSection
-            .querySelectorAll('[data-slot="section-band"]')
-            .includes(band)
+        [candidate, ...candidate.querySelectorAll("section")].some(
+          (candidateSection) =>
+            candidateSection
+              .querySelectorAll('[data-slot="section-band"]')
+              .includes(band)
         )
       )
       expect(section, "a band sits inside a labelled section").not.toBeNull()
@@ -898,73 +894,129 @@ describe(`accueil — domain blocks (${scenario.name})`, () => {
       linksIn(section)
         .map((link) => link.href)
         .filter((href) => !href.startsWith("/domaines-activite/")),
-      "the domain block may only link domain pages"
-    ).toEqual([])
+      "each card pairs its domain page with the published Contact CTA"
+    ).toEqual(scenario.publishedDomains.map(() => "/contact"))
   })
 
-  it("renders the domaines as the shared Tesla-like visual tile catalogue", async () => {
+  it("renders the domaines as image-led feature cards in one native carousel", async () => {
     const { main } = await fetchHomepage()
     const section = sectionByEyebrow(main, "Domaines d’activité")
-    const tiles = section.querySelectorAll('[data-slot="domain-tile"]')
 
-    // ADR-0009 §4: the old numbered paper rows become product-style tiles on
-    // the white surface; the shared catalogue is `DomainTiles`.
+    // The sample card section stays on the white surface: no second section
+    // and no old paper tile catalogue are mixed into the carousel band.
     expect(section.getAttribute("data-tone")).toBe("surface")
     expect(textOf(section)).not.toContain("Nos engagements")
 
+    const carousel = section.querySelector('[data-slot="card-carousel"]')
+    expect(carousel, "the domaines render as one card carousel").not.toBeNull()
+    expect(carousel?.getAttribute("role")).toBe("region")
+    expect(carousel?.getAttribute("aria-roledescription")).toBe("carrousel")
+    expect(carousel?.getAttribute("aria-label")).toBe("Domaines d’activité")
     expect(
-      tiles,
-      `one tile per published domain of ${scenario.name}`
+      carousel?.getAttribute("data-count"),
+      "the carousel knows how many published slides it carries"
+    ).toBe(String(scenario.publishedDomains.length))
+
+    const track = section.querySelector('[data-slot="card-carousel-track"]')
+    expect(track, "the carousel is a native horizontal list").not.toBeNull()
+    expect(track?.tagName).toBe("UL")
+    expect(track?.getAttribute("tabindex")).toBe("0")
+    expect(track?.getAttribute("aria-label")).toBe(
+      "Domaines d’activité — diapositives"
+    )
+
+    const slides = section.querySelectorAll('[data-slot="card-carousel-slide"]')
+    expect(
+      slides,
+      `one slide per published domain of ${scenario.name}`
     ).toHaveLength(scenario.publishedDomains.length)
 
-    const list = section.querySelector('[data-slot="domain-tile-grid"]')
-    expect(list, "the tiles are one shared DomainTiles list").not.toBeNull()
-    expect(list?.tagName).toBe("UL")
+    const cards = section.querySelectorAll('[data-slot="feature-card"]')
+    expect(cards, "each slide carries one image-led feature card").toHaveLength(
+      scenario.publishedDomains.length
+    )
+    expect(section.querySelector('[data-slot="domain-tile"]')).toBeNull()
+    expect(section.querySelector('[data-slot="domain-tile-grid"]')).toBeNull()
 
-    tiles.forEach((tile, index) => {
-      // The whole tile is one link: the title anchor's overlay covers the
-      // card, so the accessible name is the domain title alone.
+    cards.forEach((card, index) => {
+      const slug = scenario.publishedDomains[index]
+      const title = DOMAIN_TITLES[slug]
+
+      expect(card.tagName).toBe("ARTICLE")
+      expect(slides[index].querySelector('[data-slot="feature-card"]')).toBe(
+        card
+      )
       expect(
-        tile.querySelectorAll("a[href]"),
-        "a domain tile must expose exactly one link"
-      ).toHaveLength(1)
-      const link = tile.querySelector("a[href]") as HTMLElement
-      expect(textOf(link), "the link is named by the domain title").toBe(
-        DOMAIN_TITLES[scenario.publishedDomains[index]]
-      )
-      expect(link.getAttribute("href")).toBe(
-        `/domaines-activite/${scenario.publishedDomains[index]}`
-      )
-      expect(classTokens(link).join(" ")).toContain("after:absolute")
-      expect(classTokens(link)).toContain("after:inset-0")
+        textOf(
+          card.querySelector(
+            '[data-slot="feature-card-eyebrow"]'
+          ) as HTMLElement
+        ),
+        "each card carries its editorial ordinal"
+      ).toBe(`Domaine d’activité · ${String(index + 1).padStart(2, "0")}`)
 
-      // The heading level is h3 under the band h2.
-      const heading = tile.querySelector("h3")
-      expect(heading, "the tile title is an h3 under its band h2").not.toBeNull()
+      const heading = card.querySelector('[data-slot="feature-card-title"]')
+      expect(
+        heading?.tagName,
+        "the card title is an h3 under the band h2"
+      ).toBe("H3")
+      expect(textOf(heading as HTMLElement)).toBe(title)
 
-      // Original illustration, never a fake photograph or stock image.
-      const visual = tile.querySelector('[data-slot="domain-tile-visual"]')
-      expect(visual, "the visual field exists").not.toBeNull()
+      const description = card.querySelector(
+        '[data-slot="feature-card-description"]'
+      )
+      if (description) {
+        expect(textOf(description).length).toBeGreaterThan(20)
+      }
+
+      // Original HAY2010 artwork fills the card, never a stock photograph.
+      const visual = card.querySelector('[data-slot="feature-card-media"]')
+      expect(visual, "the visual field fills the card").not.toBeNull()
       expect(
         visual?.querySelectorAll("svg[aria-hidden='true']"),
-        "the original vector scene is decorative"
+        "the original vector scene is decorative and fills the media layer"
       ).toHaveLength(1)
       expect(
-        visual?.querySelectorAll("img"),
-        "no photograph is invented for a domain tile"
+        visual?.querySelectorAll("img, picture, video"),
+        "no stock photograph or external image is used for a domain card"
       ).toHaveLength(0)
+      expect(
+        card
+          .querySelector('[data-slot="feature-card-scrim"]')
+          ?.getAttribute("aria-hidden"),
+        "the legibility scrim is decorative"
+      ).toBe("true")
+
+      // Two real actions: the solid domain primary and the light Contact
+      // secondary. Filled CTAs carry no trailing arrow (ADR-0009 §4).
+      const actions = card.querySelectorAll(
+        '[data-slot="feature-card-actions"] a[href]'
+      )
+      expect(actions, "each card pairs two actions").toHaveLength(2)
+      const [primary, secondary] = actions
+
+      expect(primary.getAttribute("data-slot")).toBe("button")
+      expect(primary.getAttribute("data-variant")).toBe("primary")
+      expect(primary.getAttribute("data-tone")).toBe("inverse")
+      expect(textOf(primary)).toBe("Découvrir le domaine")
+      expect(primary.getAttribute("aria-label")).toBe(
+        `Découvrir le domaine : ${title}`
+      )
+      expect(primary.getAttribute("href")).toBe(`/domaines-activite/${slug}`)
+
+      expect(secondary.getAttribute("data-slot")).toBe("button")
+      expect(secondary.getAttribute("data-variant")).toBe("secondary")
+      expect(secondary.getAttribute("data-tone")).toBe("inverse")
+      expect(textOf(secondary)).toBe("Nous contacter")
+      expect(secondary.getAttribute("aria-label")).toBe(
+        `Nous contacter : ${title}`
+      )
+      expect(secondary.getAttribute("href")).toBe("/contact")
 
       expect(
-        textOf(tile).startsWith(String(index + 1).padStart(2, "0")),
-        "the catalogue numbering stays visible"
-      ).toBe(true)
-      expect(tile.querySelector('[data-slot="domain-tile-summary"]')).not.toBeNull()
-      const arrow = tile.querySelector('[data-icon="inline-end"]')
-      expect(arrow, "the tile carries its trailing vector arrow").not.toBeNull()
-      expect(
-        arrow?.getAttribute("aria-hidden"),
-        "the arrow is decorative, not part of the link name"
-      ).toBe("true")
+        card.querySelectorAll('[data-icon="inline-end"]'),
+        "filled and outlined CTAs stay arrow-free"
+      ).toHaveLength(0)
     })
   })
 })
@@ -981,7 +1033,10 @@ describe(`accueil — the one ink proof band (${scenario.name})`, () => {
     // ADR-0009 §4: there is still one ink *proof* band, and the closing
     // contact band is the other near-black emphasis band (the old orange band
     // is retired). No other band is ink.
-    expect(inkBands, "proof band + closing contact CTA are the two ink bands").toHaveLength(2)
+    expect(
+      inkBands,
+      "proof band + closing contact CTA are the two ink bands"
+    ).toHaveLength(2)
     expect(inkBands).toContain(section)
     const closingInk = inkBands.find((candidate) => candidate !== section)
     expect(closingInk?.getAttribute("aria-labelledby")).toBe("accueil-contact")
@@ -996,7 +1051,10 @@ describe(`accueil — the one ink proof band (${scenario.name})`, () => {
     }
 
     const specList = section.querySelector('[data-slot="spec-list"]')
-    expect(specList, "repères render as a definition-list spec list").not.toBeNull()
+    expect(
+      specList,
+      "repères render as a definition-list spec list"
+    ).not.toBeNull()
     expect(specList?.tagName).toBe("DL")
     expect(specList?.querySelectorAll("dt").length).toBeGreaterThan(0)
     expect(specList?.querySelectorAll("dd").length).toBeGreaterThan(0)
@@ -1110,10 +1168,16 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
         "lg:grid-cols-3",
         "gap-6",
       ]) {
-        expect(gridTokens, `the ADR-0009 tile grid carries ${token}`).toContain(token)
+        expect(gridTokens, `the ADR-0009 tile grid carries ${token}`).toContain(
+          token
+        )
       }
-      expect(gridTokens, "the old hairline grid is retired").not.toContain("gap-px")
-      expect(gridTokens, "the old hairline grid is retired").not.toContain("bg-line")
+      expect(gridTokens, "the old hairline grid is retired").not.toContain(
+        "gap-px"
+      )
+      expect(gridTokens, "the old hairline grid is retired").not.toContain(
+        "bg-line"
+      )
 
       const tiles = section.querySelectorAll('[data-slot="tile"]')
       expect(tiles).toHaveLength(TILE_TITLES.length)
@@ -1234,7 +1298,9 @@ describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
   it("renders the band only when an ongoing record is published, in its state's position", async () => {
     const { main } = await fetchHomepage()
     const sections = sectionsOf(main)
-    const ongoing = main.querySelector('section[aria-labelledby="accueil-chantiers"]')
+    const ongoing = main.querySelector(
+      'section[aria-labelledby="accueil-chantiers"]'
+    )
 
     if (!HAS_ONGOING) {
       expect(
@@ -1245,7 +1311,10 @@ describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
       return
     }
 
-    expect(ongoing, "an ongoing record renders the conditional band").not.toBeNull()
+    expect(
+      ongoing,
+      "an ongoing record renders the conditional band"
+    ).not.toBeNull()
     const band = ongoing as HTMLElement
 
     // Position: state B after the completed tiles and before intro; state A
@@ -1256,7 +1325,9 @@ describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
     expect(anchoredIndex).toBeGreaterThanOrEqual(0)
     expect(bandIndex).toBe(anchoredIndex + 1)
     if (STATE_B) {
-      expect(bandIndex).toBeLessThan(sections.indexOf(sectionByLabel(main, "accueil-intro")))
+      expect(bandIndex).toBeLessThan(
+        sections.indexOf(sectionByLabel(main, "accueil-intro"))
+      )
     } else {
       const contact = sections[sections.length - 1]
       expect(bandIndex).toBeLessThan(sections.indexOf(contact))
@@ -1276,7 +1347,8 @@ describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
     expect(claim?.getAttribute("id")).toBe("accueil-chantiers")
     expect(
       sections.filter(
-        (section) => section.getAttribute("aria-labelledby") === "accueil-chantiers"
+        (section) =>
+          section.getAttribute("aria-labelledby") === "accueil-chantiers"
       ),
       "the band id is unique"
     ).toHaveLength(1)
@@ -1291,8 +1363,12 @@ describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
     tiles.forEach((tile, index) => {
       const expected = HOME_ONGOING[index]
       const anchor = tile.querySelector("a[href]")
-      expect(anchor?.getAttribute("href")).toBe(`/realisations/${expected.slug}`)
-      expect(textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)).toContain("En cours")
+      expect(anchor?.getAttribute("href")).toBe(
+        `/realisations/${expected.slug}`
+      )
+      expect(
+        textOf(tile.querySelector('[data-slot="tile-meta"]') as HTMLElement)
+      ).toContain("En cours")
       const cta = tile.querySelector('[data-slot="tile-cta"]')
       expect(textOf(cta as HTMLElement)).toContain("Voir le chantier")
       expect(textOf(cta as HTMLElement)).not.toContain("Voir la réalisation")
@@ -1324,7 +1400,9 @@ describe(`accueil — Chantiers en cours (${scenario.name})`, () => {
 
     if (STATE_B) {
       expect(
-        completedTiles.map((tile) => textOf(tile.querySelector("h3") as HTMLElement)),
+        completedTiles.map((tile) =>
+          textOf(tile.querySelector("h3") as HTMLElement)
+        ),
         "the completed band keeps the featured-first seam order, never ongoing records"
       ).toEqual(TILE_TITLES)
     } else {
@@ -1371,7 +1449,9 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     // at two) in either state. ADR-0009 adds one <article> per published
     // Domaine in the catalogue. No other article/teaser surface exists.
     expect(main.querySelectorAll("article")).toHaveLength(
-      scenario.publishedDomains.length + TILE_TITLES.length + HOME_ONGOING.length
+      scenario.publishedDomains.length +
+        TILE_TITLES.length +
+        HOME_ONGOING.length
     )
   })
 
@@ -1474,7 +1554,9 @@ describe(`accueil — motion and metadata (${scenario.name})`, () => {
 
     // #156 "Motion and hover": arrow nudge only. The hero is static and the
     // retired marquee ships neither keyframes nor tracks.
-    expect(css).not.toMatch(/@keyframes\s+(?:accueil-rise|accueil-ken-burns|marquee)\b/u)
+    expect(css).not.toMatch(
+      /@keyframes\s+(?:accueil-rise|accueil-ken-burns|marquee)\b/u
+    )
     expect(css).not.toContain("data-marquee-track")
     expect(css).not.toContain("animate-marquee")
     expect(css).not.toContain("accueil-hero-copy")
@@ -1620,6 +1702,6 @@ describe(`accueil — client logos (${scenario.name})`, () => {
       "animate-marquee"
     )
     expect(css).not.toContain("data-marquee-track")
-    expect(css).not.toContain("data-slot=\"client-logos-fade\"")
+    expect(css).not.toContain('data-slot="client-logos-fade"')
   })
 })

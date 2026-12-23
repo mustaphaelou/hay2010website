@@ -146,6 +146,8 @@
   --container-page: 66.25rem;
   --header-height: 3.5rem;
   --radius-control: 0.25rem;
+  /* Image-led cards use a softer corner than the 4 px control geometry. */
+  --radius-card: 1rem;
 
   /* Motion — brand direction §2.7. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -797,6 +799,435 @@ dialog.site-drawer .site-drawer-logo:active {
 
 @media (prefers-reduced-motion: reduce) {
   [data-slot="domain-tile"]:hover [data-icon="inline-end"] {
+    transform: none;
+  }
+}
+
+/*
+ * Image-led feature cards and their horizontal carousel.
+ *
+ * The card is one visual surface: the illustration or cleared photograph
+ * fills the rounded frame, a legibility scrim sits over it, and the content
+ * source's title, one short line and at most two actions sit on top. There is
+ * no card border, shadow or lift. Hover only eases the artwork by 2.5 % on a
+ * fine pointer and when motion is welcome; press feedback belongs to the
+ * shared Button.
+ *
+ * The carousel is a native horizontal scroll container. Wheel, trackpad,
+ * touch, keyboard and scroll-snap work without JavaScript; the arrows and dots
+ * only ask that native scroller to move. Arrows are hidden below 48rem, where
+ * swipe and the quiet dots carry the interaction. In-page and programmatic
+ * scrolls become smooth only under `prefers-reduced-motion: no-preference`.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+.feature-carousel {
+  position: relative;
+}
+
+.feature-carousel__viewport {
+  position: relative;
+  margin-inline: calc(var(--spacing-gutter) * -1);
+}
+
+/*
+ * The track owns the horizontal overflow. It bleeds through the page gutter
+ * below 64rem so the next card peeks in and invites a swipe; from 64rem the
+ * viewport returns to the 1060 px content column, one full card per view.
+ */
+.feature-carousel__track {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0 var(--spacing-gutter);
+  overflow-x: auto;
+  overflow-y: hidden;
+  list-style: none;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--spacing-gutter);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.feature-carousel__track::-webkit-scrollbar {
+  display: none;
+}
+
+.feature-carousel__track:focus-visible {
+  outline-color: var(--color-electric-deep);
+  outline-offset: -2px;
+}
+
+.feature-carousel__slide {
+  display: flex;
+  /* 95 % leaves a quiet strip of the next artwork visible at phone widths
+     without exposing a cut-off line of copy in the peek. */
+  flex: 0 0 95%;
+  min-inline-size: 0;
+  max-inline-size: 44rem;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.feature-carousel[data-count="1"] .feature-carousel__slide {
+  flex-basis: 100%;
+  max-inline-size: none;
+}
+
+@media (min-width: 40rem) {
+  .feature-carousel__track {
+    gap: 1.25rem;
+  }
+
+  .feature-carousel__slide {
+    flex-basis: 80%;
+  }
+}
+
+@media (min-width: 64rem) {
+  .feature-carousel__viewport {
+    margin-inline: 0;
+  }
+
+  .feature-carousel__track {
+    gap: 1.5rem;
+    padding-inline: 0;
+    scroll-padding-inline: 0;
+  }
+
+  .feature-carousel__slide {
+    flex-basis: 100%;
+    max-inline-size: none;
+  }
+}
+
+/* One filled feature card. The frame defines its own height before media loads. */
+.feature-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  min-block-size: 30rem;
+  overflow: clip;
+  border-radius: var(--radius-card);
+  background-color: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.feature-card__media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  background:
+    radial-gradient(
+      95% 72% at 50% 78%,
+      color-mix(in oklch, var(--color-electric-deep) 72%, transparent) 0%,
+      transparent 68%
+    ),
+    var(--color-ink);
+  transform-origin: center;
+}
+
+.feature-card__media > :is(svg, img) {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/*
+ * Two overlays, both only about legibility: a bottom-to-top scrim that carries
+ * white text past the copy area and a soft bottom-left pool that keeps the
+ * buttons and description readable over bright imagery. Nothing else is
+ * painted on the card.
+ */
+.feature-card__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to top,
+      color-mix(in oklch, var(--color-ink) 96%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 88%, transparent) 26%,
+      color-mix(in oklch, var(--color-ink) 60%, transparent) 45%,
+      color-mix(in oklch, var(--color-ink) 20%, transparent) 64%,
+      transparent 80%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--color-ink) 38%, transparent) 0%,
+      transparent 22%
+    ),
+    radial-gradient(
+      115% 100% at 0% 100%,
+      color-mix(in oklch, var(--color-ink) 86%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 55%, transparent) 38%,
+      transparent 66%
+    );
+}
+
+.feature-card__content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2rem;
+  min-block-size: 100%;
+  padding: 1.5rem;
+}
+
+.feature-card__eyebrow {
+  margin: 0;
+  color: color-mix(in oklch, var(--color-surface) 86%, transparent);
+}
+
+.feature-card__copy {
+  margin-block-start: auto;
+  max-inline-size: 34rem;
+}
+
+.feature-card__title {
+  margin: 0;
+  max-inline-size: 18ch;
+  color: var(--color-surface);
+  text-wrap: balance;
+}
+
+.feature-card__description {
+  margin: 0.625rem 0 0;
+  max-inline-size: 44ch;
+  color: color-mix(in oklch, var(--color-surface) 86%, transparent);
+  font-size: var(--text-copy);
+  line-height: var(--text-copy--line-height);
+  text-wrap: pretty;
+}
+
+.feature-card__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-block-start: 1.25rem;
+}
+
+@media (min-width: 40rem) {
+  .feature-card {
+    min-block-size: 32rem;
+  }
+
+  .feature-card__content {
+    padding: 2rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  .feature-card__description {
+    margin-block-start: 0.75rem;
+    font-size: var(--text-lead);
+    line-height: var(--text-lead--line-height);
+  }
+
+  .feature-card__actions {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block-start: 1.5rem;
+  }
+
+}
+
+@media (min-width: 64rem) {
+  .feature-card {
+    aspect-ratio: 16 / 9;
+    min-block-size: 0;
+  }
+
+  .feature-card__content {
+    padding: 2.5rem;
+  }
+
+}
+
+/*
+ * Arrows: a high-contrast light disc with one restrained shadow so it can sit
+ * on the artwork. Below 48rem they do not exist, which is why the element also
+ * leaves the accessibility tree only through its CSS `display: none`; at 48rem
+ * they appear centred in the card. From 75rem they step into the page gutter.
+ */
+.feature-carousel__arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--color-ink) 14%, transparent),
+    0 8px 24px color-mix(in oklch, var(--color-ink) 16%, transparent);
+  translate: 0 -50%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.feature-carousel__arrow--prev {
+  inset-inline-start: 0.75rem;
+}
+
+.feature-carousel__arrow--next {
+  inset-inline-end: 0.75rem;
+}
+
+.feature-carousel__arrow:disabled {
+  opacity: 0.32;
+  cursor: default;
+  pointer-events: none;
+}
+
+.feature-carousel__arrow:focus-visible {
+  outline-color: var(--color-electric-deep);
+  outline-offset: 3px;
+}
+
+@media (min-width: 48rem) {
+  .feature-carousel__arrow {
+    display: inline-flex;
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 63.999rem) {
+  .feature-carousel__arrow--prev {
+    inset-inline-start: calc(var(--spacing-gutter) + 0.75rem);
+  }
+
+  .feature-carousel__arrow--next {
+    inset-inline-end: calc(var(--spacing-gutter) + 0.75rem);
+  }
+}
+
+@media (min-width: 75rem) {
+  .feature-carousel__arrow--prev {
+    inset-inline-start: -3.75rem;
+  }
+
+  .feature-carousel__arrow--next {
+    inset-inline-end: -3.75rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .feature-carousel__arrow:hover:not(:disabled) {
+    background-color: var(--color-paper);
+    color: var(--color-electric-deep);
+  }
+
+  .feature-card:hover .feature-card__media {
+    transform: scale(1.025);
+  }
+}
+
+/* Dots: 32 × 44 px targets around an 8 px mark, centred under every card. */
+.feature-carousel__dots {
+  display: flex;
+  justify-content: center;
+  margin-block-start: 0.25rem;
+}
+
+.feature-carousel__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.feature-carousel__dot > span {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 9999px;
+  background-color: color-mix(in oklch, var(--color-ink) 24%, transparent);
+}
+
+.feature-carousel__dot[aria-current="true"] > span {
+  background-color: var(--color-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .feature-carousel__dot:hover > span {
+    background-color: color-mix(in oklch, var(--color-ink) 55%, transparent);
+  }
+
+  .feature-carousel__dot[aria-current="true"]:hover > span {
+    background-color: var(--color-ink);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feature-carousel__track {
+    scroll-behavior: smooth;
+  }
+
+  .feature-carousel__arrow {
+    transition:
+      background-color 150ms var(--ease-out),
+      color 150ms var(--ease-out),
+      opacity 150ms var(--ease-out),
+      scale 150ms var(--ease-out);
+  }
+
+  .feature-carousel__arrow:active:not(:disabled) {
+    scale: 0.94;
+  }
+
+  .feature-carousel__arrow:focus-visible {
+    transition: none;
+  }
+
+  .feature-card__media {
+    transition: transform 600ms var(--ease-out);
+  }
+
+  .feature-carousel__dot > span {
+    transition:
+      background-color 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+  }
+
+  .feature-carousel__dot[aria-current="true"] > span {
+    transform: scale(1.18);
+  }
+
+  .feature-carousel__dot:active > span {
+    transform: scale(0.86);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature-card:hover .feature-card__media {
     transform: none;
   }
 }
