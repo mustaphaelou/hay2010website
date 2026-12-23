@@ -108,7 +108,7 @@ export function FeatureCard({
                     key={`${action.href}-${action.label}`}
                     render={<Link href={action.href} />}
                     {...shared}
-                    className="w-full md:w-auto md:min-w-48 lg:min-w-[12.5rem]"
+                    className="w-full text-center whitespace-normal [overflow-wrap:anywhere] md:w-auto md:min-w-48 lg:min-w-[12.5rem]"
                   >
                     {action.label}
                   </Button>
@@ -117,7 +117,7 @@ export function FeatureCard({
                     key={`${action.href}-${action.label}`}
                     render={<a href={action.href} />}
                     {...shared}
-                    className="w-full md:w-auto md:min-w-48 lg:min-w-[12.5rem]"
+                    className="w-full text-center whitespace-normal [overflow-wrap:anywhere] md:w-auto md:min-w-48 lg:min-w-[12.5rem]"
                   >
                     {action.label}
                   </Button>

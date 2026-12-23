@@ -764,6 +764,11 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .feature-carousel {
   position: relative;
+  /* A size container so the card can use its 16:9 proportion as a *minimum*
+     height (`cqi`), not a fixed height that clips copy when the reader
+     enlarges text. The track's inline-size is unaffected: this element's
+     width still comes from its block parent. */
+  container-type: inline-size;
 }
 
 .feature-carousel__viewport {
@@ -894,16 +899,20 @@ dialog.site-drawer .site-drawer-logo:active {
   background-image:
     linear-gradient(
       to top,
-      color-mix(in oklch, var(--color-ink) 96%, transparent) 0%,
-      color-mix(in oklch, var(--color-ink) 88%, transparent) 26%,
-      color-mix(in oklch, var(--color-ink) 60%, transparent) 45%,
-      color-mix(in oklch, var(--color-ink) 20%, transparent) 64%,
-      transparent 80%
+      color-mix(in oklch, var(--color-ink) 97%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 94%, transparent) 26%,
+      color-mix(in oklch, var(--color-ink) 76%, transparent) 46%,
+      color-mix(in oklch, var(--color-ink) 48%, transparent) 64%,
+      color-mix(in oklch, var(--color-ink) 18%, transparent) 80%,
+      transparent 92%
     ),
     linear-gradient(
       to bottom,
-      color-mix(in oklch, var(--color-ink) 38%, transparent) 0%,
-      transparent 22%
+      color-mix(in oklch, var(--color-ink) 86%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 80%, transparent) 12%,
+      color-mix(in oklch, var(--color-ink) 62%, transparent) 26%,
+      color-mix(in oklch, var(--color-ink) 30%, transparent) 40%,
+      transparent 54%
     ),
     radial-gradient(
       115% 100% at 0% 100%,
@@ -970,8 +979,11 @@ dialog.site-drawer .site-drawer-logo:active {
 
 @media (min-width: 64rem) {
   .feature-card {
-    aspect-ratio: 16 / 9;
-    min-block-size: 0;
+    /* 56.25cqi is the 16:9 floor at the carousel's real inline size. The box
+       may grow past it when enlarged copy needs the height; a fixed
+       `aspect-ratio` here clipped the buttons at 200 % text. */
+    aspect-ratio: auto;
+    min-block-size: 56.25cqi;
   }
 
   .feature-card__content {
@@ -1050,12 +1062,22 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 @media (min-width: 75rem) {
+  .feature-carousel__arrow {
+    /* Step into the page gutter only as far as there is real room: at
+       200 % text the rem-based step is wider than the gutter and pushed the
+       right arrow past the viewport. `100%` is the carousel's own width. */
+    --feature-carousel-arrow-step: min(
+      3.75rem,
+      calc((100vw - 100%) / 2 - 0.75rem)
+    );
+  }
+
   .feature-carousel__arrow--prev {
-    inset-inline-start: -3.75rem;
+    inset-inline-start: calc(var(--feature-carousel-arrow-step) * -1);
   }
 
   .feature-carousel__arrow--next {
-    inset-inline-end: -3.75rem;
+    inset-inline-end: calc(var(--feature-carousel-arrow-step) * -1);
   }
 }
 

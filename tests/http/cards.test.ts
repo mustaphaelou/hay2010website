@@ -258,14 +258,20 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
     )
     expect(declared(rules, ".feature-card__content", "z-index")).toBe("2")
 
-    // Desktop cards settle at 16:9; tablet keeps the 4 px larger control
-    // geometry unchanged while the card radius moves to its softer token.
+    // Desktop cards keep 16:9 as a *minimum* height, in container-query
+    // units of the carousel: a fixed aspect-ratio clipped copy at 200 % text.
+    // The carousel is the inline-size container that makes `cqi` resolve.
+    expect(declared(rules, ".feature-carousel", "container-type")).toBe(
+      "inline-size"
+    )
     const desktop = mediaBlockBodies(css, /min-width:\s*64rem/u).join("\n")
     const desktopRules = cssRules(desktop)
     expect(
       compact(declared(desktopRules, ".feature-card", "aspect-ratio") ?? "")
-    ).toBe("16/9")
-    expect(declared(desktopRules, ".feature-card", "min-block-size")).toBe("0")
+    ).toBe("auto")
+    expect(declared(desktopRules, ".feature-card", "min-block-size")).toBe(
+      "56.25cqi"
+    )
 
     // Every card rule avoids border/shadow chrome.
     for (const rule of cssRules(base).filter((candidate) =>

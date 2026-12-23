@@ -30,7 +30,7 @@ export function DomaineHero({
 }) {
   const action =
     contactLink || relatedHref ? (
-      <div className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex w-full flex-col flex-wrap items-stretch justify-center gap-3 sm:w-auto sm:max-w-full sm:flex-row sm:items-center sm:gap-4">
         {contactLink ? (
           <Button
             render={<Link href={contactLink.href} />}
