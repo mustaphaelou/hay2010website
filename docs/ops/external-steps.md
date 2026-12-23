@@ -313,11 +313,13 @@ data only, and record the date, observer and redacted evidence:
       publishes it with the same change.
 - [ ] **HAY2010 owner + counsel / CNDP** confirm, in writing, the processing
       (invite-only client contact identity, organisation membership, credential
-      hash, sessions, login attempts/lockout; read-only dossier/document
-      consultation), the legal basis (art. 4-b), retention (account duration;
-      sessions 8 h; last-used cookie 30 days; security logs 6 months) and the
-      filing route — whether an existing/updated declaration covers it or a
-      filing is required, and the Odoo/hosting/transfer scope. Record the
+      hash, linked social accounts and their OAuth access/refresh/ID tokens,
+      session identifier/IP address/user agent/expiry, login attempts/lockout;
+      read-only dossier/document consultation), the legal basis (art. 4-b),
+      retention (account duration; linked-account tokens deleted with the
+      account; sessions 8 h; last-used cookie 30 days; security logs 6 months)
+      and the filing route — whether an existing/updated declaration covers it
+      or a filing is required, and the Odoo/hosting/transfer scope. Record the
       reviewer, date and written reference **outside** this repository (or a
       dated record here with the reference only, never a receipt number that
       does not exist).

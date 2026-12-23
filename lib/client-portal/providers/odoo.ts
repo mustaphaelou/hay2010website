@@ -61,6 +61,12 @@ const DOCUMENT_FIELDS = [
 
 const DOCUMENT_OPEN_FIELDS = [...DOCUMENT_FIELDS, "attachment_id"] as const
 
+/** A shared document is visible only while shared and not revoked. */
+const SHARED_DOCUMENT_CONDITIONS = [
+  ["shared", "=", true],
+  ["revoked_at", "=", false],
+] as const
+
 const ODOO_DATETIME =
   /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?$/
 
@@ -109,7 +115,8 @@ function requirePositiveInteger(value: unknown): number {
 
 /** A positive Odoo integer identifier from a route string, or null. */
 function parseOdooIdentifier(value: string): number | null {
-  if (typeof value !== "string" || !/^[1-9][0-9]{0,15}$/.test(value)) return null
+  if (typeof value !== "string" || !/^[1-9][0-9]{0,15}$/.test(value))
+    return null
   const parsed = Number(value)
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
 }
@@ -355,10 +362,31 @@ export function createOdooClientPortalSource(
       order: "write_date desc, id desc",
     })
     // Defence in depth: never rely on the upstream domain filter alone.
-    return rows.filter((row) => {
+    const authorised: OdooRecord[] = []
+    for (const row of rows) {
       if (typeof row.organisation_ref !== "string") unavailable()
-      return row.organisation_ref === organisationRef
-    })
+      if (row.organisation_ref !== organisationRef) continue
+      if (dossierId !== undefined) {
+        // The response must carry the exact requested dossier id; a different
+        // valid id is treated as not found, a malformed id as unavailable.
+        if (requirePositiveInteger(row.id) !== dossierId) continue
+      }
+      authorised.push(row)
+    }
+    return authorised
+  }
+
+  function sharedDocumentDomain(
+    dossierId: number,
+    documentId?: number
+  ): unknown[] {
+    const domain: unknown[] = []
+    if (documentId !== undefined) domain.push(["id", "=", documentId])
+    domain.push(["dossier_id", "=", dossierId])
+    for (const [field, operator, value] of SHARED_DOCUMENT_CONDITIONS) {
+      domain.push([field, operator, value])
+    }
+    return domain
   }
 
   async function fetchDocumentRows(
@@ -373,19 +401,15 @@ export function createOdooClientPortalSource(
     })
   }
 
-  function sortDossierRows(rows: DossierRow[]): DossierRow[] {
+  function sortNewestFirst<T>(
+    rows: T[],
+    timestampOf: (row: T) => string,
+    numericIdOf: (row: T) => number
+  ): T[] {
     return rows.sort(
       (left, right) =>
-        Date.parse(right.summary.updatedAt) - Date.parse(left.summary.updatedAt) ||
-        right.numericId - left.numericId
-    )
-  }
-
-  function sortDocumentRows(rows: DocumentRow[]): DocumentRow[] {
-    return rows.sort(
-      (left, right) =>
-        Date.parse(right.meta.sharedAt) - Date.parse(left.meta.sharedAt) ||
-        right.numericId - left.numericId
+        Date.parse(timestampOf(right)) - Date.parse(timestampOf(left)) ||
+        numericIdOf(right) - numericIdOf(left)
     )
   }
 
@@ -400,7 +424,11 @@ export function createOdooClientPortalSource(
         const parsed = parseDossierSummaryRow(row, organisationRef)
         if (parsed) summaries.push(parsed)
       }
-      return sortDossierRows(summaries).map((row) => row.summary)
+      return sortNewestFirst(
+        summaries,
+        (row) => row.summary.updatedAt,
+        (row) => row.numericId
+      ).map((row) => row.summary)
     },
 
     async getDossier(
@@ -435,11 +463,7 @@ export function createOdooClientPortalSource(
 
       const documentRows = await fetchDocumentRows(
         numericDossierId,
-        [
-          ["dossier_id", "=", numericDossierId],
-          ["shared", "=", true],
-          ["revoked_at", "=", false],
-        ],
+        sharedDocumentDomain(numericDossierId),
         DOCUMENT_FIELDS
       )
       const documents: DocumentRow[] = []
@@ -447,7 +471,11 @@ export function createOdooClientPortalSource(
         const parsed = parseDocumentRow(row, numericDossierId, false)
         if (parsed) documents.push(parsed)
       }
-      return sortDocumentRows(documents).map((row) => row.meta)
+      return sortNewestFirst(
+        documents,
+        (row) => row.meta.sharedAt,
+        (row) => row.numericId
+      ).map((row) => row.meta)
     },
 
     async openSharedDocument(
@@ -470,12 +498,7 @@ export function createOdooClientPortalSource(
       // Re-check the shared document: id + dossier + shared/revoked.
       const documentRows = await fetchDocumentRows(
         numericDossierId,
-        [
-          ["id", "=", numericDocumentId],
-          ["dossier_id", "=", numericDossierId],
-          ["shared", "=", true],
-          ["revoked_at", "=", false],
-        ],
+        sharedDocumentDomain(numericDossierId, numericDocumentId),
         DOCUMENT_OPEN_FIELDS
       )
       let document: DocumentRow | null = null

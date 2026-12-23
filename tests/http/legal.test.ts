@@ -582,7 +582,10 @@ describe("/politique-de-confidentialite — ticket #28", () => {
     ] as const
     for (const expected of clientCookies) {
       const row = cookieRows.find((cells) => cells[0] === expected.name)
-      expect(row, `the cookie table must have a row for ${expected.name}`).toBeTruthy()
+      expect(
+        row,
+        `the cookie table must have a row for ${expected.name}`
+      ).toBeTruthy()
       if (!row) continue
       expect(row[1], `${expected.name} issuer`).toBe("HAY2010 (Better Auth)")
       expect(row[2], `${expected.name} purpose`).toMatch(expected.purpose)
@@ -624,12 +627,20 @@ describe("/politique-de-confidentialite — ticket #28", () => {
     for (const required of [
       /nom, adresse e-mail, organisation client de rattachement/i,
       /mot de passe conservé uniquement sous forme de condensat/i,
-      /sessions actives et tentatives de connexion/i,
+      /comptes liés \(jetons d’accès, de rafraîchissement et d’identité fournis par Google, LinkedIn ou Facebook\)/i,
+      /sessions actives \(identifiant de session, adresse IP, agent utilisateur et dates d’expiration\)/i,
+      /tentatives de connexion/i,
+      /sécuriser les sessions et prévenir les accès non autorisés/i,
+      /adresse IP et l’agent utilisateur associés à une session servent uniquement à sécuriser la connexion/i,
+      /jetons d’accès, de rafraîchissement et d’identité fournis par le fournisseur de connexion sociale sont conservés dans le compte lié par Better Auth/i,
+      /l’Espace client ne les utilise pas pour accéder à des services tiers/i,
       /contacts client invités par HAY2010/i,
       /lecture seule les dossiers et documents partagés/i,
       /article 4-b de la loi n° 09-08/i,
       /pendant la durée de l’accès accordé par HAY2010/i,
+      /les données du compte et les jetons du compte lié sont conservés pendant la durée de l’accès accordé/i,
       /sessions expirent après 8 heures au maximum/i,
+      /supprimées à la déconnexion ou lors de la révocation de l’accès/i,
       /rôles Administrateur et Développeur/i,
       /Odoo reste la source de référence des dossiers et documents partagés/i,
       /le portail ne conserve aucune copie de ces dossiers ou documents/i,
@@ -658,8 +669,9 @@ describe("/politique-de-confidentialite — ticket #28", () => {
       "Journaux serveur et sécurité",
       "Compte d’administration",
       "Durée légale de conservation applicable",
-      "Espace client (contact, organisation, sessions)",
+      "Espace client (contact, organisation, comptes liés, sessions)",
       "Durée de l’accès accordé",
+      "jetons du compte lié supprimés avec le compte",
     ]) {
       expect(text, `the retention table must state "${period}"`).toContain(
         period
@@ -987,8 +999,14 @@ describe("legal pages — interaction and typography (#67)", () => {
       ).toBe(36)
 
       const rhythm = declarations(shell, "padding-block")[0] ?? ""
-      expect(lengthPx(rhythm, css, "min"), "48 px section rhythm (ADR-0009 §1)").toBe(48)
-      expect(lengthPx(rhythm, css, "max"), "80 px section rhythm (ADR-0009 §1)").toBe(80)
+      expect(
+        lengthPx(rhythm, css, "min"),
+        "48 px section rhythm (ADR-0009 §1)"
+      ).toBe(48)
+      expect(
+        lengthPx(rhythm, css, "max"),
+        "80 px section rhythm (ADR-0009 §1)"
+      ).toBe(80)
 
       const h1 = canonical.main.querySelector("h1")
       if (!h1) throw new Error("a legal page carries one h1")
