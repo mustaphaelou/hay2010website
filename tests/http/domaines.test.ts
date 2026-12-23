@@ -1199,8 +1199,8 @@ describe(`domaines d’activité — index cards (${scenario.name})`, () => {
     expect(fineHover, "the card artwork scales in on a fine pointer").toMatch(
       /\.feature-card:hover\s+\.feature-card__media\s*\{[^}]*transform:\s*scale\(1\.025\)/
     )
-    expect(fineHover, "the arrow disc lightens on a fine pointer").toMatch(
-      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-paper\)/
+    expect(fineHover, "the arrow button brightens on a fine pointer").toMatch(
+      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-surface\)/
     )
 
     const motionSafe = mediaBlockBodies(

@@ -127,18 +127,22 @@ export function HomeDomaines({
   if (domains.length === 0) return null
 
   return (
-    <Band tone="surface" labelledBy="accueil-domaines">
+    <Band
+      tone="surface"
+      labelledBy="accueil-domaines"
+      bleed={
+        <DomainCardCarousel
+          domains={domains}
+          headingLevel={3}
+          ariaLabel={LABELS.domaines}
+          className="mbs-10"
+        />
+      }
+    >
       <SectionBand
         id="accueil-domaines"
         eyebrow={LABELS.domaines}
         claim={block.title ?? LABELS.domainesClaim}
-      />
-
-      <DomainCardCarousel
-        domains={domains}
-        headingLevel={3}
-        ariaLabel={LABELS.domaines}
-        className="mbs-10"
       />
     </Band>
   )
@@ -178,7 +182,19 @@ export function HomeProof({
   }))
 
   return (
-    <Band tone="paper" labelledBy="accueil-preuve">
+    <Band
+      tone="paper"
+      labelledBy="accueil-preuve"
+      bleed={
+        engagements.length > 0 ? (
+          <EngagementCardCarousel
+            className="mbs-12"
+            items={engagements}
+            headingLevel={3}
+          />
+        ) : undefined
+      }
+    >
       <SectionBand
         id="accueil-preuve"
         eyebrow={reperes.length > 0 ? LABELS.reperes : LABELS.engagements}
@@ -188,14 +204,6 @@ export function HomeProof({
 
       {specItems.length > 0 ? (
         <SpecList className="mbs-10" items={specItems} />
-      ) : null}
-
-      {engagements.length > 0 ? (
-        <EngagementCardCarousel
-          className="mbs-12"
-          items={engagements}
-          headingLevel={3}
-        />
       ) : null}
     </Band>
   )
@@ -222,7 +230,21 @@ export function HomeRealisations({
 }) {
   if (projects.length > 0) {
     return (
-      <Band tone="surface" labelledBy="accueil-realisations">
+      <Band
+        tone="surface"
+        labelledBy="accueil-realisations"
+        bleed={
+          <ProjectCardCarousel
+            projects={projects}
+            covers={covers}
+            domains={domains}
+            ariaLabel={LABELS.realisationsClaim}
+            headingLevel={3}
+            className="mbs-10"
+            priority
+          />
+        }
+      >
         <SectionBand
           id="accueil-realisations"
           eyebrow={LABELS.realisations}
@@ -237,16 +259,6 @@ export function HomeRealisations({
               {LABELS.allRealisations}
             </Button>
           }
-        />
-
-        <ProjectCardCarousel
-          projects={projects}
-          covers={covers}
-          domains={domains}
-          ariaLabel={LABELS.realisationsClaim}
-          headingLevel={3}
-          className="mbs-10"
-          priority
         />
       </Band>
     )

@@ -1739,8 +1739,11 @@ describe(`accueil — interaction contract (${scenario.name})`, () => {
       css,
       /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
     ).join("\n")
-    expect(fineHover, "the carousel arrow lightens on a fine pointer").toMatch(
-      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-paper\)/
+    expect(
+      fineHover,
+      "the carousel arrow brightens on a fine pointer"
+    ).toMatch(
+      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-surface\)/
     )
     expect(fineHover, "the card artwork scales in on a fine pointer").toMatch(
       /\.feature-card:hover\s+\.feature-card__media\s*\{[^}]*transform:\s*scale\(1\.025\)/
