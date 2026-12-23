@@ -247,7 +247,7 @@ describe("Odoo client portal runtime configuration (#185)", () => {
       CONTENT_SOURCE: "cms",
       DATABASE_URL: "postgres://u:p@127.0.0.1:5432/hay2010",
       PAYLOAD_SECRET: "payload-secret-0123456789abcdefghij",
-      BETTER_AUTH_SECRET: "staff-secret-0123456789abcdefghijkl",
+      BETTER_AUTH_SECRET: "0123456789abcdefghijklmnopqrstuv",
       NEXT_PUBLIC_SERVER_URL: "https://staging.hay2010.ma",
     })
     expect(inspection.ok).toBe(true)
