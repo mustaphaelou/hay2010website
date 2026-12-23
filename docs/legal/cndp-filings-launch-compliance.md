@@ -5,6 +5,7 @@
 **Depends on:** [#3](https://github.com/mustaphaelou/hay2010website/issues/3) company facts and RC extract; [#8](https://github.com/mustaphaelou/hay2010website/issues/8) hosting and VPS; [#10](https://github.com/mustaphaelou/hay2010website/issues/10) legal pages, retention and counsel; [#12](https://github.com/mustaphaelou/hay2010website/issues/12) forms and mailboxes; [#15](https://github.com/mustaphaelou/hay2010website/issues/15) DNS and mail; [#16](https://github.com/mustaphaelou/hay2010website/issues/16) public launch.
 **Sources:** legal research note on branch `research/hay2010-legal-consent` (2026-11-08); [`docs/legal/analytics-consent-legal-pages.md`](analytics-consent-legal-pages.md) (#10); [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md) (#12); [`docs/company/facts-register.md`](../company/facts-register.md) (#3); CNDP notification procedures and declaration forms, retrieved 2026-11-09.
 **Not legal advice.** This plan turns the legal research into an owned checklist. The consent reading, the retention periods, the transfer coverage and the final wording need the counsel review in §10 before launch.
+**Amended 2026-12-23 (#186, spec #179):** adds the **Espace client activation gate** (§2.4). No Espace client filing, receipt, authorization or CNDP confirmation exists: the register stays unchanged and the portal stays `disabled` in production until HAY2010 records that confirmation. The privacy review that accompanies this gate is [`2026-12-23-espace-client-privacy-review.md`](2026-12-23-espace-client-privacy-review.md).
 
 ---
 
@@ -63,6 +64,23 @@ Update this table as each step completes. Do not publish a receipt number before
 | F-113  | [ ]             | [ ]              | [ ]            | [ ]       | `[●]`      | `[●]`                      | [ ]                     | [ ]                     | [ ]            |
 | F-214  | [ ]             | [ ]              | [ ]            | [ ]       | `[●]`      | `[●]`                      | [ ]                     | [ ]                     | [ ]            |
 | F-118  | [ ]             | [ ]              | [ ]            | [ ]       | `[●]`      | `[●]`                      | [ ]                     | [ ]                     | [ ]            |
+
+### 2.4 Espace client — activation gate (2026-12-23)
+
+The Espace client (#179) is a **new processing**: it stores invited client contacts' identity and membership in Payload (`client_organizations`, `client_users`, `client_accounts`, `client_sessions`) and reads dossiers and shared documents from Odoo through a read-only seam. It is **not** covered by F-211, F-113, F-214 or F-118 as recorded above, and no separate Espace client filing has been submitted. No receipt, authorization or CNDP confirmation may be written here until the CNDP or HAY2010's counsel supplies one in writing.
+
+**What is done in the repository (2026-12-23):** the privacy policy carries the Espace client processing (§2.6: data, purpose, art. 4-b legal basis, retention, recipients, Odoo as system of record, no dossier/document copy) and the two strictly necessary Better Auth cookies in §7; no analytics or tracker is added; the dated review record is [`2026-12-23-espace-client-privacy-review.md`](2026-12-23-espace-client-privacy-review.md). The committed Compose/env default remains `CLIENT_PORTAL_SOURCE=disabled`, and an unreachable, partial or invalid configuration fails closed.
+
+**What remains a manual pre-enablement gate before any real client identity or document is admitted:**
+
+- [ ] **HAY2010 owner + counsel/CNDP confirmation of the processing and its filing route** — whether this client-management processing is covered by an existing/updated declaration (for example a client-management model) or needs its own filing, the wording of the information notice, retention (account duration; sessions 8 hours; last-used cookie 30 days; security logs 6 months) and the Odoo provider/hosting/transfer scope. Record the reviewer, date and written reference outside the repository; never invent a number. The repository-side review is **not** this confirmation.
+- [ ] **Filing record updated only if the CNDP requires one** — add a filing row under §2.1 when the scope is confirmed; until then this section is the only status.
+- [ ] **Owners/counsel have read and accepted** the policy subsection and cookie rows, including the statement that Odoo remains the system of record and the portal keeps no dossier or document copy.
+- [ ] **Real-Odoo staging verification** is executed and dated per [`docs/ops/external-steps.md`](../ops/external-steps.md) §7 (read-only bot user and ACLs, server-side URL, invited contact sees only its own organisation's shared, non-revoked documents, exact bytes, 404/503, no leak).
+- [ ] **Cloudflare rate-limit rule** for `/api/client-auth/*` (POST `/api/client-auth/sign-in/email` and the social callbacks) is armed and recorded; no app-level in-memory limiter is relied on.
+- [ ] **Production `CLIENT_PORTAL_SOURCE=odoo`** with `ODOO_URL`, `ODOO_DATABASE`, `ODOO_API_KEY` and `CLIENT_AUTH_SECRET` is set only after the lines above are closed; otherwise it stays `disabled`.
+
+If any line is open, the Espace client stays off: every `/espace-client` route and `/api/client-auth/*` call answers 404, no client cookie is set and no public link is added. The fallback is to keep the feature disabled, never to admit real client data early.
 
 ---
 
@@ -166,6 +184,7 @@ The rule: **no public collection of personal data without the corresponding fili
 | **Counsel review** | Launch gate. If the owner declines, record the accepted risk and keep the most conservative posture: no analytics, no banner, shorter retention.           | —                                                                              | Owner before #16        |
 | **Mailbox tests**  | Addresses are not published.                                                                                                                               | Staging only.                                                                  | #15 / #16               |
 | **RC extract**     | Legal pages are not published.                                                                                                                             | —                                                                              | #16                     |
+| **Espace client confirmation** | The portal stays `CLIENT_PORTAL_SOURCE=disabled`; no real client identity, credential or Odoo document is admitted. | The public site, staff auth and content are unaffected. | Before production enablement (#186) |
 
 **Flagged risks**
 
@@ -201,6 +220,9 @@ The declaration, the policy and the deletion procedures must use the same number
 | Analytics              | 6 months maximum                                                                                     | Cloudflare Web Analytics retention |
 | Consent choice         | 6 months maximum                                                                                     | Cookie/localStorage expiry         |
 | Admin logs             | 6 months                                                                                             | Payload/host log retention         |
+| Espace client account  | Duration of the granted access, then deletion at the end of the relationship                       | Deactivation/deletion in `client_users` |
+| Espace client sessions | 8 hours maximum absolute lifetime                                                                    | `client_sessions.expiresAt`; revoked immediately on deactivation/org change |
+| Espace client last-used preference | 30 days                                                                                   | First-party cookie expiry           |
 | Accounting / contracts | Legal retention                                                                                      | Accountant confirms                |
 
 Over-retention is a criminal offence under art. 55 of law 09-08. Deletion is not optional: schedule the mailbox cleanups and keep the log.
@@ -282,6 +304,7 @@ The public launch does not happen until:
 - [ ] Processor contracts are filed with the dossiers.
 - [ ] The CNDP register entries are verified and recorded.
 - [ ] Staging `noindex`, Cloudflare Access and `X-Robots-Tag` remain in place until the cutover.
+- [ ] **Espace client activation gate:** §2.4 is signed off (HAY2010/counsel/CNDP confirmation, real-Odoo staging checklist, Cloudflare rate-limit rule); until then `CLIENT_PORTAL_SOURCE` stays `disabled` in production.
 
 If F-211 or F-118 is late, the site stays on staging with forms, analytics and real contact collection disabled — including the email contact route, which is covered by F-211. The legal pages can be reviewed on staging with placeholders; they are not public until the gates pass.
 
@@ -311,6 +334,7 @@ The CNDP has been publishing new deliberations through 2025–2026. Before filin
 | [#15](https://github.com/mustaphaelou/hay2010website/issues/15) DNS/mail     | Mailbox tests; the mail host AV/backup confirmation; the F-211/F-113 mailbox scope.                                                                                                                                                   |
 | [#5](https://github.com/mustaphaelou/hay2010website/issues/5) content model  | `cndpReferences` filled from the receipts; the flags `formLive`, `recrutementMailboxLive`, `analyticsLive` and `FORMS_ENABLED`.                                                                                                       |
 | [#3](https://github.com/mustaphaelou/hay2010website/issues/3) facts register | The controller identity; the RC extract; the mailbox and rights contacts.                                                                                                                                                             |
+| [#179](https://github.com/mustaphaelou/hay2010website/issues/179) / [#186](https://github.com/mustaphaelou/hay2010website/issues/186) Espace client | The activation gate in §2.4; the new processing and two cookies in the privacy policy; no CNDP reference until one is issued; retention rows for the client account, sessions and last-used preference. |
 
 ---
 
@@ -319,3 +343,4 @@ The CNDP has been publishing new deliberations through 2025–2026. Before filin
 | Date       | Change                                                                                                                                                                                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-11-09 | Initial plan: four filings (F-211, F-113, F-214, F-118), D-940-2025 not applicable; sequence, owners, annexes, fallbacks, rights procedure, retention, processor evidence, counsel review, preconditions, launch gates and re-verification. |
+| 2026-12-23 | Espace client activation gate (#186): §2.4 added; no filing/receipt invented; retention rows and launch-gate item added; real-clients processing stays off until HAY2010/counsel/CNDP confirmation, real-Odoo staging and the Cloudflare rule are recorded. |

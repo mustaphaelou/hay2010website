@@ -64,6 +64,7 @@ lists every file, what question it answers and its status.
 | `docs/hosting/deployment-decision.md` | What is the first deployment target, staging URL and hosting decision? | current |
 | `docs/legal/analytics-consent-legal-pages.md` | What was decided about analytics, consent and the legal pages? | current |
 | `docs/legal/cndp-filings-launch-compliance.md` | What CNDP filings and launch-compliance actions must be done before launch? | current |
+| `docs/legal/2026-12-23-espace-client-privacy-review.md` | What did the 2026-12-23 Espace client privacy/cookie review cover, and what still needs HAY2010/counsel/CNDP confirmation? | record |
 | `docs/ops/deploy.md` | How is HAY2010 deployed through CI, GHCR and Coolify, and how is it rolled back? | current |
 | `docs/ops/external-steps.md` | Which operator actions and repository settings cannot be proven from this repository? | current |
 | `docs/ops/runbook.md` | How does a second operator deploy, roll back, back up, restore and run the site? | current |

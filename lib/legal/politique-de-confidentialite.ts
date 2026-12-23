@@ -204,6 +204,40 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
         },
         {
           kind: "subsection",
+          heading: "Espace client",
+          blocks: [
+            {
+              kind: "paragraphs",
+              items: [
+                field(
+                  "Données :",
+                  "nom, adresse e-mail, organisation client de rattachement, identifiant de connexion (mot de passe conservé uniquement sous forme de condensat), sessions actives et tentatives de connexion."
+                ),
+                field(
+                  "Finalité :",
+                  "permettre aux contacts client invités par HAY2010 de se connecter à l’Espace client et de consulter en lecture seule les dossiers et documents partagés de leur organisation."
+                ),
+                field(
+                  "Base légale :",
+                  "exécution de la relation contractuelle ou mesures précontractuelles prises à votre demande (article 4-b de la loi n° 09-08)."
+                ),
+                field(
+                  "Conservation :",
+                  "les données du compte sont conservées pendant la durée de l’accès accordé par HAY2010, puis supprimées à la fin de la relation ; les sessions expirent après 8 heures au maximum et les journaux de sécurité sont conservés 6 mois."
+                ),
+                field(
+                  "Destinataires :",
+                  "le personnel HAY2010 autorisé (rôles Administrateur et Développeur) et l’hébergeur. Odoo reste la source de référence des dossiers et documents partagés : le portail ne conserve aucune copie de ces dossiers ou documents."
+                ),
+                [
+                  "L’accès est réservé aux contacts invités par HAY2010 : aucune inscription publique n’est possible. Aucune mesure d’audience, aucune publicité et aucun traceur n’est utilisé dans l’Espace client.",
+                ],
+              ],
+            },
+          ],
+        },
+        {
+          kind: "subsection",
           heading: "Cookies",
           blocks: [
             {
@@ -287,6 +321,10 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
             ["Journaux serveur et sécurité", "6 mois"],
             ["Mesure d’audience", "6 mois maximum"],
             ["Compte d’administration", "Durée du compte ; journaux de connexion 6 mois"],
+            [
+              "Espace client (contact, organisation, sessions)",
+              "Durée de l’accès accordé ; sessions 8 heures maximum ; journaux de sécurité 6 mois",
+            ],
             ["Comptabilité et contrats", "Durée légale de conservation applicable"],
           ],
         },
@@ -356,7 +394,7 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               "Le site ne dépose aucun cookie de mesure d’audience, de publicité ou de réseaux sociaux.",
             ],
             [
-              "Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site :",
+              "Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site. Le back-office du personnel et, lorsqu’il est activé, l’Espace client utilisent en outre les cookies d’authentification Better Auth suivants :",
             ],
           ],
         },
@@ -395,13 +433,25 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               "Mémorise le dernier moyen de connexion du personnel (Google, LinkedIn, Facebook ou e-mail) pour l’afficher sur la page de connexion du back-office",
               "30 jours",
             ],
+            [
+              "__Secure-hay2010-client.session_token",
+              "HAY2010 (Better Auth)",
+              "Session authentifiée de l’Espace client (cookie HttpOnly, Secure, SameSite=Lax)",
+              "8 heures",
+            ],
+            [
+              "hay2010-client.last_used_login_method",
+              "HAY2010 (Better Auth)",
+              "Mémorise le dernier moyen de connexion du client (Google, LinkedIn, Facebook ou e-mail) pour l’afficher sur la page de connexion de l’Espace client",
+              "30 jours",
+            ],
           ],
         },
         {
           kind: "paragraphs",
           items: [
             [
-              "Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office ; ils ne sont pas utilisés pour la publicité ou la mesure d’audience et ne requièrent pas de consentement.",
+              "Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office et à l’Espace client ; ils ne sont pas utilisés pour la publicité ou la mesure d’audience et ne requièrent pas de consentement.",
             ],
             [
               "Vous pouvez configurer votre navigateur pour refuser ou supprimer les cookies. Le refus des cookies strictement nécessaires peut affecter la sécurité ou le fonctionnement de certaines pages. Le site ne bloque pas l’accès en l’absence de consentement, puisqu’aucun consentement n’est requis.",

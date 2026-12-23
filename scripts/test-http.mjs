@@ -789,6 +789,126 @@ async function verifyClientPortalOdooInvalidConfig() {
 }
 
 /**
+ * Unknown or fixture-in-production `CLIENT_PORTAL_SOURCE` must fail closed:
+ * Runtime Config is invalid, the portal and its auth API answer 404 with no
+ * client cookie, the public site never links `/espace-client`, and `/api/health`
+ * reports the configuration error instead of pretending to be healthy.
+ */
+async function verifyClientPortalFailClosedSources() {
+  const cases = [
+    { label: "unknown source", extraEnv: { CLIENT_PORTAL_SOURCE: "unknown" } },
+    {
+      label: "fixture source in production",
+      extraEnv: { CLIENT_PORTAL_SOURCE: "fixture", SITE_ENV: "production" },
+    },
+  ]
+  for (const testCase of cases) {
+    log(
+      `runtime CLIENT_PORTAL_SOURCE=${testCase.extraEnv.CLIENT_PORTAL_SOURCE} (${testCase.label}) — fail-closed portal checks`
+    )
+    const running = await startServer("p1", testCase.extraEnv)
+    try {
+      // Unknown/fixture-in-production values invalidate Runtime Config
+      // outright, so a portal page render fails closed through the app error
+      // boundary (not a 404 document); the API routes are cut off by the
+      // proxy. In both cases the portal is never served (no 200, no portal
+      // content, no client cookie).
+      for (const pathname of [
+        "/espace-client",
+        "/espace-client/connexion",
+        "/espace-client/dossiers/101",
+      ]) {
+        const response = await fetch(`${baseUrl}${pathname}`, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(10_000),
+        })
+        const body = await response.text()
+        assert(
+          response.status !== 200,
+          `${testCase.label}: ${pathname} must not serve a portal page (got 200)`
+        )
+        assert(
+          !body.includes("Connexion à l’Espace client") &&
+            !body.includes("FIX-ORG"),
+          `${testCase.label}: ${pathname} must not render portal content`
+        )
+        assert(
+          !(response.headers.get("set-cookie") ?? "").includes(
+            "hay2010-client"
+          ),
+          `${testCase.label}: ${pathname} must set no client cookie`
+        )
+      }
+
+      for (const pathname of [
+        "/api/client-auth/get-session",
+        "/api/espace-client/dossiers/101/documents/9001",
+      ]) {
+        const response = await fetch(`${baseUrl}${pathname}`, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(10_000),
+        })
+        await response.body?.cancel()
+        assert(
+          response.status === 404,
+          `${testCase.label}: ${pathname} must answer 404, got ${response.status}`
+        )
+        assert(
+          !(response.headers.get("set-cookie") ?? "").includes(
+            "hay2010-client"
+          ),
+          `${testCase.label}: ${pathname} must set no client cookie`
+        )
+      }
+
+      const signIn = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "contact-a@exemple.test",
+          password: "Hay2010Client!2026",
+        }),
+      })
+      await signIn.body?.cancel()
+      assert(
+        signIn.status === 404,
+        `${testCase.label}: client sign-in must answer 404, got ${signIn.status}`
+      )
+      assert(
+        !(signIn.headers.get("set-cookie") ?? "").includes("hay2010-client"),
+        `${testCase.label}: client sign-in must set no client cookie`
+      )
+
+      const home = await fetch(`${baseUrl}/`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      const homeHtml = await home.text()
+      assert(
+        home.status !== 200,
+        `${testCase.label}: the public site must fail closed, not answer 200`
+      )
+      assert(
+        !homeHtml.includes("/espace-client"),
+        `${testCase.label}: the homepage must not link /espace-client`
+      )
+
+      const health = await fetch(`${baseUrl}/api/health`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      const healthBody = await health.json().catch(() => null)
+      assert(
+        health.status === 503 && healthBody?.checks?.config === "error",
+        `${testCase.label}: /api/health must report the configuration error (status ${health.status})`
+      )
+    } finally {
+      await running.stop()
+    }
+  }
+}
+
+/**
  * Build the production app once, in a hostile build environment.
  *
  * This is the regression gate for the Coolify source-build failure: the image
@@ -869,6 +989,7 @@ async function main() {
   await verifyClientPortalFixture()
   await verifyClientPortalOdoo()
   await verifyClientPortalOdooInvalidConfig()
+  await verifyClientPortalFailClosedSources()
 
   log(
     `all ${scenarios.length} scenario group(s) passed from one build: ${scenarios.join(", ")}`

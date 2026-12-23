@@ -120,6 +120,81 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       expect(anonDownload.headers.get("x-content-type-options")).toBe("nosniff")
     })
 
+    it("keeps the enabled portal out of public navigation and refuses uninvited sign-in (#186)", async () => {
+      // No public link when the portal is enabled: the sitemap test above
+      // proves the crawler surface; this proves the visible navigation/footer.
+      for (const pathname of ["/", "/contact", "/mentions-legales"]) {
+        const response = await fetch(`${baseUrl}${pathname}`, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(10_000),
+        })
+        expect(response.status, pathname).toBe(200)
+        const html = await response.text()
+        expect(
+          html,
+          `${pathname} must not link or mention /espace-client when enabled`
+        ).not.toContain("/espace-client")
+      }
+
+      // The sign-in page renders for an enabled portal, never cached or
+      // indexed, and offers no public registration path.
+      const signInPage = await fetch(`${baseUrl}/espace-client/connexion`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      })
+      expect(signInPage.status).toBe(200)
+      expectPrivateHeaders(signInPage, "/espace-client/connexion")
+      const signInHtml = await signInPage.text()
+      expect(signInHtml).toContain("Connexion à l’Espace client")
+      expect(signInHtml).not.toContain("/inscription")
+      expect(signInHtml).not.toContain("Créer un compte")
+
+      // Public sign-up is refused outright, without a client cookie.
+      const signUp = await fetch(`${baseUrl}/api/client-auth/sign-up/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "invite-inconnu@exemple.test",
+          password: "Uninvited!Pass2026",
+        }),
+      })
+      expect(signUp.status).toBe(403)
+      expect(
+        getSetCookies(signUp.headers).filter((cookie) =>
+          cookie.includes("hay2010-client")
+        ),
+        "a refused sign-up must set no client cookie"
+      ).toEqual([])
+      expect(await signUp.text()).not.toContain("invite-inconnu@exemple.test")
+
+      // An e-mail that no HAY2010 contact registered is refused with the same
+      // generic French 401 as a wrong password: no session, no client cookie,
+      // no echo of the address, no fixture fallback.
+      const uninvited = await fetch(
+        `${baseUrl}/api/client-auth/sign-in/email`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: "invite-inconnu@exemple.test",
+            password: "Uninvited!Pass2026",
+          }),
+        }
+      )
+      expect(uninvited.status).toBe(401)
+      expectPrivateHeaders(uninvited, "uninvited sign-in")
+      expect(
+        getSetCookies(uninvited.headers).filter((cookie) =>
+          cookie.includes("hay2010-client")
+        ),
+        "an uninvited sign-in must set no client cookie"
+      ).toEqual([])
+      const uninvitedBody = await uninvited.text()
+      expect(uninvitedBody).toContain("Adresse e-mail ou mot de passe incorrect")
+      expect(uninvitedBody).not.toContain("invite-inconnu@exemple.test")
+      expect(uninvitedBody).not.toContain("FIX-ORG")
+    })
+
     it("lists Org A dossiers from Odoo only, in updatedAt order, with no fixture fallback or Odoo leak", async () => {
       const res = await fetch(`${baseUrl}/espace-client`, {
         redirect: "manual",

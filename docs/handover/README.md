@@ -105,6 +105,56 @@ suite `tests/cms/**`, puis nettoie. Il ne remplace pas la vérification du dép�
 Les identifiants de production ne sont **jamais** dans le dépôt : voir `ownership.md` (gestionnaire de
 mots de passe, accès délégué) et `docs/ops/runbook.md` §1 et §3.
 
+### 2.6 Espace client — inviter, révoquer, réinitialiser, déverrouiller
+
+L’**Espace client** (`/espace-client`) est privé, en lecture seule et réservé aux **Contacts client** invités
+par HAY2010 et rattachés à une **Organisation client**. Odoo reste la source de référence des dossiers et
+documents partagés. Seuls l’**Administrateur** (`owner`) et le **Développeur** (`developer`) gèrent le groupe
+**Espace client** du back-office ; le **Contributeur** n’y a aucun accès. La procédure complète et les
+variables d’environnement sont dans [`docs/ops/runbook.md`](../ops/runbook.md) §3 « Espace client ».
+
+1. **Organisation client** — `/admin` → **Espace client** → **Organisations client** → **Créer** :
+   renseignez **Nom affiché**, **Référence externe (Odoo)** (l’`externalRef` exact utilisé par Odoo) et
+   laissez **Active** coché.
+2. **Contact client** — **Espace client** → **Contacts client** → **Créer** : **E-mail** (normalisé en
+   minuscules, unique), **Nom**, **E-mail vérifié**, **Organisation client** (une seule, obligatoire) et
+   **Actif**. Un contact sans organisation valide ne peut pas être créé ni se connecter.
+3. **Identifiant e-mail/mot de passe** — il n’existe ni inscription publique, ni lien magique, ni
+   réinitialisation en libre-service. Le **Développeur** émet ou remplace le mot de passe (12–128
+   caractères) avec `npm run auth:create-client-contact` (variables `CLIENT_EMAIL`, `CLIENT_NAME`,
+   `CLIENT_ORG_REF`, `CLIENT_ORG_LABEL`, `CLIENT_INITIAL_PASSWORD` ou options `--email`, `--name`,
+   `--org-ref`, `--org-label`, `--password`) — idempotent, il ne réaffiche jamais le mot de passe — ou,
+   pour un contact existant, par `PATCH /api/client_users/:id` avec `{ "password": "…" }` en session
+   développeur. Le champ **Mot de passe** est en écriture seule, masqué dans le formulaire d’admin : ni
+   l’Administrateur ni le Contributeur ne peuvent le définir ou le lire. Omettre le mot de passe crée un
+   accès par fournisseur social uniquement.
+4. **Connexion sociale** — Google, LinkedIn et Facebook ne sont proposés que si la paire de secrets du
+   fournisseur est configurée (mêmes secrets que le personnel) et si l’e-mail renvoyé par le fournisseur
+   correspond à un Contact client actif. Déclarez aussi les retours
+   `${NEXT_PUBLIC_SERVER_URL}/api/client-auth/callback/{google,linkedin,facebook}` chez chaque fournisseur.
+   Un e-mail non invité est refusé, sans création de compte.
+5. **Révoquer** — décochez **Actif** sur le contact (ou changez son **Organisation client**, ou décochez
+   **Active** sur l’organisation pour tous ses contacts, ou supprimez le contact — développeur). Les
+   sessions clientes ouvertes sont supprimées **immédiatement** et la connexion renvoie le même 401
+   générique. **Réactiver ne restaure pas les anciennes sessions** : le contact doit se reconnecter.
+   Révoguer = désactiver ; préférez la désactivation à la suppression. Notez tout changement dans le
+   journal d’accès privé.
+6. **Déverrouiller** — après cinq échecs de mot de passe, le compte est bloqué dix minutes. Attendez dix
+   minutes ou, en session **Développeur**, appelez `POST /api/client_users/unlock` avec
+   `{ "email": "…" }` (l’Administrateur et le Contributeur reçoivent 403). Réactiver le contact ne lève
+   pas le verrou.
+7. **Mot de passe oublié** — le contact écrit à `contact@hay2010.ma` ; vérifiez son identité puis
+   réémettez un mot de passe avec l’outil ci-dessus. Les cookies strictement nécessaires
+   (`__Secure-hay2010-client.session_token`, 8 h ; `hay2010-client.last_used_login_method`, 30 jours) et
+   l’absence de mesure d’audience ou de traceur sont décrits dans la politique de confidentialité §7.
+
+Avant toute identité client réelle, la porte d’activation doit être franchie : revue de confidentialité
+datée et confirmation HAY2010/conseil/CNDP, vérification sur un Odoo réel de staging, règle de limitation
+de débit Cloudflare sur `/api/client-auth/*`. Sans elles, `CLIENT_PORTAL_SOURCE` reste `disabled` en
+production (toutes les routes répondent 404, sans cookie ni lien public). Voir
+[`docs/legal/2026-12-23-espace-client-privacy-review.md`](../legal/2026-12-23-espace-client-privacy-review.md)
+et [`docs/ops/external-steps.md`](../ops/external-steps.md) §7.
+
 ## 3. Statut de la remise — dépôt vs humain
 
 | Élément | État |
@@ -120,6 +170,8 @@ mots de passe, accès délégué) et `docs/ops/runbook.md` §1 et §3.
 | Contenus et preuves du propriétaire (RC, ONEE, permissions, boîtes mail, offres) | **À faire (propriétaire)** — `contenu-attendu.md` |
 | Documents historiques (comparaison et registre des écarts) | **Conservés à titre documentaire** — supplantés par `docs/adr/0002-referentiel-editorial-and-admin-evidence-governance.md` |
 | Audit de la Phase 1 (ticket #33) | **Attendu** — `docs/build/p1-audit.md` |
+| Espace client : domaine d’identité séparé, accès sur invitation, lecture seule de l’Odoo, cookies et politique de confidentialité | **Livré dans le dépôt** (vérification HTTP, contrat Odoo sur faux serveur local, `npm run test:cms`, tests légaux) |
+| Espace client : mise en service en production | **À faire (humain/externe)** — confirmation HAY2010/conseil/CNDP, vérification sur un Odoo réel de staging, règle Cloudflare ; d’ici là `CLIENT_PORTAL_SOURCE=disabled` |
 
 La liste consolidée des actions humaines restantes est aussi tenue dans
 [`docs/ops/runbook.md`](../ops/runbook.md) §8 « Reste à faire côté HAY2010 / opérateur ».
