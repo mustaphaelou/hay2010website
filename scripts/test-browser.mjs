@@ -57,6 +57,9 @@ function csv(name) {
 }
 
 function currentCommit() {
+  // The pinned Playwright image has no git binary (the checkout arrives as
+  // plain files), so CI passes the commit in GITHUB_SHA. Locally, ask git.
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA
   try {
     const result = spawnSync("git", ["rev-parse", "HEAD"], {
       cwd: PROJECT_ROOT,
