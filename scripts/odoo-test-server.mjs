@@ -429,7 +429,12 @@ export async function startOdooTestServer(options = {}) {
       }
 
       const authorization = String(req.headers["authorization"] ?? "")
-      const providedKey = authorization.match(/^bearer\s+(.+)$/i)?.[1]
+      const bearerPrefix = "bearer "
+      const prefix = authorization.slice(0, bearerPrefix.length).toLowerCase()
+      const providedKey =
+        prefix === bearerPrefix
+          ? authorization.slice(bearerPrefix.length)
+          : undefined
       if (!providedKey || providedKey !== apiKey) {
         sendOdooError(res, 401, "odoo.exceptions.AccessError", "invalid bearer key")
         return
@@ -517,8 +522,8 @@ export async function startOdooTestServer(options = {}) {
         let filtered
         try {
           filtered = records.filter((record) => matchesDomain(record, domain))
-        } catch (error) {
-          sendOdooError(res, 400, "odoo.http.BadRequest", String(error.message))
+        } catch {
+          sendOdooError(res, 400, "odoo.http.BadRequest", "invalid request")
           return
         }
         const ordered = sortRecords(filtered, body.order)
@@ -568,12 +573,12 @@ export async function startOdooTestServer(options = {}) {
         }
       }
       sendJson(res, 200, serialized)
-    } catch (error) {
+    } catch {
       sendOdooError(
         res,
         500,
         "odoo.exceptions.UserError",
-        error instanceof Error ? error.message : String(error)
+        "internal test server error"
       )
     }
   })
