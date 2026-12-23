@@ -31,7 +31,15 @@ export function DomaineIndex({
   const showsDomainList = page.blocks.some((block) => block.kind === "domaines")
 
   return (
-    <Band tone="surface" labelledBy="domaines-activite-titre">
+    <Band
+      tone="surface"
+      labelledBy="domaines-activite-titre"
+      bleed={
+        showsDomainList && domains.length > 0 ? (
+          <DomaineList domains={domains} />
+        ) : undefined
+      }
+    >
       <SectionBand
         id="domaines-activite-titre"
         eyebrow="Domaines d’activité"
@@ -50,8 +58,6 @@ export function DomaineIndex({
           ))}
         </div>
       ) : null}
-
-      {showsDomainList ? <DomaineList domains={domains} /> : null}
     </Band>
   )
 }

@@ -45,19 +45,20 @@ function SceneDefs({
     <defs>
       <linearGradient id={skyId} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stopColor={INK} />
-        <stop offset="56%" stopColor={INK} />
         <stop
-          offset="100%"
+          offset="44%"
           stopColor="var(--color-electric-deep)"
-          stopOpacity=".64"
+          stopOpacity=".72"
         />
+        <stop offset="76%" stopColor={ELECTRIC} stopOpacity=".42" />
+        <stop offset="100%" stopColor={INK} />
       </linearGradient>
-      <radialGradient id={glowId} cx="54%" cy="42%" r="58%">
-        <stop offset="0%" stopColor={ELECTRIC} stopOpacity=".46" />
+      <radialGradient id={glowId} cx="54%" cy="46%" r="60%">
+        <stop offset="0%" stopColor={ELECTRIC} stopOpacity=".74" />
         <stop
-          offset="46%"
+          offset="44%"
           stopColor="var(--color-electric-deep)"
-          stopOpacity=".22"
+          stopOpacity=".44"
         />
         <stop offset="100%" stopColor={INK} stopOpacity="0" />
       </radialGradient>
@@ -74,6 +75,7 @@ function BaseScene({
 }) {
   return (
     <>
+      <rect width="960" height="540" fill={INK} />
       <rect width="960" height="540" fill={`url(#${skyId})`} />
       <rect width="960" height="540" fill={`url(#${glowId})`} />
       <g stroke={SURFACE} strokeOpacity=".055" strokeWidth="1">

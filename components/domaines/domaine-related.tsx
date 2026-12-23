@@ -34,20 +34,25 @@ export function DomaineRelated({
   if (projects.length === 0) return null
 
   return (
-    <Band tone="surface" labelledBy="domaine-realisations">
+    <Band
+      tone="surface"
+      labelledBy="domaine-realisations"
+      bleed={
+        <ProjectCardCarousel
+          projects={projects}
+          covers={covers}
+          domains={domains}
+          ariaLabel={RELATED_REALISATIONS_CLAIM}
+          headingLevel={3}
+          className="mbs-10"
+        />
+      }
+    >
       <SectionBand
         id="domaine-realisations"
         eyebrow="Réalisations"
         claim={RELATED_REALISATIONS_CLAIM}
         size="title-sm"
-      />
-      <ProjectCardCarousel
-        projects={projects}
-        covers={covers}
-        domains={domains}
-        ariaLabel={RELATED_REALISATIONS_CLAIM}
-        headingLevel={3}
-        className="mbs-10"
       />
     </Band>
   )

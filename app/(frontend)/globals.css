@@ -146,8 +146,8 @@
   --container-page: 66.25rem;
   --header-height: 3.5rem;
   --radius-control: 0.25rem;
-  /* Image-led cards use a softer corner than the 4 px control geometry. */
-  --radius-card: 1rem;
+  /* Image-led cards use slightly rounded 8 px corners matching the clean architectural system. */
+  --radius-card: 0.5rem;
 
   /* Motion — brand direction §2.7. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -764,35 +764,36 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .feature-carousel {
   position: relative;
-  /* A size container so the card can use its 16:9 proportion as a *minimum*
-     height (`cqi`), not a fixed height that clips copy when the reader
-     enlarges text. The track's inline-size is unaffected: this element's
-     width still comes from its block parent. */
+  /* A size container so the card can scale its minimum height against the
+     carousel's real width (`cqi`) while still growing when copy enlarges. */
   container-type: inline-size;
 }
 
 .feature-carousel__viewport {
   position: relative;
-  margin-inline: calc(var(--spacing-gutter) * -1);
+  margin-inline: 0;
 }
 
 /*
- * The track owns the horizontal overflow. It bleeds through the page gutter
- * below 64rem so the next card peeks in and invites a swipe; from 64rem the
- * viewport returns to the 1060 px content column, one full card per view.
+ * The track owns the horizontal overflow. It runs full-bleed across the band
+ * so adjacent cards visibly peek on both phones and desktop. Center-aligned
+ * native scroll-snap lets Slide 1 sit flush left with a right peek, middle
+ * slides center with symmetric left/right peeks, and the last slide rest
+ * flush right with a left peek.
  */
 .feature-carousel__track {
   position: relative;
   display: flex;
   gap: 0.75rem;
   margin: 0;
-  padding: 0 var(--spacing-gutter);
+  padding-block: 0;
+  padding-inline: min(1rem, 4vw);
   overflow-x: auto;
   overflow-y: hidden;
   list-style: none;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--spacing-gutter);
+  scroll-padding-inline: min(1rem, 4vw);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -808,44 +809,47 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .feature-carousel__slide {
   display: flex;
-  /* 95 % leaves a quiet strip of the next artwork visible at phone widths
-     without exposing a cut-off line of copy in the peek. */
-  flex: 0 0 95%;
+  /* Leaves a clean ~32 px peek of the next card on 390 px phones while
+     staying roomy at 320 px and 200 % text resize. */
+  flex: 0 0 calc(100% - min(1.75rem, 8vw));
   min-inline-size: 0;
-  max-inline-size: 44rem;
-  scroll-snap-align: start;
+  max-inline-size: 24rem;
+  scroll-snap-align: center;
   scroll-snap-stop: always;
 }
 
+.feature-carousel[data-count="1"] .feature-carousel__track {
+  justify-content: center;
+}
+
 .feature-carousel[data-count="1"] .feature-carousel__slide {
-  flex-basis: 100%;
-  max-inline-size: none;
+  flex-basis: min(var(--container-page), 100%);
+  max-inline-size: var(--container-page);
 }
 
 @media (min-width: 40rem) {
   .feature-carousel__track {
     gap: 1.25rem;
+    padding-inline: 1.5rem;
+    scroll-padding-inline: 1.5rem;
   }
 
   .feature-carousel__slide {
-    flex-basis: 80%;
+    flex-basis: 78%;
+    max-inline-size: 46rem;
   }
 }
 
 @media (min-width: 64rem) {
-  .feature-carousel__viewport {
-    margin-inline: 0;
-  }
-
   .feature-carousel__track {
     gap: 1.5rem;
-    padding-inline: 0;
-    scroll-padding-inline: 0;
+    padding-inline: clamp(2rem, 3.333vw, 3rem);
+    scroll-padding-inline: clamp(2rem, 3.333vw, 3rem);
   }
 
   .feature-carousel__slide {
-    flex-basis: 100%;
-    max-inline-size: none;
+    flex-basis: min(64rem, calc(100% - 6rem));
+    max-inline-size: 64rem;
   }
 }
 
@@ -856,7 +860,7 @@ dialog.site-drawer .site-drawer-logo:active {
   display: flex;
   flex-direction: column;
   inline-size: 100%;
-  min-block-size: 30rem;
+  min-block-size: 32.5rem;
   overflow: clip;
   border-radius: var(--radius-card);
   background-color: var(--color-ink);
@@ -870,8 +874,8 @@ dialog.site-drawer .site-drawer-logo:active {
   overflow: clip;
   background:
     radial-gradient(
-      95% 72% at 50% 78%,
-      color-mix(in oklch, var(--color-electric-deep) 72%, transparent) 0%,
+      95% 72% at 50% 62%,
+      color-mix(in oklch, var(--color-electric-deep) 78%, transparent) 0%,
       transparent 68%
     ),
     var(--color-ink);
@@ -886,10 +890,9 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Two overlays, both only about legibility: a bottom-to-top scrim that carries
- * white text past the copy area and a soft bottom-left pool that keeps the
- * buttons and description readable over bright imagery. Nothing else is
- * painted on the card.
+ * Edge scrims only: a tight top band holds eyebrow contrast, a bottom gradient
+ * plus lower-left pool holds title/description/button contrast even over pure
+ * white media, and the middle band stays clear so the artwork breathes.
  */
 .feature-card__scrim {
   position: absolute;
@@ -898,27 +901,26 @@ dialog.site-drawer .site-drawer-logo:active {
   pointer-events: none;
   background-image:
     linear-gradient(
-      to top,
-      color-mix(in oklch, var(--color-ink) 97%, transparent) 0%,
-      color-mix(in oklch, var(--color-ink) 94%, transparent) 26%,
-      color-mix(in oklch, var(--color-ink) 76%, transparent) 46%,
-      color-mix(in oklch, var(--color-ink) 48%, transparent) 64%,
-      color-mix(in oklch, var(--color-ink) 18%, transparent) 80%,
-      transparent 92%
-    ),
-    linear-gradient(
       to bottom,
       color-mix(in oklch, var(--color-ink) 86%, transparent) 0%,
-      color-mix(in oklch, var(--color-ink) 80%, transparent) 12%,
-      color-mix(in oklch, var(--color-ink) 62%, transparent) 26%,
-      color-mix(in oklch, var(--color-ink) 30%, transparent) 40%,
-      transparent 54%
+      color-mix(in oklch, var(--color-ink) 74%, transparent) 14%,
+      color-mix(in oklch, var(--color-ink) 38%, transparent) 26%,
+      transparent 38%
+    ),
+    linear-gradient(
+      to top,
+      color-mix(in oklch, var(--color-ink) 95%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 88%, transparent) 28%,
+      color-mix(in oklch, var(--color-ink) 76%, transparent) 46%,
+      color-mix(in oklch, var(--color-ink) 52%, transparent) 62%,
+      color-mix(in oklch, var(--color-ink) 20%, transparent) 76%,
+      transparent 88%
     ),
     radial-gradient(
-      115% 100% at 0% 100%,
+      112% 94% at 0% 100%,
       color-mix(in oklch, var(--color-ink) 86%, transparent) 0%,
-      color-mix(in oklch, var(--color-ink) 55%, transparent) 38%,
-      transparent 66%
+      color-mix(in oklch, var(--color-ink) 56%, transparent) 48%,
+      transparent 78%
     );
 }
 
@@ -930,36 +932,49 @@ dialog.site-drawer .site-drawer-logo:active {
   flex-direction: column;
   gap: 2rem;
   min-block-size: 100%;
-  padding: 1.5rem;
+  padding: min(1rem, 4.5vw);
 }
 
 .feature-card__eyebrow {
   margin: 0;
-  color: color-mix(in oklch, var(--color-surface) 86%, transparent);
+  font-size: clamp(0.875rem, 0.8rem + 0.35vw, 1.125rem);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: color-mix(in oklch, var(--color-surface) 92%, transparent);
 }
 
 .feature-card__copy {
   margin-block-start: auto;
-  max-inline-size: 34rem;
+  max-inline-size: 36rem;
 }
 
 .feature-card__title {
   margin: 0;
   max-inline-size: 18ch;
+  font-size: clamp(2rem, 1.5rem + 1.8vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
   color: var(--color-surface);
   text-wrap: balance;
 }
 
+.feature-card__description {
+  margin-block-start: 0.5rem;
+  max-inline-size: 46ch;
+  color: color-mix(in oklch, var(--color-surface) 90%, transparent);
+}
+
 .feature-card__actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.5rem;
   margin-block-start: 1.25rem;
 }
 
 @media (min-width: 40rem) {
   .feature-card {
-    min-block-size: 32rem;
+    min-block-size: 33rem;
   }
 
   .feature-card__content {
@@ -969,38 +984,35 @@ dialog.site-drawer .site-drawer-logo:active {
 
 @media (min-width: 48rem) {
   .feature-card__actions {
+    display: flex;
     flex-flow: row wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.625rem;
     margin-block-start: 1.5rem;
   }
-
 }
 
 @media (min-width: 64rem) {
   .feature-card {
-    /* 56.25cqi is the 16:9 floor at the carousel's real inline size. The box
-       may grow past it when enlarged copy needs the height; a fixed
-       `aspect-ratio` here clipped the buttons at 200 % text. */
+    /* ~16:9 floor at the carousel's real width (1024 × 576 on 1440 px). The
+       box grows past this floor whenever enlarged copy needs extra height. */
     aspect-ratio: auto;
-    min-block-size: 56.25cqi;
+    min-block-size: clamp(32rem, 40cqi, 36.25rem);
   }
 
   .feature-card__content {
     padding: 2.5rem;
   }
-
 }
 
 /*
- * Arrows: a high-contrast light disc with one restrained shadow so it can sit
- * on the artwork. Below 48rem they do not exist, which is why the element also
- * leaves the accessibility tree only through its CSS `display: none`; at 48rem
- * they appear centred in the card. From 75rem they step into the page gutter.
+ * Arrows: 44 px frosted rounded squares positioned cleanly over the full-bleed
+ * carousel edges on desktop (>= 48rem). Hidden below 48rem where swipe and
+ * dots navigate, and hidden cleanly when disabled at the rail boundaries.
  */
 .feature-carousel__arrow {
   position: absolute;
-  inset-block-start: 50%;
+  inset-block-start: 44%;
   z-index: 3;
   display: none;
   align-items: center;
@@ -1010,27 +1022,27 @@ dialog.site-drawer .site-drawer-logo:active {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
-  background-color: var(--color-surface);
+  border-radius: var(--radius-control);
+  background-color: color-mix(in oklch, var(--color-surface) 84%, transparent);
+  backdrop-filter: blur(8px);
   color: var(--color-ink);
-  box-shadow:
-    0 1px 2px color-mix(in oklch, var(--color-ink) 14%, transparent),
-    0 8px 24px color-mix(in oklch, var(--color-ink) 16%, transparent);
+  box-shadow: 0 2px 10px color-mix(in oklch, var(--color-ink) 18%, transparent);
   translate: 0 -50%;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 .feature-carousel__arrow--prev {
-  inset-inline-start: 0.75rem;
+  inset-inline-start: clamp(1rem, 3.333vw, 3rem);
 }
 
 .feature-carousel__arrow--next {
-  inset-inline-end: 0.75rem;
+  inset-inline-end: clamp(1rem, 3.333vw, 3rem);
 }
 
 .feature-carousel__arrow:disabled {
-  opacity: 0.32;
+  opacity: 0;
+  visibility: hidden;
   cursor: default;
   pointer-events: none;
 }
@@ -1038,8 +1050,6 @@ dialog.site-drawer .site-drawer-logo:active {
 .feature-carousel__arrow:focus-visible {
   outline-color: var(--color-electric-deep);
   outline-offset: 2px;
-  /* A white inner halo and deep-blue outer ring stay visible both over the
-     dark artwork (48–75 rem) and in the white gutter (75 rem and up). */
   box-shadow:
     0 0 0 2px var(--color-surface),
     0 0 0 6px var(--color-electric-deep);
@@ -1051,39 +1061,9 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 }
 
-@media (min-width: 48rem) and (max-width: 63.999rem) {
-  .feature-carousel__arrow--prev {
-    inset-inline-start: calc(var(--spacing-gutter) + 0.75rem);
-  }
-
-  .feature-carousel__arrow--next {
-    inset-inline-end: calc(var(--spacing-gutter) + 0.75rem);
-  }
-}
-
-@media (min-width: 75rem) {
-  .feature-carousel__arrow {
-    /* Step into the page gutter only as far as there is real room: at
-       200 % text the rem-based step is wider than the gutter and pushed the
-       right arrow past the viewport. `100%` is the carousel's own width. */
-    --feature-carousel-arrow-step: min(
-      3.75rem,
-      calc((100vw - 100%) / 2 - 0.75rem)
-    );
-  }
-
-  .feature-carousel__arrow--prev {
-    inset-inline-start: calc(var(--feature-carousel-arrow-step) * -1);
-  }
-
-  .feature-carousel__arrow--next {
-    inset-inline-end: calc(var(--feature-carousel-arrow-step) * -1);
-  }
-}
-
 @media (hover: hover) and (pointer: fine) {
   .feature-carousel__arrow:hover:not(:disabled) {
-    background-color: var(--color-paper);
+    background-color: var(--color-surface);
     color: var(--color-electric-deep);
   }
 
@@ -1092,11 +1072,11 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 }
 
-/* Dots: 32 × 44 px targets around an 8 px mark, centred under every card. */
+/* Dots: 32 × 44 px targets around a crisp 10 px mark, centred under every rail. */
 .feature-carousel__dots {
   display: flex;
   justify-content: center;
-  margin-block-start: 0.25rem;
+  margin-block-start: 0.5rem;
 }
 
 .feature-carousel__dot {
@@ -1115,10 +1095,10 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 .feature-carousel__dot > span {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
   border-radius: 9999px;
-  background-color: color-mix(in oklch, var(--color-ink) 24%, transparent);
+  background-color: color-mix(in oklch, var(--color-ink) 28%, transparent);
 }
 
 .feature-carousel__dot[aria-current="true"] > span {
