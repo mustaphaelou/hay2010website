@@ -975,6 +975,56 @@ export async function mediaStateCheck(session, route) {
   if (net.requests.some((url) => url.includes(pendingUrl))) {
     findings.push(`pending-rights media URL was requested: ${pendingUrl}`)
   }
+  // Below-the-fold media is lazy in every engine, but WebKit's load threshold
+  // is stricter than Chromium's. Scroll the real media into view and wait for
+  // the browser to finish decoding before asserting it rendered.
+  if (route === "/realisations") {
+    const clearedCard = page
+      .locator('[data-slot="feature-card"]', {
+        hasText: "Distribution CFO/CFA",
+      })
+      .first()
+    if ((await clearedCard.count()) > 0) {
+      await clearedCard.scrollIntoViewIfNeeded()
+      await page
+        .waitForFunction(
+          () => {
+            const img = document.querySelector(
+              '[data-slot="feature-card"] img[src*="chantier-cfo-cfa-test.jpg"]'
+            )
+            return Boolean(img && img.complete && img.naturalWidth > 0)
+          },
+          undefined,
+          { timeout: 8_000 }
+        )
+        .catch(() => undefined)
+    }
+  }
+  if (route === "/realisations/cfo-cfa-casablanca-2024") {
+    const cover = page.locator('[data-slot="fiche-cover"]')
+    if ((await cover.count()) > 0) {
+      await cover.scrollIntoViewIfNeeded()
+    }
+    const gallery = page.locator('[data-slot="gallery"]')
+    if ((await gallery.count()) > 0) {
+      await gallery.scrollIntoViewIfNeeded()
+      await page
+        .waitForFunction(
+          () => {
+            const images = [
+              ...document.querySelectorAll('[data-slot="gallery"] img'),
+            ]
+            return (
+              images.length > 0 &&
+              images.every((image) => image.complete && image.naturalWidth > 0)
+            )
+          },
+          undefined,
+          { timeout: 8_000 }
+        )
+        .catch(() => undefined)
+    }
+  }
   const dom = await page.evaluate(() => {
     const cards = [...document.querySelectorAll('[data-slot="feature-card"]')].map(
       (card) => ({
