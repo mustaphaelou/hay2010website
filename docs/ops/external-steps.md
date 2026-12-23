@@ -214,3 +214,164 @@ claimed. Track completion by editing this file (add the date and observer).
       source checkout with the app environment, or Comptes in the admin) and
       record the names in the private ownership log; remove seeded `.test`
       accounts from any shared database.
+
+## 7. Espace client (#179/#186) — Odoo, privacy/CNDP, rate limit
+
+The Espace client stays `CLIENT_PORTAL_SOURCE=disabled` in production until
+**every** item in this section is executed, dated and recorded. Everything here
+is an operator, HAY2010 or external action; the loopback JSON-2 fake and the
+HTTP/CMS suites in the repository prove the code path, not a real Odoo
+instance, a CNDP confirmation or a Cloudflare rule. See
+[`docs/adr/0011-espace-client.md`](../adr/0011-espace-client.md) for the settled
+contract and [`docs/ops/runbook.md`](runbook.md) §3 for the operator procedure.
+
+### 7.1 Odoo side (Odoo administrator + developer)
+
+- [ ] Odoo **19 or 20**; install the read-only portal module that exposes the
+      two models of ADR-0011 §Odoo-side portal projection:
+      `hay2010.dossier` (`organisation_ref`, `kind` in request/quote/project,
+      `reference`, `title`, `status_code`, `status_label`, `summary`, `details`,
+      standard `write_date`) and `hay2010.document` (`dossier_id`, `shared`,
+      `revoked_at`, `filename`, `media_type`, `size_bytes`, `shared_at`,
+      `attachment_id`). The External JSON-2 API (`POST /json/2/{model}/{method}`)
+      is the only transport; `/jsonrpc` is not used.
+- [ ] Create a **dedicated bot user and API key** for the portal — not an admin
+      account, not the owner's key. Give it **read ACL only** on
+      `hay2010.dossier`, `hay2010.document` and `ir.attachment`; no write,
+      create, unlink or settings access. Confirm a write attempt is denied.
+- [ ] **Organisation client `Référence externe (Odoo)`** in Payload must equal
+      the `hay2010.dossier.organisation_ref` value exactly; the portal passes
+      it server-side as the only scope on every read. Never take it from a URL
+      or query parameter.
+- [ ] The Odoo URL is reachable **server-side only** from the app container
+      (private network/VPN allowlist, or HTTPS with restricted access). The
+      browser never receives the Odoo URL, API key, database name, attachment
+      id or an unshared/revoked file. The adapter times out after ~10 s and
+      does not retry.
+- [ ] Set in Coolify, in one operation, with the privacy/CNDP gate already
+      closed: `CLIENT_PORTAL_SOURCE=odoo`, `ODOO_URL` (http(s) base URL, no
+      userinfo/query/fragment, optional path), `ODOO_DATABASE` (header-safe
+      database name, sent as `X-Odoo-Database`), `ODOO_API_KEY` (bearer key of
+      the bot user), and a dedicated `CLIENT_AUTH_SECRET` (32+ characters,
+      12+ distinct, distinct from `PAYLOAD_SECRET` and `BETTER_AUTH_SECRET`).
+      Never commit a value, pass one as a build arg or paste one into a log,
+      ticket or evidence file. A missing or invalid Odoo value disables only
+      the portal (404); the public site keeps serving.
+- [ ] If client social sign-in is offered, register the exact callback URLs
+      at the same providers used by staff:
+      `${NEXT_PUBLIC_SERVER_URL}/api/client-auth/callback/google`,
+      `.../linkedin`, `.../facebook`. The provider credentials are the same
+      `GOOGLE_CLIENT_ID/SECRET`, `LINKEDIN_*` and `FACEBOOK_*` runtime pairs;
+      both values or neither. A provider-returned e-mail is admitted only when
+      it matches an active **Contact client** in an active organisation.
+- [ ] Rollback: set `CLIENT_PORTAL_SOURCE=disabled` (or clear the Odoo values)
+      and redeploy/restart. Every `/espace-client` route and
+      `/api/client-auth/*` request returns 404 with no client cookie and no
+      public link; existing client sessions cannot reach the portal. Never set
+      `fixture` in production — Runtime Config refuses it.
+
+### 7.2 Real-Odoo staging verification checklist — **VERIFICATION GAP**
+
+Not executed: no Odoo instance or bot credentials are available to this
+repository. The adapter is proven only against the loopback JSON-2 fake
+(`scripts/odoo-test-server.mjs`). Execute on staging, with synthetic client
+data only, and record the date, observer and redacted evidence:
+
+- [ ] The read-only module is installed and the bot user has read ACL on
+      `hay2010.dossier`, `hay2010.document` and `ir.attachment` only; a write
+      attempt is denied.
+- [ ] The staging `ODOO_URL`, `ODOO_DATABASE` and `ODOO_API_KEY` are set in
+      Coolify and the URL is reachable server-side only (private network/VPN
+      allowlist or HTTPS); it is not reachable from the public internet.
+- [ ] An invited staging contact signs in and sees its organisation's dossiers
+      in `updatedAt` descending order across all three kinds (request, quote,
+      project); a second organisation never appears. Only shared, non-revoked
+      documents are listed or downloadable; unshared/revoked documents answer
+      404 and their metadata never renders.
+- [ ] Downloads return the exact bytes (including the `size_bytes` check and
+      the ~10 s timeout/no-retry behaviour), with no-store/noindex headers.
+      Foreign, malformed and no-longer-shared identifiers answer 404 without
+      leaking existence; an upstream failure returns the safe "temporarily
+      unavailable" state (503 on download), never fixture data or another
+      organisation's content.
+- [ ] An uninvited e-mail is refused at password sign-in and at the provider
+      callback; no contact or account is created. Deactivating the contact (or
+      changing its organisation / deactivating the organisation) revokes a
+      live session immediately and reactivating does not restore it. Five
+      failed password attempts lock the contact for ten minutes; the developer
+      unlock path works.
+- [ ] Captured responses, server logs and staging database state contain no
+      Odoo URL, API key, database name, attachment id, unshared file or real
+      client data; no real client data is committed to the repository.
+
+### 7.3 Privacy / CNDP confirmation — manual pre-enablement gate
+
+- [ ] Read the repository-side privacy review
+      [`docs/legal/2026-12-23-espace-client-privacy-review.md`](../legal/2026-12-23-espace-client-privacy-review.md)
+      and the policy texts (Espace client processing §2.6; client cookies in
+      §7). The policy is code-owned: a live staging/production deployment
+      publishes it with the same change.
+- [ ] **HAY2010 owner + counsel / CNDP** confirm, in writing, the processing
+      (invite-only client contact identity, organisation membership, credential
+      hash, sessions, login attempts/lockout; read-only dossier/document
+      consultation), the legal basis (art. 4-b), retention (account duration;
+      sessions 8 h; last-used cookie 30 days; security logs 6 months) and the
+      filing route — whether an existing/updated declaration covers it or a
+      filing is required, and the Odoo/hosting/transfer scope. Record the
+      reviewer, date and written reference **outside** this repository (or a
+      dated record here with the reference only, never a receipt number that
+      does not exist).
+- [ ] Until that written confirmation exists: **no real client identity,
+      credential, e-mail or Odoo document is admitted**, and
+      `CLIENT_PORTAL_SOURCE` stays `disabled` in production. Do not invent a
+      CNDP receipt, authorization number, approval date or counsel sign-off;
+      the repository-side review is not a counsel opinion or a CNDP decision.
+- [ ] If the CNDP requires a filing, add it to
+      [`docs/legal/cndp-filings-launch-compliance.md`](../legal/cndp-filings-launch-compliance.md)
+      §2 only with the issued reference; then add the reference to the
+      privacy-policy CNDP references through its publication rules (never a
+      blank placeholder).
+- [ ] Operational deletion check: contact deactivation/deletion removes
+      sessions and credentials through the admin/hooks; confirm who performs
+      the end-of-relationship account deletion (there is no automated purge
+      job) and record the monthly check in the runbook.
+
+### 7.4 Cloudflare rate limiting for `/api/client-auth/*` — **VERIFICATION GAP**
+
+Cloudflare/WAF is the volumetric control for client sign-in; the app has
+**no** in-memory per-IP limiter and Better Auth `rateLimit` stays disabled
+(`lib/auth/config.ts` `rateLimit: { enabled: false }`; the client auth config
+has no limiter either). Do not add an app-level limiter as a substitute. All
+of this is dashboard-only; the repository cannot prove the rule exists.
+
+- [ ] Cloudflare zone `hay2010.ma` → **Security → WAF → Rate limiting rules →
+      Create rule**. Match the client auth surface only, for example:
+      - **Rule A — password sign-in:** `http.request.method eq "POST"` and
+        `starts_with(http.request.uri.path, "/api/client-auth/sign-in/")`
+        (covers `/api/client-auth/sign-in/email`; keep the `sign-up`/other
+        `/api/client-auth/*` routes under a rule too);
+      - **Rule B — social callbacks / other client auth:** path starts with
+        `/api/client-auth/` and method `POST` (covers
+        `/api/client-auth/callback/google`, `.../linkedin`, `.../facebook` and
+        the other auth endpoints).
+      A single rule over `starts_with(http.request.uri.path, "/api/client-auth/")`
+      for POST is acceptable if the threshold fits both.
+- [ ] Start conservative, e.g. **10 requests per minute per IP** for Rule A
+      with action **Block** (or Managed Challenge) and a short mitigation
+      duration, and **30 requests per minute per IP** for the callback rule;
+      tune from staging traffic. These numbers are a starting point for the
+      operator, not a value the repository configures — record the chosen
+      threshold, period, action and rule id in the private evidence store and
+      in the quarterly checklist.
+- [ ] Do **not** put a rate limit in front of the public pages, static assets
+      or `/api/health`; scope the rule to `/api/client-auth/*`. The login page
+      itself (`/espace-client/connexion`) is a normal dynamic page and needs
+      no extra edge rule beyond the existing WAF.
+- [ ] Verify from a non-production client (never lock ourselves out): repeat
+      POSTs to `/api/client-auth/sign-in/email` above the threshold and confirm
+      the edge returns 429 / challenge before the app; record the date,
+      observer, rule id and the observed status in private evidence. The
+      application itself keeps answering a single valid request normally.
+- [ ] Re-check the rule in the quarterly infrastructure checklist (INF-2) and
+      after any Cloudflare plan or zone change. Do not claim the rule is
+      active until this line is ticked with a date.

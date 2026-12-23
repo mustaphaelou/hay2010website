@@ -3,6 +3,7 @@
 **Status:** Decided — 2026-11-09.
 **Amended 2026-11-09 (#12):** the contact form is optional and gated on the F-211 receipt; **careers stays email-only** (no application form, no CV upload); the short contact-page notice applies even when the form is off; `no-reply@hay2010.ma` is a service sender; **F-214 is not a form dependency** when Turnstile runs without pre-clearance and sets no cookie. Full form decision: [`docs/forms/contact-careers-forms.md`](../forms/contact-careers-forms.md).
 **Amended 2026-11-09 (#14):** the CNDP filing plan — sequence, owners, annexes, fallbacks, rights procedure, retention, processor evidence, counsel review and launch gates — is in [`docs/legal/cndp-filings-launch-compliance.md`](cndp-filings-launch-compliance.md).
+**Amended 2026-12-23 (#186, spec #179):** the Espace client processing and its two strictly necessary Better Auth cookies are added to the privacy policy (§4.3 subsection 2.6, §7 table); no analytics or tracker is added. The policy date moves to 2026-12-23. The repository-side review, and what still needs HAY2010/counsel/CNDP confirmation before real client data is collected, are recorded in [`2026-12-23-espace-client-privacy-review.md`](2026-12-23-espace-client-privacy-review.md).
 **Resolves:** GitHub [#10](https://github.com/mustaphaelou/hay2010website/issues/10) (local `09-analytics-consent-legal.md`).
 **Depends on:** [#14](https://github.com/mustaphaelou/hay2010website/issues/14) for the CNDP receipts, the F-118 and the rights procedure; [#12](https://github.com/mustaphaelou/hay2010website/issues/12) for the forms; [#16](https://github.com/mustaphaelou/hay2010website/issues/16) for the public launch; [#15](https://github.com/mustaphaelou/hay2010website/issues/15) for DNS and mail.
 **Amends:** the contact channels in [`docs/company/facts-register.md`](../company/facts-register.md) (#3); the footer and careers handoff in [#2](https://github.com/mustaphaelou/hay2010website/issues/2); the analytics note in [`docs/hosting/deployment-decision.md`](../hosting/deployment-decision.md) (#8); the contact fields in [`docs/content/content-model.md`](../content/content-model.md) (#5); the fallback CTA in [`docs/content/realisations-strategy.md`](../content/realisations-strategy.md) (#6).
@@ -122,7 +123,8 @@ If click-level conversion data becomes necessary, the next step is a first-party
 The site deposits **no non-essential cookie** and stores **no client-side identifier** for analytics, advertising or social sharing. The only cookies are:
 
 - Cloudflare's strictly necessary security cookies (`__cf_bm`, `cf_clearance`, and `_cfuvid` if rate limiting uses it);
-- the Payload admin session cookie, only for authenticated administrators;
+- the staff Better Auth session cookie and last-used-method preference, only for authenticated administrators;
+- the Espace client Better Auth session cookie (`__Secure-hay2010-client.session_token`, 8 hours) and last-used-method preference (`hay2010-client.last_used_login_method`, 30 days), set only for an invited contact after sign-in when the portal is enabled (ADR-0011, #186);
 - no analytics, advertising or social cookie.
 
 Strictly necessary cookies do not require consent. The privacy policy discloses them, their purpose and their duration (§4.4). The site therefore shows **no cookie banner, no "accept all" interstitial and no cookie wall**.
@@ -356,7 +358,21 @@ Conservation : pendant la durée du compte, puis 6 mois pour les journaux de con
 
 Destinataires : l'hébergeur et les administrateurs autorisés.
 
-2.6 Cookies
+2.6 Espace client
+
+Données : nom, adresse e-mail, organisation client de rattachement, identifiant de connexion (mot de passe conservé uniquement sous forme de condensat), sessions actives et tentatives de connexion.
+
+Finalité : permettre aux contacts client invités par HAY2010 de se connecter à l'Espace client et de consulter en lecture seule les dossiers et documents partagés de leur organisation.
+
+Base légale : exécution de la relation contractuelle ou mesures précontractuelles prises à votre demande (article 4-b de la loi n° 09-08).
+
+Conservation : les données du compte sont conservées pendant la durée de l'accès accordé par HAY2010, puis supprimées à la fin de la relation ; les sessions expirent après 8 heures au maximum et les journaux de sécurité sont conservés 6 mois.
+
+Destinataires : le personnel HAY2010 autorisé (rôles Administrateur et Développeur) et l'hébergeur. Odoo reste la source de référence des dossiers et documents partagés : le portail ne conserve aucune copie de ces dossiers ou documents.
+
+L'accès est réservé aux contacts invités par HAY2010 : aucune inscription publique n'est possible. Aucune mesure d'audience, aucune publicité et aucun traceur n'est utilisé dans l'Espace client.
+
+2.7 Cookies
 
 Voir la section 7.
 
@@ -389,6 +405,7 @@ Oui, pour les prestataires indiqués ci-dessus qui sont établis ou traitent des
 | Mesure d'audience | 6 mois maximum |
 | Choix de consentement (si un bandeau est ajouté) | 6 mois maximum |
 | Compte d'administration | Durée du compte ; journaux de connexion 6 mois |
+| Espace client (contact, organisation, sessions) | Durée de l'accès accordé ; sessions 8 heures maximum ; journaux de sécurité 6 mois |
 | Comptabilité et contrats | Durée légale de conservation applicable |
 
 Ces durées sont identiques à celles déclarées à la CNDP. Elles sont mises en œuvre par des suppressions effectives, pas seulement par une mention dans la politique.
@@ -411,7 +428,7 @@ Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la Com
 
 Le site ne dépose aucun cookie de mesure d'audience, de publicité ou de réseaux sociaux.
 
-Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site. Le back-office du personnel utilise en outre les cookies d'authentification Better Auth suivants, absents du site public :
+Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site. Le back-office du personnel et, lorsqu'il est activé, l'Espace client utilisent en outre les cookies d'authentification Better Auth suivants :
 
 | Cookie | Émetteur | Finalité | Durée |
 |---|---|---|---|
@@ -420,8 +437,10 @@ Les cookies strictement nécessaires suivants peuvent être déposés par Cloudf
 | `_cfuvid` | Cloudflare | Limitation de débit lorsque l'option est activée | Session |
 | `__Secure-better-auth.session_token` | HAY2010 (Better Auth) | Session authentifiée de l'administration (cookie HttpOnly, Secure, SameSite=Lax) | 8 heures |
 | `better-auth.last_used_login_method` | HAY2010 (Better Auth) | Mémorise le dernier moyen de connexion du personnel (Google, LinkedIn, Facebook ou e-mail) pour l'afficher sur la page de connexion du back-office | 30 jours |
+| `__Secure-hay2010-client.session_token` | HAY2010 (Better Auth) | Session authentifiée de l'Espace client (cookie HttpOnly, Secure, SameSite=Lax) | 8 heures |
+| `hay2010-client.last_used_login_method` | HAY2010 (Better Auth) | Mémorise le dernier moyen de connexion du client (Google, LinkedIn, Facebook ou e-mail) pour l'afficher sur la page de connexion de l'Espace client | 30 jours |
 
-Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office ; ils ne sont pas utilisés pour la publicité ou la mesure d'audience et ne requièrent pas de consentement.
+Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office et à l'Espace client ; ils ne sont pas utilisés pour la publicité ou la mesure d'audience et ne requièrent pas de consentement.
 
 Lorsque Cloudflare Web Analytics est activé, il fonctionne sans cookie et sans stockage local : il ne crée pas d'identifiant persistant et ne permet pas de suivre un visiteur d'un site à l'autre. La politique est mise à jour dans la même version.
 
@@ -468,7 +487,7 @@ Adresse postale : Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc.
 
 The cookie section is §7 of the privacy policy. It has three states:
 
-1. **Launch — no analytics, no non-essential cookie.** Table of Cloudflare strictly necessary cookies and the admin session; statement that no analytics/advertising/social cookie is used; no banner.
+1. **Launch — no analytics, no non-essential cookie.** Table of Cloudflare strictly necessary cookies, the admin session and (when the portal is enabled) the two Espace client cookies; statement that no analytics/advertising/social cookie is used; no banner.
 2. **Cloudflare Web Analytics enabled.** Add one paragraph: cookieless, no localStorage, no persistent identifier, six-month retention, Cloudflare as processor, F-214 reference. No banner, no cookie table entry.
 3. **A future cookie-based feature.** Add the category, the cookie names/durations, the consent basis, the banner and the “Gérer mes cookies” link. The table grows; the banner appears.
 
@@ -535,6 +554,7 @@ Les candidatures sont reçues à l'adresse indiquée sur cette page. Vos donnée
 | 4 | Audience measurement | Visitors | Page, route, referrer, country, device, Web Vitals (no cookie/ID) | Improve content | Art. 4-e legitimate interest | Cloudflare | 6 months | F-214, only when enabled |
 | 5 | Cookies / consent | Visitors | Choice, policy version, timestamp | Remember choice | Consent | First-party only | 6 months | F-214 if a banner is added |
 | 6 | Admin accounts | Owner, developer, editor | Name, email, login log | Administer the site | Legitimate interest / service contract | Hosting; Cloudflare Access | Account duration; logs 6 months | Covered with hosting |
+| 7 | Espace client access | Invited client contacts (Organisation client employees) | Name, email, Organisation client, credential hash/account link, sessions, login attempts/lockout | Invite-only access and read-only dossier/document consultation | Art. 4-b contract / pre-contract | HAY2010 staff with owner/developer access; hosting; Odoo remains system of record (no dossier/document copy in the portal) | Account duration; sessions 8 hours max; security logs 6 months | **Pending HAY2010/counsel/CNDP confirmation before real client data** (§7.2 gate) |
 
 ### 5.2 Processors and transfers
 
@@ -563,6 +583,9 @@ Les candidatures sont reçues à l'adresse indiquée sur cette page. Vos donnée
 | Analytics | 6 months | Cloudflare Web Analytics retention |
 | Consent choice | 6 months | Cookie/localStorage expiry |
 | Admin logs | 6 months | Payload/host log retention |
+| Espace client account | Duration of the granted access, then deletion at the end of the relationship | `client_users` deactivation / deletion; owner/developer |
+| Espace client sessions | 8 hours maximum absolute lifetime | `client_sessions.expiresAt`; revoked immediately on deactivation, organisation change, org deactivation or contact deletion |
+| Espace client last-used preference | 30 days | First-party cookie expiry (`hay2010-client.last_used_login_method`) |
 
 The policy, the CNDP declaration and the deletion procedures must use the same numbers. Deletion is not optional: over-retention is an offence under article 55 of law 09-08.
 
@@ -652,6 +675,7 @@ The public launch does **not** happen until:
 - [ ] Analytics is off, or the F-214 is issued and the policy is updated.
 - [ ] No form is required; if the contact form is enabled, F-211 and its notice are live; if careers invites CVs, F-113 is live. No application form, no CV upload.
 - [ ] The staging `noindex`, Cloudflare Access and `X-Robots-Tag` remain in place until the cutover.
+- [ ] **Espace client activation gate (#186):** the privacy policy and cookie table (subsection 2.6 and §7) are published with the dated review record; HAY2010/counsel/CNDP confirmation for the Espace client processing is recorded; the real-Odoo staging checklist is executed; the Cloudflare rate-limit rule for `/api/client-auth/*` is armed. Until every line is closed, `CLIENT_PORTAL_SOURCE` stays `disabled` in production and no real client identity or document is admitted. See [`cndp-filings-launch-compliance.md`](cndp-filings-launch-compliance.md) §2.4.
 
 If F-113 is late, the careers page may list openings but must not invite CVs; `recrutement@` stays unpublished and the page uses `contact@` for general questions only. If F-211 or F-118 is late, the site stays on staging with forms, analytics and real contact collection disabled — including the email contact route, which is covered by F-211. The legal pages can be reviewed on staging with placeholders; they are not public until the gates pass.
 
@@ -691,6 +715,7 @@ The review is not an ongoing retainer. Record the reviewer, date and reference i
 | [#8](https://github.com/mustaphaelou/hay2010website/issues/8) hosting | Mailboxes on HeberjaHiz; SMTP for Payload; MX preservation; no client-side analytics at launch; Cloudflare Web Analytics after #14; VPS country for the transfer section. |
 | [#15](https://github.com/mustaphaelou/hay2010website/issues/15) DNS | Preserve MX/SPF/DKIM/autodiscover; re-test all four mailboxes (`contact@`, `donnees@`, `recrutement@`, `no-reply@`) after the delegation change; do not enable Email Routing. |
 | [#6](https://github.com/mustaphaelou/hay2010website/issues/6) réalisations | Fallback CTA uses `mailto:contact@hay2010.ma`, not the Gmail. |
+| [#179](https://github.com/mustaphaelou/hay2010website/issues/179) / [#186](https://github.com/mustaphaelou/hay2010website/issues/186) Espace client | New processing subsection 2.6 and the two client cookies in the §7 table; no analytics or tracker; the dated review record and the HAY2010/counsel/CNDP confirmation gate; `donnees@` stays the rights contact; no CNDP number is invented. |
 
 ---
 
@@ -725,3 +750,4 @@ All sources were retrieved on 2026-11-08/09. The CNDP has been publishing new de
 | 2026-11-09 | Initial decision: no analytics at launch; Cloudflare Web Analytics after F-214; no banner; two legal pages; retention 12/6/12/6/6; `contact@`/`donnees@`/`recrutement@` mailboxes; Gmail private fallback; one-off counsel review. |
 | 2026-11-09 | Forms amendment (#12): contact form optional and F-211-gated; careers email-only with no application form or CV upload; short contact-page notice when the form is off; `no-reply@` service mailbox; F-214 clarified as not a form dependency; attachment-scanning/backup checks added. |
 | 2026-11-09 | CNDP plan (#14): filing sequence, owners, annexes, fallbacks, rights procedure, retention, processor evidence, counsel review and launch gates recorded in [`docs/legal/cndp-filings-launch-compliance.md`](cndp-filings-launch-compliance.md). |
+| 2026-12-23 | Espace client amendment (#186, spec #179): §2.6 processing subsection (data, purpose, art. 4-b basis, retention, recipients, Odoo as system of record, no dossier/document copy, no analytics/tracker); §7 adds `__Secure-hay2010-client.session_token` (HAY2010/Better Auth, 8 hours) and `hay2010-client.last_used_login_method` (HAY2010/Better Auth, 30 days); retention and processing register rows added; `LAST_REVIEWED` moves to 2026-12-23. Repository-side review only: HAY2010/counsel/CNDP confirmation remains a manual pre-enablement gate ([review record](2026-12-23-espace-client-privacy-review.md)). |
