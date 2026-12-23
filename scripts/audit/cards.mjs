@@ -16,8 +16,12 @@
  *     --routes /,/domaines-activite,/realisations \
  *     --out docs/analysis/cards/rollout-audit.json
  *
- * This is release evidence, not a second merge gate; `npm test` stays the
- * browser-free HTTP suite.
+ * SUPERSEDED (2026-12-23): this manual script produced the historical rollout
+ * evidence under docs/analysis/cards/. It is NOT the release requirement any
+ * more. The required card browser gate is `npm run test:browser`
+ * (scripts/test-browser.mjs, ADR-0013); it owns the hermetic build/servers,
+ * Chromium + WebKit, the 200 % text, contrast, media, filter, isolation,
+ * sitemap-crawl and Linux visual-baseline assertions.
  */
 import fs from "node:fs"
 import path from "node:path"

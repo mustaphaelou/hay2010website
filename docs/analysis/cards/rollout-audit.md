@@ -1,7 +1,7 @@
 # Card system rollout — browser audit record
 
 **Date:** 2026-12-23
-**Status:** record — release evidence for [ADR-0012](../../adr/0012-image-led-card-system.md)
+**Status:** record — historical release evidence for [ADR-0012](../../adr/0012-image-led-card-system.md); superseded as the release requirement on 2026-12-23 by the required browser gate ([ADR-0013](../../adr/0013-required-card-browser-gate.md))
 **Scope:** production build served by `next start`; local Chrome 159 through `playwright-core`; axe-core 4.14.
 
 The rollout replaces the flat tile grids and text-only info cards on every public card surface with one `FeatureCard` + native `CardCarousel` pair. See the [decision record](../../adr/0012-image-led-card-system.md), the [trame specification](../../spec/tesla-like-trame.md) and the [rollout review board](./rollout/overview.png).
@@ -52,3 +52,21 @@ node scripts/audit/cards.mjs \
 ```
 
 This browser pass is release evidence, not a second merge gate; `npm test` remains the browser-free HTTP suite.
+
+
+## Superseded by the required browser gate (2026-12-23)
+
+This manual audit was release evidence, not a merge gate. The owner asked how to
+make the card system *fully verifiable*, and the approved plan landed as the
+required `browser` CI job: `npm run test:browser` builds its own production
+artefact, serves its own fixture scenarios, drives Chromium 161 and WebKit 27.2,
+and asserts card anatomy, controls, 200 % text reflow, worst-case contrast,
+cleared/pending cover provenance, filter reset, multi-carousel isolation, the
+site-wide sitemap crawl and deterministic Linux visual baselines. See
+[ADR-0013](../../adr/0013-required-card-browser-gate.md) and
+[verification.md](../../build/verification.md) §The browser gate (cards).
+
+The JSON and PNG files under this directory stay as the historical record of
+the rollout review. They are no longer the release requirement, and
+`scripts/audit/cards.mjs` is retained only as the manual tool that produced
+them; do not cite its output as gate evidence.

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1067" viewBox="0 0 1600 1067" role="img" aria-label="Image de test — motif abstrait neutre">
+  <!-- TEST-ONLY second fixture for the cleared-media gallery assertions. -->
+  <rect width="1600" height="1067" fill="#e8ecf1"/>
+  <g fill="#c3ccd8">
+    <circle cx="380" cy="300" r="220"/>
+    <circle cx="1220" cy="760" r="260"/>
+    <rect x="660" y="120" width="280" height="827"/>
+  </g>
+  <g fill="none" stroke="#7d8a9c" stroke-width="12">
+    <rect x="200" y="160" width="1200" height="747" rx="24"/>
+    <path d="M200 907 L1400 160"/>
+  </g>
+  <rect x="480" y="486" width="640" height="94" rx="12" fill="#f8fafc"/>
+  <text x="800" y="548" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="42" font-weight="700" fill="#171a20">GALERIE DE TEST — APERÇU</text>
+</svg>

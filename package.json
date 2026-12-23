@@ -26,6 +26,8 @@
     "og:generate": "node scripts/generate-og-card.mjs",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "test": "node scripts/test-http.mjs",
+    "test:browser": "node scripts/test-browser.mjs",
+    "test:browser:baselines": "bash scripts/browser/run-linux-baselines.sh",
     "typecheck": "tsc --noEmit",
     "check:docs": "vitest run tests/architecture.test.ts -t 'documentation integrity'",
     "ci:log": "bash scripts/ci-log.sh",

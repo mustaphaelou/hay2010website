@@ -10,6 +10,7 @@ lists every file, what question it answers and its status.
 | I need to… | Read |
 |---|---|
 | run the gate, or debug a failing PR | [verification.md](build/verification.md) §Merge gate, §Scenarios, §Reading CI failures |
+| change the card system or debug the browser gate | [verification.md](build/verification.md) §The browser gate (cards), [ADR-0013](adr/0013-required-card-browser-gate.md) |
 | work in a ticket worktree beside another agent | [worktrees.md](agents/worktrees.md) |
 | change the header or navigation | [brand-direction.md](brand/brand-direction.md) §2.4, [header-css-audit.md](build/header-css-audit.md), `tests/http/header.test.ts` |
 | change the CMS or content model | [cms.md](build/cms.md) §4, [content-model.md](content/content-model.md) §5 |
@@ -34,11 +35,12 @@ lists every file, what question it answers and its status.
 | `docs/adr/0010-better-auth-staff-sign-in.md` | Why does staff sign-in use Better Auth, and how are social providers kept staff-only? | current |
 | `docs/adr/0011-espace-client.md` | Why is the Espace client a separate identity domain behind a read-only Odoo seam? | current |
 | `docs/adr/0012-image-led-card-system.md` | Why do public card surfaces use one image-led FeatureCard and native CardCarousel instead of grids and text-only info cards? | current |
+| `docs/adr/0013-required-card-browser-gate.md` | Why does every non-doc change also pass a required Chromium + WebKit card browser gate, and what does it assert? | current |
 | `docs/agents/worktrees.md` | How do ticket worktrees, ports, the CMS lock and integration merges work? | current |
 | `docs/analysis/frontend-analysis-2026-12-05.md` | What was the state of the live frontend on 2026-12-05, and what did it imply? | record |
 | `docs/analysis/portfolio-homepage-spec.md` | What did the portfolio homepage prototype specify, and which decisions did it record? | record |
 | `docs/analysis/portfolio-prototype-review.md` | What did the portfolio homepage prototype build, and what did its review find? | record |
-| `docs/analysis/cards/rollout-audit.md` | What browser checks and production captures support the image-led card rollout? | record |
+| `docs/analysis/cards/rollout-audit.md` | What historical browser checks and production captures supported the image-led card rollout before the required browser gate replaced them? | superseded |
 | `docs/brand/brand-direction.md` | What is the HAY2010 identity system for tokens, typography, header, imagery and assets? | current |
 | `docs/build/change-request-homepage-css.md` | Which homepage CSS and component changes were requested on 2026-11-28? | record |
 | `docs/build/change-request-page-context.md` | Which page-context seam changes were requested, and were they shipped? | record |

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1067" viewBox="0 0 1600 1067" role="img" aria-label="Image de test — motif abstrait neutre">
+  <!-- TEST-ONLY fixture served by the browser harness for the cleared-cover
+       URL of the p1-realisations-media fixture scenario. It is an abstract
+       calibration pattern, not a photograph or a representation of real work. -->
+  <rect width="1600" height="1067" fill="#dfe4ea"/>
+  <g fill="#b5bfcc">
+    <rect x="0" y="0" width="1600" height="140"/>
+    <rect x="0" y="927" width="1600" height="140"/>
+    <rect x="0" y="0" width="120" height="1067"/>
+    <rect x="1480" y="0" width="120" height="1067"/>
+  </g>
+  <g fill="none" stroke="#7d8a9c" stroke-width="10">
+    <rect x="260" y="230" width="1080" height="607" rx="28"/>
+    <circle cx="800" cy="533" r="210"/>
+    <path d="M330 700 L1270 366"/>
+    <path d="M330 366 L1270 700"/>
+  </g>
+  <rect x="520" y="486" width="560" height="94" rx="12" fill="#f8fafc"/>
+  <text x="800" y="548" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="42" font-weight="700" fill="#171a20">IMAGE DE TEST — APERÇU</text>
+</svg>
