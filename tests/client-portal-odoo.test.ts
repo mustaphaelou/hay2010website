@@ -154,10 +154,59 @@ describe("Odoo JSON-2 provider mapping and fail-closed behaviour (#185)", () => 
       })
 
     expect((await post()).status).toBe(200)
+    expect(
+      (await post({ Authorization: `Bearer ${server.apiKey}` })).status
+    ).toBe(200)
     expect((await post({ Authorization: "bearer wrong-key" })).status).toBe(401)
+    expect(
+      (await post({ Authorization: `bearer  ${server.apiKey}` })).status
+    ).toBe(401)
+    expect(
+      (await post({ Authorization: `bearer\t${server.apiKey}` })).status
+    ).toBe(401)
+    expect((await post({ Authorization: server.apiKey })).status).toBe(401)
     expect((await post({ "X-Odoo-Database": "wrong_db" })).status).toBe(401)
     expect((await post({ "Content-Type": "text/plain" })).status).toBe(400)
     expect((await post({ "User-Agent": "some-other-client" })).status).toBe(400)
+  })
+
+  it("answers domain and malformed-route failures with static error messages", async () => {
+    const headers = {
+      Authorization: `bearer ${server.apiKey}`,
+      "X-Odoo-Database": server.database,
+      "Content-Type": "application/json; charset=utf-8",
+      "User-Agent": "HAY2010-Website",
+    }
+    const rejectedDomain = await fetch(
+      `${server.url}/json/2/hay2010.dossier/search_read`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          domain: [["organisation_ref", "ilike", ORG_A]],
+          fields: ["id"],
+        }),
+      }
+    )
+    expect(rejectedDomain.status).toBe(400)
+    expect(await rejectedDomain.json()).toEqual({
+      name: "odoo.http.BadRequest",
+      message: "invalid request",
+      arguments: [],
+      context: {},
+    })
+
+    const malformedRoute = await fetch(
+      `${server.url}/json/2/%E0%A4%A/search_read`,
+      { method: "POST", headers, body: "{}" }
+    )
+    expect(malformedRoute.status).toBe(500)
+    expect(await malformedRoute.json()).toEqual({
+      name: "odoo.exceptions.UserError",
+      message: "internal test server error",
+      arguments: [],
+      context: {},
+    })
   })
 
   it("maps HTTP errors, malformed payloads and bad credentials to a static ClientPortalUnavailableError", async () => {
