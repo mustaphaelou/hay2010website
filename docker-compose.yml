@@ -30,6 +30,10 @@ x-app-environment: &app-environment
   # Espace client (#182, ADR-0011): disabled by default; secret distinct from staff.
   CLIENT_PORTAL_SOURCE: ${CLIENT_PORTAL_SOURCE:-disabled}
   CLIENT_AUTH_SECRET: ${CLIENT_AUTH_SECRET:-}
+  # Espace client Odoo source (#185, ADR-0011): read-only JSON-2 connection.
+  ODOO_URL: ${ODOO_URL:-}
+  ODOO_DATABASE: ${ODOO_DATABASE:-}
+  ODOO_API_KEY: ${ODOO_API_KEY:-}
   NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is required}
   NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:?NEXT_PUBLIC_SERVER_URL is required}
   # APP_VERSION falls back to Coolify's SOURCE_COMMIT, then to "dev".

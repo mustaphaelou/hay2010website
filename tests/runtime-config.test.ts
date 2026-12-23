@@ -44,7 +44,7 @@ describe("fixture-mode defaults", () => {
         linkedin: null,
         facebook: null,
       },
-      clientPortal: { source: "disabled", enabled: false },
+      clientPortal: { source: "disabled", enabled: false, odoo: null },
       forms: { flagEnabled: false, enabled: false },
       content: {
         mode: "fixture",
@@ -148,6 +148,147 @@ describe("fixture-mode defaults", () => {
         readRuntimeConfig({ FORMS_ENABLED: value }).forms.flagEnabled,
         `FORMS_ENABLED=${JSON.stringify(value)}`
       ).toBe(false)
+    }
+  })
+})
+
+describe("Odoo client portal runtime configuration (#185)", () => {
+  const ODOO_URL = "https://odoo.internal.example/portal-base/"
+  const ODOO_DATABASE = "hay2010_portal"
+  const ODOO_API_KEY = "odoo-api-key-value-0123456789abcdef"
+  const COMPLETE = {
+    CONTENT_SOURCE: "fixture",
+    CLIENT_PORTAL_SOURCE: "odoo",
+    ODOO_URL,
+    ODOO_DATABASE,
+    ODOO_API_KEY,
+  }
+  const portalIssueKeys = (inspection: ReturnType<typeof inspectRuntimeConfig>) =>
+    inspection.clientPortalIssues.map(
+      (entry) => `${entry.variable}:${entry.code}`
+    )
+
+  it("accepts odoo in staging and production with a complete, validated connection", () => {
+    for (const SITE_ENV of ["staging", "production"]) {
+      const inspection = inspectRuntimeConfig({ ...COMPLETE, SITE_ENV })
+      expect(inspection.ok, SITE_ENV).toBe(true)
+      expect(inspection.clientPortal).toEqual({ source: "odoo", enabled: true })
+      if (inspection.ok) {
+        expect(inspection.config.clientPortal).toEqual({
+          source: "odoo",
+          enabled: true,
+          odoo: {
+            url: "https://odoo.internal.example/portal-base",
+            database: ODOO_DATABASE,
+            apiKey: ODOO_API_KEY,
+          },
+        })
+      }
+    }
+  })
+
+  it("requires all three Odoo values when CLIENT_PORTAL_SOURCE=odoo and disables the portal without invalidating the site", () => {
+    for (const missing of ["ODOO_URL", "ODOO_DATABASE", "ODOO_API_KEY"] as const) {
+      const env: Record<string, string> = { ...COMPLETE }
+      delete env[missing]
+      const inspection = inspectRuntimeConfig(env)
+      expect(inspection.ok, `missing ${missing}`).toBe(true)
+      expect(inspection.clientPortal.enabled, `missing ${missing}`).toBe(false)
+      expect(inspection.issues).toEqual([])
+      expect(portalIssueKeys(inspection)).toContain(`${missing}:missing`)
+      if (inspection.ok) {
+        expect(inspection.config.clientPortal).toEqual({
+          source: "odoo",
+          enabled: false,
+          odoo: null,
+        })
+      }
+    }
+  })
+
+  it("rejects an Odoo URL with userinfo, query, fragment, bad scheme or whitespace", () => {
+    for (const url of [
+      "ftp://odoo.internal.example",
+      "https://user:pass@odoo.internal.example",
+      "https://odoo.internal.example/?db=1",
+      "https://odoo.internal.example/#portal",
+      "https://odoo.internal.example/pa th",
+      "not-a-url",
+    ]) {
+      const inspection = inspectRuntimeConfig({ ...COMPLETE, ODOO_URL: url })
+      expect(inspection.ok, url).toBe(true)
+      expect(inspection.clientPortal.enabled, url).toBe(false)
+      expect(portalIssueKeys(inspection), url).toEqual(["ODOO_URL:invalid_url"])
+    }
+  })
+
+  it("rejects unsafe ODOO_DATABASE and ODOO_API_KEY header values", () => {
+    for (const [variable, value] of [
+      ["ODOO_DATABASE", "db\r\nX-Injected: 1"],
+      ["ODOO_DATABASE", "db with spaces"],
+      ["ODOO_API_KEY", "key\nsecond-line"],
+      ["ODOO_API_KEY", "key with spaces"],
+    ] as const) {
+      const inspection = inspectRuntimeConfig({ ...COMPLETE, [variable]: value })
+      expect(inspection.ok, `${variable} ${JSON.stringify(value)}`).toBe(true)
+      expect(inspection.clientPortal.enabled).toBe(false)
+      expect(portalIssueKeys(inspection)).toEqual([
+        `${variable}:unsafe_header_value`,
+      ])
+    }
+  })
+
+  it("never echoes the Odoo secret, database or URL in issues or thrown errors", () => {
+    const inspection = inspectRuntimeConfig({
+      ...COMPLETE,
+      ODOO_URL: "https://user:url-secret@odoo.internal.example",
+      ODOO_API_KEY: "api-key\r\nX-Leak: secret",
+      CLIENT_AUTH_SECRET: "a".repeat(32),
+      CONTENT_SOURCE: "cms",
+      DATABASE_URL: "postgres://u:p@127.0.0.1:5432/hay2010",
+      PAYLOAD_SECRET: "payload-secret-0123456789abcdefghij",
+      BETTER_AUTH_SECRET: "0123456789abcdefghijklmnopqrstuv",
+      NEXT_PUBLIC_SERVER_URL: "https://staging.hay2010.ma",
+    })
+    expect(inspection.ok).toBe(true)
+    expect(inspection.issues).toEqual([])
+    expect(inspection.clientPortal.enabled).toBe(false)
+    const texts = inspection.clientPortalIssues
+      .map((entry) => entry.message)
+      .join("\n")
+    expect(texts.length).toBeGreaterThan(0)
+    for (const secret of [
+      "url-secret",
+      ODOO_API_KEY,
+      ODOO_DATABASE,
+      "odoo.internal.example",
+    ]) {
+      expect(texts).not.toContain(secret)
+    }
+    if (inspection.ok) {
+      expect(JSON.stringify(inspection.config.clientPortal)).not.toContain(
+        "url-secret"
+      )
+      expect(JSON.stringify(inspection.config.clientPortal)).not.toContain(
+        "X-Leak"
+      )
+    }
+  })
+
+  it("ignores ODOO_* unless CLIENT_PORTAL_SOURCE=odoo", () => {
+    for (const CLIENT_PORTAL_SOURCE of ["disabled", "fixture"]) {
+      const inspection = inspectRuntimeConfig({
+        CONTENT_SOURCE: "fixture",
+        SITE_ENV: "staging",
+        CLIENT_PORTAL_SOURCE,
+        ODOO_URL: "not-a-url",
+        ODOO_DATABASE: "bad\nvalue",
+        ODOO_API_KEY: "",
+      })
+      expect(inspection.ok, CLIENT_PORTAL_SOURCE).toBe(true)
+      if (inspection.ok) {
+        expect(inspection.config.clientPortal.odoo).toBeNull()
+      }
     }
   })
 })

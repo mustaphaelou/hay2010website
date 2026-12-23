@@ -43,7 +43,7 @@ const MALFORMED_IDS = [
   ".".repeat(200),
 ] as const
 
-async function readStreamBytes(
+export async function readStreamBytes(
   stream: ReadableStream<Uint8Array>
 ): Promise<Uint8Array> {
   const reader = stream.getReader()
@@ -89,9 +89,7 @@ export function runClientPortalSourceContract(
       }
       const forbiddenWrite =
         /^(create|update|delete|remove|upsert|write|save|upload|post|put|patch|accept|sign|send)/i
-      const keys = Object.keys(source).filter((key) =>
-        forbiddenWrite.test(key)
-      )
+      const keys = Object.keys(source).filter((key) => forbiddenWrite.test(key))
       expect(keys, "no write method may exist on ClientPortalSource").toEqual(
         []
       )
@@ -103,7 +101,9 @@ export function runClientPortalSourceContract(
       expect(dossiers.length).toBeGreaterThanOrEqual(3)
 
       const kinds = new Set<DossierKind>(dossiers.map((item) => item.kind))
-      expect(kinds).toEqual(new Set<DossierKind>(["request", "quote", "project"]))
+      expect(kinds).toEqual(
+        new Set<DossierKind>(["request", "quote", "project"])
+      )
 
       const ids = dossiers.map((item) => item.id)
       expect(ids).toContain(fixture.orgADossierWithDocsId)
@@ -118,9 +118,10 @@ export function runClientPortalSourceContract(
         expect(current.status.code.length).toBeGreaterThan(0)
         expect(current.status.label.length).toBeGreaterThan(0)
         const ts = Date.parse(current.updatedAt)
-        expect(Number.isNaN(ts), `invalid updatedAt: ${current.updatedAt}`).toBe(
-          false
-        )
+        expect(
+          Number.isNaN(ts),
+          `invalid updatedAt: ${current.updatedAt}`
+        ).toBe(false)
         if (i > 0) {
           const prevTs = Date.parse(dossiers[i - 1].updatedAt)
           expect(
@@ -174,11 +175,15 @@ export function runClientPortalSourceContract(
       expect(detail?.details.length).toBeGreaterThan(0)
 
       // Symmetric cross-org isolation
-      expect(await source.getDossier(fixture.orgA, fixture.orgBDossierId)).toBeNull()
+      expect(
+        await source.getDossier(fixture.orgA, fixture.orgBDossierId)
+      ).toBeNull()
       expect(
         await source.getDossier(fixture.orgB, fixture.orgADossierWithDocsId)
       ).toBeNull()
-      expect(await source.getDossier(fixture.emptyOrg, fixture.orgADossierWithDocsId)).toBeNull()
+      expect(
+        await source.getDossier(fixture.emptyOrg, fixture.orgADossierWithDocsId)
+      ).toBeNull()
     })
 
     it("returns null for unknown and malformed dossier identifiers", async () => {

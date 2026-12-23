@@ -57,7 +57,25 @@ runtime environment:
 8. boots it once with `CONTENT_SOURCE=cms` and no database, asserting
    `/api/health` fails closed (configuration error, no silent fixture
    fallback) — the CMS acceptance harness covers the working CMS source;
-9. exits with the first failure's status.
+9. boots it with `SITE_ENV=staging` and asserts the baseline security headers,
+   a fresh report-only CSP nonce per request, staging `X-Robots-Tag: noindex,
+   nofollow` and the static-asset header set;
+10. boots it with `SITE_ENV=staging CLIENT_PORTAL_SOURCE=fixture` and runs
+    `tests/http/espace-client-fixture.test.ts`;
+11. starts the loopback Odoo JSON-2 fake (`scripts/odoo-test-server.mjs`,
+    spawned through `scripts/odoo-test-process.mjs`), boots
+    `CLIENT_PORTAL_SOURCE=odoo` (production) with the validated connection and
+    runs `tests/http/espace-client-odoo.test.ts`;
+12. boots `CLIENT_PORTAL_SOURCE=odoo` with a missing `ODOO_API_KEY` — a
+    portal-local configuration issue — and asserts every `/espace-client` route
+    and `/api/client-auth/*` request answers 404 with no client cookie and no
+    public link while the public site still serves 200;
+13. boots an unknown `CLIENT_PORTAL_SOURCE` and `fixture` with
+    `SITE_ENV=production` — global Runtime Config failures — and asserts portal
+    page renders fail closed through the app error boundary (HTTP 500, no portal
+    content/cookie), portal/auth APIs answer 404, the public site answers 500
+    and `/api/health` reports 503 with `checks.config=error`;
+14. exits with the first failure's status.
 
 `SKIP_BUILD=1` reuses the existing `.next` and runs a single scenario
 (`TEST_HTTP_SCENARIO`, default `p1`) — for fast iteration only, never the gate.
@@ -123,8 +141,9 @@ both sides: `p1` asserts `/a-propos` 200 and present; `p1-gates-closed` asserts
 
 ## What the suites assert
 
-All suites read the served document only (status, headers, HTML). They never
-import a component and never assert class names or call order.
+The HTTP acceptance suites read the served document only (status, headers,
+HTML). They never import a component and never assert class names or call
+order.
 
 `tests/http/shell.test.ts` (#20, extended by #21)
 
@@ -294,21 +313,73 @@ browser measurements and the red run on the old code.
   response time or free-quote promise;
 - metadata: unique French title and 120–170 character description, unique
   against the other built pages of the scenario.
-  `tests/http/legal.test.ts` (#28)
+`tests/http/legal.test.ts` (#28)
 
 - `/mentions-legales` carries the exact facts-register identity block and the
   approved §4.2 sections, with no publication director, host line, phone,
   representative or blank CNDP field;
 - `/politique-de-confidentialite` carries the §4.3 copy: controller identity,
   processing register (2.1–2.6), recipients, transfers, the §5.3 retention
-  table and the §5.4 rights procedure at `donnees@hay2010.ma`;
-- cookies are §7 of the policy (anchor `#cookies`, launch-state table, no
-  banner, no analytics paragraph) and there is no separate `/cookies` route;
+  table and the §5.4 rights procedure at `donnees@hay2010.ma`; §2.6 Espace
+  client discloses the linked-account OAuth tokens and session identifier/IP
+  address/user agent/expiry with purpose and retention;
+- cookies are §7 of the policy (anchor `#cookies`, launch-state table including
+  the two client Better Auth cookies with issuer/purpose/lifetime, no banner,
+  no analytics paragraph) and there is no separate `/cookies` route;
 - both pages render no form, banner, analytics or tracking cookie, declare a
   self-referencing canonical and unique title/description, and are linked from
   the footer of every published page and of the 404 document;
 - the identity and approved copy are code-owned (`lib/legal/`), absent from the
   content corpus, and never read through the content seam.
+
+`tests/http/espace-client-disabled.test.ts` (#186)
+
+- in every fixture scenario the committed default is `disabled`: every
+  `/espace-client` route and `/api/client-auth/*` / `/api/espace-client/*`
+  answers 404 with no client cookie and `noindex`/`no-store` headers;
+- `/espace-client` is absent from the sitemap and homepage links.
+
+`tests/http/espace-client-fixture.test.ts` (#185/#186)
+
+- the dedicated `CLIENT_PORTAL_SOURCE=fixture` (staging) phase keeps the portal
+  out of the sitemap, redirects anonymous requests (307, private headers),
+  renders the French sign-in page with no sign-up and the last-used-method
+  display, refuses sign-up (403), returns the unified 401 for unknown/wrong/
+  inactive sign-in, and sets the hardened session/last-used cookies;
+- signed-in Org A sees its sorted dossiers, detail and shared documents;
+  unshared, revoked, foreign and malformed document/dossier identifiers return
+  404; downloads return exact bytes with `no-store`/`noindex`/`nosniff` and
+  refuse POST/PUT/DELETE (405); Org B is symmetric; empty and unavailable
+  organisations render distinct states; a forged staff cookie is ignored;
+  sign-out revokes immediately; five failed attempts lock the account.
+
+`tests/http/espace-client-odoo.test.ts` (#185/#186)
+
+- the dedicated `CLIENT_PORTAL_SOURCE=odoo` (production) phase runs against the
+  loopback Odoo 19+/20 JSON-2 fake and proves the enabled portal is absent from
+  the sitemap and public navigation/footer, anonymous reads redirect (307) or
+  answer 401 on download, public sign-up is refused (403, no cookie), and an
+  uninvited e-mail gets the unified 401 with no client cookie;
+- Org A sees only Odoo dossiers in `updatedAt` order, detail shared documents
+  only, exact shared-document bytes and safe download headers; unshared,
+  revoked, foreign, malformed and returned-ID-mismatched identifiers answer 404
+  with no Odoo URL/API key/database/attachment leak; `POST`/`PUT`/`DELETE`
+  downloads answer 405; Org B is symmetric; empty organisation and upstream
+  failure/503 are distinct.
+
+`tests/client-portal-source.contract.ts`, `tests/client-portal-odoo.test.ts`
+(non-HTTP contract suites)
+
+- every `ClientPortalSource` provider passes the shared read-only contract:
+  organisation scoping, three dossier kinds sorted by `updatedAt`, shared-only
+  documents, foreign/malformed identifiers, missing vs empty documents and
+  `ClientPortalUnavailableError` with no fixture fallback;
+- the Odoo provider also maps the JSON-2 projection (naive UTC to ISO `Z`),
+  validates the bearer key/`X-Odoo-Database`/JSON content type/`User-Agent`,
+  rejects malformed identifiers before any RPC, rejects mismatched returned
+  dossier IDs exactly and treats malformed upstream rows as unavailable, checks
+  `size_bytes` against decoded attachment bytes, suppresses secret leaks, and
+  resolves only a complete validated Odoo connection from Runtime Config.
 
 `tests/http/realisations.test.ts` (#158)
 
@@ -525,6 +596,16 @@ audit is release evidence, not a second gate.
 | `tests/http/a-propos.test.ts` | #25 institutional trame, gated claims, unique metadata |
 | `tests/http/domaines.test.ts` | #22 domain index, CDC trame pages, DEV-006 omissions, gated-domain/claim absence, unique metadata |
 | `tests/http/legal.test.ts` | #28 legal pages: code-owned identity/copy, cookies, retention, rights, footer links, metadata |
+| `tests/http/espace-client-disabled.test.ts` | #186 disabled Espace client default: every portal/auth route 404 with no cookie/noindex, absent from sitemap/home links |
+| `tests/http/espace-client-fixture.test.ts` | #185/#186 fixture portal acceptance: auth, unified 401, cookie hardening, sitemap, dossier/document scoping, downloads, sign-out, lockout |
+| `tests/http/espace-client-odoo.test.ts` | #185/#186 Odoo portal acceptance against loopback JSON-2 fake: scoping, shared-only documents, bytes, 404/503, mismatch fails closed, no Odoo leak |
+| `tests/http/espace-client-helpers.ts` | shared Espace client HTTP sign-in helper and fixture password |
+| `tests/client-portal-source.contract.ts` | shared `ClientPortalSource` behavioural contract (org scoping, read-only, identifiers, documents, upstream failure) |
+| `tests/client-portal-odoo.test.ts` | #185 Odoo provider contract/mapping/fail-closed tests against the loopback fake |
+| `tests/odoo-test-server.ts` | test control client for the loopback Odoo JSON-2 fake (requests, reset, queued responses, corrupt attachment, misreported dossier id) |
+| `scripts/odoo-test-server.mjs` | loopback Odoo 19+/20 JSON-2 fake: validated headers, deterministic Org A/B/empty/unavailable corpus, test control surface |
+| `scripts/odoo-test-process.mjs` | shared spawn/URL-parse/timeout/stop helper for the Odoo fake (used by `scripts/test-http.mjs` and `tests/odoo-test-server.ts`); declaration in `scripts/odoo-test-process.d.mts` |
+| `scripts/odoo-test-fixtures.mjs` | shared Odoo fixture content literals (expected bytes) used by the fake and both Odoo test suites; declaration in `scripts/odoo-test-fixtures.d.mts` |
 | `tests/http/realisations.test.ts` | #158 index/fiche Trame: both publication states, tab switch rules, tile link/focus, text-with-media, cleared media/gallery, related fiches, metadata/sitemap, gated 404 |
 | `tests/http/carrieres.test.ts` | #27 Carrières: footer-only reachability, inline openings, F-113 email gate, no form/`JobPosting`, unique metadata |
 | `tests/http/seo.test.ts` | #32 canonical URL policy, approved titles/descriptions, uniqueness/bounds, OG/Twitter, head baseline, 404 metadata, gated-claim denylist |

@@ -1375,6 +1375,10 @@ describe("production Compose stack (#76)", () => {
     "NEXT_PUBLIC_SERVER_URL",
   ]
   const OPTIONAL_VARIABLES = [
+    "CLIENT_AUTH_SECRET",
+    "ODOO_URL",
+    "ODOO_DATABASE",
+    "ODOO_API_KEY",
     "REVALIDATE_SECRET",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
@@ -1675,6 +1679,14 @@ describe("production Compose stack (#76)", () => {
     expect(text).toMatch(/\$\{SITE_ENV:-production\}/)
     expect(text).toMatch(/\$\{FORMS_ENABLED:-false\}/)
     expect(text).toMatch(/\$\{APP_VERSION:-\$\{SOURCE_COMMIT:-dev\}\}/)
+    // Espace client (#186): the portal stays disabled unless an operator
+    // explicitly selects a source; the Odoo connection and the separate client
+    // auth secret are optional pass-throughs.
+    expect(text).toMatch(/\$\{CLIENT_PORTAL_SOURCE:-disabled\}/)
+    expect(
+      readFileSync(path.join(ROOT, ENV_TEMPLATE), "utf8"),
+      "the committed template keeps the disabled default (#182/#186)"
+    ).toMatch(/^CLIENT_PORTAL_SOURCE=disabled\s*$/m)
     const environment = compose().services.web.environment ?? {}
     for (const variable of OPTIONAL_VARIABLES) {
       expect(environment, `${variable} must pass through when configured`).toHaveProperty(
@@ -1724,6 +1736,8 @@ describe("production Compose stack (#76)", () => {
     for (const variable of [
       "PAYLOAD_SECRET",
       "BETTER_AUTH_SECRET",
+      "CLIENT_AUTH_SECRET",
+      "ODOO_API_KEY",
       "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
       "S3_SECRET_ACCESS_KEY",
       "SMTP_PASSWORD",

@@ -204,13 +204,48 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
         },
         {
           kind: "subsection",
-          heading: "Cookies",
+          heading: "Espace client",
           blocks: [
             {
               kind: "paragraphs",
               items: [
-                ["Voir la section ", { link: POLICY_COOKIES_LINK }, "."],
+                field(
+                  "Données :",
+                  "nom, adresse e-mail, organisation client de rattachement, identifiant de connexion (mot de passe conservé uniquement sous forme de condensat), comptes liés (jetons d’accès, de rafraîchissement et d’identité fournis par Google, LinkedIn ou Facebook), sessions actives (identifiant de session, adresse IP, agent utilisateur et dates d’expiration) et tentatives de connexion."
+                ),
+                field(
+                  "Finalité :",
+                  "permettre aux contacts client invités par HAY2010 de se connecter à l’Espace client et de consulter en lecture seule les dossiers et documents partagés de leur organisation ; sécuriser les sessions et prévenir les accès non autorisés."
+                ),
+                field(
+                  "Base légale :",
+                  "exécution de la relation contractuelle ou mesures précontractuelles prises à votre demande (article 4-b de la loi n° 09-08)."
+                ),
+                field(
+                  "Conservation :",
+                  "les données du compte et les jetons du compte lié sont conservés pendant la durée de l’accès accordé par HAY2010, puis supprimés avec le compte à la fin de la relation ; les sessions expirent après 8 heures au maximum et sont supprimées à la déconnexion ou lors de la révocation de l’accès ; les journaux de sécurité sont conservés 6 mois."
+                ),
+                field(
+                  "Destinataires :",
+                  "le personnel HAY2010 autorisé (rôles Administrateur et Développeur) et l’hébergeur. Odoo reste la source de référence des dossiers et documents partagés : le portail ne conserve aucune copie de ces dossiers ou documents."
+                ),
+                [
+                  "L’adresse IP et l’agent utilisateur associés à une session servent uniquement à sécuriser la connexion et à prévenir les accès non autorisés. Les jetons d’accès, de rafraîchissement et d’identité fournis par le fournisseur de connexion sociale sont conservés dans le compte lié par Better Auth pour établir et maintenir ce lien ; l’Espace client ne les utilise pas pour accéder à des services tiers.",
+                ],
+                [
+                  "L’accès est réservé aux contacts invités par HAY2010 : aucune inscription publique n’est possible. Aucune mesure d’audience, aucune publicité et aucun traceur n’est utilisé dans l’Espace client.",
+                ],
               ],
+            },
+          ],
+        },
+        {
+          kind: "subsection",
+          heading: "Cookies",
+          blocks: [
+            {
+              kind: "paragraphs",
+              items: [["Voir la section ", { link: POLICY_COOKIES_LINK }, "."]],
             },
           ],
         },
@@ -227,7 +262,9 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               LEGAL_IDENTITY.legalName,
               ", dans la limite de leurs attributions.",
             ],
-            ["Elles sont également traitées par les sous-traitants techniques suivants :"],
+            [
+              "Elles sont également traitées par les sous-traitants techniques suivants :",
+            ],
           ],
         },
         {
@@ -286,8 +323,18 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
             ],
             ["Journaux serveur et sécurité", "6 mois"],
             ["Mesure d’audience", "6 mois maximum"],
-            ["Compte d’administration", "Durée du compte ; journaux de connexion 6 mois"],
-            ["Comptabilité et contrats", "Durée légale de conservation applicable"],
+            [
+              "Compte d’administration",
+              "Durée du compte ; journaux de connexion 6 mois",
+            ],
+            [
+              "Espace client (contact, organisation, comptes liés, sessions)",
+              "Durée de l’accès accordé ; jetons du compte lié supprimés avec le compte ; sessions 8 heures maximum ; journaux de sécurité 6 mois",
+            ],
+            [
+              "Comptabilité et contrats",
+              "Durée légale de conservation applicable",
+            ],
           ],
         },
         {
@@ -309,7 +356,9 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
         {
           kind: "paragraphs",
           items: [
-            ["Conformément à la loi n° 09-08, vous disposez des droits suivants :"],
+            [
+              "Conformément à la loi n° 09-08, vous disposez des droits suivants :",
+            ],
           ],
         },
         {
@@ -356,7 +405,7 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               "Le site ne dépose aucun cookie de mesure d’audience, de publicité ou de réseaux sociaux.",
             ],
             [
-              "Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site :",
+              "Les cookies strictement nécessaires suivants peuvent être déposés par Cloudflare pour la sécurité et le fonctionnement du site. Le back-office du personnel et, lorsqu’il est activé, l’Espace client utilisent en outre les cookies d’authentification Better Auth suivants :",
             ],
           ],
         },
@@ -395,13 +444,25 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               "Mémorise le dernier moyen de connexion du personnel (Google, LinkedIn, Facebook ou e-mail) pour l’afficher sur la page de connexion du back-office",
               "30 jours",
             ],
+            [
+              "__Secure-hay2010-client.session_token",
+              "HAY2010 (Better Auth)",
+              "Session authentifiée de l’Espace client (cookie HttpOnly, Secure, SameSite=Lax)",
+              "8 heures",
+            ],
+            [
+              "hay2010-client.last_used_login_method",
+              "HAY2010 (Better Auth)",
+              "Mémorise le dernier moyen de connexion du client (Google, LinkedIn, Facebook ou e-mail) pour l’afficher sur la page de connexion de l’Espace client",
+              "30 jours",
+            ],
           ],
         },
         {
           kind: "paragraphs",
           items: [
             [
-              "Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office ; ils ne sont pas utilisés pour la publicité ou la mesure d’audience et ne requièrent pas de consentement.",
+              "Ces cookies sont nécessaires au service demandé ou, pour le dernier moyen de connexion, constituent une préférence fonctionnelle réservée au back-office et à l’Espace client ; ils ne sont pas utilisés pour la publicité ou la mesure d’audience et ne requièrent pas de consentement.",
             ],
             [
               "Vous pouvez configurer votre navigateur pour refuser ou supprimer les cookies. Le refus des cookies strictement nécessaires peut affecter la sécurité ou le fonctionnement de certaines pages. Le site ne bloque pas l’accès en l’absence de consentement, puisqu’aucun consentement n’est requis.",
@@ -457,11 +518,7 @@ export const POLITIQUE_DE_CONFIDENTIALITE: LegalDocument = {
               { link: CONTACT_EMAIL_LINK },
               ".",
             ],
-            [
-              "Adresse postale : ",
-              LEGAL_IDENTITY.registeredAddress,
-              ".",
-            ],
+            ["Adresse postale : ", LEGAL_IDENTITY.registeredAddress, "."],
           ],
         },
       ],
