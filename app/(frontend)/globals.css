@@ -686,38 +686,6 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 /*
- * Shared Tile arrow nudge (#157) + tactile press feedback. The only hover
- * motion is the arrow: no image zoom, no lift, no border or shadow. Pressing a
- * tile gives immediate colour feedback so touch and pointer clicks feel
- * responsive even under reduced motion.
- */
-@media (hover: hover) and (pointer: fine) {
-  [data-slot="tile"]:hover [data-icon="inline-end"] {
-    transform: translateX(2px);
-  }
-}
-
-[data-slot="tile"]:has(a:active) {
-  background-color: color-mix(in oklch, var(--color-paper) 84%, var(--color-ink));
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-slot="tile"] {
-    transition: background-color 150ms var(--ease-out);
-  }
-
-  [data-slot="tile"] [data-icon="inline-end"] {
-    transition: transform 150ms var(--ease-out);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="tile"]:hover [data-icon="inline-end"] {
-    transform: none;
-  }
-}
-
-/*
  * Contact copy-address crossfade (components/site/contact-copy-button.tsx,
  * ticket #65).
  *
@@ -769,37 +737,6 @@ dialog.site-drawer .site-drawer-logo:active {
 @media (min-width: 48rem) {
   :root {
     --spacing-hero: max(38rem, 80svh);
-  }
-}
-
-/*
- * Domain catalogue tile arrow nudge (ADR-0009 §4) + tactile press response.
- * Only the arrow moves 2 px on fine-pointer hover, gated on opt-in motion.
- * No card lift, scale or image zoom.
- */
-@media (hover: hover) and (pointer: fine) {
-  [data-slot="domain-tile"]:hover [data-icon="inline-end"] {
-    transform: translateX(2px);
-  }
-}
-
-[data-slot="domain-tile"] article:has(a:active) {
-  background-color: color-mix(in oklch, var(--color-paper) 84%, var(--color-ink));
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-slot="domain-tile"] article {
-    transition: background-color 150ms var(--ease-out);
-  }
-
-  [data-slot="domain-tile"] [data-icon="inline-end"] {
-    transition: transform 150ms var(--ease-out);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="domain-tile"]:hover [data-icon="inline-end"] {
-    transform: none;
   }
 }
 
@@ -1004,15 +941,6 @@ dialog.site-drawer .site-drawer-logo:active {
   text-wrap: balance;
 }
 
-.feature-card__description {
-  margin: 0.625rem 0 0;
-  max-inline-size: 44ch;
-  color: color-mix(in oklch, var(--color-surface) 86%, transparent);
-  font-size: var(--text-copy);
-  line-height: var(--text-copy--line-height);
-  text-wrap: pretty;
-}
-
 .feature-card__actions {
   display: flex;
   flex-direction: column;
@@ -1031,12 +959,6 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 @media (min-width: 48rem) {
-  .feature-card__description {
-    margin-block-start: 0.75rem;
-    font-size: var(--text-lead);
-    line-height: var(--text-lead--line-height);
-  }
-
   .feature-card__actions {
     flex-flow: row wrap;
     align-items: center;
@@ -1103,7 +1025,12 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .feature-carousel__arrow:focus-visible {
   outline-color: var(--color-electric-deep);
-  outline-offset: 3px;
+  outline-offset: 2px;
+  /* A white inner halo and deep-blue outer ring stay visible both over the
+     dark artwork (48–75 rem) and in the white gutter (75 rem and up). */
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 6px var(--color-electric-deep);
 }
 
 @media (min-width: 48rem) {

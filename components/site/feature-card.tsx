@@ -81,7 +81,7 @@ export function FeatureCard({
           {description ? (
             <p
               data-slot="feature-card-description"
-              className="feature-card__description"
+              className="mbs-2.5 max-w-[44ch] text-copy text-surface/85 md:mbs-3 md:text-lead"
             >
               {description}
             </p>

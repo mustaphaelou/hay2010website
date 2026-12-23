@@ -661,7 +661,7 @@ describe(`contact page: trame header band (${scenario.name})`, () => {
     // #156: no tile and no invented module on a utility page.
     expect(
       canonical.main.querySelectorAll(
-        '[data-slot="tile"], [data-slot="tile-grid"], [data-slot="info-card-group"]'
+        '[data-slot="feature-card"], [data-slot="card-carousel"], [data-slot="tile"], [data-slot="tile-grid"], [data-slot="info-card-group"]'
       ),
       "contact gains no tile or card module"
     ).toHaveLength(0)

@@ -7,15 +7,15 @@ import { SectionBand } from "@/components/site/section-band"
 /**
  * The `/domaines-activite` index body.
  *
- * #156 "Domaine d’activité index" / ADR-0007: one band, opened by the shared
- * section header grammar — eyebrow, the page's h1 claim, its approved proof
- * line — followed by the numbered rows on paper. The band carries one content
- * type, the shared RowList; there is no card grid, no icon set and no invented
- * call to action.
+ * One band, opened by the shared section header grammar — eyebrow, the page's
+ * h1 claim, its approved proof line — followed by the shared
+ * `DomainCardCarousel` of published Domaines. The cards carry the approved
+ * summary and the two real actions (the Domaine page and Contact); the page
+ * itself invents no extra call to action.
  *
  * The list is whatever the seam publishes (docs/build/content-seam.md §5): a
  * gated domain never reaches this component. A page with no published domain
- * renders no empty list and no placeholder.
+ * renders no empty carousel and no placeholder.
  */
 export function DomaineIndex({
   page,

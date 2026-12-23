@@ -2361,6 +2361,7 @@ describe("conditioned-element architecture (#97)", () => {
       "qualifications-section.tsx",
       "trame.tsx",
       "project-card.tsx",
+      "project-tile.tsx",
     ]) {
       expect(
         existsSync(path.join("components", "realisations", file)),
@@ -2385,8 +2386,12 @@ describe("conditioned-element architecture (#97)", () => {
     ).not.toMatch(/switch\s*\(\s*block\.kind\s*\)/)
     expect(
       index,
-      "the index composes the shared Bloc primitives, not its own card"
-    ).toMatch(/from\s+["']@\/components\/site\/tile["']/)
+      "the index composes the shared image-led project card carousel, not its own card"
+    ).toMatch(
+      /from\s+["']@\/components\/realisations\/project-card-carousel["']/
+    )
+    expect(index).toMatch(/<ProjectCardCarousel\b/)
+    expect(index).not.toMatch(/<TileGrid\b/)
     expect(index).toMatch(/<TabSwitch\b/)
     expect(index).toMatch(/<SpecList\b/)
 
@@ -2396,7 +2401,19 @@ describe("conditioned-element architecture (#97)", () => {
       "the fiche body renders as text_with_media Blocs (#156)"
     ).toMatch(/<TextWithMedia\b/)
     expect(fiche).toMatch(/<SpecList\b/)
-    expect(fiche).toMatch(/<TileGrid\b/)
+    expect(fiche).toMatch(/<ProjectCardCarousel\b/)
+    expect(fiche).not.toMatch(/<TileGrid\b/)
+
+    for (const file of [
+      "components/site/tile.tsx",
+      "components/site/domain-tiles.tsx",
+      "components/site/info-card-group.tsx",
+    ]) {
+      expect(
+        existsSync(path.join(ROOT, file)),
+        `${file} is retired from the card system`
+      ).toBe(false)
+    }
   })
 
   it("retires the qualifications marker block everywhere", () => {
@@ -6378,13 +6395,28 @@ describe("homepage Bloc Trame architecture (#156/#157)", () => {
 
     for (const file of [
       "components/site/band.tsx",
-      "components/site/tile.tsx",
+      "components/site/card-carousel.tsx",
+      "components/site/feature-card.tsx",
       "components/site/spec-list.tsx",
-      "components/site/info-card-group.tsx",
       "components/site/row-list.tsx",
       "components/site/section-band.tsx",
+      "components/domaines/domain-card-carousel.tsx",
+      "components/realisations/project-card-carousel.tsx",
+      "components/home/engagement-card-carousel.tsx",
     ]) {
       expect(existsSync(path.join(ROOT, file)), `${file} exists`).toBe(true)
+    }
+
+    for (const file of [
+      "components/site/tile.tsx",
+      "components/site/domain-tiles.tsx",
+      "components/site/info-card-group.tsx",
+      "components/realisations/project-tile.tsx",
+    ]) {
+      expect(
+        existsSync(path.join(ROOT, file)),
+        `${file} is retired: the shared FeatureCard/CardCarousel pair replaces it`
+      ).toBe(false)
     }
 
     // #156/#158: the one index renderer is ProjectIndex; the institutional

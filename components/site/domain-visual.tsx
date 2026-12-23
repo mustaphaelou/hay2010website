@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils"
  * Original, code-drawn HAY2010 illustrations (ADR-0009 §5).
  *
  * These are deliberately stylised vector scenes, not photographs: they give
- * the Tesla-like tiles and hero a cinematic visual field without inventing
- * "real" projects, sites, people or client work. The content-led tiles keep
+ * the feature cards and hero a cinematic visual field without inventing
+ * "real" projects, sites, people or client work. The content-led cards keep
  * their own titles and claims, and the decorative scenes are hidden from the
  * accessibility tree because they carry no information the copy does not.
  *

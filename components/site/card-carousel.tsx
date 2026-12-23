@@ -45,6 +45,7 @@ export function CardCarousel({
   const slides = Children.toArray(children)
   const count = slides.length
   const multi = count > 1
+  const itemSignature = items.map((item) => item.id).join("\u001f")
   const trackId = useId()
   const trackRef = useRef<HTMLUListElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -159,6 +160,10 @@ export function CardCarousel({
       frame = window.requestAnimationFrame(sync)
     }
 
+    // New slides (for example after a server-side `?domaine=` filter) start
+    // from the first card rather than inheriting the previous rail offset.
+    track.scrollTo({ left: 0, behavior: "auto" })
+    setActiveIndex(0)
     sync()
     track.addEventListener("scroll", schedule, { passive: true })
 
@@ -181,7 +186,7 @@ export function CardCarousel({
       window.removeEventListener("resize", schedule)
       observer.disconnect()
     }
-  }, [sync])
+  }, [itemSignature, sync])
 
   return (
     <div
@@ -189,7 +194,7 @@ export function CardCarousel({
       data-count={count}
       role="region"
       aria-roledescription="carrousel"
-      aria-label={ariaLabel}
+      aria-label={`${ariaLabel} — cartes`}
       className={cn("feature-carousel", className)}
     >
       <div
@@ -222,7 +227,7 @@ export function CardCarousel({
               type="button"
               data-slot="card-carousel-prev"
               className="feature-carousel__arrow feature-carousel__arrow--prev"
-              aria-label="Élément précédent"
+              aria-label={`Élément précédent : ${ariaLabel}`}
               aria-controls={trackId}
               disabled={!canPrev}
               onClick={() => moveTo(Math.max(0, activeIndex - 1))}
@@ -233,7 +238,7 @@ export function CardCarousel({
               type="button"
               data-slot="card-carousel-next"
               className="feature-carousel__arrow feature-carousel__arrow--next"
-              aria-label="Élément suivant"
+              aria-label={`Élément suivant : ${ariaLabel}`}
               aria-controls={trackId}
               disabled={!canNext}
               onClick={() => moveTo(Math.min(count - 1, activeIndex + 1))}

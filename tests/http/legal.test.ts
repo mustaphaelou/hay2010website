@@ -906,8 +906,14 @@ describe("legal pages — interaction and typography (#67)", () => {
       ).toBe(36)
 
       const rhythm = declarations(shell, "padding-block")[0] ?? ""
-      expect(lengthPx(rhythm, css, "min"), "48 px section rhythm (ADR-0009 §1)").toBe(48)
-      expect(lengthPx(rhythm, css, "max"), "80 px section rhythm (ADR-0009 §1)").toBe(80)
+      expect(
+        lengthPx(rhythm, css, "min"),
+        "48 px section rhythm (ADR-0009 §1)"
+      ).toBe(48)
+      expect(
+        lengthPx(rhythm, css, "max"),
+        "80 px section rhythm (ADR-0009 §1)"
+      ).toBe(80)
 
       const h1 = canonical.main.querySelector("h1")
       if (!h1) throw new Error("a legal page carries one h1")
@@ -1033,7 +1039,7 @@ describe("legal pages — trame header band (#161)", () => {
       // #156: the legal pages stay prose only — no tile and no spec list.
       expect(
         canonical.main.querySelectorAll(
-          '[data-slot="tile"], [data-slot="tile-grid"], [data-slot="spec-list"]'
+          '[data-slot="feature-card"], [data-slot="card-carousel"], [data-slot="tile"], [data-slot="tile-grid"], [data-slot="spec-list"]'
         )
       ).toHaveLength(0)
 

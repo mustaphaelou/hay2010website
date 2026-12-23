@@ -132,7 +132,9 @@ describe(`image-led cards — native carousel controls (${scenario.name})`, () =
     expect(carousel).not.toBeNull()
     expect(carousel?.getAttribute("role")).toBe("region")
     expect(carousel?.getAttribute("aria-roledescription")).toBe("carrousel")
-    expect(carousel?.getAttribute("aria-label")).toBe("Domaines d’activité")
+    expect(carousel?.getAttribute("aria-label")).toBe(
+      "Domaines d’activité — cartes"
+    )
     expect(carousel?.getAttribute("data-count")).toBe(String(count))
 
     const track = carousel?.querySelector('[data-slot="card-carousel-track"]')
@@ -171,8 +173,12 @@ describe(`image-led cards — native carousel controls (${scenario.name})`, () =
       expect(next?.getAttribute("type")).toBe("button")
       expect(prev?.getAttribute("aria-controls")).toBe(track?.id)
       expect(next?.getAttribute("aria-controls")).toBe(track?.id)
-      expect(prev?.getAttribute("aria-label")).toBe("Élément précédent")
-      expect(next?.getAttribute("aria-label")).toBe("Élément suivant")
+      expect(prev?.getAttribute("aria-label")).toBe(
+        "Élément précédent : Domaines d’activité"
+      )
+      expect(next?.getAttribute("aria-label")).toBe(
+        "Élément suivant : Domaines d’activité"
+      )
       expect(prev?.hasAttribute("disabled")).toBe(true)
       expect(next?.hasAttribute("disabled")).toBe(false)
       expect(
@@ -251,10 +257,6 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
       "relative"
     )
     expect(declared(rules, ".feature-card__content", "z-index")).toBe("2")
-
-    expect(declared(rules, ".feature-card__description", "font-size")).toBe(
-      "var(--text-copy)"
-    )
 
     // Desktop cards settle at 16:9; tablet keeps the 4 px larger control
     // geometry unchanged while the card radius moves to its softer token.

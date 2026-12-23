@@ -29,8 +29,8 @@ import { DomaineRelated } from "@/components/domaines/domaine-related"
  * The opening `DomaineHero` is the ink full-bleed product stage (ADR-0009
  * amended 2026-12-20). Every content band is a shared `Band` surface opened
  * by the shared `SectionBand` grammar; the methods use the shared `SpecList`,
- * the related Réalisations use `Tile`/`TileGrid`, and the closing action is
- * the shared Button. A block is read from the content source in its render
+ * the related Réalisations use the shared `ProjectCardCarousel`, and the
+ * closing action is the shared Button. A block is read from the content source in its render
  * order; an absent block or an empty related selection is omitted, never
  * placeholdered (#156 "Fixed sequences").
  *
@@ -182,15 +182,15 @@ function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
         proof={block.body}
         action={
           block.link ? (
-              <Button
-                render={<Link href={block.link.href} />}
-                nativeButton={false}
-                variant="primary"
-                tone="inverse"
-                className="w-full sm:w-auto sm:min-w-56"
-              >
-                {block.link.label}
-              </Button>
+            <Button
+              render={<Link href={block.link.href} />}
+              nativeButton={false}
+              variant="primary"
+              tone="inverse"
+              className="w-full sm:w-auto sm:min-w-56"
+            >
+              {block.link.label}
+            </Button>
           ) : undefined
         }
       />
@@ -279,7 +279,11 @@ export function DomainePage({
 
       {blocks}
 
-      <DomaineRelated projects={related} covers={relatedCovers} />
+      <DomaineRelated
+        domains={[domain]}
+        projects={related}
+        covers={relatedCovers}
+      />
 
       <ApprovedClaims claims={claims} />
 

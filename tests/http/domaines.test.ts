@@ -194,7 +194,7 @@ function relatedRoutesFor(slug: string): string[] {
 }
 
 describe(`domaines d’activité — page-opening section header band (${scenario.name})`, () => {
-  it("opens the index with one SectionBand header and the shared visual tile catalogue", async () => {
+  it("opens the index with one SectionBand header and the shared image-led card carousel", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
     const { main } = assertCanonicalDocument(page)
     const css = (await fetchStylesheets(page))
@@ -204,12 +204,12 @@ describe(`domaines d’activité — page-opening section header band (${scenari
     const bands = bandsOf(main)
     expect(
       bands,
-      "the index is one Band surface: its header and its tile catalogue"
+      "the index is one Band surface: its header and its card catalogue"
     ).toHaveLength(1)
     const band = bands[0]
     expect(
       band.getAttribute("data-tone"),
-      "ADR-0009 §4: the index renders on the white surface with grey tiles"
+      "the index renders on the white surface with its image-led cards"
     ).toBe("surface")
 
     const sectionBands = band.querySelectorAll('[data-slot="section-band"]')
@@ -255,22 +255,44 @@ describe(`domaines d’activité — page-opening section header band (${scenari
       "no other band-header grammar competes with the page opener"
     ).toHaveLength(1)
 
-    // ADR-0009 §4: the old numbered rows become the shared DomainTiles
-    // catalogue (same component as the homepage). The visual field is an
-    // original decorative vector scene, never a fake photograph or stock image.
-    const tiles = band.querySelectorAll('[data-slot="domain-tile"]')
+    // The approved card system replaces the old DomainTiles grid with the
+    // shared DomainCardCarousel (same component as the homepage). The visual
+    // field is an original decorative vector scene, never a photograph.
     expect(
-      tiles,
-      `one tile per published domain of ${scenario.name}`
+      band.querySelector('[data-slot="domain-tile"], [data-slot="tile"]')
+    ).toBeNull()
+    const carousel = band.querySelector('[data-slot="card-carousel"]')
+    expect(
+      carousel,
+      "the index renders one shared card carousel"
+    ).not.toBeNull()
+    expect(carousel?.getAttribute("role")).toBe("region")
+    expect(carousel?.getAttribute("aria-roledescription")).toBe("carrousel")
+    expect(carousel?.getAttribute("aria-label")).toBe(
+      "Domaines d’activité — cartes"
+    )
+    expect(
+      carousel?.querySelector('[data-slot="card-carousel-track"]')?.tagName
+    ).toBe("UL")
+    const cards = band.querySelectorAll('[data-slot="feature-card"]')
+    expect(
+      cards,
+      `one card per published domain of ${scenario.name}`
     ).toHaveLength(scenario.publishedDomains.length)
     expect(
       band.querySelector('[data-slot="row-list"]'),
       "the index no longer uses the old numbered rows"
     ).toBeNull()
-    expect(band.querySelectorAll("img"), "no domain photograph is invented").toHaveLength(0)
-    for (const tile of tiles) {
-      const visual = tile.querySelector('[data-slot="domain-tile-visual"]')
-      expect(visual, "each domain tile has its visual field").not.toBeNull()
+    expect(
+      band.querySelectorAll("img"),
+      "no domain photograph is invented"
+    ).toHaveLength(0)
+    for (const card of cards) {
+      const visual = card.querySelector('[data-slot="feature-card-media"]')
+      expect(
+        visual,
+        "each domain card has its full-bleed artwork"
+      ).not.toBeNull()
       expect(
         visual?.querySelectorAll('svg[aria-hidden="true"]'),
         "the original vector scene is decorative"
@@ -359,7 +381,10 @@ describe(`domaines d’activité — page-opening section header band (${scenari
       const action = sectionBand.querySelector(
         '[data-slot="section-band-action"]'
       )
-      expect(action, `${slug} hero carries the page's real actions`).not.toBeNull()
+      expect(
+        action,
+        `${slug} hero carries the page's real actions`
+      ).not.toBeNull()
       const actionLinks = action?.querySelectorAll("a[href]") ?? []
       expect(actionLinks.length).toBeGreaterThan(0)
       expect(actionLinks[0].getAttribute("href")).toBe("/contact")
@@ -586,9 +611,7 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       // (#159): a rights-cleared cover inside a related tile is legitimate.
       // Outside that band the Domaine page still has no photo block.
       for (const selector of ["img", "figure", "picture"]) {
-        const inRelated = new Set(
-          relatedBand?.querySelectorAll(selector) ?? []
-        )
+        const inRelated = new Set(relatedBand?.querySelectorAll(selector) ?? [])
         const outsideRelated = [...main.querySelectorAll(selector)].filter(
           (element) => !inRelated.has(element)
         )
@@ -617,32 +640,37 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
 })
 
 describe(`domaine pages — related Réalisations band (${scenario.name})`, () => {
-  /** The related band is the one whose SectionBand claim is this heading. */
+  /** The related band is the one whose SectionBand eyebrow is Réalisations. */
   function relatedBand(main: HTMLElement): HTMLElement | undefined {
     return bandByEyebrow(main, "Réalisations")
   }
 
-  it("shows the published completed Réalisations of this Domaine with the shared tile grid", async () => {
+  it("shows the published completed Réalisations of this Domaine as image-led cards", async () => {
     for (const slug of publishedContentDomains()) {
       const page = await fetchPage(domainPath(slug))
       const { main } = assertCanonicalDocument(page)
       const expected = relatedRoutesFor(slug)
+      const expectedRealisations = relatedRealisationsFor(slug)
       const band = relatedBand(main)
 
       if (expected.length === 0) {
-        // #156 "Domaine d’activité detail": the band is omitted without a
-        // match — never an empty grid, never a placeholder.
+        // The band is omitted without a match — never an empty carousel and
+        // never a placeholder. The card system leaves no empty shell behind.
         expect(
           band,
           `${slug} must omit the related band without a match`
         ).toBeUndefined()
         expect(
-          main.querySelectorAll('[data-slot="tile-grid"]'),
-          `${slug} must not render an empty tile grid`
+          main.querySelectorAll(
+            '[data-slot="card-carousel"], [data-slot="feature-card"]'
+          ),
+          `${slug} must not render an empty card carousel`
         ).toHaveLength(0)
         expect(
-          main.querySelectorAll('[data-slot="tile"]'),
-          `${slug} must not render a placeholder tile`
+          main.querySelectorAll(
+            '[data-slot="tile"], [data-slot="tile-grid"], [data-slot="domain-tile"]'
+          ),
+          `${slug} must not render a retired tile placeholder`
         ).toHaveLength(0)
         expect(
           textOf(main),
@@ -689,86 +717,120 @@ describe(`domaine pages — related Réalisations band (${scenario.name})`, () =
       ).toBeLessThan(sections.indexOf(contact))
       expect(sections.indexOf(header)).toBe(0)
 
-      const grid = band.querySelector('[data-slot="tile-grid"]')
+      const carousel = band.querySelector('[data-slot="card-carousel"]')
       expect(
-        grid,
-        `${slug} related band uses the shared TileGrid`
+        carousel,
+        "the related band uses the shared CardCarousel"
       ).not.toBeNull()
-      const tiles = band.querySelectorAll('[data-slot="tile"]')
-      const expectedRealisations = relatedRealisationsFor(slug)
+      expect(carousel?.getAttribute("role")).toBe("region")
+      expect(carousel?.getAttribute("aria-roledescription")).toBe("carrousel")
+      expect(carousel?.getAttribute("aria-label")).toBe(
+        "Réalisations dans ce domaine — cartes"
+      )
       expect(
-        tiles.length,
-        `${slug} shows at most three related tiles`
+        carousel?.querySelector('[data-slot="card-carousel-track"]')?.tagName
+      ).toBe("UL")
+      expect(
+        band.querySelector('[data-slot="tile-grid"], [data-slot="tile"]'),
+        "the old tile grid is retired from the related band"
+      ).toBeNull()
+
+      const cards = [...band.querySelectorAll('[data-slot="feature-card"]')]
+      expect(
+        cards.length,
+        `${slug} shows at most three related cards`
       ).toBeLessThanOrEqual(3)
       expect(
-        tiles,
+        cards,
         `${slug} shows exactly the matching related Réalisation(s)`
       ).toHaveLength(expected.length)
 
-      tiles.forEach((tile, index) => {
-        const links = tile.querySelectorAll("a[href]")
-        expect(links, "a tile is one whole-tile link").toHaveLength(1)
-        expect(links[0].getAttribute("href")).toBe(expected[index])
-        expect(textOf(links[0]).length).toBeGreaterThan(0)
+      cards.forEach((card, index) => {
+        const item = expectedRealisations[index]
+        expect(card.tagName).toBe("ARTICLE")
 
-        const field = tile.querySelector('[data-slot="tile-media"]')
-        expect(field, "the shared 3:2 tile field exists").not.toBeNull()
-        expect(classTokens(field as HTMLElement)).toContain("aspect-[3/2]")
-        if (expectedRealisations[index].media) {
-          expect(
-            field?.querySelectorAll("img"),
-            "a rights-cleared cover renders in the shared 3:2 field"
-          ).toHaveLength(1)
-          expect(
-            field?.querySelector('[data-slot="tile-fallback"]'),
-            "a cleared cover replaces the navy typographic field"
-          ).toBeNull()
-        } else {
-          expect(
-            field?.querySelector('[data-slot="tile-fallback"]'),
-            "no cleared cover → the navy typographic field"
-          ).not.toBeNull()
-          expect(
-            field?.querySelectorAll("img"),
-            "no un-cleared image"
-          ).toHaveLength(0)
-        }
-        expect(
-          tile.querySelector('[data-slot="tile-meta"]'),
-          "meta line"
-        ).not.toBeNull()
-        expect(tile.querySelector("h3"), "tile title").not.toBeNull()
-        const description = tile.querySelector('[data-slot="tile-description"]')
-        expect(description, "tile description").not.toBeNull()
-        expect(classTokens(description as HTMLElement)).toContain(
-          "line-clamp-3"
+        const title = card.querySelector('[data-slot="feature-card-title"]')
+        expect(title?.tagName).toBe("H3")
+        expect(textOf(title as HTMLElement)).toBe(item.title)
+
+        const eyebrow = textOf(
+          card.querySelector(
+            '[data-slot="feature-card-eyebrow"]'
+          ) as HTMLElement
         )
+        expect(eyebrow).toContain(item.domaineTitre)
+        expect(eyebrow).toContain(item.maitreOuvrage)
+        expect(eyebrow).toContain(String(item.annee))
+        expect(eyebrow).not.toContain("En cours")
+
         expect(
-          tile
-            .querySelector('svg[data-icon="inline-end"]')
-            ?.getAttribute("aria-hidden")
-        ).toBe("true")
+          textOf(
+            card.querySelector(
+              '[data-slot="feature-card-description"]'
+            ) as HTMLElement
+          )
+        ).toBe(item.scope)
+
+        const media = card.querySelector('[data-slot="feature-card-media"]')
+        if (item.media) {
+          expect(
+            media?.querySelectorAll("img"),
+            "a rights-cleared cover renders as the full-bleed card image"
+          ).toHaveLength(1)
+          expect(media?.querySelector("img")?.getAttribute("alt")).toBeTruthy()
+        } else {
+          expect(media?.querySelectorAll("img")).toHaveLength(0)
+          expect(
+            media?.querySelectorAll('svg[aria-hidden="true"]'),
+            "no cleared cover → the original HAY2010 Domaine art"
+          ).toHaveLength(1)
+        }
+
+        const actions = [
+          ...card.querySelectorAll('[data-slot="feature-card-actions"] a'),
+        ]
+        expect(actions, "a related card carries two actions").toHaveLength(2)
+        expect(actions[0].getAttribute("href")).toBe(expected[index])
+        expect(textOf(actions[0])).toBe("Voir la réalisation")
+        expect(actions[0].getAttribute("data-variant")).toBe("primary")
+        expect(actions[0].getAttribute("data-tone")).toBe("inverse")
+        expect(actions[0].getAttribute("aria-label")).toBe(
+          `Voir la réalisation : ${item.title}`
+        )
+        expect(actions[1].getAttribute("href")).toBe("/contact")
+        expect(textOf(actions[1])).toBe("Nous contacter")
+        expect(actions[1].getAttribute("data-variant")).toBe("secondary")
+        expect(actions[1].getAttribute("data-tone")).toBe("inverse")
       })
 
-      // The band is not an empty container: a heading claimed by the section,
-      // a non-empty grid, and copy that names the matches.
+      const dots = band.querySelectorAll('[data-slot="card-carousel-dot"]')
+      if (expected.length > 1) {
+        expect(dots).toHaveLength(expected.length)
+        expect(dots[0].getAttribute("aria-current")).toBe("true")
+      } else {
+        expect(dots).toHaveLength(0)
+        expect(
+          band.querySelector('[data-slot="card-carousel-next"]')
+        ).toBeNull()
+      }
       expect(textOf(band).length).toBeGreaterThan(40)
-      expect(
-        grid?.querySelectorAll('[data-slot="tile"]').length
-      ).toBeGreaterThan(0)
     }
   })
 
-  it("gives the related tile one whole-tile focus ring and never an empty band", async () => {
+  it("never renders an empty related carousel and keeps every card intact", async () => {
     for (const path of [
       DOMAINES_INDEX,
       ...publishedContentDomains().map(domainPath),
     ]) {
       const page = await fetchPage(path)
       const { main } = assertCanonicalDocument(page)
-      const css = (await fetchStylesheets(page))
-        .map((stylesheet) => stylesheet.text)
-        .join("\n")
+
+      expect(
+        main.querySelectorAll(
+          '[data-slot="tile"], [data-slot="tile-grid"], [data-slot="domain-tile"]'
+        ),
+        `${path} never carries the retired card markup`
+      ).toHaveLength(0)
 
       for (const band of bandsOf(main)) {
         // #156 "Fixed sequences": a Bloc whose content is absent is omitted.
@@ -783,30 +845,32 @@ describe(`domaine pages — related Réalisations band (${scenario.name})`, () =
             `${path} band claim must not be empty`
           ).toBeGreaterThan(0)
         }
-        for (const grid of band.querySelectorAll('[data-slot="tile-grid"]')) {
+        for (const carousel of band.querySelectorAll(
+          '[data-slot="card-carousel"]'
+        )) {
+          const cards = carousel.querySelectorAll('[data-slot="feature-card"]')
           expect(
-            grid.querySelectorAll('[data-slot="tile"]').length,
-            `${path} must not render an empty tile grid`
+            cards.length,
+            `${path} must not render an empty card carousel`
           ).toBeGreaterThan(0)
+          expect(
+            carousel.querySelectorAll('[data-slot="card-carousel-slide"]')
+              .length
+          ).toBe(cards.length)
         }
-      }
-
-      for (const tile of main.querySelectorAll('[data-slot="tile"]')) {
-        const tokens = classTokens(tile)
-        expect(
-          tokens,
-          "the whole-tile keyboard ring is declared on the shared Tile root"
-        ).toContain("has-[a:focus-visible]:outline-2")
-        expect(tokens).toContain("has-[a:focus-visible]:outline-offset-2")
-        const link = tile.querySelector("h3 a[href]")
-        expect(link, "the tile link sits on the title").not.toBeNull()
-        expect(classTokens(link as HTMLElement)).toContain(
-          "focus-visible:outline-transparent"
-        )
-        expect(
-          css,
-          "the served CSS carries a :has(…:focus-visible) ring"
-        ).toMatch(/:has\([^{]*focus-visible[^{]*\{/)
+        for (const card of band.querySelectorAll(
+          '[data-slot="feature-card"]'
+        )) {
+          const actions = card.querySelectorAll(
+            '[data-slot="feature-card-actions"] a'
+          )
+          expect(actions).toHaveLength(2)
+          expect(actions[0].getAttribute("data-variant")).toBe("primary")
+          expect(actions[1].getAttribute("data-variant")).toBe("secondary")
+          expect(
+            card.querySelector('[data-slot="feature-card-media"]')
+          ).not.toBeNull()
+        }
       }
     }
   })
@@ -955,11 +1019,6 @@ describe(`domaines d’activité — gates, claims and metadata (${scenario.name
  * reduced-motion opt-in" rather than assert a class list.
  * ------------------------------------------------------------------------- */
 
-/** Attribute selector for a `data-slot` hook, quoted or not in the minified CSS. */
-function slotSelector(slot: string): string {
-  return `\\[data-slot=["']?${slot}["']?\\]`
-}
-
 /** Class tokens of a served element. */
 function classTokens(element: HTMLElement): string[] {
   return (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean)
@@ -976,13 +1035,12 @@ function legacyUtilities(main: HTMLElement): string[] {
   for (const element of main.querySelectorAll("[class]")) {
     // The shared Button primitive owns its own label size and hit area.
     if (element.closest('[data-slot="button"]')) continue
-    // The shared Tile / DomainTiles / InfoCard / SectionBand / SpecList
+    // The shared FeatureCard / CardCarousel / SectionBand / SpecList
     // primitives own their own internal spacing and label sizes; they are the
-    // shared grammar, not a page-local ladder. ADR-0009 adds DomainTiles and
-    // InfoCardGroup to that shared set.
+    // shared grammar, not a page-local ladder.
     if (
       element.closest(
-        '[data-slot="tile"], [data-slot="domain-tile"], [data-slot="info-card"], [data-slot="section-band"], [data-slot="spec-list"]'
+        '[data-slot="feature-card"], [data-slot="card-carousel"], [data-slot="section-band"], [data-slot="spec-list"]'
       )
     ) {
       continue
@@ -1008,128 +1066,163 @@ function legacyUtilities(main: HTMLElement): string[] {
   return legacy
 }
 
-describe(`domaines d’activité — index tiles (${scenario.name})`, () => {
-  it("renders each published domain as one full-area heading link in the shared catalogue", async () => {
+describe(`domaines d’activité — index cards (${scenario.name})`, () => {
+  it("renders each published domain as an image-led card in the shared carousel", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
     const { main } = assertCanonicalDocument(page)
-    const css = (await fetchStylesheets(page))
-      .map((stylesheet) => stylesheet.text)
-      .join("\n")
-    // ADR-0009 §4: the index uses the shared DomainTiles catalogue (also on
-    // the homepage) — no bespoke index markup, one whole-tile link per slug.
-    const tiles = main.querySelectorAll('[data-slot="domain-tile"]')
+    const carousel = main.querySelector('[data-slot="card-carousel"]')
+    expect(carousel, "the index uses the shared CardCarousel").not.toBeNull()
+    expect(carousel?.getAttribute("role")).toBe("region")
+    expect(carousel?.getAttribute("aria-roledescription")).toBe("carrousel")
+    expect(carousel?.getAttribute("aria-label")).toBe(
+      "Domaines d’activité — cartes"
+    )
+    expect(carousel?.getAttribute("data-count")).toBe(
+      String(scenario.publishedDomains.length)
+    )
+    const track = carousel?.querySelector('[data-slot="card-carousel-track"]')
+    expect(track?.tagName).toBe("UL")
+    expect(track?.getAttribute("tabindex")).toBe("0")
+    const slides =
+      carousel?.querySelectorAll('[data-slot="card-carousel-slide"]') ?? []
+    expect(slides).toHaveLength(scenario.publishedDomains.length)
 
+    const cards = [...main.querySelectorAll('[data-slot="feature-card"]')]
     expect(
-      tiles,
-      `one tile per published domain of ${scenario.name}`
+      cards,
+      `one image-led card per published domain of ${scenario.name}`
     ).toHaveLength(scenario.publishedDomains.length)
+    expect(
+      main.querySelectorAll(
+        '[data-slot="domain-tile"], [data-slot="domain-tile-grid"], [data-slot="tile"], [data-slot="tile-grid"]'
+      ),
+      "the retired tile catalogue leaves no DOM behind"
+    ).toHaveLength(0)
 
-    tiles.forEach((tile, index) => {
+    cards.forEach((card, index) => {
       const slug = scenario.publishedDomains[index]
-
-      // One link, on the h2 title, extended across the card by its overlay:
-      // the accessible name stays the domain title alone.
-      const links = tile.querySelectorAll("a[href]")
-      expect(
-        links,
-        `the ${slug} tile must expose exactly one link`
-      ).toHaveLength(1)
-      expect(links[0].getAttribute("href")).toBe(domainPath(slug))
-      expect(
-        textOf(links[0]),
-        `the ${slug} tile link must be named by the domain title`
-      ).toBe(DOMAIN_TITLES[slug])
-      expect(
-        tile.querySelector("h2 a"),
-        `the ${slug} index tile link sits on an h2 title`
-      ).not.toBeNull()
-      const linkTokens = classTokens(links[0] as HTMLElement)
-      expect(linkTokens).toContain("after:absolute")
-      expect(linkTokens).toContain("after:inset-0")
-
-      // The arrow is the stroke-matched decorative vector, at 1.5 px.
-      const arrow = tile.querySelector('svg[data-icon="inline-end"]')
-      expect(arrow, `the ${slug} tile carries its vector arrow`).not.toBeNull()
-      expect(arrow?.getAttribute("aria-hidden")).toBe("true")
-      expect(arrow?.getAttribute("stroke-width")).toBe("1.5")
-      expect(
-        textOf(tile),
-        `the ${slug} tile must not fall back to a text arrow glyph`
-      ).not.toMatch(/[→➔➜⟶]/)
-
-      // The catalogue numeral is decorative, tabular and hidden from AT.
-      const numeral = tile.querySelector('[data-slot="domain-tile-numeral"]')
-      expect(numeral, `the ${slug} tile carries its numeral`).not.toBeNull()
-      expect(numeral?.getAttribute("aria-hidden")).toBe("true")
-      expect(textOf(numeral as HTMLElement)).toBe(
-        String(index + 1).padStart(2, "0")
+      const title = DOMAIN_TITLES[slug]
+      expect(card.tagName).toBe("ARTICLE")
+      expect(slides[index]?.querySelector('[data-slot="feature-card"]')).toBe(
+        card
       )
-      expect(classTokens(numeral as HTMLElement)).toContain("tabular-nums")
 
-      // The visual field is an original HAY2010 illustration, not a photo.
-      const visual = tile.querySelector('[data-slot="domain-tile-visual"]')
-      expect(visual, `the ${slug} tile has its visual field`).not.toBeNull()
+      const heading = card.querySelector('[data-slot="feature-card-title"]')
       expect(
-        visual?.querySelectorAll('svg[aria-hidden="true"]')
-      ).toHaveLength(1)
-      expect(visual?.querySelectorAll("img")).toHaveLength(0)
-      expect(tile.querySelector('[data-slot="domain-tile-summary"]')).not.toBeNull()
+        heading?.tagName,
+        "the index card title is an h2 under the page h1"
+      ).toBe("H2")
+      expect(textOf(heading as HTMLElement)).toBe(title)
+      expect(
+        textOf(
+          card.querySelector(
+            '[data-slot="feature-card-eyebrow"]'
+          ) as HTMLElement
+        )
+      ).toBe(`Domaine d’activité · ${String(index + 1).padStart(2, "0")}`)
+
+      const description = card.querySelector(
+        '[data-slot="feature-card-description"]'
+      )
+      if (description) {
+        expect(textOf(description as HTMLElement).length).toBeGreaterThan(20)
+      }
+
+      const media = card.querySelector('[data-slot="feature-card-media"]')
+      expect(media, "the artwork fills the card").not.toBeNull()
+      expect(media?.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1)
+      expect(
+        media?.querySelectorAll("img, picture, video, iframe")
+      ).toHaveLength(0)
+
+      const actions = [
+        ...card.querySelectorAll('[data-slot="feature-card-actions"] a'),
+      ]
+      expect(
+        actions,
+        "a domain card pairs a primary and a light secondary"
+      ).toHaveLength(2)
+      expect(textOf(actions[0])).toBe("Découvrir le domaine")
+      expect(actions[0].getAttribute("href")).toBe(domainPath(slug))
+      expect(actions[0].getAttribute("data-variant")).toBe("primary")
+      expect(actions[0].getAttribute("data-tone")).toBe("inverse")
+      expect(actions[0].getAttribute("aria-label")).toBe(
+        `Découvrir le domaine : ${title}`
+      )
+      expect(textOf(actions[1])).toBe("Nous contacter")
+      expect(actions[1].getAttribute("href")).toBe("/contact")
+      expect(actions[1].getAttribute("data-variant")).toBe("secondary")
+      expect(actions[1].getAttribute("data-tone")).toBe("inverse")
+      expect(actions[1].getAttribute("aria-label")).toBe(
+        `Nous contacter : ${title}`
+      )
     })
 
-    // The whole-tile focus ring is declared on the card, offset 2 px.
-    const card = tiles[0]?.querySelector("article")
-    expect(card, "the tile card is an article").not.toBeNull()
-    const cardTokens = classTokens(card as HTMLElement)
-    expect(cardTokens).toContain("has-[a:focus-visible]:outline-2")
-    expect(cardTokens).toContain("has-[a:focus-visible]:outline-offset-2")
-    expect(css, "the served CSS carries a 2 px focus ring").toMatch(
-      /:focus-visible\{[^}]*outline:\s*2px solid/
-    )
-    expect(css, "the focus ring is offset by 2 px").toMatch(
-      /:focus-visible\{[^}]*outline-offset:\s*2px/
-    )
+    const dots = [...main.querySelectorAll('[data-slot="card-carousel-dot"]')]
+    expect(dots).toHaveLength(scenario.publishedDomains.length)
+    dots.forEach((dot, index) => {
+      expect(dot.getAttribute("aria-label")).toBe(
+        `Afficher ${DOMAIN_TITLES[scenario.publishedDomains[index]]}`
+      )
+    })
+    expect(dots[0].getAttribute("aria-current")).toBe("true")
+    expect(
+      main
+        .querySelector('[data-slot="card-carousel-prev"]')
+        ?.hasAttribute("disabled")
+    ).toBe(true)
   })
 
-  it("compiles the domain tile hover as an arrow-only, motion-safe nudge", async () => {
+  it("compiles the shared card hover, keyboard focus and reduced-motion guards", async () => {
     const page = await fetchPage(DOMAINES_INDEX)
     const css = (await fetchStylesheets(page))
       .map((stylesheet) => stylesheet.text)
       .join("\n")
-    const tile = slotSelector("domain-tile")
+
+    expect(
+      css,
+      "the retired tile selectors are removed from the stylesheet"
+    ).not.toMatch(
+      /data-slot=["']?(?:domain-tile|domain-tile-grid|tile|tile-grid|info-card|info-card-group)["']?/u
+    )
+    expect(css, "the served CSS carries a 2 px focus ring").toMatch(
+      /:focus-visible\s*\{[^}]*outline:\s*2px solid/
+    )
+    expect(css, "the focus ring is offset by 2 px").toMatch(
+      /:focus-visible\s*\{[^}]*outline-offset:\s*2px/
+    )
 
     const fineHover = mediaBlockBodies(
       css,
       /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
     ).join("\n")
-    expect(fineHover, "the domain tile arrow glides 2 px on hover").toMatch(
-      new RegExp(
-        `${tile}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*(?:translateX|translate)\\(2px\\)`
-      )
+    expect(fineHover, "the card artwork scales in on a fine pointer").toMatch(
+      /\.feature-card:hover\s+\.feature-card__media\s*\{[^}]*transform:\s*scale\(1\.025\)/
     )
-    // No lift, scale or image zoom is added to the card or the illustration.
-    expect(fineHover, "the tile itself has no hover lift or zoom").not.toMatch(
-      new RegExp(`${tile}:hover\\s*\\{[^}]*transform:`)
+    expect(fineHover, "the arrow disc lightens on a fine pointer").toMatch(
+      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-paper\)/
     )
 
     const motionSafe = mediaBlockBodies(
       css,
       /\(prefers-reduced-motion:\s*no-preference\)/
     ).join("\n")
-    expect(motionSafe, "the tile arrow transition is opt-in motion").toMatch(
-      new RegExp(
-        `${tile}[^{}]*\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transition:[^}]*transform[^}]*\\.15s[^}]*var\\(--ease-out\\)`
-      )
+    expect(motionSafe, "the artwork transition is opt-in motion").toMatch(
+      /\.feature-card__media\s*\{[^}]*transition:\s*transform\s+(?:600ms|\.6s|0\.6s)\s+var\(--ease-out\)/
     )
+    expect(
+      motionSafe,
+      "the rail scrolls smoothly only when motion is welcome"
+    ).toMatch(/\.feature-carousel__track\s*\{[^}]*scroll-behavior:\s*smooth/)
 
     const reduced = mediaBlockBodies(
       css,
       /\(prefers-reduced-motion:\s*reduce\)/
     ).join("\n")
-    expect(reduced, "the tile arrow stands still under reduced motion").toMatch(
-      new RegExp(
-        `${tile}:hover\\s+\\[data-icon=["']?inline-end["']?\\]\\s*\\{[^}]*transform:\\s*none`
-      )
+    expect(reduced, "the artwork stands still under reduced motion").toMatch(
+      /\.feature-card:hover\s+\.feature-card__media\s*\{[^}]*transform:\s*none/
     )
+    expect(reduced).not.toContain("scroll-behavior: smooth")
   })
 })
 
@@ -1184,11 +1277,17 @@ describe(`domaine pages — closing CTA (${scenario.name})`, () => {
         `${slug} CTA must not fall back to a text arrow glyph`
       ).not.toMatch(/[→➔➜⟶]/)
 
-      // Page main never gains a `<button>`: the CTA is a navigation link.
-      expect(
-        main.querySelectorAll("button"),
-        `${slug} main must not render page buttons`
-      ).toHaveLength(0)
+      // The closing CTA stays a navigation link; the only buttons on the page
+      // are the shared carousel's arrows and dots when a related band renders
+      // more than one card.
+      for (const button of main.querySelectorAll("button")) {
+        expect(
+          button.closest('[data-slot="card-carousel"]'),
+          `${slug} has no page button outside the card carousel`
+        ).not.toBeNull()
+        expect(button.getAttribute("type")).toBe("button")
+        expect(button.getAttribute("aria-label")).toBeTruthy()
+      }
     }
   })
 })
@@ -1218,9 +1317,7 @@ describe(`domaines d’activité — shared fluid shell (${scenario.name})`, () 
       ).toBeGreaterThan(0)
       for (const band of bands) {
         if (band.querySelector('[data-slot="domain-hero-stage"]')) {
-          const heroCopy = band.querySelector(
-            '[data-slot="domain-hero-copy"]'
-          )
+          const heroCopy = band.querySelector('[data-slot="domain-hero-copy"]')
           expect(
             heroCopy,
             `${path} hero must carry its copy shell`
