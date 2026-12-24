@@ -35,9 +35,9 @@ import {
   TITLE_PHRASE_MAX,
   type PageSeo,
 } from "@/lib/seo"
+import { REALISATIONS_ROUTE } from "@/lib/site/routes"
 
-/** Route prefix of the fiche pages (code-owned). */
-export const REALISATIONS_ROUTE = "/realisations"
+export { REALISATIONS_ROUTE }
 
 /** Canonical route of one fiche. */
 export function getProjectPath(slug: string): string {

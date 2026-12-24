@@ -2,14 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
   PRODUCTION_PUBLICATION_POLICIES,
-  getActualitePublicationPolicy,
-  getDomainePublicationPolicy,
   getFixturePublicationPolicySet,
-  getOffreEmploiPublicationPolicy,
   getPublicationPolicySet,
-  getRealisationPublicationPolicy,
-  getRubriquePublicationPolicy,
 } from "../lib/content"
+import * as contentSeam from "../lib/content"
+import * as fixtureAdapter from "../lib/content/providers/fixture"
 import {
   PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
   PRODUCTION_DOMAINE_PUBLICATION_POLICY,
@@ -61,7 +58,7 @@ describe("PublicationPolicySet", () => {
     )
   })
 
-  it("selects the one fixture scenario policy set in fixture mode while legacy getters stay compatible", () => {
+  it("selects the one fixture scenario policy set in fixture mode", () => {
     process.env.CONTENT_SOURCE = "fixture"
     process.env.CONTENT_SCENARIO = "p1"
 
@@ -85,16 +82,6 @@ describe("PublicationPolicySet", () => {
       expect(set[family].family).toBe(family)
       expect(shape(set[family])).toEqual(shape(fixtureSet[family]))
     }
-    expect(shape(getRubriquePublicationPolicy())).toEqual(shape(set.rubrique))
-    expect(shape(getDomainePublicationPolicy())).toEqual(shape(set.domaine))
-    expect(shape(getRealisationPublicationPolicy())).toEqual(
-      shape(set.realisation)
-    )
-    expect(shape(getActualitePublicationPolicy())).toEqual(shape(set.actualite))
-    expect(shape(getOffreEmploiPublicationPolicy())).toEqual(
-      shape(set["offre-emploi"])
-    )
-
     // The fixture scenario gate is the active policy: production keeps its
     // own code-owned family gate instead.
     const scenarioDecision = evaluatePublication({
@@ -128,20 +115,33 @@ describe("PublicationPolicySet", () => {
     process.env.NEXT_PUBLIC_SERVER_URL = "https://hay2010.ma"
 
     expect(getPublicationPolicySet()).toBe(PRODUCTION_PUBLICATION_POLICIES)
-    expect(getRubriquePublicationPolicy()).toBe(
-      PRODUCTION_RUBRIQUE_PUBLICATION_POLICY
-    )
-    expect(getDomainePublicationPolicy()).toBe(
-      PRODUCTION_DOMAINE_PUBLICATION_POLICY
-    )
-    expect(getRealisationPublicationPolicy()).toBe(
-      PRODUCTION_REALISATION_PUBLICATION_POLICY
-    )
-    expect(getActualitePublicationPolicy()).toBe(
-      PRODUCTION_ACTUALITE_PUBLICATION_POLICY
-    )
-    expect(getOffreEmploiPublicationPolicy()).toBe(
-      PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY
-    )
+  })
+
+  it("exposes only the one policy-set seam, not the ten per-family getters", () => {
+    const removedFromSeam = [
+      "getRubriquePublicationPolicy",
+      "getDomainePublicationPolicy",
+      "getRealisationPublicationPolicy",
+      "getActualitePublicationPolicy",
+      "getOffreEmploiPublicationPolicy",
+    ]
+    for (const name of removedFromSeam) {
+      expect(name in contentSeam, `${name} is retired`).toBe(false)
+    }
+
+    const removedFromFixture = [
+      "getFixtureRubriquePublicationPolicy",
+      "getFixtureDomainePublicationPolicy",
+      "getFixtureRealisationPublicationPolicy",
+      "getFixtureActualitePublicationPolicy",
+      "getFixtureOffreEmploiPublicationPolicy",
+    ]
+    for (const name of removedFromFixture) {
+      expect(name in fixtureAdapter, `${name} is retired`).toBe(false)
+    }
+    expect(
+      "getFixturePublicationPolicySet" in fixtureAdapter,
+      "the single fixture policy-set builder remains"
+    ).toBe(true)
   })
 })

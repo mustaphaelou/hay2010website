@@ -10,7 +10,6 @@ import {
   PRODUCTION_PUBLICATION_POLICIES,
   type PublicationPolicySet,
 } from "@/lib/content/publication-policies"
-import type { PublicationPolicy } from "@/lib/content/publication-decision"
 import {
   getFixtureContentSource,
   getFixturePublicationPolicySet,
@@ -51,46 +50,6 @@ export function getPublicationPolicySet(): PublicationPolicySet {
   return getContentProviderName() === "fixture"
     ? getFixturePublicationPolicySet()
     : PRODUCTION_PUBLICATION_POLICIES
-}
-
-/**
- * Compatibility per-family getter, retained until callers migrate to
- * `getPublicationPolicySet()` (#205–#208).
- */
-export function getRubriquePublicationPolicy(): PublicationPolicy {
-  return getPublicationPolicySet().rubrique
-}
-
-/**
- * Compatibility per-family getter, retained until callers migrate to
- * `getPublicationPolicySet()` (#205–#208).
- */
-export function getRealisationPublicationPolicy(): PublicationPolicy {
-  return getPublicationPolicySet().realisation
-}
-
-/**
- * Compatibility per-family getter, retained until callers migrate to
- * `getPublicationPolicySet()` (#205–#208).
- */
-export function getDomainePublicationPolicy(): PublicationPolicy {
-  return getPublicationPolicySet().domaine
-}
-
-/**
- * Compatibility per-family getter, retained until callers migrate to
- * `getPublicationPolicySet()` (#205–#208).
- */
-export function getOffreEmploiPublicationPolicy(): PublicationPolicy {
-  return getPublicationPolicySet()["offre-emploi"]
-}
-
-/**
- * Compatibility per-family getter, retained until callers migrate to
- * `getPublicationPolicySet()` (#205–#208).
- */
-export function getActualitePublicationPolicy(): PublicationPolicy {
-  return getPublicationPolicySet().actualite
 }
 
 let sourcePromise: Promise<ContentSource> | null = null

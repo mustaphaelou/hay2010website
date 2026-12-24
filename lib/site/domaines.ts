@@ -24,9 +24,9 @@ import {
   getPublishedCaseStudies,
   isOngoingCaseStudy,
 } from "@/lib/site/projects"
+import { DOMAINES_ROUTE } from "@/lib/site/routes"
 
-/** Route prefix of the domain child pages (code-owned). */
-export const DOMAINES_ROUTE = "/domaines-activite"
+export { DOMAINES_ROUTE }
 
 /** Canonical route of a domain page. */
 export function getDomainPath(slug: DomainSlug): string {

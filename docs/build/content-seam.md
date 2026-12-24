@@ -73,49 +73,46 @@ a database driver or `payload.config.ts`.
 
 ### `ContentSource` — `lib/content/types.ts`
 
-| Method | Returns | State supplied to the Publication decision |
+| Method | Returns | Raw facts supplied to the Publication reader |
 | --- | --- | --- |
-| `getPublishState(key)` | `{ published, reason? }` | Whether a **Published revision** exists for the rubrique. The legacy `reason` is internal and never the blocker message: the policy owns the message. |
-| `getPage(key)` | `PageDocument \| null` | A document may exist **while the decision is not public** (content complete, page hidden). Its presence is the required-page-document condition. |
-| `listCaseStudies()` | `CaseStudyDocument[]` | Candidate case-study documents — completed Réalisations and ongoing Chantiers en cours, `featured` first then newest (#156/#162). Not a verdict: every public surface filters through the Publication decision (`lib/site/projects.ts`). |
-| `getCaseStudy(slug)` | `CaseStudyDocument \| null` | One candidate record whatever its publication state; `null` when the source has no such record (an unknown slug is not a decision subject). Presence only, never a verdict. |
-| `getCaseStudyPublishState(slug)` | `{ published }` | State fact for one Réalisation: whether the source holds its **Published revision**. Not a verdict. |
-| `hasPublishedCaseStudy()` | `boolean` | State fact for the first-Réalisation family rule: whether a published case-study member exists (a completed Réalisation or an ongoing Chantier en cours). Not a verdict. |
-| `listPublishedDomains()` | `DomainDocument[]` | Candidate Domaine documents, CDC order. Like the rubrique list this is not a verdict: every public surface filters through the Publication decision. |
-| `getDomainPublishState(slug)` | `{ published, reason? }` | Whether a **Published revision** exists for the Domaine (stored main row, never the newest draft). The slug is validated against the code-owned registry before any query; the legacy `reason` is never the blocker message. |
-| `getDomain(slug)` | `DomainDocument \| null` | The Domaine document at the source's stored revision, or `null`; a document may exist while the decision is not public. Its presence is the required-page-document condition. Unknown slugs are rejected before any query. |
-| `listActualiteCandidates()` | `ActualiteCandidate[]` | Candidate Actualité documents with their state facts (`hasPublishedRevision`, `hasRequiredContent`); empty at P1 (the CMS candidate stub). Not a verdict: `getPublishedActualites()` (`lib/site/actualites.ts`) asks the Publication decision — the code-owned Actualités family gate, the Published revision and required content — so a closed family leaks no entry and no provider owns gate or reason text. |
-| `listJobOpeningCandidates()` | `JobOpeningCandidate[]` | Candidate job records with their state facts (`hasPublishedRevision`, `openingStatus`, `closingAt`), ordered `featured` first then `postedAt` descending (forms doc §4.2). No pre-filter: `getOpenJobs(asOf?)` (`lib/site/careers.ts`) asks the Publication decision for the Published-revision condition and the record conditions (opening state open, closing date absent or not past). Production passes the current date; tests pass an explicit `asOf`. Powers the inline `/carrieres` cards; no detail route exists. |
+| `readRubriqueSnapshots(key?)` | `RubriqueSnapshot[]` | Canonical registry order when no key is supplied, or one narrowed subject: `{ key, hasPublishedRevision, document }`. Document presence is the required-page-document fact; an unregistered key yields `[]` before any storage read. |
+| `readDomaineSnapshots(slug?)` | `DomaineSnapshot[]` | Canonical CDC order, or one narrowed slug: `{ slug, hasPublishedRevision, document }`. Unknown or malformed slugs are rejected against the code-owned registry before any query and yield `[]`; a known slug with no stored row is one snapshot with `false` / `null`. |
+| `readRealisationSnapshots(slug?)` | `RealisationFamilySnapshot` | `{ candidates, hasPublishedCaseStudy }`: candidates in `featured`-then-newest order, each `{ slug, hasPublishedRevision, document }`. `hasPublishedCaseStudy` stays the whole-family fact when a slug narrows the candidates; an unknown slug yields no candidate while keeping that fact. |
+| `readActualiteSnapshots(slug?)` | `ActualiteSnapshot[]` | Candidate order, or one narrowed slug: `{ slug, hasPublishedRevision, document }`. The raw document never carries derived `hasRequiredContent`: the reader derives that rule. Empty at P1 (the CMS candidate stub). |
+| `readOffreEmploiSnapshots(slug?)` | `OffreEmploiSnapshot[]` | `featured` first then `postedAt` descending (forms doc §4.2), or one narrowed slug: `{ slug, hasPublishedRevision, document, openingStatus, closingAt? }`. Never pre-filtered by opening state or closing date. |
 | `getCareersChannel()` | `CareersChannel` | The F-113 channel state: `recruitmentMailboxLive` plus the CNDP reference. `lib/content/conditioned.ts` decides eligibility (`careersChannelEligibility`) and the site layer derives from it — Élément conditionné eligibility, outside the Publication decision (ADR-0008). Fails closed; never CMS-editable (#30). |
 | `getMedia(id)` | `MediaRecord \| null` | Only rights-cleared records leave the seam; Droits sur l'image stays its own module and outside the Publication decision. |
 | `getClientLogos()` | `ClientLogo[]` | Active **Logos client** only, in display order (`_order` ascending, `createdAt` fallback). `[]` in fixture mode and on a fresh database, so the Accueil band is omitted. |
 
-### Uniform publication snapshots and the policy set (#204)
+### Uniform publication snapshots and the policy set (#204/#208)
 
-Beside the legacy publication methods above (kept until callers migrate in
-#205–#208), `ContentSource` exposes five uniform snapshot readers:
-`readRubriqueSnapshots(key?)`, `readDomaineSnapshots(slug?)`,
-`readRealisationSnapshots(slug?)`, `readActualiteSnapshots(slug?)` and
-`readOffreEmploiSnapshots(slug?)`. Omitting the identifier lists the whole
-family in canonical order (registry order for Rubriques, CDC order for
-Domaines, `featured` then newest for Réalisations and offres d'emploi,
-candidate order for Actualités); passing one narrows it. The Réalisation
-snapshot always carries the whole-family `hasPublishedCaseStudy` fact.
+`ContentSource` is the raw, decision-free contract: these five uniform
+snapshot readers plus the three non-publication reads above — exactly eight
+methods. The eleven legacy publication methods and the ten per-family policy
+getters were retired in #208. Omitting the identifier lists the whole family
+in canonical order (registry order for Rubriques, CDC order for Domaines,
+`featured` then newest for Réalisations and offres d'emploi, candidate order
+for Actualités); passing one narrows it. The Réalisation snapshot always
+carries the whole-family `hasPublishedCaseStudy` fact.
 
 Snapshots carry only stored **Published revision** facts, raw documents with
 unfiltered `ContentLink`s, and raw record facts — never a Publication decision
 or verdict, never filtered links, and never derived Actualité
-`hasRequiredContent`. The CMS adapter reads stored main rows without draft
-mode and validates unknown Domaine slugs against the code-owned registry before
-any query; its Réalisation and Actualité snapshot reads remain documented empty
-stubs until those CMS reads land.
+`hasRequiredContent`. Both adapters map raw links; the CMS adapter is
+completely decision-free (no `publication-decision` import, no
+`AsyncLocalStorage` cycle guard and no link filter). It reads stored main rows
+without draft mode and validates unknown Domaine slugs against the code-owned
+registry before any query; its Réalisation and Actualité snapshot reads remain
+documented empty stubs until those CMS reads land. Hidden-link filtering lives
+only in the Publication reader.
 
-The five family policies are also exposed as one `PublicationPolicySet`
+The five family policies are one `PublicationPolicySet`
 (`lib/content/publication-policies.ts`: `PRODUCTION_PUBLICATION_POLICIES`,
 re-exported with `getPublicationPolicySet()` by `lib/content/index.ts`). The
 fixture adapter's one scenario builder, `getFixturePublicationPolicySet()`,
+builds the five scenario policies from the active scenario's gate maps and
 remains confined to the fixture adapter and the content-seam entrypoint
-(ADR-0008).
+(ADR-0008). There is no per-family policy getter.
 
 ### Publication rules and reader seams (#205)
 
@@ -164,12 +161,16 @@ for matching; `mailto:`, `http`/`https`, protocol-relative and non-Rubrique
 internal links stay intact, and all other document/block fields are preserved.
 Self-links and mutual links never recurse.
 
-`lib/site/rubriques.ts` delegates `getRubriquePublicationView`,
-`getRubriqueDecision` and `getPublishedRubriques` to the reader (a not-public
-view carries `page: null`); `lib/site/route-gate.ts` and `proxy.ts` delegate
-their rules-only evaluations to the rules seam. Domaines d'activité,
-Réalisations, Carrières and Actualités site modules migrate in #206/#207, and
-the legacy methods and policy getters are retired in #208.
+`lib/site/rubriques.ts`, `domaines.ts`, `projects.ts`, `careers.ts` and
+`actualites.ts` delegate their publication reads to the reader (a not-public
+view carries a null document); `lib/site/route-gate.ts` and `proxy.ts`
+delegate their rules-only evaluations to the rules seam. `lib/site/routes.ts`
+holds the pure route constants so the proxy and route gate stay React-free and
+database-free. `lib/site/sitemap.ts` exposes `buildSiteSitemap(reader)`, which
+`app/(frontend)/sitemap.ts` calls with `getPublicationReader()`; each family
+degrades independently. The site modules keep their exported function names.
+The legacy methods, policy getters and CMS link-decision machinery are gone
+(#208).
 
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
@@ -179,8 +180,9 @@ an absent block, it never fills a placeholder (DEV-006). Page tickets may add
 block kinds, but must keep the existing ones working. The total list lives in
 `CONTENT_BLOCK_KINDS` (`lib/content/model.ts`), asserted both ways against the
 union: adding a kind without inventorying it fails the build in one named
-place. Jobs are content documents supplied by `listJobOpeningCandidates()`,
-filtered by `getOpenJobs()` and rendered inline (below), never a
+place. Jobs are content documents supplied by `readOffreEmploiSnapshots()`,
+filtered by the Publication reader through `getOpenJobs()` and rendered inline
+(below), never a
 page-document block: there is no `openings` kind.
 
 `PageDocument` / `DomainDocument` carry `title` and `description` for the page
@@ -267,7 +269,7 @@ content/fixtures/
     p1-chantiers-mixte.ts    P1 + completed Réalisations and three ongoing Chantiers en cours (#162)
 ```
 
-**Case-study status in the seam (#156/#162, publication decision #168).** `CaseStudyDocument` carries `status?: "completed" | "ongoing"` mapped from the CMS `projectStatus` (`livre` default → `completed`, `en-cours` → `ongoing`); absent means `completed`, so every pre-#162 record and fixture stays valid. `listCaseStudies()` returns the candidate records (completed and ongoing); `getPublishedCaseStudies()` is the public set the one Publication decision returns for them (`lib/site/projects.ts`), from the record's Published revision, its required page document and the first-published-Réalisation family fact. `lib/site/projects.ts` owns the selection: `getFeaturedCaseStudies()` / `getCompletedCaseStudies()` return completed Réalisations only (featured-first seam order, then newest); `getOngoingCaseStudies(limit?)` returns ongoing Chantiers en cours newest first (`publishedAt` descending, slug tie-break) and the homepage caps it at two. `selectRelatedCaseStudies()` (`lib/site/domaines.ts`) excludes ongoing records; filter tabs and `?domaine=` key on completed records only; the sitemap keeps every published fiche, ongoing included. The deterministic ongoing ordering and the completed/ongoing filters are asserted at the pure seam in `tests/projects-selection.test.ts` and over HTTP in `tests/http/homepage.test.ts` and `tests/http/realisations.test.ts`.
+**Case-study status in the seam (#156/#162, publication decision #168).** `CaseStudyDocument` carries `status?: "completed" | "ongoing"` mapped from the CMS `projectStatus` (`livre` default → `completed`, `en-cours` → `ongoing`); absent means `completed`, so every pre-#162 record and fixture stays valid. `readRealisationSnapshots()` returns the raw candidate snapshots (completed and ongoing); `getPublishedCaseStudies()` is the public set the one Publication decision returns for them (`lib/site/projects.ts`), from the record's Published revision, its required page document and the first-published-Réalisation family fact. `lib/site/projects.ts` owns the selection: `getFeaturedCaseStudies()` / `getCompletedCaseStudies()` return completed Réalisations only (featured-first seam order, then newest); `getOngoingCaseStudies(limit?)` returns ongoing Chantiers en cours newest first (`publishedAt` descending, slug tie-break) and the homepage caps it at two. `selectRelatedCaseStudies()` (`lib/site/domaines.ts`) excludes ongoing records; filter tabs and `?domaine=` key on completed records only; the sitemap keeps every published fiche, ongoing included. The deterministic ongoing ordering and the completed/ongoing filters are asserted at the pure seam in `tests/projects-selection.test.ts` and over HTTP in `tests/http/homepage.test.ts` and `tests/http/realisations.test.ts`.
 
 The corpus modules are TypeScript data whose default exports are checked with
 `satisfies FixtureCorpus` / `satisfies FixtureScenario` from
@@ -291,11 +293,12 @@ export default {
 The fixture adapter is the only caller allowed to pass a scenario policy; the
 production policy is the fixed default (ADR-0008).
 
-For Réalisations the scenario's `projects` gate map is that test-only scenario
-policy (`getFixtureRealisationPublicationPolicy`): a scenario-published member
-opens the detail family and a gated or absent slug is closed from rules; an
-empty gate map closes every fiche, so the database-free proxy still serves the
-branded 404. The fixture corpus supplies the state facts (`getCaseStudyPublishState`,
+For Réalisations the scenario's `projects` gate map feeds the test-only
+Réalisation policy in `getFixturePublicationPolicySet()`: a scenario-published
+member opens the detail family and a gated or absent slug is closed from
+rules; an empty gate map closes every fiche, so the database-free proxy still
+serves the branded 404. The fixture corpus supplies the raw snapshot facts
+(`readRealisationSnapshots`: candidate Published-revision flags, documents and
 `hasPublishedCaseStudy`): the corpus is the Published revision and there is no
 draft revision history. The production policy evaluates the same facts for the
 CMS provider, whose project read is still a documented stub (#168).
@@ -743,7 +746,9 @@ appears there.
   `https://hay2010.ma` URLs, no trailing slash. The sitemap may catch a state
   read error and omit unavailable entries; that choice belongs to the sitemap,
   not the adapter. #32 took over the origin and crawler policy in `lib/seo`
-  (see [`crawler-surface.md`](./crawler-surface.md)).
+  (see [`crawler-surface.md`](./crawler-surface.md)). The injectable
+  `buildSiteSitemap(reader)` in `lib/site/sitemap.ts` owns the per-family
+  graceful degradation; the route passes `getPublicationReader()`.
 - 404 links: see §6.
 
 Interactive drawer behaviour (focus trap, Escape, scroll lock) is implemented in
@@ -775,7 +780,7 @@ status and never redirects. P2 adds English without moving French URLs:
    (`payload.config`, `getPayload`) — dynamically, as the provider is already
    dynamically imported by `lib/content/index.ts`.
 2. Translate Payload documents into the block union of `types.ts`. The provider
-   supplies documents and the state snapshot (a **Published revision** exists,
+   supplies documents and the raw snapshot state (a **Published revision** exists,
    the required page document exists, record conditions, a published family
    member for the first-Réalisation rule); it does not build the verdict. The
    one pure Publication decision owns public presence (ADR-0008) and listings
@@ -836,7 +841,7 @@ there that later tickets must keep:
 owner publish/unpublish, developer-only delete, editor publish lock, media
 rights gate on `cover`), `users` + roles and `media` + rights. #30 replaces the
 transient `pages.blocks` JSON with the structured content model and fills the
-seam methods that still return empty (domains, actualités).
+seam snapshot reads that still return empty (domains, actualités).
 
 ## 10. Implemented by #30 — content types, seed and parity
 

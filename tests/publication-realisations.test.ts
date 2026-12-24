@@ -86,20 +86,9 @@ function emptySource(): ContentSource {
     readRealisationSnapshots: async () => family([]),
     readActualiteSnapshots: async () => [],
     readOffreEmploiSnapshots: async () => [],
-    getPublishState: unusedLegacy,
-    getPage: unusedLegacy,
-    listPublishedDomains: unusedLegacy,
-    getDomainPublishState: unusedLegacy,
-    getDomain: unusedLegacy,
-    listActualiteCandidates: unusedLegacy,
-    listJobOpeningCandidates: unusedLegacy,
     getCareersChannel: unusedLegacy,
     getMedia: unusedLegacy,
     getClientLogos: unusedLegacy,
-    listCaseStudies: unusedLegacy,
-    getCaseStudy: unusedLegacy,
-    getCaseStudyPublishState: unusedLegacy,
-    hasPublishedCaseStudy: unusedLegacy,
   }
 }
 

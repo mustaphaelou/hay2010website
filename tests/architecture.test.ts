@@ -526,6 +526,197 @@ describe("publication reading seam boundary (#203/#205)", () => {
       /from\s+["']@\/lib\/content["']/
     )
   })
+
+  it("keeps the CMS adapter completely decision-free and link-filter free (#208)", () => {
+    const cms = readFileSync(
+      path.join(ROOT, "lib", "content", "providers", "cms.ts"),
+      "utf8"
+    )
+    expect(
+      cms,
+      "the CMS adapter must not import the pure Publication decision"
+    ).not.toMatch(
+      /publication-decision|\bevaluatePublication\b|\brubriqueSubject\b/
+    )
+    expect(
+      cms,
+      "the CMS adapter must not import AsyncLocalStorage"
+    ).not.toMatch(/\bAsyncLocalStorage\b|node:async_hooks/)
+    for (const retired of [
+      "publishedLink",
+      "rubriqueDecisionOf",
+      "mappingRubriques",
+    ]) {
+      expect(cms, `the CMS adapter must not contain ${retired}`).not.toContain(
+        retired
+      )
+    }
+  })
+
+  it("exposes one PublicationPolicySet seam and retires the ten per-family getters (#208)", () => {
+    const seam = readFileSync(
+      path.join(ROOT, "lib", "content", "index.ts"),
+      "utf8"
+    )
+    const fixture = readFileSync(
+      path.join(ROOT, "lib", "content", "providers", "fixture.ts"),
+      "utf8"
+    )
+    expect(seam, "the content seam exports the active policy set").toMatch(
+      /export function getPublicationPolicySet\(\): PublicationPolicySet/
+    )
+    expect(fixture, "the fixture adapter exports its one policy-set builder").toMatch(
+      /export function getFixturePublicationPolicySet\(\): PublicationPolicySet/
+    )
+    expect(
+      seam,
+      "the five content-seam per-family policy getters are retired"
+    ).not.toMatch(
+      /\bget(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+    )
+    expect(
+      fixture,
+      "the five fixture per-family policy getters are retired"
+    ).not.toMatch(
+      /\bgetFixture(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+    )
+  })
+
+  it("routes every site publication module and the sitemap through the reader or rules seam (#208)", () => {
+    const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8")
+    const OLD_POLICY_GETTER =
+      /\bget(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+    const SNAPSHOT_READ = /\bread[A-Z]\w*Snapshots\b/
+
+    for (const file of [
+      path.join("lib", "site", "rubriques.ts"),
+      path.join("lib", "site", "domaines.ts"),
+      path.join("lib", "site", "projects.ts"),
+      path.join("lib", "site", "careers.ts"),
+      path.join("lib", "site", "actualites.ts"),
+    ]) {
+      const source = read(file)
+      expect(source, `${file} must import the reader seam`).toMatch(
+        /from\s+["']@\/lib\/content\/publication-reading["']/
+      )
+      expect(source, `${file} must use getPublicationReader()`).toMatch(
+        /\bgetPublicationReader\(\)\.(?:read|list)\(/
+      )
+      expect(source, `${file} must not evaluate the decision directly`).not.toMatch(
+        /\bevaluatePublication\b/
+      )
+      expect(source, `${file} must not assemble snapshots`).not.toMatch(
+        SNAPSHOT_READ
+      )
+      expect(source, `${file} must not read legacy policy getters`).not.toMatch(
+        OLD_POLICY_GETTER
+      )
+    }
+    for (const file of [
+      path.join("lib", "site", "rubriques.ts"),
+      path.join("lib", "site", "domaines.ts"),
+      path.join("lib", "site", "actualites.ts"),
+    ]) {
+      expect(
+        read(file),
+        `${file} must not reach the content source directly`
+      ).not.toMatch(/\bgetContentSource\b/)
+    }
+
+    const routeGate = read(path.join("lib", "site", "route-gate.ts"))
+    expect(routeGate, "route-gate must use the rules seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-rules["']/
+    )
+    expect(routeGate, "route-gate must ask checkRules synchronously").toMatch(
+      /\bgetPublicationRules\(\)\.checkRules\(/
+    )
+    expect(routeGate, "route-gate must stay rules-only").not.toMatch(
+      /\bevaluatePublication\b|\bgetContentSource\b/
+    )
+    expect(routeGate, "route-gate must not assemble snapshots").not.toMatch(
+      SNAPSHOT_READ
+    )
+    expect(routeGate, "route-gate must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+    expect(routeGate, "route-gate must not import React").not.toMatch(
+      /from\s+["']react["']/
+    )
+    expect(
+      routeGate,
+      "route-gate must import route constants from the pure routes module"
+    ).toMatch(/from\s+["']@\/lib\/site\/routes["']/)
+    expect(
+      routeGate,
+      "route-gate must not import site modules that load React or the content source"
+    ).not.toMatch(
+      /from\s+["']@\/lib\/site\/(?:rubriques|domaines|projects|careers|actualites)["']/
+    )
+    expect(
+      routeGate,
+      "route-gate must not import Payload, React, Next or a content provider"
+    ).not.toMatch(
+      /from\s+["'](?:payload|@payloadcms\/|next(?:\/[^"']*)?|react)["']|@\/lib\/content\/providers\//
+    )
+    expect(
+      routeGate,
+      "route-gate must not import the state-aware reading seam"
+    ).not.toMatch(/@\/lib\/content\/publication-reading/)
+
+    const proxySource = read("proxy.ts")
+    expect(proxySource, "proxy must stay rules-only").not.toMatch(
+      /\bgetContentSource\b|@\/lib\/content\/publication-reading|@\/lib\/content["']/
+    )
+    expect(
+      proxySource,
+      "proxy must not import Payload, React or a content provider"
+    ).not.toMatch(
+      /from\s+["'](?:payload|@payloadcms\/|react)["']|@\/lib\/content\/providers\//
+    )
+    expect(proxySource, "proxy must not assemble snapshots").not.toMatch(
+      SNAPSHOT_READ
+    )
+    expect(proxySource, "proxy must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+
+    const sitemapRoute = read(
+      path.join("app", "(frontend)", "sitemap.ts")
+    )
+    expect(
+      sitemapRoute,
+      "the sitemap route must delegate to the injectable builder over the reader"
+    ).toMatch(/\bbuildSiteSitemap\(\s*getPublicationReader\(\)\s*\)/)
+    expect(sitemapRoute, "the sitemap must not read legacy site getters").not.toMatch(
+      /\bgetContentSource\b|\bevaluatePublication\b|\bgetPublished(?:Rubriques|Domains|CaseStudies)\b/
+    )
+  })
+
+  it("has retired every content-seam vi.mock from the publication suites (#208)", () => {
+    const testsDir = path.join(ROOT, "tests")
+    const publicationSuites = readdirSync(testsDir).filter((file) =>
+      /^publication-.*\.test\.ts$/.test(file)
+    )
+    expect(publicationSuites.length).toBeGreaterThan(0)
+    for (const file of publicationSuites) {
+      const source = readFileSync(path.join(testsDir, file), "utf8")
+      expect(
+        source,
+        `${file} must not module-mock the content seam or the reader`
+      ).not.toMatch(/\bvi\.(?:mock|doMock)\s*\(/)
+    }
+    for (const file of readdirSync(testsDir).filter((entry) =>
+      entry.endsWith(".test.ts")
+    )) {
+      const source = readFileSync(path.join(testsDir, file), "utf8")
+      expect(
+        source,
+        `${file} must not mock @/lib/content`
+      ).not.toMatch(
+        /\bvi\.(?:mock|doMock)\s*\(\s*["']@\/lib\/content["']/
+      )
+    }
+  })
 })
 
 /**
