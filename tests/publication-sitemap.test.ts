@@ -137,6 +137,33 @@ const fake = vi.hoisted(() => {
           document: entry.page,
         }))
     },
+    async readDomaineSnapshots(slug?: string) {
+      if (failures.domaine) throw new Error("domaine state read failed")
+      return Object.entries(domaines)
+        .filter(([entrySlug]) => slug === undefined || entrySlug === slug)
+        .map(([entrySlug, entry]) => ({
+          slug: entrySlug,
+          hasPublishedRevision: entry.published,
+          document: entry.doc,
+        }))
+    },
+    async readRealisationSnapshots(slug?: string) {
+      if (failures.realisation) {
+        throw new Error("realisation state read failed")
+      }
+      return {
+        candidates: Object.entries(caseStudies)
+          .filter(([entrySlug]) => slug === undefined || entrySlug === slug)
+          .map(([entrySlug, entry]) => ({
+            slug: entrySlug,
+            hasPublishedRevision: entry.published,
+            document: entry.doc,
+          })),
+        hasPublishedCaseStudy: Object.values(caseStudies).some(
+          ({ published }) => published
+        ),
+      }
+    },
     async getPublishState(key: string) {
       if (failures.rubrique) throw new Error("rubrique state read failed")
       return { published: rubriques[key]?.published === true }

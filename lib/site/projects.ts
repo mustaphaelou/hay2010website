@@ -2,20 +2,19 @@
  * Réalisations — the state-aware half of the Publication decision for the
  * case-study family (ADR-0008, #168), and the public-set selection helpers.
  *
- * The seam owns the records; this module owns the route shape, the featured
- * selection, the ongoing Chantier en cours selection and the metadata the fiche
- * needs. Like `lib/site/domaines.ts`, it never imports a provider: every read
- * goes through `getContentSource()`, so a fixture build and the CMS share one
- * door.
+ * The publication reader owns the records and verdicts; this module owns the
+ * route shape, the featured selection, the ongoing Chantier en cours selection
+ * and the metadata the fiche needs. Like `lib/site/domaines.ts`, it never
+ * imports a provider: every publication read goes through
+ * `getPublicationReader()`, so a fixture build and the CMS share one door.
  *
- * The content source supplies state facts only (the record's Published
- * revision, its document presence, whether the family has a published member);
- * the pure module `lib/content/publication-decision.ts` owns the verdict and
- * its blocker messages. The family opens on the first published case study —
- * a completed Réalisation or an ongoing Chantier en cours — never on a count
- * threshold (`docs/content/realisations-strategy.md`). Every public surface
- * derives its set from `getPublishedCaseStudies()`; no surface re-applies a
- * gate.
+ * The reader supplies the state facts, the verdict, the public document and the
+ * filtered internal links; the pure module
+ * `lib/content/publication-decision.ts` owns the rules and blocker messages.
+ * The family opens on the first published case study — a completed Réalisation
+ * or an ongoing Chantier en cours — never on a count threshold
+ * (`docs/content/realisations-strategy.md`). Every public surface derives its
+ * set from `getPublishedCaseStudies()`; no surface re-applies a gate.
  *
  * #156/#162: the seam now returns completed Réalisations and ongoing Chantiers
  * en cours together. `status: "ongoing"` is a project being delivered, never a
@@ -24,15 +23,9 @@
  */
 import { cache } from "react"
 
-import {
-  getContentSource,
-  getRealisationPublicationPolicy,
-} from "@/lib/content"
-import {
-  evaluatePublication,
-  realisationSubject,
-  type PublicationDecision,
-} from "@/lib/content/publication-decision"
+import { getContentSource } from "@/lib/content"
+import type { PublicationDecision } from "@/lib/content/publication-decision"
+import { getPublicationReader } from "@/lib/content/publication-reading"
 import type {
   CaseStudyDocument,
   MediaRecord,
@@ -63,52 +56,33 @@ export interface RealisationPublicationView {
 /**
  * The state-aware Publication decision for one Réalisation slug.
  *
- * The content source supplies the facts — whether this record has its
- * Published revision, whether its required document exists, and whether the
- * family has at least one published member. The active policy is the
- * production declaration, or the fixture adapter's test-only scenario policy.
- * The pure module evaluates them; this function never builds a verdict. A
- * state read error propagates (the page render answers 5xx).
+ * Delegates to the Publication reader: the reader supplies the state facts,
+ * the active policy, the verdict and the filtered public document. A state
+ * read error propagates (the page render answers 5xx).
  *
- * An unknown slug — no candidate document and no Published revision — is not
- * a decision: the return is `null`, so the guard answers 404 before
- * evaluating. Cached for one React render pass only, so the guard, metadata
- * and page share one read.
+ * A malformed or unknown slug is not a decision: the return is `null`, so the
+ * guard answers 404 before evaluating. A not-public view carries the blockers
+ * and a null project, never the raw snapshot. Cached for one React render pass
+ * only, so the guard, metadata and page share one read.
  */
 export const getRealisationPublicationView = cache(
   async function getRealisationPublicationView(
     slug: string
   ): Promise<RealisationPublicationView | null> {
-    let subject: ReturnType<typeof realisationSubject>
-    try {
-      subject = realisationSubject(slug)
-    } catch {
-      // A path segment that is not a semantic slug is an unknown route, not a
-      // decision subject.
-      return null
-    }
-    const source = await getContentSource()
-    const [document, publishState, hasPublishedFamilyMember] = await Promise.all([
-      source.getCaseStudy(slug),
-      source.getCaseStudyPublishState(slug),
-      source.hasPublishedCaseStudy(),
-    ])
-    // No candidate and no Published revision: the source has no such record.
-    // An unknown slug is not a Publication decision.
-    if (document === null && !publishState.published) return null
-    const decision = evaluatePublication({
-      subject,
-      policy: getRealisationPublicationPolicy(),
-      state: {
-        hasPublishedRevision: publishState.published,
-        hasRequiredPageDocument: document !== null,
-        hasPublishedFamilyMember,
-      },
+    const outcome = await getPublicationReader().read({
+      family: "realisation",
+      slug,
     })
-    return {
-      decision,
-      project: decision.status === "public" ? document : null,
+    if (outcome.status === "public") {
+      return { decision: { status: "public" }, project: outcome.document }
     }
+    if (outcome.status === "not-public") {
+      return {
+        decision: { status: "not-public", blockers: outcome.blockers },
+        project: null,
+      }
+    }
+    return null
   }
 )
 
@@ -127,19 +101,9 @@ export async function getPublishedCaseStudy(
 /** Published projects, `featured` first then newest (the seam orders them). */
 export const getPublishedCaseStudies = cache(
   async function getPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]> {
-    const source = await getContentSource()
-    const candidates = await source.listCaseStudies()
-    const views = await Promise.all(
-      candidates.map(async (candidate) => ({
-        candidate,
-        view: await getRealisationPublicationView(candidate.slug),
-      }))
-    )
-    // The candidate list is never a verdict: only the records the one
-    // Publication decision returns public leave this function.
-    return views.flatMap(({ view }) =>
-      view?.decision.status === "public" && view.project ? [view.project] : []
-    )
+    // One family snapshot read in featured-then-newest order; the reader has
+    // already decided every entry and filtered its hidden internal links.
+    return getPublicationReader().list("realisation")
   }
 )
 
