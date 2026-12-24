@@ -10,12 +10,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { createCmsContentSource } from "../lib/content/providers/cms"
 import { getFixtureContentSource } from "../lib/content/providers/fixture"
-import type { ContentSource, RubriqueKey } from "../lib/content/types"
+import type { ContentSource } from "../lib/content/types"
 import { paragraphsToRichText } from "../lib/payload/rich-text"
-import { DOMAINE_KEYS } from "../lib/site/domaine-registry"
-import { RUBRIQUE_REGISTRY } from "../lib/site/rubrique-registry"
 import { createFakePayload, type FakeDocument, type FakePayload } from "./cms-payload-fake"
-import { runContentSourceContract } from "./content-source.contract"
+import {
+  runContentSourceContract,
+  type ActualiteExpectation,
+  type DomaineExpectation,
+  type OffreExpectation,
+  type RealisationExpectation,
+  type RubriqueExpectation,
+} from "./content-source.contract"
 
 let previousContentSource: string | undefined
 let previousContentScenario: string | undefined
@@ -45,14 +50,168 @@ const PAGE_GLOBAL_SLUGS = [
   "carrieres",
 ] as const
 
-const EXPECTED_RUBRIQUE_ORDER: readonly RubriqueKey[] = RUBRIQUE_REGISTRY.map(
-  (entry) => entry.key
-)
-const EXPECTED_DOMAINE_ORDER = DOMAINE_KEYS.map((entry) => entry.slug)
-const EXPECTED_OFFRE_ORDER = [
-  "electricien-hta-bt",
-  "chef-de-chantier-eclairage-public",
-  "technicien-cfo-cfa",
+const FIXTURE_REALISATION_ORDER = [
+  "eclairage-public-rabat-sale-2024",
+  "postes-transformation-kenitra-2023",
+  "renovation-eclairage-public-rabat-en-cours",
+  "distribution-electrique-batiment-en-cours",
+  "renforcement-reseau-hta-kenitra-en-cours",
+  "cfo-cfa-casablanca-2024",
+  "eclairage-public-temara-2022",
+] as const
+
+const FIXTURE_RUBRIQUES: readonly RubriqueExpectation[] = [
+  { key: "accueil", hasPublishedRevision: true, hasDocument: true },
+  { key: "a-propos", hasPublishedRevision: true, hasDocument: true },
+  { key: "domaines-activite", hasPublishedRevision: true, hasDocument: true },
+  { key: "realisations", hasPublishedRevision: true, hasDocument: true },
+  {
+    key: "moyens-et-competences",
+    hasPublishedRevision: true,
+    hasDocument: false,
+  },
+  {
+    key: "references-et-partenaires",
+    hasPublishedRevision: true,
+    hasDocument: false,
+  },
+  { key: "actualites", hasPublishedRevision: true, hasDocument: false },
+  { key: "contact", hasPublishedRevision: true, hasDocument: true },
+  { key: "carrieres", hasPublishedRevision: true, hasDocument: true },
+  { key: "mentions-legales", hasPublishedRevision: true, hasDocument: true },
+  {
+    key: "politique-de-confidentialite",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+]
+
+const CMS_RUBRIQUES: readonly RubriqueExpectation[] = [
+  { key: "accueil", hasPublishedRevision: true, hasDocument: true },
+  { key: "a-propos", hasPublishedRevision: false, hasDocument: true },
+  { key: "domaines-activite", hasPublishedRevision: true, hasDocument: true },
+  { key: "realisations", hasPublishedRevision: true, hasDocument: true },
+  {
+    key: "moyens-et-competences",
+    hasPublishedRevision: false,
+    hasDocument: false,
+  },
+  {
+    key: "references-et-partenaires",
+    hasPublishedRevision: false,
+    hasDocument: false,
+  },
+  { key: "actualites", hasPublishedRevision: false, hasDocument: false },
+  { key: "contact", hasPublishedRevision: true, hasDocument: true },
+  { key: "carrieres", hasPublishedRevision: true, hasDocument: true },
+  { key: "mentions-legales", hasPublishedRevision: false, hasDocument: true },
+  {
+    key: "politique-de-confidentialite",
+    hasPublishedRevision: false,
+    hasDocument: true,
+  },
+]
+
+const FIXTURE_DOMAINES: readonly DomaineExpectation[] = [
+  { slug: "eclairage-public", hasPublishedRevision: true, hasDocument: true },
+  {
+    slug: "installations-electriques",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "infrastructures-reseaux-electriques",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "energies-renouvelables",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "fourniture-equipements",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+]
+
+const CMS_DOMAINES: readonly DomaineExpectation[] = [
+  { slug: "eclairage-public", hasPublishedRevision: true, hasDocument: true },
+  {
+    slug: "installations-electriques",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "infrastructures-reseaux-electriques",
+    hasPublishedRevision: false,
+    hasDocument: true,
+  },
+  {
+    slug: "energies-renouvelables",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "fourniture-equipements",
+    hasPublishedRevision: false,
+    hasDocument: true,
+  },
+]
+
+const FIXTURE_REALISATIONS: readonly RealisationExpectation[] =
+  FIXTURE_REALISATION_ORDER.map((slug) => ({
+    slug,
+    hasPublishedRevision: true,
+    hasDocument: true,
+  }))
+
+const CMS_REALISATIONS: readonly RealisationExpectation[] = []
+const NO_ACTUALITES: readonly ActualiteExpectation[] = []
+
+const FIXTURE_OFFRES: readonly OffreExpectation[] = [
+  {
+    slug: "electricien-hta-bt",
+    hasPublishedRevision: true,
+    hasDocument: true,
+    openingStatus: "open",
+  },
+  {
+    slug: "chef-de-chantier-eclairage-public",
+    hasPublishedRevision: true,
+    hasDocument: true,
+    openingStatus: "open",
+  },
+  {
+    slug: "technicien-cfo-cfa",
+    hasPublishedRevision: true,
+    hasDocument: true,
+    openingStatus: "open",
+    closingAt: "2026-02-28",
+  },
+]
+
+const CMS_OFFRES: readonly OffreExpectation[] = [
+  {
+    slug: "electricien-hta-bt",
+    hasPublishedRevision: true,
+    hasDocument: true,
+    openingStatus: "open",
+  },
+  {
+    slug: "chef-de-chantier-eclairage-public",
+    hasPublishedRevision: false,
+    hasDocument: true,
+    openingStatus: "open",
+  },
+  {
+    slug: "technicien-cfo-cfa",
+    hasPublishedRevision: true,
+    hasDocument: true,
+    openingStatus: "closed",
+    closingAt: "2026-02-28",
+  },
 ]
 
 function contractGlobals(): Record<string, FakeDocument> {
@@ -341,30 +500,30 @@ runContentSourceContract(
   "fixture",
   () => getFixtureContentSource(),
   {
-    expectedRubriqueOrder: EXPECTED_RUBRIQUE_ORDER,
-    expectedDomaineOrder: EXPECTED_DOMAINE_ORDER,
-    expectedOffreOrder: EXPECTED_OFFRE_ORDER,
-    expectedRealisationOrder: [
-      "eclairage-public-rabat-sale-2024",
-      "postes-transformation-kenitra-2023",
-      "renovation-eclairage-public-rabat-en-cours",
-      "distribution-electrique-batiment-en-cours",
-      "renforcement-reseau-hta-kenitra-en-cours",
-      "cfo-cfa-casablanca-2024",
-      "eclairage-public-temara-2022",
-    ],
+    expectedRubriques: FIXTURE_RUBRIQUES,
+    expectedDomaines: FIXTURE_DOMAINES,
+    expectedRealisations: FIXTURE_REALISATIONS,
+    expectedActualites: NO_ACTUALITES,
+    expectedOffres: FIXTURE_OFFRES,
+    expectedRealisationFamilyFact: true,
     rawLinks: {
-      pageKey: "realisations",
+      pageKey: "accueil",
       expectedSnapshotLinks: [
-        {
-          label: "Demander nos références",
-          href: "mailto:contact@hay2010.ma?subject=Demande%20de%20r%C3%A9f%C3%A9rences",
-        },
-        {
-          label: "Découvrir nos domaines d’activité",
-          href: "/domaines-activite",
-        },
+        { label: "Nos réalisations", href: "/realisations" },
         { label: "Nous contacter", href: "/contact" },
+        // Closed in every fixture scenario: the raw snapshot keeps it.
+        {
+          label: "Références et partenaires",
+          href: "/references-et-partenaires",
+        },
+      ],
+      domainSlug: "installations-electriques",
+      expectedDomainLinks: [
+        { label: "Nous contacter", href: "/contact" },
+        {
+          label: "Références et partenaires",
+          href: "/references-et-partenaires",
+        },
       ],
     },
     clearedMediaId: "chantier-cfo-cfa-test",
@@ -379,18 +538,22 @@ runContentSourceContract(
   "cms (in-memory Payload fake)",
   () => cmsContract().source,
   {
-    expectedRubriqueOrder: EXPECTED_RUBRIQUE_ORDER,
-    expectedDomaineOrder: EXPECTED_DOMAINE_ORDER,
-    expectedOffreOrder: EXPECTED_OFFRE_ORDER,
-    expectedRealisationOrder: [],
+    expectedRubriques: CMS_RUBRIQUES,
+    expectedDomaines: CMS_DOMAINES,
+    expectedRealisations: CMS_REALISATIONS,
+    expectedActualites: NO_ACTUALITES,
+    expectedOffres: CMS_OFFRES,
+    expectedRealisationFamilyFact: false,
     rawLinks: {
       pageKey: "accueil",
       expectedSnapshotLinks: [
+        // The a-propos global is a draft: the raw snapshot keeps its link.
         { label: "Voir À propos", href: "/a-propos" },
         { label: "Nous contacter", href: "/contact" },
         { label: "Voir nos réalisations", href: "/realisations" },
       ],
-      legacyDropsLink: { label: "Voir À propos", href: "/a-propos" },
+      domainSlug: "eclairage-public",
+      expectedDomainLinks: [{ label: "Nous contacter", href: "/contact" }],
     },
     clearedMediaId: "101",
     pendingMediaId: "102",
@@ -405,13 +568,74 @@ runContentSourceContract(
   }
 )
 
+describe("fixture ContentSource corpus expectations", () => {
+  it("exposes the raw fixture pages, domains, projects and jobs independently of removed getters", async () => {
+    const source = getFixtureContentSource()
+    const [rubriques, domaines, realisations, offres, actualites] =
+      await Promise.all([
+        source.readRubriqueSnapshots(),
+        source.readDomaineSnapshots(),
+        source.readRealisationSnapshots(),
+        source.readOffreEmploiSnapshots(),
+        source.readActualiteSnapshots(),
+      ])
+
+    expect(
+      rubriques
+        .filter((snapshot) => snapshot.document !== null)
+        .map((snapshot) => snapshot.key)
+    ).toEqual([
+      "accueil",
+      "a-propos",
+      "domaines-activite",
+      "realisations",
+      "contact",
+      "carrieres",
+      "mentions-legales",
+      "politique-de-confidentialite",
+    ])
+    expect(
+      rubriques.find((snapshot) => snapshot.key === "accueil")?.document?.title
+    ).toBe("Éclairage public et électrification à Rabat")
+    expect(
+      rubriques
+        .filter((snapshot) => snapshot.document === null)
+        .map((snapshot) => snapshot.key)
+    ).toEqual([
+      "moyens-et-competences",
+      "references-et-partenaires",
+      "actualites",
+    ])
+
+    expect(domaines.map((snapshot) => snapshot.document?.title)).toEqual([
+      "Éclairage public",
+      "Installations électriques",
+      "Infrastructures et réseaux électriques",
+      "Énergies renouvelables et solaire",
+      "Fourniture d’équipements et de matériel",
+    ])
+    expect(realisations.candidates.map((candidate) => candidate.slug)).toEqual(
+      [...FIXTURE_REALISATION_ORDER]
+    )
+    expect(realisations.candidates[0]?.document?.title).toBe(
+      "Rénovation de l’éclairage public"
+    )
+    expect(offres.map((snapshot) => snapshot.document?.title)).toEqual([
+      "Électricien HTA-BT",
+      "Chef de chantier éclairage public",
+      "Technicien CFO/CFA",
+    ])
+    expect(actualites).toEqual([])
+  })
+})
+
 describe("CMS ContentSource snapshot reads — storage query contract", () => {
   it("batches rubrique snapshots over the six page globals once per family read", async () => {
     const { fake, source } = cmsContract()
     fake.resetCalls()
     const snapshots = await source.readRubriqueSnapshots()
 
-    expect(snapshots).toHaveLength(EXPECTED_RUBRIQUE_ORDER.length)
+    expect(snapshots).toHaveLength(11)
     expect(fake.calls).toHaveLength(6)
     expect(fake.calls.every((call) => call.kind === "findGlobal")).toBe(true)
     expect(

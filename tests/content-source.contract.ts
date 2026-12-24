@@ -1,39 +1,75 @@
 /**
- * Shared behavioural contract for every `ContentSource` adapter (#204).
+ * Shared behavioural contract for every `ContentSource` adapter (#204/#208).
  *
  * The suite runs against both real adapters inside the database-free test
  * gate: the fixture adapter over a scenario corpus and the CMS adapter over
  * the in-memory Payload fake. It asserts snapshot behaviour through the seam
- * only: uniform shapes, canonical order, narrowing, raw unfiltered links,
- * stored Published-revision facts, no derived Actualité eligibility, media
- * rights enforcement, draft isolation and storage error propagation.
+ * only: the eight-method surface, uniform raw snapshot shapes, canonical order,
+ * narrowing, raw unfiltered links (including closed Rubriques), stored
+ * Published-revision facts, no derived Actualité eligibility, media rights
+ * enforcement, draft isolation and storage error propagation. The expected
+ * facts are independent literals supplied by each harness — never read back
+ * through another source method.
  */
 import { describe, expect, it } from "vitest"
 
 import type {
-  ActualiteCandidate,
   CareersChannel,
   ClientLogo,
   ContentLink,
   ContentSource,
   DomainSlug,
-  JobOpeningCandidate,
   RubriqueKey,
 } from "../lib/content/types"
 
 export interface RawLinkProbe {
   readonly pageKey: RubriqueKey
-  /** Raw links the snapshot must keep, including a link to a non-public Rubrique. */
+  /** Raw page links the snapshot must keep, including a closed Rubrique. */
   readonly expectedSnapshotLinks: readonly ContentLink[]
-  /** The raw link legacy getPage still filters out (CMS); absent when both agree. */
-  readonly legacyDropsLink?: ContentLink
+  readonly domainSlug?: DomainSlug
+  /** Raw domain links the snapshot must keep, including a closed Rubrique. */
+  readonly expectedDomainLinks?: readonly ContentLink[]
+}
+
+export interface RubriqueExpectation {
+  readonly key: RubriqueKey
+  readonly hasPublishedRevision: boolean
+  readonly hasDocument: boolean
+}
+
+export interface DomaineExpectation {
+  readonly slug: DomainSlug
+  readonly hasPublishedRevision: boolean
+  readonly hasDocument: boolean
+}
+
+export interface RealisationExpectation {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly hasDocument: boolean
+}
+
+export interface ActualiteExpectation {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly hasDocument: boolean
+}
+
+export interface OffreExpectation {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly hasDocument: boolean
+  readonly openingStatus: "open" | "closed"
+  readonly closingAt?: string
 }
 
 export interface ContentSourceContractFixture {
-  readonly expectedRubriqueOrder: readonly RubriqueKey[]
-  readonly expectedDomaineOrder: readonly DomainSlug[]
-  readonly expectedOffreOrder: readonly string[]
-  readonly expectedRealisationOrder?: readonly string[]
+  readonly expectedRubriques: readonly RubriqueExpectation[]
+  readonly expectedDomaines: readonly DomaineExpectation[]
+  readonly expectedRealisations: readonly RealisationExpectation[]
+  readonly expectedActualites: readonly ActualiteExpectation[]
+  readonly expectedOffres: readonly OffreExpectation[]
+  readonly expectedRealisationFamilyFact: boolean
   readonly rawLinks: RawLinkProbe
   readonly clearedMediaId?: string
   readonly pendingMediaId?: string
@@ -62,54 +98,58 @@ function collectLinks(value: unknown): ContentLink[] {
   return []
 }
 
-function removeLinks(value: unknown, dropped: readonly ContentLink[]): unknown {
+const VERDICT_OR_DERIVED_KEYS = new Set([
+  "decision",
+  "verdict",
+  "blockers",
+  "hasRequiredContent",
+])
+
+function decisionShapedKeys(value: unknown, trail = "$"): string[] {
   if (Array.isArray(value)) {
-    return value
-      .filter((item) => {
-        if (!item || typeof item !== "object") return true
-        const record = item as Record<string, unknown>
-        return !dropped.some(
-          (link) =>
-            record.label === link.label && record.href === link.href
-        )
-      })
-      .map((item) => removeLinks(item, dropped))
-  }
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        removeLinks(item, dropped),
-      ])
+    return value.flatMap((item, index) =>
+      decisionShapedKeys(item, `${trail}[${index}]`)
     )
   }
-  return value
-}
-
-function jobDocument(candidate: JobOpeningCandidate): Record<string, unknown> {
-  const { hasPublishedRevision, openingStatus, ...document } = candidate
-  void hasPublishedRevision
-  void openingStatus
-  return document
-}
-
-function actualiteDocument(candidate: ActualiteCandidate): Record<string, unknown> {
-  return {
-    slug: candidate.slug,
-    title: candidate.title,
-    ...(candidate.publishedAt !== undefined
-      ? { publishedAt: candidate.publishedAt }
-      : {}),
-    blocks: candidate.blocks,
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).flatMap(
+      ([key, child]) => [
+        ...(VERDICT_OR_DERIVED_KEYS.has(key) ? [`${trail}.${key}`] : []),
+        ...decisionShapedKeys(child, `${trail}.${key}`),
+      ]
+    )
   }
+  return []
+}
+
+function expectSnapshotShape(
+  snapshot: object,
+  required: readonly string[],
+  optional: readonly string[] = []
+): void {
+  const keys = Object.keys(snapshot)
+  for (const key of required) {
+    expect(keys, `snapshot exposes ${key}`).toContain(key)
+  }
+  for (const key of keys) {
+    expect(
+      [...required, ...optional],
+      `snapshot carries only raw fact fields (unexpected ${key})`
+    ).toContain(key)
+  }
+  expect(
+    decisionShapedKeys(snapshot),
+    "a snapshot is raw facts, never a verdict or a derived rule"
+  ).toEqual([])
 }
 
 /**
  * Run the ContentSource contract against one adapter.
  *
- * Expected canonical order arrays are independent literals supplied by the
- * caller (never derived from the implementation under test). Draft isolation
- * and storage failure tests run for adapters that expose the fake hooks.
+ * Expected canonical orders, revision facts and document presence are
+ * independent literals supplied by the caller (never derived from the
+ * implementation under test). Draft isolation and storage failure tests run
+ * for adapters that expose the fake hooks.
  */
 export function runContentSourceContract(
   name: string,
@@ -117,33 +157,41 @@ export function runContentSourceContract(
   fixture: ContentSourceContractFixture
 ): void {
   describe(`ContentSource contract: ${name}`, () => {
-    it("lists rubrique snapshots in canonical registry order with legacy parity and narrowing", async () => {
+    it("exposes only the eight ContentSource methods", async () => {
+      const source = await createSource()
+      expect(Object.keys(source).sort()).toEqual([
+        "getCareersChannel",
+        "getClientLogos",
+        "getMedia",
+        "readActualiteSnapshots",
+        "readDomaineSnapshots",
+        "readOffreEmploiSnapshots",
+        "readRealisationSnapshots",
+        "readRubriqueSnapshots",
+      ])
+    })
+
+    it("lists rubrique snapshots in canonical registry order with raw shapes and narrowing", async () => {
       const source = await createSource()
       const snapshots = await source.readRubriqueSnapshots()
 
-      expect(snapshots.map((snapshot) => snapshot.key)).toEqual(
-        fixture.expectedRubriqueOrder
-      )
+      expect(
+        snapshots.map((snapshot) => ({
+          key: snapshot.key,
+          hasPublishedRevision: snapshot.hasPublishedRevision,
+          hasDocument: snapshot.document !== null,
+        }))
+      ).toEqual(fixture.expectedRubriques)
+
       for (const snapshot of snapshots) {
-        expect(Object.keys(snapshot)).not.toContain("decision")
-        expect(Object.keys(snapshot)).not.toContain("hasRequiredContent")
-        expect(
-          snapshot.hasPublishedRevision,
-          `Published-revision fact parity for ${snapshot.key}`
-        ).toBe((await source.getPublishState(snapshot.key)).published)
-        const legacyDocument = await source.getPage(snapshot.key)
-        const dropsLink =
-          snapshot.key === fixture.rawLinks.pageKey
-            ? fixture.rawLinks.legacyDropsLink
-            : undefined
-        // The snapshot keeps raw links. Legacy getPage may still filter the
-        // one known non-public target until #205–#208; everything else matches.
-        expect(
-          dropsLink
-            ? removeLinks(snapshot.document, [dropsLink])
-            : snapshot.document,
-          `raw page document parity for ${snapshot.key}`
-        ).toEqual(legacyDocument)
+        expectSnapshotShape(snapshot, [
+          "key",
+          "hasPublishedRevision",
+          "document",
+        ])
+        if (snapshot.document !== null) {
+          expect(snapshot.document.key).toBe(snapshot.key)
+        }
       }
 
       const first = snapshots[0]
@@ -159,30 +207,27 @@ export function runContentSourceContract(
       ).toEqual([])
     })
 
-    it("lists domaine snapshots in CDC order with legacy parity, narrowing and the unknown-slug guard", async () => {
+    it("lists domaine snapshots in canonical CDC order, narrows, and never queries an unknown slug", async () => {
       const source = await createSource()
       const snapshots = await source.readDomaineSnapshots()
 
-      expect(snapshots.map((snapshot) => snapshot.slug)).toEqual(
-        fixture.expectedDomaineOrder
-      )
+      expect(
+        snapshots.map((snapshot) => ({
+          slug: snapshot.slug,
+          hasPublishedRevision: snapshot.hasPublishedRevision,
+          hasDocument: snapshot.document !== null,
+        }))
+      ).toEqual(fixture.expectedDomaines)
+
       for (const snapshot of snapshots) {
-        expect(Object.keys(snapshot)).not.toContain("decision")
-        expect(
-          snapshot.hasPublishedRevision,
-          `Published-revision fact parity for ${snapshot.slug}`
-        ).toBe((await source.getDomainPublishState(snapshot.slug)).published)
-        expect(
-          snapshot.document,
-          `raw domain document parity for ${snapshot.slug}`
-        ).toEqual(await source.getDomain(snapshot.slug))
-      }
-      for (const candidate of await source.listPublishedDomains()) {
-        expect(
-          snapshots.find((snapshot) => snapshot.slug === candidate.slug)
-            ?.document,
-          `listPublishedDomains candidate parity for ${candidate.slug}`
-        ).toEqual(candidate)
+        expectSnapshotShape(snapshot, [
+          "slug",
+          "hasPublishedRevision",
+          "document",
+        ])
+        if (snapshot.document !== null) {
+          expect(snapshot.document.slug).toBe(snapshot.slug)
+        }
       }
 
       const known = snapshots[0]
@@ -212,31 +257,37 @@ export function runContentSourceContract(
       }
     })
 
-    it("returns the whole réalisation family snapshot with both candidate and family facts", async () => {
+    it("returns the réalisation family snapshot with raw candidate facts, narrowing and the family fact", async () => {
       const source = await createSource()
       const family = await source.readRealisationSnapshots()
-      const legacyCandidates = await source.listCaseStudies()
 
       expect(family.hasPublishedCaseStudy).toBe(
-        await source.hasPublishedCaseStudy()
+        fixture.expectedRealisationFamilyFact
       )
-      expect(family.candidates.map((candidate) => candidate.slug)).toEqual(
-        legacyCandidates.map((document) => document.slug)
-      )
-      if (fixture.expectedRealisationOrder) {
-        expect(family.candidates.map((candidate) => candidate.slug)).toEqual(
-          fixture.expectedRealisationOrder
-        )
-      }
+      expect(
+        family.candidates.map((candidate) => ({
+          slug: candidate.slug,
+          hasPublishedRevision: candidate.hasPublishedRevision,
+          hasDocument: candidate.document !== null,
+        }))
+      ).toEqual(fixture.expectedRealisations)
+
       for (const candidate of family.candidates) {
-        expect(Object.keys(candidate)).not.toContain("decision")
-        expect(
-          candidate.hasPublishedRevision,
-          `Published-revision fact parity for réalisation ${candidate.slug}`
-        ).toBe((await source.getCaseStudyPublishState(candidate.slug)).published)
-        expect(candidate.document).toEqual(
-          await source.getCaseStudy(candidate.slug)
-        )
+        expectSnapshotShape(candidate, [
+          "slug",
+          "hasPublishedRevision",
+          "document",
+        ])
+        if (candidate.document !== null) {
+          expect(candidate.document.slug).toBe(candidate.slug)
+        }
+      }
+
+      if (fixture.expectedRealisations.length === 0) {
+        expect(family, "documented empty family stub").toEqual({
+          candidates: [],
+          hasPublishedCaseStudy: fixture.expectedRealisationFamilyFact,
+        })
       }
 
       const known = family.candidates[0]
@@ -255,24 +306,33 @@ export function runContentSourceContract(
     it("returns raw actualité snapshots without deriving required content", async () => {
       const source = await createSource()
       const snapshots = await source.readActualiteSnapshots()
-      const legacyCandidates = await source.listActualiteCandidates()
 
-      expect(snapshots.map((snapshot) => snapshot.slug)).toEqual(
-        legacyCandidates.map((candidate) => candidate.slug)
-      )
-      for (const [index, snapshot] of snapshots.entries()) {
-        const candidate = legacyCandidates[index]
-        expect(Object.keys(snapshot)).not.toContain("hasRequiredContent")
-        expect(Object.keys(snapshot)).not.toContain("decision")
-        expect(snapshot.hasPublishedRevision).toBe(
-          candidate.hasPublishedRevision
-        )
-        expect(snapshot.document).toEqual(actualiteDocument(candidate))
-        if (snapshot.document) {
+      expect(
+        snapshots.map((snapshot) => ({
+          slug: snapshot.slug,
+          hasPublishedRevision: snapshot.hasPublishedRevision,
+          hasDocument: snapshot.document !== null,
+        }))
+      ).toEqual(fixture.expectedActualites)
+
+      for (const snapshot of snapshots) {
+        expectSnapshotShape(snapshot, [
+          "slug",
+          "hasPublishedRevision",
+          "document",
+        ])
+        if (snapshot.document !== null) {
+          expect(snapshot.document.slug).toBe(snapshot.slug)
           expect(Object.keys(snapshot.document)).not.toContain(
             "hasRequiredContent"
           )
         }
+      }
+
+      if (fixture.expectedActualites.length === 0) {
+        expect(await source.readActualiteSnapshots(), "documented empty stub").toEqual(
+          []
+        )
       }
 
       const known = snapshots[0]
@@ -282,34 +342,35 @@ export function runContentSourceContract(
       expect(await source.readActualiteSnapshots("actualite-inconnue")).toEqual(
         []
       )
+      expect(await source.readActualiteSnapshots("")).toEqual([])
     })
 
-    it("lists offre d'emploi snapshots in canonical order with record facts and narrowing", async () => {
+    it("lists offre d'emploi snapshots in canonical order with raw record facts and narrowing", async () => {
       const source = await createSource()
       const snapshots = await source.readOffreEmploiSnapshots()
-      const legacyCandidates = await source.listJobOpeningCandidates()
 
-      expect(snapshots.map((snapshot) => snapshot.slug)).toEqual(
-        fixture.expectedOffreOrder
-      )
-      expect(snapshots.map((snapshot) => snapshot.slug)).toEqual(
-        legacyCandidates.map((candidate) => candidate.slug)
-      )
-      for (const [index, snapshot] of snapshots.entries()) {
-        const candidate = legacyCandidates[index]
-        expect(Object.keys(snapshot)).not.toContain("decision")
-        expect(Object.keys(snapshot)).not.toContain("hasRequiredContent")
-        expect(snapshot.hasPublishedRevision).toBe(
-          candidate.hasPublishedRevision
+      expect(
+        snapshots.map((snapshot) => ({
+          slug: snapshot.slug,
+          hasPublishedRevision: snapshot.hasPublishedRevision,
+          hasDocument: snapshot.document !== null,
+          openingStatus: snapshot.openingStatus,
+          ...(snapshot.closingAt !== undefined
+            ? { closingAt: snapshot.closingAt }
+            : {}),
+        }))
+      ).toEqual(fixture.expectedOffres)
+
+      for (const snapshot of snapshots) {
+        expectSnapshotShape(
+          snapshot,
+          ["slug", "hasPublishedRevision", "document", "openingStatus"],
+          ["closingAt"]
         )
-        expect(snapshot.openingStatus).toBe(candidate.openingStatus)
-        expect(snapshot.closingAt).toBe(candidate.closingAt)
-        expect(snapshot.document).toEqual(jobDocument(candidate))
-        if (snapshot.document) {
-          expect(Object.keys(snapshot.document)).not.toContain(
-            "hasPublishedRevision"
-          )
-          expect(Object.keys(snapshot.document)).not.toContain("openingStatus")
+        if (snapshot.document !== null) {
+          expect(snapshot.document.slug).toBe(snapshot.slug)
+          expect(snapshot.document).not.toHaveProperty("hasPublishedRevision")
+          expect(snapshot.document).not.toHaveProperty("openingStatus")
         }
       }
 
@@ -321,7 +382,7 @@ export function runContentSourceContract(
       expect(await source.readOffreEmploiSnapshots("")).toEqual([])
     })
 
-    it("returns raw unfiltered page links from snapshots while legacy getPage keeps its behaviour", async () => {
+    it("returns raw unfiltered page and domain links, including closed Rubriques", async () => {
       const source = await createSource()
       const snapshots = await source.readRubriqueSnapshots(
         fixture.rawLinks.pageKey
@@ -334,17 +395,22 @@ export function runContentSourceContract(
       for (const link of fixture.rawLinks.expectedSnapshotLinks) {
         expect(
           snapshotLinks,
-          `snapshot must keep raw link ${link.href}`
+          `snapshot must keep raw page link ${link.label} -> ${link.href}`
         ).toContainEqual(link)
       }
 
-      const legacyDocument = await source.getPage(fixture.rawLinks.pageKey)
-      const legacyLinks = collectLinks(legacyDocument?.blocks)
-      if (fixture.rawLinks.legacyDropsLink) {
-        expect(snapshotLinks).toContainEqual(fixture.rawLinks.legacyDropsLink)
-        expect(legacyLinks).not.toContainEqual(fixture.rawLinks.legacyDropsLink)
-      } else {
-        expect(legacyLinks).toEqual(snapshotLinks)
+      if (fixture.rawLinks.domainSlug !== undefined) {
+        const domainSnapshots = await source.readDomaineSnapshots(
+          fixture.rawLinks.domainSlug
+        )
+        expect(domainSnapshots).toHaveLength(1)
+        const domainLinks = collectLinks(domainSnapshots[0]?.document?.blocks)
+        for (const link of fixture.rawLinks.expectedDomainLinks ?? []) {
+          expect(
+            domainLinks,
+            `snapshot must keep raw domain link ${link.label} -> ${link.href}`
+          ).toContainEqual(link)
+        }
       }
     })
 

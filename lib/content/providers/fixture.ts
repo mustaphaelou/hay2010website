@@ -39,7 +39,6 @@ import {
   scenarioOffreEmploiPublicationPolicy,
   scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
-  type PublicationPolicy,
   type ScenarioDomaineGate,
   type ScenarioGate,
   type ScenarioRealisationGate,
@@ -56,7 +55,6 @@ import type {
 } from "@/lib/content/model"
 import type {
   ActualiteSnapshot,
-  ActualiteCandidate,
   CareersChannel,
   CaseStudyDocument,
   CaseStudyImage,
@@ -66,11 +64,9 @@ import type {
   DomainDocument,
   DomainSlug,
   JobOpening,
-  JobOpeningCandidate,
   MediaRecord,
   OffreEmploiSnapshot,
   PageDocument,
-  PublishState,
   RealisationFamilySnapshot,
   RealisationSnapshot,
   RubriqueSnapshot,
@@ -331,71 +327,6 @@ const fixtureSource: ContentSource = {
       })
   },
 
-  async getPublishState(key: RubriqueKey): Promise<PublishState> {
-    // State fact only: the fixture corpus is the published revision (there is
-    // no draft revision history). The scenario's gate map is a test-only
-    // policy rule below, not this state fact.
-    return { published: RUBRIQUE_KEY_SET.has(key) }
-  },
-
-  async getPage(key: RubriqueKey): Promise<PageDocument | null> {
-    const page = toPageDocument(key)
-    return page ? withScenarioHeroMedia(key, page) : null
-  },
-
-  async listPublishedDomains(): Promise<readonly DomainDocument[]> {
-    // Candidate documents only. The scenario gate map is policy input to the
-    // Publication decision, never a filter here: every public surface asks
-    // that decision (lib/site/domaines.ts).
-    return SITE.domains
-      .map((domain) => toDomainDocument(domain.slug))
-      .filter((domain): domain is DomainDocument => domain !== null)
-  },
-
-  async getDomainPublishState(slug: string): Promise<PublishState> {
-    // State fact only: the fixture corpus is the published revision (there is
-    // no draft revision history). The scenario's gate map is a test-only
-    // policy rule below, not this state fact.
-    return { published: DOMAINE_KEY_SET.has(slug) }
-  },
-
-  async getDomain(slug: string): Promise<DomainDocument | null> {
-    // Document presence only; whether the Domaine is public is the
-    // Publication decision's answer.
-    return toDomainDocument(slug)
-  },
-
-  async listActualiteCandidates(): Promise<readonly ActualiteCandidate[]> {
-    // Candidate records + state facts only: the site listing applies the
-    // Publication decision and its code-owned family gate (#169). The fixture
-    // corpus is the Published revision (there is no draft history). The P3
-    // model exists from day one; the launch corpus is empty on purpose.
-    return SITE.actualites.map((actualite) => ({
-      slug: actualite.slug,
-      title: actualite.title,
-      publishedAt: actualite.publishedAt,
-      blocks: actualite.blocks,
-      hasPublishedRevision: true,
-      hasRequiredContent:
-        actualite.title.trim().length > 0 && actualite.blocks.length > 0,
-    }))
-  },
-
-  async listJobOpeningCandidates(): Promise<readonly JobOpeningCandidate[]> {
-    // Candidates + state facts, ordered for display. The fixture is the
-    // Published revision (always true); the scenario gate is a test-only policy
-    // (`getFixtureOffreEmploiPublicationPolicy`), and the opening state and
-    // closing date are record conditions of the one decision (#169). No
-    // pre-filtering here.
-    return [...SITE.jobs]
-      .sort(compareJobs)
-      .map((job) => ({
-        ...toJobOpening(job),
-        hasPublishedRevision: true,
-        openingStatus: job.status,
-      }))
-  },
-
   async getCareersChannel(): Promise<CareersChannel> {
     // Fail closed: a scenario that does not say the F-113 gate is open gets the
     // module's one closed state, and a live channel without its authorization
@@ -419,27 +350,6 @@ const fixtureSource: ContentSource = {
     // merge gate and a fresh database both render no trust strip at all.
     return []
   },
-
-  async listCaseStudies(): Promise<readonly CaseStudyDocument[]> {
-    // Candidate records only; the Publication decision filters the public set.
-    return candidateProjects()
-  },
-
-  async getCaseStudy(slug: string): Promise<CaseStudyDocument | null> {
-    return candidateProjects().find((project) => project.slug === slug) ?? null
-  },
-
-  async getCaseStudyPublishState(slug: string): Promise<PublishState> {
-    // The fixture corpus is the Published revision (there is no draft revision
-    // history). A scenario's gate map is its test-only policy, built below.
-    return { published: SITE.projects.some((project) => project.slug === slug) }
-  },
-
-  async hasPublishedCaseStudy(): Promise<boolean> {
-    // The corpus holds the Published revision of every case study; a scenario
-    // policy decides whether the test corpus shows the family.
-    return SITE.projects.length > 0
-  },
 }
 
 /** The fixture implementation of the seam — a process-wide singleton. */
@@ -448,110 +358,61 @@ export function getFixtureContentSource(): ContentSource {
 }
 
 /**
- * The fixture's test-only scenario policy, built from the active scenario's
- * gate map. Only this adapter supplies it (ADR-0008): a scenario can close a
- * rubric (the scenario's own reason is the staff-facing wording) or open a
- * later-phase rubric without weakening the production policy. The shared
- * state conditions still apply: a scenario-open rubrique needs its Published
- * revision and its page document from the state snapshot.
+ * The fixture adapter's one scenario policy-set builder (#203/#204/#208).
+ *
+ * It builds the five family policies from the active scenario's gate maps
+ * with the pure scenario builders. Only this adapter and the content-seam
+ * entry point may reference it (ADR-0008): a scenario can simulate a later
+ * phase or a closed gate without weakening production. The shared state
+ * conditions still apply to the raw snapshot facts.
  */
-export function getFixtureRubriquePublicationPolicy(): PublicationPolicy {
+export function getFixturePublicationPolicySet(): PublicationPolicySet {
   const scenario = getScenario()
-  const gates: Partial<Record<RubriqueKey, ScenarioRubriqueGate>> = {}
+
+  const rubriqueGates: Partial<Record<RubriqueKey, ScenarioRubriqueGate>> = {}
   for (const [key, state] of Object.entries(scenario.rubriques)) {
-    gates[key as RubriqueKey] = state?.published === true
+    rubriqueGates[key as RubriqueKey] = state?.published === true
       ? { open: true }
       : { open: false, message: state?.reason }
   }
-  return scenarioRubriquePublicationPolicy(gates)
-}
 
-/**
- * The fixture's test-only Réalisation scenario policy, built from the active
- * scenario's project gate map. Only this adapter supplies it (ADR-0008): a
- * scenario gate closes its slug (or, with no gated member, the whole family)
- * so the database-free proxy can serve the branded 404; a scenario-published
- * member still passes the shared state conditions.
- */
-export function getFixtureRealisationPublicationPolicy(): PublicationPolicy {
-  const scenario = getScenario()
-  const gates: Partial<Record<string, ScenarioRealisationGate>> = {}
-  for (const [slug, state] of Object.entries(scenario.projects ?? {})) {
-    gates[slug] = state?.published === true
-      ? { open: true }
-      : { open: false, message: state?.reason }
-  }
-  return scenarioRealisationPublicationPolicy(gates)
-}
-
-/**
- * The fixture's test-only Domaine scenario policy, built from the active
- * scenario's gate map. Only this adapter supplies it (ADR-0008): a scenario
- * can open all five Domaine slugs (p2/p3 simulate a later phase, including the
- * two code-gated ones) or close a scenario domain with its own reason, without
- * weakening the production code-owned gate. The shared state conditions still
- * apply: the fixture corpus is the Published revision and supplies the
- * required page document.
- */
-export function getFixtureDomainePublicationPolicy(): PublicationPolicy {
-  const scenario = getScenario()
-  const gates: Partial<Record<string, ScenarioDomaineGate>> = {}
+  const domaineGates: Partial<Record<string, ScenarioDomaineGate>> = {}
   for (const [slug, state] of Object.entries(scenario.domains)) {
-    gates[slug] = state?.published === true
+    domaineGates[slug] = state?.published === true
       ? { open: true }
       : { open: false, message: state?.reason }
   }
-  return scenarioDomainePublicationPolicy(gates)
-}
 
-/**
- * The fixture's test-only Actualités family policy (#169). A fixture scenario
- * opens the later phase through the `actualites` rubrique gate; every other
- * scenario closes the family as a code rule. The Published-revision and
- * required-content conditions stay shared, and only the fixture adapter ever
- * supplies this policy.
- */
-export function getFixtureActualitePublicationPolicy(): PublicationPolicy {
-  const gate = getScenario().rubriques.actualites
-  return scenarioActualitePublicationPolicy(
-    gate?.published === true
+  const realisationGates: Partial<Record<string, ScenarioRealisationGate>> = {}
+  for (const [slug, state] of Object.entries(scenario.projects ?? {})) {
+    realisationGates[slug] = state?.published === true
       ? { open: true }
-      : {
-          open: false,
-          ...(gate?.reason ? { message: gate.reason } : {}),
-        }
-  )
-}
+      : { open: false, message: state?.reason }
+  }
 
-/**
- * The fixture's test-only offre d'emploi policy (#169): the scenario's job
- * gate map closes its subjects as code rules. The Published-revision, opening
- * and closing-date conditions stay shared and come from the candidate's state
- * facts.
- */
-export function getFixtureOffreEmploiPublicationPolicy(): PublicationPolicy {
-  const gates: Record<string, ScenarioGate> = {}
-  for (const [slug, state] of Object.entries(getScenario().jobs ?? {})) {
-    gates[slug] =
+  const actualiteGate = scenario.rubriques.actualites
+  const offreGates: Record<string, ScenarioGate> = {}
+  for (const [slug, state] of Object.entries(scenario.jobs ?? {})) {
+    offreGates[slug] =
       state?.published === true
         ? { open: true }
         : { open: false, ...(state?.reason ? { message: state.reason } : {}) }
   }
-  return scenarioOffreEmploiPublicationPolicy(gates)
-}
 
-/**
- * The fixture adapter's one scenario policy-set builder: the five family
- * policies built from the active scenario's gate maps. Only this adapter and
- * the content-seam entry point may reference it (ADR-0008) — a scenario can
- * simulate a later phase or a closed gate without weakening production.
- */
-export function getFixturePublicationPolicySet(): PublicationPolicySet {
   return {
-    rubrique: getFixtureRubriquePublicationPolicy(),
-    domaine: getFixtureDomainePublicationPolicy(),
-    realisation: getFixtureRealisationPublicationPolicy(),
-    actualite: getFixtureActualitePublicationPolicy(),
-    "offre-emploi": getFixtureOffreEmploiPublicationPolicy(),
+    rubrique: scenarioRubriquePublicationPolicy(rubriqueGates),
+    domaine: scenarioDomainePublicationPolicy(domaineGates),
+    realisation: scenarioRealisationPublicationPolicy(realisationGates),
+    actualite: scenarioActualitePublicationPolicy(
+      actualiteGate?.published === true
+        ? { open: true }
+        : {
+            open: false,
+            ...(actualiteGate?.reason
+              ? { message: actualiteGate.reason }
+              : {}),
+          }
+    ),
+    "offre-emploi": scenarioOffreEmploiPublicationPolicy(offreGates),
   }
 }

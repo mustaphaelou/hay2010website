@@ -159,11 +159,13 @@ describe("domaines and réalisations seam cutover (#206)", () => {
     const source = await getContentSource()
     const domainsSpy = vi.spyOn(source, "readDomaineSnapshots")
     const rubriquesSpy = vi.spyOn(source, "readRubriqueSnapshots")
-    const legacySpies = [
-      vi.spyOn(source, "listPublishedDomains"),
-      vi.spyOn(source, "getDomain"),
-      vi.spyOn(source, "getDomainPublishState"),
-    ]
+    for (const retired of [
+      "listPublishedDomains",
+      "getDomain",
+      "getDomainPublishState",
+    ]) {
+      expect(retired in source, `${retired} is retired`).toBe(false)
+    }
     try {
       const domains = await getPublishedDomains()
 
@@ -179,16 +181,9 @@ describe("domaines and réalisations seam cutover (#206)", () => {
         rubriquesSpy,
         "hidden-link filtering shares one rubrique snapshot read"
       ).toHaveBeenCalledTimes(1)
-      for (const spy of legacySpies) {
-        expect(
-          spy,
-          "the domain listing must not read legacy per-item methods"
-        ).not.toHaveBeenCalled()
-      }
     } finally {
-      for (const spy of [domainsSpy, rubriquesSpy, ...legacySpies]) {
-        spy.mockRestore()
-      }
+      domainsSpy.mockRestore()
+      rubriquesSpy.mockRestore()
     }
   })
 
@@ -245,27 +240,22 @@ describe("domaines and réalisations seam cutover (#206)", () => {
   it("delegates Réalisation listings to one family snapshot read and keeps not-public views document-free", async () => {
     const source = await getContentSource()
     const realisationsSpy = vi.spyOn(source, "readRealisationSnapshots")
-    const legacySpies = [
-      vi.spyOn(source, "listCaseStudies"),
-      vi.spyOn(source, "getCaseStudy"),
-      vi.spyOn(source, "getCaseStudyPublishState"),
-      vi.spyOn(source, "hasPublishedCaseStudy"),
-    ]
+    for (const retired of [
+      "listCaseStudies",
+      "getCaseStudy",
+      "getCaseStudyPublishState",
+      "hasPublishedCaseStudy",
+    ]) {
+      expect(retired in source, `${retired} is retired`).toBe(false)
+    }
     try {
       expect(await getPublishedCaseStudies()).toEqual([])
       expect(
         realisationsSpy,
         "the Réalisation listing reads the whole family snapshot once"
       ).toHaveBeenCalledTimes(1)
-      for (const spy of legacySpies) {
-        expect(
-          spy,
-          "the Réalisation listing must not read legacy per-item methods"
-        ).not.toHaveBeenCalled()
-      }
     } finally {
       realisationsSpy.mockRestore()
-      for (const spy of legacySpies) spy.mockRestore()
     }
 
     const closed = await getRealisationPublicationView(
