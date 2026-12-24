@@ -19,6 +19,9 @@ sitemap or metadata code in the P1 build.
 > the content decision. The migration is complete (#166–#170): no provider,
 > guard, route or admin panel carries a second gate, reason or compatibility
 > view; the contract below is authoritative.
+> The synchronous rules seam and state-aware reader seam in §1 (#203/#205)
+> carry the proxy, route gate, Rubrique site module and hidden-link filtering;
+> the pure module still owns the verdict.
 
 The seam is the only door between rendering code and content. It exists so the
 whole gate strategy is testable without a database, so the CMS (#29/#30) can
@@ -113,6 +116,60 @@ re-exported with `getPublicationPolicySet()` by `lib/content/index.ts`). The
 fixture adapter's one scenario builder, `getFixturePublicationPolicySet()`,
 remains confined to the fixture adapter and the content-seam entrypoint
 (ADR-0008).
+
+### Publication rules and reader seams (#205)
+
+Two cleanly separated seams sit between callers and the pure decision:
+
+- **Rules seam** — `lib/content/publication-rules.ts`:
+  `createPublicationRules(policySet)` and `getPublicationRules()` expose a
+  synchronous, database-free `checkRules(subject)` returning a pure
+  `PublicationDecision` or `{ status: "unknown" }`. It accepts no
+  `ContentSource`. `getPublicationRules()` resolves the active policy set
+  synchronously through the content seam (`getPublicationPolicySet()`), so a
+  `RuntimeConfigError` reaches the proxy's synchronous fail-closed `try/catch`.
+  Unknown or malformed subjects return `unknown` without throwing. Used by
+  `proxy.ts` (legacy `/blog/` redirect check) and `lib/site/route-gate.ts`.
+- **Reader seam** — `lib/content/publication-reading.ts`:
+  `createPublicationReader(sourceOrResolver, policySet)` and React
+  `cache()`-bound `getPublicationReader()` expose
+  `read(subject, { asOf }?)` and `list(family, { asOf }?)` returning public
+  documents only. Subject validation (registered Rubrique key, registered
+  Domaine slug, semantic slug shape) runs before any source call;
+  unknown/malformed subjects return `{ status: "unknown" }` without invoking
+  the source. Outcomes are structurally non-leaking: `public` carries
+  `document`; `not-public` carries only `blockers`; `unknown` carries neither.
+  A full evaluation that returns `state-required`, or a public decision
+  without a raw document, throws an invariant error instead of guessing.
+  Actualité required content (`title.trim().length > 0 && blocks.length > 0`)
+  is derived here from the raw document. `asOf` defaults to `new Date()` at
+  call time and is forwarded explicitly for the offre d'emploi closing-date
+  rule.
+
+The reader memoises one raw snapshot promise per family per reader (plus the
+lazy public Rubrique set), so `read`, `list` and hidden-link filtering share
+one snapshot pass inside a render pass; rejected promises are evicted so
+retries succeed, and two readers never share state. `getPublicationReader()`
+is bound to React `cache()` and resolves `getContentSource()` lazily; nothing
+is cached across requests.
+
+Hidden-link filtering runs inside the reader before a public document leaves
+it: links in `PageDocument`, `DomainDocument` and `ActualiteDocument` blocks
+(`hero.links[]`, `intro.link`, `credentials.link`, `contact-cta.link`) and
+`CaseStudyDocument.relatedProjects` are stripped when a root-relative internal
+href targets a registered Rubrique route that is not in the public Rubrique
+set computed from raw Rubrique snapshots with the same policy set (never
+recursively filtering). Trailing slashes are normalised and query/hash ignored
+for matching; `mailto:`, `http`/`https`, protocol-relative and non-Rubrique
+internal links stay intact, and all other document/block fields are preserved.
+Self-links and mutual links never recurse.
+
+`lib/site/rubriques.ts` delegates `getRubriquePublicationView`,
+`getRubriqueDecision` and `getPublishedRubriques` to the reader (a not-public
+view carries `page: null`); `lib/site/route-gate.ts` and `proxy.ts` delegate
+their rules-only evaluations to the rules seam. Domaines d'activité,
+Réalisations, Carrières and Actualités site modules migrate in #206/#207, and
+the legacy methods and policy getters are retired in #208.
 
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
@@ -349,6 +406,12 @@ The registry is split in two, on purpose:
   `getPublishedRubriques()`, `getPublishedNavigation()`,
   `getPublishedUtilities()`.
 
+  `getRubriquePublicationView`, `getRubriqueDecision` and
+  `getPublishedRubriques` delegate to the Publication reader seam (§1). The
+  view's `page` is `null` whenever the decision is not public, and the public
+  set is the reader's `list("rubrique")` mapped back to registry entries in
+  registry order.
+
 Rows are derived, never hardcoded: the P1 row is five items. The `p2`/`p3`
 scenario policies open the `Moyens`, `Références` and `Actualités` tier gates,
 but those rubriques have no page document in the fixture corpus, so the
@@ -489,12 +552,14 @@ are outside the module and unchanged.
 ### Layer 1 — `proxy.ts` (the observable 404)
 
 `proxy.ts` (Next 16's renamed middleware) maps a pathname to the decision's
-semantic subject (`resolveRouteGate(pathname)` in `lib/site/route-gate.ts
-today`) and asks the module with the policy only — no state, no database. It
-never reads CMS publication state. The active policy is the fixed production
+semantic subject (`resolveRouteGate(pathname)` in `lib/site/route-gate.ts`)
+and asks the synchronous rules seam — `getPublicationRules().checkRules(...)`
+— with the policy only: no state, no database, no `ContentSource`. It never
+reads CMS publication state. The active policy is the fixed production
 declaration, or — from the fixture adapter only — the test-only scenario policy
 whose gate map closes a scenario's rubriques (a later-phase or gate-regression
-simulation); neither is publication state.
+simulation); neither is publication state. A `RuntimeConfigError` from policy
+resolution propagates to the proxy's explicit fail-closed `try/catch`.
 
 - exact rubrique route → its subject; a code-owned condition that closes it
   returns not public;
@@ -529,9 +594,11 @@ suite: remove `proxy.ts` and three gate tests fail.
 
 The guards today are named `requirePublishedRubrique()` /
 `requirePublishedDomain()` (`lib/site/gates.ts`). They are consumers of the one
-Publication decision, not a second definition of it: they build the semantic
-subject, obtain the state snapshot through the content seam and ask the module
-for a full evaluation at an explicit date (the current time in production). A
+Publication decision, not a second definition of it: they delegate to the
+state-aware Publication reader seam (`getPublicationReader().read(...)` /
+`list(...)`), which assembles the state snapshot from the content source and
+asks the pure module for a full evaluation at an explicit date (the current
+time in production). A
 **public** result returns the document; **not public** interrupts with
 `notFound()`. A failed state read is an error: adapters propagate it, the render
 answers 5xx and the safe error log writes one line with route, status and error

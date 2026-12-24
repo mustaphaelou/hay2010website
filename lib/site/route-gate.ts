@@ -6,8 +6,9 @@
  * publication state: it maps the pathname to the semantic subject (a registry
  * key or a slug, never a URL), gets the active policy — the fixed production
  * policy, or the fixture adapter's test-only scenario policy — and asks the
- * pure decision rules-only. An unknown Domaine slug is not a subject: the
- * route layer closes it to the same branded 404 without asking the decision.
+ * synchronous, database-free Publication rules seam rules-only. An unknown
+ * Domaine slug is not a subject: the route layer closes it to the same branded
+ * 404 without asking the decision.
  *
  * - `closed`   the rules alone prove the subject not public → the proxy serves
  *              the branded 404 document;
@@ -21,22 +22,13 @@
  *
  * No `next/navigation` import: the proxy bundle stays minimal.
  */
-import {
-  getDomainePublicationPolicy,
-  getRealisationPublicationPolicy,
-  getRubriquePublicationPolicy,
-} from "@/lib/content"
-import {
-  domaineSubject,
-  evaluatePublication,
-  realisationSubject,
-  rubriqueSubject,
-} from "@/lib/content/publication-decision"
+import { getPublicationRules } from "@/lib/content/publication-rules"
+import { isPublicationSlug } from "@/lib/content/publication-subject"
 import { DOMAINES_ROUTE } from "@/lib/site/domaines"
 import { isDomaineSlug } from "@/lib/site/domaine-registry"
 import { REALISATIONS_ROUTE } from "@/lib/site/projects"
 import { normalisePathname } from "@/lib/site/paths"
-import { RUBRIQUES } from "@/lib/site/rubriques"
+import { RUBRIQUE_REGISTRY } from "@/lib/site/rubrique-registry"
 
 /** Result of the rules-only gate resolution for one pathname. */
 export type RouteGate = "closed" | "deferred" | "unknown"
@@ -79,11 +71,11 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
 
   // Rubriques and Pages utilitaires: URL → semantic subject, then the
   // rules-only evaluation. The state-aware guard asks the same decision later.
-  const rubrique = RUBRIQUES.find((entry) => entry.href === path)
+  const rubrique = RUBRIQUE_REGISTRY.find((entry) => entry.href === path)
   if (rubrique) {
-    const decision = evaluatePublication({
-      subject: rubriqueSubject(rubrique.key),
-      policy: getRubriquePublicationPolicy(),
+    const decision = getPublicationRules().checkRules({
+      family: "rubrique",
+      key: rubrique.key,
     })
     return decision.status === "not-public" ? "closed" : "deferred"
   }
@@ -94,9 +86,9 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
     // The five slugs are a code-owned enum. An unknown slug is not a
     // semantic subject and never reaches the decision or a content read.
     if (!isDomaineSlug(slug)) return "closed"
-    const decision = evaluatePublication({
-      subject: domaineSubject(slug),
-      policy: getDomainePublicationPolicy(),
+    const decision = getPublicationRules().checkRules({
+      family: "domaine",
+      slug,
     })
     return decision.status === "not-public" ? "closed" : "deferred"
   }
@@ -105,16 +97,12 @@ export async function resolveRouteGate(pathname: string): Promise<RouteGate> {
   // The state-aware fiche guard asks the same module with the state snapshot.
   if (isChildOf(path, REALISATIONS_ROUTE)) {
     const slug = path.slice(REALISATIONS_ROUTE.length + 1)
-    let subject: ReturnType<typeof realisationSubject>
-    try {
-      subject = realisationSubject(slug)
-    } catch {
-      return "unknown"
-    }
-    const decision = evaluatePublication({
-      subject,
-      policy: getRealisationPublicationPolicy(),
+    if (!isPublicationSlug(slug)) return "unknown"
+    const decision = getPublicationRules().checkRules({
+      family: "realisation",
+      slug,
     })
+    if (decision.status === "unknown") return "unknown"
     return decision.status === "not-public" ? "closed" : "deferred"
   }
 
