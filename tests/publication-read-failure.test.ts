@@ -58,6 +58,29 @@ const adapter = {
       },
     ]
   },
+  async readDomaineSnapshots() {
+    if (state.fail) throw failure
+    return [
+      {
+        slug: "eclairage-public" as const,
+        hasPublishedRevision: state.domainPublished,
+        document: await adapter.getDomain("eclairage-public"),
+      },
+    ]
+  },
+  async readRealisationSnapshots() {
+    if (state.fail) throw failure
+    return {
+      candidates: [
+        {
+          slug: "eclairage-public-rabat-sale-2024",
+          hasPublishedRevision: state.published,
+          document: await adapter.getCaseStudy(),
+        },
+      ],
+      hasPublishedCaseStudy: state.published,
+    }
+  },
   async getPublishState() {
     if (state.fail) throw failure
     return { published: state.published }

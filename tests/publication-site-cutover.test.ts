@@ -1,11 +1,25 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
+import { getContentSource } from "../lib/content"
 import {
+  DOMAINE_BLOCKER_CODES,
+  REALISATION_BLOCKER_CODES,
   RUBRIQUE_BLOCKER_CODES,
   rubriqueSubject,
 } from "../lib/content/publication-decision"
 import { getPublicationReader } from "../lib/content/publication-reading"
 import { RuntimeConfigError } from "../lib/runtime-config"
+import {
+  getDomaineDecision,
+  getDomainePublicationView,
+  getPublishedDomain,
+  getPublishedDomains,
+} from "../lib/site/domaines"
+import {
+  getPublishedCaseStudies,
+  getPublishedCaseStudy,
+  getRealisationPublicationView,
+} from "../lib/site/projects"
 import { resolveRouteGate } from "../lib/site/route-gate"
 import {
   getPublishedNavigation,
@@ -137,6 +151,140 @@ describe("rubriques seam cutover (#205)", () => {
     })
     expect(closed.status).toBe("not-public")
     expect("document" in closed).toBe(false)
+  })
+})
+
+describe("domaines and réalisations seam cutover (#206)", () => {
+  it("lists public domaines in canonical CDC order from one family snapshot read", async () => {
+    const source = await getContentSource()
+    const domainsSpy = vi.spyOn(source, "readDomaineSnapshots")
+    const rubriquesSpy = vi.spyOn(source, "readRubriqueSnapshots")
+    const legacySpies = [
+      vi.spyOn(source, "listPublishedDomains"),
+      vi.spyOn(source, "getDomain"),
+      vi.spyOn(source, "getDomainPublishState"),
+    ]
+    try {
+      const domains = await getPublishedDomains()
+
+      expect(domains.map((domain) => domain.slug)).toEqual([
+        "installations-electriques",
+        "infrastructures-reseaux-electriques",
+      ])
+      expect(
+        domainsSpy,
+        "the domain listing reads the whole family snapshot once"
+      ).toHaveBeenCalledTimes(1)
+      expect(
+        rubriquesSpy,
+        "hidden-link filtering shares one rubrique snapshot read"
+      ).toHaveBeenCalledTimes(1)
+      for (const spy of legacySpies) {
+        expect(
+          spy,
+          "the domain listing must not read legacy per-item methods"
+        ).not.toHaveBeenCalled()
+      }
+    } finally {
+      for (const spy of [domainsSpy, rubriquesSpy, ...legacySpies]) {
+        spy.mockRestore()
+      }
+    }
+  })
+
+  it("filters raw fixture DomainDocument block links through the reader", async () => {
+    const source = await getContentSource()
+    const rawInstallations = await source.readDomaineSnapshots(
+      "installations-electriques"
+    )
+    const rawHero = rawInstallations[0]?.document?.blocks.find(
+      (block) => block.kind === "hero"
+    )
+    expect(rawHero?.kind).toBe("hero")
+    if (rawHero?.kind === "hero") {
+      expect(rawHero.links.map((link) => link.href)).toContain(
+        "/references-et-partenaires"
+      )
+    }
+
+    const view = await getDomainePublicationView("installations-electriques")
+    expect(view.decision).toEqual({ status: "public" })
+    expect(view.domain).not.toBeNull()
+    const hero = view.domain?.blocks.find((block) => block.kind === "hero")
+    expect(hero?.kind).toBe("hero")
+    if (hero?.kind === "hero") {
+      expect(hero.links.map((link) => link.href)).toEqual(["/contact"])
+    }
+    const contactCta = view.domain?.blocks.find(
+      (block) => block.kind === "contact-cta"
+    )
+    expect(contactCta?.kind).toBe("contact-cta")
+    if (contactCta?.kind === "contact-cta") {
+      expect(contactCta.link?.href).toBe("/contact")
+    }
+  })
+
+  it("returns blockers without a domain document for a not-public Domaine and throws for unknown slugs", async () => {
+    const closed = await getDomainePublicationView("eclairage-public")
+    expect(closed.decision.status).toBe("not-public")
+    if (closed.decision.status === "not-public") {
+      expect(closed.decision.blockers.map((blocker) => blocker.code)).toEqual([
+        DOMAINE_BLOCKER_CODES.scenarioClosed,
+      ])
+    }
+    expect(closed.domain).toBeNull()
+    expect(await getPublishedDomain("eclairage-public")).toBeNull()
+    expect(await getPublishedDomain("inconnu")).toBeNull()
+    expect(await getDomaineDecision("eclairage-public")).toEqual(closed.decision)
+
+    await expect(getDomainePublicationView("inconnu")).rejects.toThrow(
+      /Unknown domaine slug/
+    )
+  })
+
+  it("delegates Réalisation listings to one family snapshot read and keeps not-public views document-free", async () => {
+    const source = await getContentSource()
+    const realisationsSpy = vi.spyOn(source, "readRealisationSnapshots")
+    const legacySpies = [
+      vi.spyOn(source, "listCaseStudies"),
+      vi.spyOn(source, "getCaseStudy"),
+      vi.spyOn(source, "getCaseStudyPublishState"),
+      vi.spyOn(source, "hasPublishedCaseStudy"),
+    ]
+    try {
+      expect(await getPublishedCaseStudies()).toEqual([])
+      expect(
+        realisationsSpy,
+        "the Réalisation listing reads the whole family snapshot once"
+      ).toHaveBeenCalledTimes(1)
+      for (const spy of legacySpies) {
+        expect(
+          spy,
+          "the Réalisation listing must not read legacy per-item methods"
+        ).not.toHaveBeenCalled()
+      }
+    } finally {
+      realisationsSpy.mockRestore()
+      for (const spy of legacySpies) spy.mockRestore()
+    }
+
+    const closed = await getRealisationPublicationView(
+      "eclairage-public-rabat-sale-2024"
+    )
+    expect(closed?.decision.status).toBe("not-public")
+    if (closed?.decision.status === "not-public") {
+      expect(closed.decision.blockers.map((blocker) => blocker.code)).toEqual([
+        REALISATION_BLOCKER_CODES.scenarioClosed,
+      ])
+    }
+    expect(closed?.project).toBeNull()
+    expect(
+      await getRealisationPublicationView("eclairage-public-rabat-sale-2024")
+        .then((view) => view?.project ?? null)
+    ).toBeNull()
+    expect(await getPublishedCaseStudy("eclairage-public-rabat-sale-2024")).toBeNull()
+    expect(await getRealisationPublicationView("slug-inconnu")).toBeNull()
+    expect(await getRealisationPublicationView("malformed slug")).toBeNull()
   })
 })
 
