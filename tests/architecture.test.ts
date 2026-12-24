@@ -394,11 +394,11 @@ describe("publication decision boundary (#166–#167)", () => {
     )
   })
 
-  it("lets only the fixture adapter supply the scenario policy", () => {
+  it("lets only the fixture adapter supply the scenario policies and policy set", () => {
     const users = allSourceFiles()
       .filter((file) => file !== DECISION)
       .filter((file) =>
-        /\b(?:scenario|getFixture)(?:Rubrique|Domaine|Realisation|Actualite|OffreEmploi)PublicationPolicy\b/.test(
+        /\b(?:(?:scenario|getFixture)(?:Rubrique|Domaine|Realisation|Actualite|OffreEmploi)PublicationPolicy|(?:getFixture|scenario)PublicationPolicySet)\b/.test(
           readFileSync(path.join(ROOT, file), "utf8")
         )
       )

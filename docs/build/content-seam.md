@@ -87,6 +87,33 @@ a database driver or `payload.config.ts`.
 | `getMedia(id)` | `MediaRecord \| null` | Only rights-cleared records leave the seam; Droits sur l'image stays its own module and outside the Publication decision. |
 | `getClientLogos()` | `ClientLogo[]` | Active **Logos client** only, in display order (`_order` ascending, `createdAt` fallback). `[]` in fixture mode and on a fresh database, so the Accueil band is omitted. |
 
+### Uniform publication snapshots and the policy set (#204)
+
+Beside the legacy publication methods above (kept until callers migrate in
+#205–#208), `ContentSource` exposes five uniform snapshot readers:
+`readRubriqueSnapshots(key?)`, `readDomaineSnapshots(slug?)`,
+`readRealisationSnapshots(slug?)`, `readActualiteSnapshots(slug?)` and
+`readOffreEmploiSnapshots(slug?)`. Omitting the identifier lists the whole
+family in canonical order (registry order for Rubriques, CDC order for
+Domaines, `featured` then newest for Réalisations and offres d'emploi,
+candidate order for Actualités); passing one narrows it. The Réalisation
+snapshot always carries the whole-family `hasPublishedCaseStudy` fact.
+
+Snapshots carry only stored **Published revision** facts, raw documents with
+unfiltered `ContentLink`s, and raw record facts — never a Publication decision
+or verdict, never filtered links, and never derived Actualité
+`hasRequiredContent`. The CMS adapter reads stored main rows without draft
+mode and validates unknown Domaine slugs against the code-owned registry before
+any query; its Réalisation and Actualité snapshot reads remain documented empty
+stubs until those CMS reads land.
+
+The five family policies are also exposed as one `PublicationPolicySet`
+(`lib/content/publication-policies.ts`: `PRODUCTION_PUBLICATION_POLICIES`,
+re-exported with `getPublicationPolicySet()` by `lib/content/index.ts`). The
+fixture adapter's one scenario builder, `getFixturePublicationPolicySet()`,
+remains confined to the fixture adapter and the content-seam entrypoint
+(ADR-0008).
+
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
 `domaines`, `reperes`, `engagements`, `credentials`, `contact-cta`, `sections`,
