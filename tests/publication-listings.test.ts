@@ -37,8 +37,10 @@ import type {
  * In-memory ContentSource double and snapshot builders
  * ------------------------------------------------------------------------- */
 
-const unusedLegacy = async (): Promise<never> => {
-  throw new Error("the reader must never call a legacy ContentSource method")
+const unexpectedNonPublicationRead = async (): Promise<never> => {
+  throw new Error(
+    "the reader must never call a non-publication ContentSource method"
+  )
 }
 
 function emptySource(): ContentSource {
@@ -51,9 +53,9 @@ function emptySource(): ContentSource {
     }),
     readActualiteSnapshots: async () => [],
     readOffreEmploiSnapshots: async () => [],
-    getCareersChannel: unusedLegacy,
-    getMedia: unusedLegacy,
-    getClientLogos: unusedLegacy,
+    getCareersChannel: unexpectedNonPublicationRead,
+    getMedia: unexpectedNonPublicationRead,
+    getClientLogos: unexpectedNonPublicationRead,
   }
 }
 
@@ -144,12 +146,6 @@ const OPENED_ACTUALITES_POLICIES: PublicationPolicySet = {
 
 function blockerCodes(blockers: readonly PublicationBlocker[]): string[] {
   return blockers.map((blocker) => blocker.code)
-}
-
-function isoDay(offsetDays: number): string {
-  return new Date(Date.now() + offsetDays * 86_400_000)
-    .toISOString()
-    .slice(0, 10)
 }
 
 /* ------------------------------------------------------------------------- *
@@ -310,20 +306,26 @@ describe("public listing — offres d'emploi", () => {
   })
 
   it("evaluates the call-time clock when asOf is omitted", async () => {
-    const reader = createPublicationReader(
-      sourceWith({
-        readOffreEmploiSnapshots: async () => [
-          offreSnapshot("offre-hier", { closingAt: isoDay(-1) }),
-          offreSnapshot("offre-demain", { closingAt: isoDay(1) }),
-          offreSnapshot("offre-sans-date"),
-        ],
-      }),
-      PRODUCTION_PUBLICATION_POLICIES
-    )
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"))
+      const reader = createPublicationReader(
+        sourceWith({
+          readOffreEmploiSnapshots: async () => [
+            offreSnapshot("offre-hier", { closingAt: "2026-12-14" }),
+            offreSnapshot("offre-demain", { closingAt: "2026-12-16" }),
+            offreSnapshot("offre-sans-date"),
+          ],
+        }),
+        PRODUCTION_PUBLICATION_POLICIES
+      )
 
-    expect(
-      (await reader.list("offre-emploi")).map((opening) => opening.slug)
-    ).toEqual(["offre-demain", "offre-sans-date"])
+      expect(
+        (await reader.list("offre-emploi")).map((opening) => opening.slug)
+      ).toEqual(["offre-demain", "offre-sans-date"])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("reads one opening outcome and returns unknown for absent or malformed slugs", async () => {

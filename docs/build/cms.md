@@ -812,7 +812,8 @@ in CMS mode; the fixture scenarios prove the detail family opening at its first
 published member. No fabricated project read is introduced by the
 publication-decision migration. The CMS adapter returns raw unfiltered
 `ContentLink`s and carries no decision logic: hidden-link filtering is owned by
-the Publication reader (#203/#208).
+the Publication reader (#203/#208). URL-only sitemap reads opt out with
+`{ filterHiddenLinks: false }`; page reads keep the default filtering.
 
 The render guard asks the same module with the state snapshot (the **Published
 revision** for the gate and for the content read, the required page document,

@@ -296,18 +296,6 @@ export interface ActualiteDocument {
 }
 
 /**
- * Legacy synchronous compatibility input for `decideActualite` (#169/#207).
- *
- * The content-source snapshots are `ActualiteSnapshot` only: they never carry
- * `hasRequiredContent`, which the Publication reader derives from the raw
- * document. This type stays for the exported site compatibility helper.
- */
-export interface ActualiteCandidate extends ActualiteDocument {
-  readonly hasPublishedRevision: boolean
-  readonly hasRequiredContent: boolean
-}
-
-/**
  * One rights-cleared image of a named case study (content model §5 `projects`
  * gallery item). Only cleared media may be referenced; the provider applies
  * the rights gate before a record leaves the seam.

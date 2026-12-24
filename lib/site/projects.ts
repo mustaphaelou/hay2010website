@@ -21,8 +21,6 @@
  * Réalisation; absent means completed. Completed surfaces use the completed
  * selection and the band uses the newest-first ongoing selection.
  */
-import { cache } from "react"
-
 import { getContentSource } from "@/lib/content"
 import type { PublicationDecision } from "@/lib/content/publication-decision"
 import { getPublicationReader } from "@/lib/content/publication-reading"
@@ -62,29 +60,28 @@ export interface RealisationPublicationView {
  *
  * A malformed or unknown slug is not a decision: the return is `null`, so the
  * guard answers 404 before evaluating. A not-public view carries the blockers
- * and a null project, never the raw snapshot. Cached for one React render pass
- * only, so the guard, metadata and page share one read.
+ * and a null project, never the raw snapshot. The reader's per-render-pass
+ * binding lets the guard, metadata and page share one read; this module keeps
+ * no cache of its own.
  */
-export const getRealisationPublicationView = cache(
-  async function getRealisationPublicationView(
-    slug: string
-  ): Promise<RealisationPublicationView | null> {
-    const outcome = await getPublicationReader().read({
-      family: "realisation",
-      slug,
-    })
-    if (outcome.status === "public") {
-      return { decision: { status: "public" }, project: outcome.document }
-    }
-    if (outcome.status === "not-public") {
-      return {
-        decision: { status: "not-public", blockers: outcome.blockers },
-        project: null,
-      }
-    }
-    return null
+export async function getRealisationPublicationView(
+  slug: string
+): Promise<RealisationPublicationView | null> {
+  const outcome = await getPublicationReader().read({
+    family: "realisation",
+    slug,
+  })
+  if (outcome.status === "public") {
+    return { decision: { status: "public" }, project: outcome.document }
   }
-)
+  if (outcome.status === "not-public") {
+    return {
+      decision: { status: "not-public", blockers: outcome.blockers },
+      project: null,
+    }
+  }
+  return null
+}
 
 /**
  * A public fiche by slug, or `null` when the Publication decision is closed
@@ -99,13 +96,13 @@ export async function getPublishedCaseStudy(
 }
 
 /** Published projects, `featured` first then newest (the seam orders them). */
-export const getPublishedCaseStudies = cache(
-  async function getPublishedCaseStudies(): Promise<readonly CaseStudyDocument[]> {
-    // One family snapshot read in featured-then-newest order; the reader has
-    // already decided every entry and filtered its hidden internal links.
-    return getPublicationReader().list("realisation")
-  }
-)
+export async function getPublishedCaseStudies(): Promise<
+  readonly CaseStudyDocument[]
+> {
+  // One family snapshot read in featured-then-newest order; the reader has
+  // already decided every entry and filtered its hidden internal links.
+  return getPublicationReader().list("realisation")
+}
 
 /** Is this record an ongoing Chantier en cours? Absent means completed. */
 export function isOngoingCaseStudy(project: CaseStudyDocument): boolean {

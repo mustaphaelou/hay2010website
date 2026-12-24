@@ -16,8 +16,6 @@
  * `lib/site/gates.ts`. Every surface asks the same decision — no surface
  * applies a second gate.
  */
-import { cache } from "react"
-
 import {
   rubriqueSubject,
   type PublicationDecision,
@@ -77,32 +75,30 @@ export interface RubriquePublicationView {
  * only when it is public. A not-public view carries the blockers and a null
  * page, never a raw document. A state read error propagates unchanged.
  *
- * Cached for one React render pass only: the gate, `getPublishedRubriques`,
- * metadata and the page share one read per key. Nothing survives into another
- * request/render pass; outside a render pass the read goes straight through.
+ * The reader's per-render-pass binding coalesces the gate,
+ * `getPublishedRubriques`, metadata and the page onto one read per key. This
+ * module keeps no cache of its own.
  */
-export const getRubriquePublicationView = cache(
-  async function getRubriquePublicationView(
-    key: RubriqueKey
-  ): Promise<RubriquePublicationView> {
-    const outcome = await getPublicationReader().read({
-      family: "rubrique",
-      key,
-    })
-    if (outcome.status === "public") {
-      return { decision: { status: "public" }, page: outcome.document }
-    }
-    if (outcome.status === "not-public") {
-      return {
-        decision: { status: "not-public", blockers: outcome.blockers },
-        page: null,
-      }
-    }
-    throw new Error(
-      `Unknown rubrique key "${String(key)}" has no publication snapshot.`
-    )
+export async function getRubriquePublicationView(
+  key: RubriqueKey
+): Promise<RubriquePublicationView> {
+  const outcome = await getPublicationReader().read({
+    family: "rubrique",
+    key,
+  })
+  if (outcome.status === "public") {
+    return { decision: { status: "public" }, page: outcome.document }
   }
-)
+  if (outcome.status === "not-public") {
+    return {
+      decision: { status: "not-public", blockers: outcome.blockers },
+      page: null,
+    }
+  }
+  throw new Error(
+    `Unknown rubrique key "${String(key)}" has no publication snapshot.`
+  )
+}
 
 /** The state-aware Publication decision for one rubrique (no document payload). */
 export async function getRubriqueDecision(
@@ -119,16 +115,14 @@ export async function getRubriqueDecision(
  * This is the one public set every surface derives from: desktop row, drawer,
  * footer, 404 links, internal links, sitemap and metadata inputs. The
  * reader lists every public rubrique in one snapshot pass (and filters their
- * documents); the registry order is re-applied here. The render-pass memo lets
+ * documents); the registry order is re-applied here. The reader's binding lets
  * surfaces share the pass; it never spans requests.
  */
-export const getPublishedRubriques = cache(async function getPublishedRubriques(): Promise<
-  RubriqueEntry[]
-> {
+export async function getPublishedRubriques(): Promise<RubriqueEntry[]> {
   const documents = await getPublicationReader().list("rubrique")
   const publicKeys = new Set(documents.map((document) => document.key))
   return RUBRIQUES.filter((rubrique) => publicKeys.has(rubrique.key))
-})
+}
 
 /** Published rubriques that belong in the desktop row / drawer navigation. */
 export async function getPublishedNavigation(): Promise<NavigationItem[]> {

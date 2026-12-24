@@ -11,60 +11,21 @@
  * family leaks no entry.
  *
  * There is no `/actualites` page route at P1: this listing is the decision
- * seam the future route, sitemap and metadata inputs must ask.
+ * seam the future route, sitemap and metadata inputs must ask. The reader's
+ * per-render-pass binding coalesces those calls; this module keeps no cache of
+ * its own.
  */
-import { cache } from "react"
-
-import type { PublicationDecision } from "@/lib/content/publication-decision"
-import {
-  evaluateActualiteCandidate,
-  getPublicationReader,
-} from "@/lib/content/publication-reading"
-import type { ActualiteCandidate, ActualiteDocument } from "@/lib/content/types"
-
-/** The decision for one candidate and the public document it would expose. */
-export interface ActualitePublicationView {
-  readonly decision: PublicationDecision
-  readonly actualite: ActualiteDocument
-}
-
-/** Strip the candidate's internal state facts before it leaves the seam. */
-export function toActualiteDocument(
-  candidate: ActualiteCandidate
-): ActualiteDocument {
-  return {
-    slug: candidate.slug,
-    title: candidate.title,
-    publishedAt: candidate.publishedAt,
-    blocks: candidate.blocks,
-  }
-}
-
-/**
- * The state-aware Publication decision for one candidate Actualité. The
- * pure module owns the family gate, the Published revision and required
- * content plus their blocker texts; this function only supplies the state
- * facts. The date is explicit (there is no time rule for Actualités today).
- */
-export function decideActualite(
-  candidate: ActualiteCandidate,
-  asOf: Date = new Date()
-): ActualitePublicationView {
-  return {
-    decision: evaluateActualiteCandidate(candidate, asOf),
-    actualite: toActualiteDocument(candidate),
-  }
-}
+import { getPublicationReader } from "@/lib/content/publication-reading"
+import type { ActualiteDocument } from "@/lib/content/types"
 
 /**
  * The Actualités the Publication decision returns public, in the content
  * source's candidate order (empty while the production family gate is closed).
- * Cached for one React render pass only; a state read error propagates.
+ * The reader supplies the family gate, required-content check and hidden-link
+ * filtering, and a state read error propagates unchanged.
  */
-export const getPublishedActualites = cache(
-  async function getPublishedActualites(): Promise<
-    readonly ActualiteDocument[]
-  > {
-    return getPublicationReader().list("actualite")
-  }
-)
+export async function getPublishedActualites(): Promise<
+  readonly ActualiteDocument[]
+> {
+  return getPublicationReader().list("actualite")
+}
