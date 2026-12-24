@@ -2,24 +2,24 @@
  * The Actualités public listing — the seam half of the Actualité Publication
  * decision (#169, ADR-0008).
  *
- * The content source supplies candidate documents and their state facts
- * (`hasPublishedRevision`, `hasRequiredContent`); this module asks the one
- * pure Publication decision with the active policy (the fixed production
- * policy, or the fixture adapter's test-only scenario family gate). No
- * provider owns a gate or a reason message, and no surface may read candidates
- * directly: a closed Actualités family leaks no entry.
+ * The content source supplies raw snapshots (revision fact and document); the
+ * deepened Publication reader (#203/#207) owns the family gate (the fixed
+ * production policy, or the fixture adapter's test-only scenario family gate),
+ * the Published-revision check, the required-content derivation from the
+ * document, and hidden-link filtering. No provider owns a gate or a reason
+ * message, and no surface may read candidates directly: a closed Actualités
+ * family leaks no entry.
  *
  * There is no `/actualites` page route at P1: this listing is the decision
  * seam the future route, sitemap and metadata inputs must ask.
  */
 import { cache } from "react"
 
-import { getActualitePublicationPolicy, getContentSource } from "@/lib/content"
+import type { PublicationDecision } from "@/lib/content/publication-decision"
 import {
-  actualiteSubject,
-  evaluatePublication,
-  type PublicationDecision,
-} from "@/lib/content/publication-decision"
+  evaluateActualiteCandidate,
+  getPublicationReader,
+} from "@/lib/content/publication-reading"
 import type { ActualiteCandidate, ActualiteDocument } from "@/lib/content/types"
 
 /** The decision for one candidate and the public document it would expose. */
@@ -51,15 +51,7 @@ export function decideActualite(
   asOf: Date = new Date()
 ): ActualitePublicationView {
   return {
-    decision: evaluatePublication({
-      subject: actualiteSubject(candidate.slug),
-      policy: getActualitePublicationPolicy(),
-      state: {
-        hasPublishedRevision: candidate.hasPublishedRevision,
-        hasRequiredContent: candidate.hasRequiredContent,
-      },
-      asOf,
-    }),
+    decision: evaluateActualiteCandidate(candidate, asOf),
     actualite: toActualiteDocument(candidate),
   }
 }
@@ -73,12 +65,6 @@ export const getPublishedActualites = cache(
   async function getPublishedActualites(): Promise<
     readonly ActualiteDocument[]
   > {
-    const source = await getContentSource()
-    const candidates = await source.listActualiteCandidates()
-    return candidates
-      .filter(
-        (candidate) => decideActualite(candidate).decision.status === "public"
-      )
-      .map(toActualiteDocument)
+    return getPublicationReader().list("actualite")
   }
 )
