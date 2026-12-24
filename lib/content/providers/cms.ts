@@ -52,6 +52,7 @@ import {
 import type { Payload } from "payload"
 import type { Config } from "@/payload-types"
 import type {
+  ActualiteSnapshot,
   ActualiteCandidate,
   CareersChannel,
   CaseStudyDocument,
@@ -59,18 +60,25 @@ import type {
   ContentBlock,
   ContentLink,
   ContentSource,
+  DomaineSnapshot,
   DomainDocument,
+  DomainSlug,
   HeroBlock,
+  JobOpening,
   JobOpeningCandidate,
   MediaRecord,
+  OffreEmploiSnapshot,
   PageDocument,
   PublishState,
+  RealisationFamilySnapshot,
+  RubriqueSnapshot,
   RubriqueKey,
   SectionsBlock,
   StepsBlock,
 } from "@/lib/content/types"
 import { REPERES } from "@/lib/site/facts"
 import { readRuntimeConfig } from "@/lib/runtime-config"
+import { RUBRIQUE_REGISTRY } from "@/lib/site/rubrique-registry"
 import {
   DOMAIN_KEYS,
   LEGAL_PAGE_KEYS,
@@ -82,6 +90,19 @@ import { RUBRIQUE_ROUTES } from "@/lib/payload/revalidate"
 
 /** A global slug of the generated config (page trames + Actualités listing). */
 type PageGlobal = keyof Config["globals"]
+
+/** Resolve a CMS label/target pair to a seam link; legacy or raw. */
+type LinkResolver = (
+  label: unknown,
+  target: unknown
+) => ContentLink | null | Promise<ContentLink | null>
+
+/** A job row of the Payload `jobs` collection. */
+type JobRow = Config["collections"]["jobs"]
+
+const REGISTERED_RUBRIQUE_KEYS: ReadonlySet<RubriqueKey> = new Set(
+  RUBRIQUE_REGISTRY.map((entry) => entry.key)
+)
 
 /** One Payload client per server process (it owns the Postgres pool). */
 let payloadPromise: Promise<Payload> | null = null
@@ -223,23 +244,30 @@ const ROUTE_TO_KEY: ReadonlyMap<string, RubriqueKey> = new Map(
   )
 )
 
+/** Resolve a CMS label/target pair to a raw seam link, without any gate. */
+function rawLink(label: unknown, target: unknown): ContentLink | null {
+  const linkLabel = text(label)
+  const href = resolveLinkTarget(target)
+  if (!linkLabel || !href) return null
+  return { label: linkLabel, href }
+}
+
 /**
- * Resolve a CMS link (`label` + target enum) to a seam link.
- *
- * An internal link to a rubrique whose gate is closed is omitted: the site
- * never renders a hidden link (docs/build/content-seam.md §5). `mailto:` targets
- * are code-owned and always resolve.
+ * Legacy link mapper: an internal link to a rubrique whose gate is closed is
+ * omitted (docs/build/content-seam.md §5). `mailto:` and http(s) targets are
+ * code-owned and always resolve. Kept verbatim until the publication-reader
+ * cutover (#205–#208); snapshot reads use `RAW_LINK_RESOLVER` instead.
  */
 async function publishedLink(
   payload: Payload,
   label: unknown,
   target: unknown
 ): Promise<ContentLink | null> {
-  const linkLabel = text(label)
-  const href = resolveLinkTarget(target)
-  if (!linkLabel || !href) return null
+  const link = rawLink(label, target)
+  if (!link) return null
+  const { href } = link
   if (href.startsWith("mailto:") || href.startsWith("http")) {
-    return { label: linkLabel, href }
+    return link
   }
   const key = ROUTE_TO_KEY.get(href)
   if (key) {
@@ -249,12 +277,20 @@ async function publishedLink(
     const decision = await rubriqueDecisionOf(payload, key)
     if (decision.status !== "public") return null
   }
-  return { label: linkLabel, href }
+  return link
 }
+
+/** Bind the legacy gate-aware link resolver to one Payload client. */
+function legacyLinkResolver(payload: Payload): LinkResolver {
+  return (label, target) => publishedLink(payload, label, target)
+}
+
+/** Snapshot link resolver: raw target resolution only, never a decision. */
+const RAW_LINK_RESOLVER: LinkResolver = (label, target) => rawLink(label, target)
 
 /** Gather a hero block from a CMS hero group (only when it carries a title). */
 async function mapHero(
-  payload: Payload,
+  resolveLink: LinkResolver,
   hero:
     | {
         title?: string | null
@@ -271,8 +307,8 @@ async function mapHero(
   const headline = text(hero?.title)
   if (!headline) return null
   const links = [
-    await publishedLink(payload, hero?.primaryCtaLabel, hero?.primaryCtaTarget),
-    await publishedLink(payload, hero?.secondaryCtaLabel, hero?.secondaryCtaTarget),
+    await resolveLink(hero?.primaryCtaLabel, hero?.primaryCtaTarget),
+    await resolveLink(hero?.secondaryCtaLabel, hero?.secondaryCtaTarget),
   ].filter((link): link is ContentLink => link !== null)
   return {
     kind: "hero",
@@ -285,7 +321,7 @@ async function mapHero(
 
 /** Gather the optional contact CTA band; it requires a title. */
 async function mapContactCta(
-  payload: Payload,
+  resolveLink: LinkResolver,
   cta:
     | {
         title?: string | null
@@ -300,8 +336,11 @@ async function mapContactCta(
   const title = text(cta?.title)
   if (!title) return null
   const link = fallbackLink
-    ? await publishedLink(payload, cta?.ctaLabel ?? fallbackLink.label, cta?.ctaTarget ?? fallbackLink.target)
-    : await publishedLink(payload, cta?.ctaLabel, cta?.ctaTarget)
+    ? await resolveLink(
+        cta?.ctaLabel ?? fallbackLink.label,
+        cta?.ctaTarget ?? fallbackLink.target
+      )
+    : await resolveLink(cta?.ctaLabel, cta?.ctaTarget)
   return {
     kind: "contact-cta",
     title,
@@ -350,9 +389,12 @@ interface PageDraft {
 }
 
 /** homepage → Accueil trame (ticket #23 order). */
-async function mapHomepage(payload: Payload, doc: Config["globals"]["homepage"]): Promise<PageDraft> {
+async function mapHomepage(
+  resolveLink: LinkResolver,
+  doc: Config["globals"]["homepage"]
+): Promise<PageDraft> {
   const blocks: ContentBlock[] = []
-  const hero = await mapHero(payload, doc.hero)
+  const hero = await mapHero(resolveLink, doc.hero)
   if (hero) blocks.push(hero)
 
   const introParagraphs = richTextToParagraphs(doc.intro?.body)
@@ -371,8 +413,7 @@ async function mapHomepage(payload: Payload, doc: Config["globals"]["homepage"])
   const teaser = doc.referencesTeaser
   const statement = richTextToPlainText(teaser?.fallbackText)
   if (statement) {
-    const teaserLink = await publishedLink(
-      payload,
+    const teaserLink = await resolveLink(
       teaser?.linkLabel,
       teaser?.linkTarget ?? "realisations"
     )
@@ -394,7 +435,7 @@ async function mapHomepage(payload: Payload, doc: Config["globals"]["homepage"])
     })
   }
 
-  const cta = await mapContactCta(payload, doc.contactCta)
+  const cta = await mapContactCta(resolveLink, doc.contactCta)
   if (cta) blocks.push(cta)
 
   return {
@@ -406,7 +447,7 @@ async function mapHomepage(payload: Payload, doc: Config["globals"]["homepage"])
 
 /** entreprise → À propos trame (ticket #25: intro, chapters, contact CTA). */
 async function mapEntreprise(
-  payload: Payload,
+  resolveLink: LinkResolver,
   doc: Config["globals"]["entreprise"]
 ): Promise<PageDraft> {
   const blocks: ContentBlock[] = []
@@ -420,7 +461,7 @@ async function mapEntreprise(
     if (block) blocks.push(block)
   }
 
-  const cta = await mapContactCta(payload, doc.contactCta)
+  const cta = await mapContactCta(resolveLink, doc.contactCta)
   if (cta) blocks.push(cta)
 
   return { title: text(doc.hero?.title), description: text(doc.seo?.description), blocks }
@@ -440,17 +481,20 @@ function mapMetiers(doc: Config["globals"]["metiers"]): PageDraft {
 
 /** realisations → credentials-led Réalisations trame (ticket #24 order). */
 async function mapRealisations(
-  payload: Payload,
+  resolveLink: LinkResolver,
   doc: Config["globals"]["realisations"]
 ): Promise<PageDraft> {
   const blocks: ContentBlock[] = []
 
-  const hero = await mapHero(payload, doc.hero)
+  const hero = await mapHero(resolveLink, doc.hero)
   if (hero) blocks.push(hero)
 
   const introParagraphs = richTextToParagraphs(doc.intro?.body)
   if (introParagraphs.length) {
-    const introLink = await publishedLink(payload, doc.intro?.linkLabel, doc.intro?.linkTarget)
+    const introLink = await resolveLink(
+      doc.intro?.linkLabel,
+      doc.intro?.linkTarget
+    )
     blocks.push({
       kind: "intro",
       paragraphs: introParagraphs,
@@ -466,8 +510,7 @@ async function mapRealisations(
   const references = doc.references
   const statement = richTextToPlainText(references?.fallbackText)
   if (statement) {
-    const link = await publishedLink(
-      payload,
+    const link = await resolveLink(
       references?.linkLabel,
       references?.linkTarget ?? "references-mailto"
     )
@@ -491,7 +534,7 @@ async function mapRealisations(
   const method = mapSteps(doc.method?.title, doc.method?.items)
   if (method) blocks.push(method)
 
-  const cta = await mapContactCta(payload, doc.contactCta)
+  const cta = await mapContactCta(resolveLink, doc.contactCta)
   if (cta) blocks.push(cta)
 
   return { title: text(doc.title), description: text(doc.seo?.description), blocks }
@@ -499,7 +542,6 @@ async function mapRealisations(
 
 /** contact → email-first Contact trame (ticket #26: no form, no channels at P1). */
 async function mapContact(
-  payload: Payload,
   doc: Config["globals"]["contact"]
 ): Promise<PageDraft> {
   const blocks: ContentBlock[] = []
@@ -551,38 +593,39 @@ function mapCarrieres(doc: Config["globals"]["carrieres"]): PageDraft {
   }
 }
 
-/** Map one global to a page document (or `null` when it is not a page trame). */
-async function getPageFromGlobal(
-  payload: Payload,
+/** Map one already-fetched global document through the raw or legacy link resolver. */
+async function mapPageGlobal(
   key: RubriqueKey,
-  global: PageGlobal
+  global: PageGlobal,
+  doc: unknown,
+  resolveLink: LinkResolver
 ): Promise<PageDocument | null> {
-  // No `draft: true`: Payload's stored main row is the **Published revision**.
-  // A newer draft version never replaces it, and a failed read is not caught
-  // here — it stays an error so the page render answers 5xx instead of 404.
-  const doc: unknown = await payload.findGlobal({
-    slug: global,
-    depth: 0,
-    overrideAccess: true,
-  })
   if (!doc) return null
 
   let draft: PageDraft
   switch (global) {
     case "homepage":
-      draft = await mapHomepage(payload, doc as Config["globals"]["homepage"])
+      draft = await mapHomepage(resolveLink, doc as Config["globals"]["homepage"])
       break
     case "entreprise":
-      draft = await mapEntreprise(payload, doc as Config["globals"]["entreprise"])
+      draft = await mapEntreprise(
+        resolveLink,
+        doc as Config["globals"]["entreprise"]
+      )
       break
     case "metiers":
       draft = mapMetiers(doc as Config["globals"]["metiers"])
       break
     case "realisations":
-      draft = await mapRealisations(payload, doc as Config["globals"]["realisations"])
+      draft = await mapRealisations(
+        resolveLink,
+        doc as Config["globals"]["realisations"]
+      )
       break
     case "contact":
-      draft = await mapContact(payload, doc as Config["globals"]["contact"])
+      draft = await mapContact(
+        doc as Config["globals"]["contact"]
+      )
       break
     case "carrieres":
       draft = mapCarrieres(doc as Config["globals"]["carrieres"])
@@ -609,9 +652,27 @@ async function getPageFromGlobal(
   }
 }
 
+/** Fetch and map one global at the source's stored main row. */
+async function getPageFromGlobal(
+  payload: Payload,
+  key: RubriqueKey,
+  global: PageGlobal
+): Promise<PageDocument | null> {
+  // No `draft: true`: Payload's stored main row is the **Published revision**.
+  // A newer draft version never replaces it, and a failed read is not caught
+  // here — it stays an error so the page render answers 5xx instead of 404.
+  const doc: unknown = await payload.findGlobal({
+    slug: global,
+    depth: 0,
+    overrideAccess: true,
+  })
+  if (!doc) return null
+  return mapPageGlobal(key, global, doc, legacyLinkResolver(payload))
+}
+
 /** Domains collection row → domain document (seam contract). */
 async function mapDomain(
-  payload: Payload,
+  resolveLink: LinkResolver,
   doc: Config["collections"]["domaines"]
 ): Promise<DomainDocument> {
   const blocks: ContentBlock[] = []
@@ -645,7 +706,7 @@ async function mapDomain(
     blocks.push({ kind: "methods", title: text(doc.methods?.title), items: methods })
   }
 
-  const contactCta = await mapContactCta(payload, doc.contactCta)
+  const contactCta = await mapContactCta(resolveLink, doc.contactCta)
   if (contactCta) blocks.push(contactCta)
 
   return {
@@ -755,6 +816,27 @@ async function rubriqueDecisionOf(
  * ContentSource implementation
  * ------------------------------------------------------------------------- */
 
+/** Canonical offre d'emploi order: featured first, then newest posted. */
+function compareJobRows(a: JobRow, b: JobRow): number {
+  if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
+  return (b.postedAt ?? "").localeCompare(a.postedAt ?? "")
+}
+
+/** Map one jobs collection row to its raw seam document (no facts). */
+function toJobOpeningDocument(job: JobRow): JobOpening {
+  return {
+    slug: job.slug,
+    title: job.title,
+    contractType: job.contractType,
+    location: job.location ?? "Rabat",
+    department: text(job.department),
+    experience: text(job.experienceLevel),
+    summary: job.summary,
+    postedAt: text(job.postedAt)?.slice(0, 10),
+    closingAt: text(job.closingAt)?.slice(0, 10),
+  }
+}
+
 /** Build the `ContentSource` implementation bound to one Payload instance. */
 export function createCmsContentSource(payload: Payload): ContentSource {
   // Resolve the canonical origin once per provider: every media comparison uses
@@ -762,6 +844,180 @@ export function createCmsContentSource(payload: Payload): ContentSource {
   const serverUrl = readRuntimeConfig().serverUrl
 
   return {
+    async readRubriqueSnapshots(
+      key?: RubriqueKey
+    ): Promise<readonly RubriqueSnapshot[]> {
+      // The family is the code-owned registry. An unregistered key is not a
+      // subject and never queries storage.
+      const keys =
+        key === undefined
+          ? RUBRIQUE_REGISTRY.map((entry) => entry.key)
+          : REGISTERED_RUBRIQUE_KEYS.has(key)
+            ? [key]
+            : []
+      if (keys.length === 0) return []
+
+      // One batch for the family: every CMS-backed page global is read once,
+      // in parallel, from its stored main row (never `draft: true`). The legal
+      // utilities and P2/P3 keys without a global are state facts with no query.
+      const pageGlobals = keys.flatMap((candidate) => {
+        if (LEGAL_PAGE_KEYS.includes(candidate)) return []
+        const global = PAGE_GLOBALS[candidate]
+        return global ? [{ key: candidate, global }] : []
+      })
+      const docsByKey = new Map<RubriqueKey, unknown>()
+      await Promise.all(
+        pageGlobals.map(async ({ key: candidate, global }) => {
+          const doc: unknown = await payload.findGlobal({
+            slug: global,
+            depth: 0,
+            overrideAccess: true,
+          })
+          docsByKey.set(candidate, doc ?? null)
+        })
+      )
+
+      const snapshots: RubriqueSnapshot[] = []
+      for (const candidate of keys) {
+        if (LEGAL_PAGE_KEYS.includes(candidate)) {
+          snapshots.push({
+            key: candidate,
+            hasPublishedRevision: false,
+            document: { key: candidate, blocks: [] },
+          })
+          continue
+        }
+        const global = PAGE_GLOBALS[candidate]
+        if (!global) {
+          snapshots.push({
+            key: candidate,
+            hasPublishedRevision: false,
+            document: null,
+          })
+          continue
+        }
+        const doc = docsByKey.get(candidate) ?? null
+        snapshots.push({
+          key: candidate,
+          hasPublishedRevision:
+            (doc as { _status?: string } | null)?._status === "published",
+          document: doc
+            ? await mapPageGlobal(candidate, global, doc, RAW_LINK_RESOLVER)
+            : null,
+        })
+      }
+      return snapshots
+    },
+
+    async readDomaineSnapshots(
+      slug?: DomainSlug
+    ): Promise<readonly DomaineSnapshot[]> {
+      // Validate the enum slug against the code-owned registry BEFORE any
+      // query: `slug` is a Postgres enum column and an unknown value would
+      // throw `invalid input value for enum` instead of "unknown" (404).
+      if (slug !== undefined && !DOMAIN_KEYS.some((domain) => domain.slug === slug)) {
+        return []
+      }
+
+      // One collection read for the whole family (or one narrowed query for a
+      // known slug); the stored main rows are the Published revisions.
+      const result =
+        slug === undefined
+          ? await payload.find({
+              collection: "domaines",
+              depth: 0,
+              limit: 0,
+              pagination: false,
+              overrideAccess: true,
+            })
+          : await payload.find({
+              collection: "domaines",
+              where: { slug: { equals: slug } },
+              depth: 0,
+              limit: 1,
+              pagination: false,
+              overrideAccess: true,
+            })
+
+      const docsBySlug = new Map<
+        string,
+        (typeof result.docs)[number] & { _status?: string }
+      >()
+      for (const doc of result.docs) {
+        const docSlug = String(doc.slug)
+        if (!docsBySlug.has(docSlug)) {
+          docsBySlug.set(docSlug, doc as (typeof result.docs)[number] & { _status?: string })
+        }
+      }
+      const slugs =
+        slug === undefined ? DOMAIN_KEYS.map((entry) => entry.slug) : [slug]
+      return Promise.all(
+        slugs.map(async (candidate) => {
+          const doc = docsBySlug.get(candidate)
+          return {
+            slug: candidate,
+            hasPublishedRevision: doc?._status === "published",
+            document: doc
+              ? await mapDomain(
+                  RAW_LINK_RESOLVER,
+                  doc as Config["collections"]["domaines"]
+                )
+              : null,
+          }
+        })
+      )
+    },
+
+    async readRealisationSnapshots(): Promise<RealisationFamilySnapshot> {
+      // Documented staging stub: no CMS project read exists yet, so there is
+      // no candidate and no published family member. The family fact is still
+      // carried on every read.
+      return { candidates: [], hasPublishedCaseStudy: false }
+    },
+
+    async readActualiteSnapshots(): Promise<readonly ActualiteSnapshot[]> {
+      // Documented candidate-data stub: the CMS communiqué read does not exist
+      // yet. The reader derives required content from the raw document; no
+      // derived `hasRequiredContent` fact is ever returned here.
+      return []
+    },
+
+    async readOffreEmploiSnapshots(
+      slug?: string
+    ): Promise<readonly OffreEmploiSnapshot[]> {
+      // One collection read over stored main rows (never `draft: true`); no
+      // opening/closing pre-filter. The Publication reader owns that decision.
+      const result =
+        slug === undefined
+          ? await payload.find({
+              collection: "jobs",
+              depth: 0,
+              limit: 0,
+              pagination: false,
+              overrideAccess: true,
+            })
+          : await payload.find({
+              collection: "jobs",
+              where: { slug: { equals: slug } },
+              depth: 0,
+              limit: 1,
+              pagination: false,
+              overrideAccess: true,
+            })
+      return [...result.docs]
+        .sort(compareJobRows)
+        .map((job) => {
+          const document = toJobOpeningDocument(job)
+          return {
+            slug: job.slug,
+            hasPublishedRevision: job._status === "published",
+            document,
+            openingStatus: job.openingStatus === "open" ? "open" : "closed",
+            closingAt: document.closingAt,
+          }
+        })
+    },
+
     async getPublishState(key: RubriqueKey): Promise<PublishState> {
       // A state fact (Published revision exists), never the verdict.
       return { published: await rubriqueHasPublishedRevision(payload, key) }
@@ -784,7 +1040,11 @@ export function createCmsContentSource(payload: Payload): ContentSource {
         sort: "createdAt",
         overrideAccess: true,
       })
-      return Promise.all(result.docs.map((doc) => mapDomain(payload, doc)))
+      return Promise.all(
+        result.docs.map((doc) =>
+          mapDomain(legacyLinkResolver(payload), doc)
+        )
+      )
     },
 
     async getDomainPublishState(slug: string): Promise<PublishState> {
@@ -830,7 +1090,7 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       })
       const doc = result.docs[0]
       if (!doc) return null
-      return mapDomain(payload, doc)
+      return mapDomain(legacyLinkResolver(payload), doc)
     },
 
     async listActualiteCandidates(): Promise<readonly ActualiteCandidate[]> {
@@ -854,20 +1114,9 @@ export function createCmsContentSource(payload: Payload): ContentSource {
         pagination: false,
         overrideAccess: true,
       })
-      const ordered = [...result.docs].sort((a, b) => {
-        if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
-        return (b.postedAt ?? "").localeCompare(a.postedAt ?? "")
-      })
+      const ordered = [...result.docs].sort(compareJobRows)
       return ordered.map((job) => ({
-        slug: job.slug,
-        title: job.title,
-        contractType: job.contractType,
-        location: job.location ?? "Rabat",
-        department: text(job.department),
-        experience: text(job.experienceLevel),
-        summary: job.summary,
-        postedAt: text(job.postedAt)?.slice(0, 10),
-        closingAt: text(job.closingAt)?.slice(0, 10),
+        ...toJobOpeningDocument(job),
         hasPublishedRevision: job._status === "published",
         openingStatus: job.openingStatus === "open" ? "open" : "closed",
       }))

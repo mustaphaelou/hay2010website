@@ -45,6 +45,7 @@ import {
   type ScenarioRealisationGate,
   type ScenarioRubriqueGate,
 } from "@/lib/content/publication-decision"
+import type { PublicationPolicySet } from "@/lib/content/publication-policies"
 import { readRuntimeConfig } from "@/lib/runtime-config"
 import { DOMAINE_KEYS } from "@/lib/site/domaine-registry"
 import { RUBRIQUE_REGISTRY } from "@/lib/site/rubrique-registry"
@@ -54,18 +55,25 @@ import type {
   FixtureScenario,
 } from "@/lib/content/model"
 import type {
+  ActualiteSnapshot,
   ActualiteCandidate,
   CareersChannel,
   CaseStudyDocument,
   CaseStudyImage,
   ClientLogo,
   ContentSource,
+  DomaineSnapshot,
   DomainDocument,
+  DomainSlug,
   JobOpening,
   JobOpeningCandidate,
   MediaRecord,
+  OffreEmploiSnapshot,
   PageDocument,
   PublishState,
+  RealisationFamilySnapshot,
+  RealisationSnapshot,
+  RubriqueSnapshot,
   RubriqueKey,
 } from "@/lib/content/types"
 
@@ -240,6 +248,89 @@ function toJobOpening(job: FixtureJob): JobOpening {
 }
 
 const fixtureSource: ContentSource = {
+  async readRubriqueSnapshots(
+    key?: RubriqueKey
+  ): Promise<readonly RubriqueSnapshot[]> {
+    const keys =
+      key === undefined
+        ? RUBRIQUE_REGISTRY.map((entry) => entry.key)
+        : RUBRIQUE_KEY_SET.has(key)
+          ? [key]
+          : []
+    return keys.map((candidate) => {
+      const page = toPageDocument(candidate)
+      return {
+        key: candidate,
+        hasPublishedRevision: RUBRIQUE_KEY_SET.has(candidate),
+        document: page ? withScenarioHeroMedia(candidate, page) : null,
+      }
+    })
+  },
+
+  async readDomaineSnapshots(
+    slug?: DomainSlug
+  ): Promise<readonly DomaineSnapshot[]> {
+    if (slug !== undefined && !DOMAINE_KEY_SET.has(slug)) return []
+    const slugs =
+      slug === undefined ? DOMAINE_KEYS.map((entry) => entry.slug) : [slug]
+    return slugs.map((candidate) => ({
+      slug: candidate,
+      hasPublishedRevision: DOMAINE_KEY_SET.has(candidate),
+      document: toDomainDocument(candidate),
+    }))
+  },
+
+  async readRealisationSnapshots(
+    slug?: string
+  ): Promise<RealisationFamilySnapshot> {
+    const all = candidateProjects()
+    const candidates: readonly RealisationSnapshot[] = (
+      slug === undefined ? all : all.filter((project) => project.slug === slug)
+    ).map((project) => ({
+      slug: project.slug,
+      hasPublishedRevision: SITE.projects.some(
+        (candidate) => candidate.slug === project.slug
+      ),
+      document: project,
+    }))
+    return {
+      candidates,
+      hasPublishedCaseStudy: SITE.projects.length > 0,
+    }
+  },
+
+  async readActualiteSnapshots(
+    slug?: string
+  ): Promise<readonly ActualiteSnapshot[]> {
+    const actualites =
+      slug === undefined
+        ? SITE.actualites
+        : SITE.actualites.filter((actualite) => actualite.slug === slug)
+    return actualites.map((actualite) => ({
+      slug: actualite.slug,
+      hasPublishedRevision: true,
+      document: actualite,
+    }))
+  },
+
+  async readOffreEmploiSnapshots(
+    slug?: string
+  ): Promise<readonly OffreEmploiSnapshot[]> {
+    return [...SITE.jobs]
+      .sort(compareJobs)
+      .filter((job) => slug === undefined || job.slug === slug)
+      .map((job) => {
+        const document = toJobOpening(job)
+        return {
+          slug: job.slug,
+          hasPublishedRevision: true,
+          document,
+          openingStatus: job.status,
+          closingAt: document.closingAt,
+        }
+      })
+  },
+
   async getPublishState(key: RubriqueKey): Promise<PublishState> {
     // State fact only: the fixture corpus is the published revision (there is
     // no draft revision history). The scenario's gate map is a test-only
@@ -447,4 +538,20 @@ export function getFixtureOffreEmploiPublicationPolicy(): PublicationPolicy {
         : { open: false, ...(state?.reason ? { message: state.reason } : {}) }
   }
   return scenarioOffreEmploiPublicationPolicy(gates)
+}
+
+/**
+ * The fixture adapter's one scenario policy-set builder: the five family
+ * policies built from the active scenario's gate maps. Only this adapter and
+ * the content-seam entry point may reference it (ADR-0008) — a scenario can
+ * simulate a later phase or a closed gate without weakening production.
+ */
+export function getFixturePublicationPolicySet(): PublicationPolicySet {
+  return {
+    rubrique: getFixtureRubriquePublicationPolicy(),
+    domaine: getFixtureDomainePublicationPolicy(),
+    realisation: getFixtureRealisationPublicationPolicy(),
+    actualite: getFixtureActualitePublicationPolicy(),
+    "offre-emploi": getFixtureOffreEmploiPublicationPolicy(),
+  }
 }

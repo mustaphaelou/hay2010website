@@ -461,10 +461,116 @@ export interface ClientLogo {
 }
 
 /**
+ * Uniform raw publication snapshot of one rubrique (or Page utilitaire): the
+ * stored **Published revision** fact and the raw page document. It is never a
+ * Publication decision and never carries filtered links; the reader owns the
+ * verdict and hidden-link filtering.
+ */
+export interface RubriqueSnapshot {
+  readonly key: RubriqueKey
+  readonly hasPublishedRevision: boolean
+  readonly document: PageDocument | null
+}
+
+/**
+ * Uniform raw publication snapshot of one Domaine d'activité: the stored
+ * **Published revision** fact and the raw domain document (with unfiltered
+ * links). It is never a Publication decision or a verdict.
+ */
+export interface DomaineSnapshot {
+  readonly slug: DomainSlug
+  readonly hasPublishedRevision: boolean
+  readonly document: DomainDocument | null
+}
+
+/**
+ * One candidate Réalisation record in the family snapshot: the stored
+ * **Published revision** fact and the raw candidate document. Not a verdict.
+ */
+export interface RealisationSnapshot {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly document: CaseStudyDocument | null
+}
+
+/**
+ * The Réalisation family snapshot. `candidates` holds the whole family in
+ * canonical order, or only the narrowed record when a slug was supplied;
+ * `hasPublishedCaseStudy` is always the whole-family fact (a completed
+ * Réalisation or ongoing Chantier en cours with a Published revision exists),
+ * so a single-slug read still carries the first-published-member fact.
+ */
+export interface RealisationFamilySnapshot {
+  readonly candidates: readonly RealisationSnapshot[]
+  readonly hasPublishedCaseStudy: boolean
+}
+
+/**
+ * Uniform raw publication snapshot of one Actualité: the stored Published
+ * revision fact and the raw document. Required-content eligibility is derived
+ * by the Publication reader from the document, never stored here.
+ */
+export interface ActualiteSnapshot {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly document: ActualiteDocument | null
+}
+
+/**
+ * Uniform raw publication snapshot of one offre d'emploi: the stored Published
+ * revision fact, the raw opening document, and the opening/closing record
+ * facts. The Publication reader evaluates them with its explicit date.
+ */
+export interface OffreEmploiSnapshot {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly document: JobOpening | null
+  readonly openingStatus: "open" | "closed"
+  readonly closingAt?: string
+}
+
+/**
  * The only door between rendering code and content (spec: "Single content
  * seam"). Fixture and CMS providers implement exactly this interface.
  */
 export interface ContentSource {
+  /**
+   * Rubrique snapshots in canonical registry (CDC) order, or one narrowed
+   * subject when a key is supplied. An unregistered key yields `[]`. Each
+   * snapshot carries the stored Published-revision fact and the raw page
+   * document with unfiltered ContentLinks; it never carries a verdict.
+   */
+  readRubriqueSnapshots(key?: RubriqueKey): Promise<readonly RubriqueSnapshot[]>
+  /**
+   * Domaine snapshots in canonical CDC order, or one narrowed subject when a
+   * slug is supplied. An unknown or malformed slug is rejected against the
+   * code-owned registry BEFORE any storage query and yields `[]`. Each snapshot
+   * carries the stored Published-revision fact and the raw domain document
+   * with unfiltered ContentLinks; it never carries a verdict.
+   */
+  readDomaineSnapshots(slug?: DomainSlug): Promise<readonly DomaineSnapshot[]>
+  /**
+   * The Réalisation family snapshot: candidates in canonical order (featured
+   * first, then newest), narrowed when a slug is supplied, plus the
+   * whole-family first-published-member fact. An unknown slug yields no
+   * candidate while keeping the family fact. Never a verdict.
+   */
+  readRealisationSnapshots(slug?: string): Promise<RealisationFamilySnapshot>
+  /**
+   * Actualité snapshots in candidate order, or one narrowed subject when a
+   * slug is supplied. Stores the Published-revision fact and the raw document;
+   * required-content eligibility is derived by the reader, never by an
+   * adapter.
+   */
+  readActualiteSnapshots(slug?: string): Promise<readonly ActualiteSnapshot[]>
+  /**
+   * Offre d'emploi snapshots in canonical order (featured first, then
+   * `postedAt` descending), or one narrowed subject when a slug is supplied.
+   * Each snapshot carries the stored Published-revision fact, the raw opening
+   * document and the opening/closing record facts; it never pre-filters or
+   * decides public presence.
+   */
+  readOffreEmploiSnapshots(slug?: string): Promise<readonly OffreEmploiSnapshot[]>
   /**
    * State fact for a rubrique: does the source hold a **Published revision**?
    * It is not a verdict — ask the Publication decision with the other facts.
