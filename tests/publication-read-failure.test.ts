@@ -84,6 +84,23 @@ const adapter = {
       },
     ]
   },
+  async readOffreEmploiSnapshots() {
+    if (state.failJobs) throw failure
+    return [
+      {
+        slug: "electricien-hta-bt",
+        hasPublishedRevision: true,
+        document: {
+          slug: "electricien-hta-bt",
+          title: "Électricien HTA-BT",
+          contractType: "CDI",
+          location: "Rabat",
+          summary: "Offre de test.",
+        },
+        openingStatus: "open" as const,
+      },
+    ]
+  },
   async listActualiteCandidates() {
     if (state.failActualites) throw failure
     return [
@@ -93,6 +110,20 @@ const adapter = {
         blocks: [],
         hasPublishedRevision: true,
         hasRequiredContent: true,
+      },
+    ]
+  },
+  async readActualiteSnapshots() {
+    if (state.failActualites) throw failure
+    return [
+      {
+        slug: "actualite-test",
+        hasPublishedRevision: true,
+        document: {
+          slug: "actualite-test",
+          title: "Actualité de test",
+          blocks: [],
+        },
       },
     ]
   },
