@@ -4,10 +4,12 @@
  *
  * The registry itself stays pure structure (key, title, label, route, tier);
  * the publication policy, its conditions and its blocker messages live in the
- * pure module `lib/content/publication-decision.ts` (ADR-0008). This file reads
- * the state facts and the page document from the content source, asks that
- * module for the decision, and exposes the public derivations every surface
- * uses (navigation, footer, 404 links, sitemap, metadata inputs).
+ * pure module `lib/content/publication-decision.ts` (ADR-0008). This file
+ * delegates every state-aware read to the deepened Publication reader seam
+ * (`lib/content/publication-reading.ts`, #205), which owns snapshot assembly,
+ * the decision, structural non-leakage and hidden-link filtering. It exposes
+ * the public derivations every surface uses (navigation, footer, 404 links,
+ * sitemap, metadata inputs).
  *
  * Rendering code must never read `RUBRIQUES` directly to build a menu: use the
  * public derivations below or `requirePublishedRubrique` from
@@ -16,14 +18,12 @@
  */
 import { cache } from "react"
 
-import { getContentSource, getRubriquePublicationPolicy } from "@/lib/content"
 import {
-  evaluatePublication,
   rubriqueSubject,
   type PublicationDecision,
-  type PublicationStateSnapshot,
   type RubriqueSubject,
 } from "@/lib/content/publication-decision"
+import { getPublicationReader } from "@/lib/content/publication-reading"
 import type { PageDocument, RubriqueKey } from "@/lib/content/types"
 import {
   RUBRIQUE_REGISTRY,
@@ -72,11 +72,10 @@ export interface RubriquePublicationView {
 /**
  * The state-aware Publication decision for one rubrique.
  *
- * The content source supplies the state facts (`getPublishState`: a Published
- * revision exists; `getPage`: the required page document exists) and the page
- * document. The active policy is the production policy, or the fixture
- * adapter's test-only scenario policy. The pure module evaluates both; this
- * function never builds a verdict. A state read error propagates.
+ * Delegates to the Publication reader seam: the reader supplies the state
+ * facts, the active policy and the decision, and returns the page document
+ * only when it is public. A not-public view carries the blockers and a null
+ * page, never a raw document. A state read error propagates unchanged.
  *
  * Cached for one React render pass only: the gate, `getPublishedRubriques`,
  * metadata and the page share one read per key. Nothing survives into another
@@ -86,23 +85,22 @@ export const getRubriquePublicationView = cache(
   async function getRubriquePublicationView(
     key: RubriqueKey
   ): Promise<RubriquePublicationView> {
-    const source = await getContentSource()
-    const [publishState, page] = await Promise.all([
-      source.getPublishState(key),
-      source.getPage(key),
-    ])
-    const state: PublicationStateSnapshot = {
-      hasPublishedRevision: publishState.published,
-      hasRequiredPageDocument: page !== null,
+    const outcome = await getPublicationReader().read({
+      family: "rubrique",
+      key,
+    })
+    if (outcome.status === "public") {
+      return { decision: { status: "public" }, page: outcome.document }
     }
-    return {
-      decision: evaluatePublication({
-        subject: rubriqueSubject(key),
-        policy: getRubriquePublicationPolicy(),
-        state,
-      }),
-      page,
+    if (outcome.status === "not-public") {
+      return {
+        decision: { status: "not-public", blockers: outcome.blockers },
+        page: null,
+      }
     }
+    throw new Error(
+      `Unknown rubrique key "${String(key)}" has no publication snapshot.`
+    )
   }
 )
 
@@ -120,20 +118,16 @@ export async function getRubriqueDecision(
  *
  * This is the one public set every surface derives from: desktop row, drawer,
  * footer, 404 links, internal links, sitemap and metadata inputs. The
- * render-pass memo lets them share one decision loop; it never spans requests.
+ * reader lists every public rubrique in one snapshot pass (and filters their
+ * documents); the registry order is re-applied here. The render-pass memo lets
+ * surfaces share the pass; it never spans requests.
  */
 export const getPublishedRubriques = cache(async function getPublishedRubriques(): Promise<
   RubriqueEntry[]
 > {
-  const decisions = await Promise.all(
-    RUBRIQUES.map(async (rubrique) => ({
-      rubrique,
-      decision: await getRubriqueDecision(rubrique.key),
-    }))
-  )
-  return decisions
-    .filter(({ decision }) => decision.status === "public")
-    .map(({ rubrique }) => rubrique)
+  const documents = await getPublicationReader().list("rubrique")
+  const publicKeys = new Set(documents.map((document) => document.key))
+  return RUBRIQUES.filter((rubrique) => publicKeys.has(rubrique.key))
 })
 
 /** Published rubriques that belong in the desktop row / drawer navigation. */

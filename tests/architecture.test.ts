@@ -411,6 +411,124 @@ describe("publication decision boundary (#166–#167)", () => {
 })
 
 /**
+ * Publication reading and rules seams (#203/#205, ADR-0008).
+ *
+ * The deepened seams stay inside the content seam: neither imports Payload, a
+ * provider or a CMS client. The rules seam stays synchronous and React-free so
+ * the database-free proxy can resolve the active policy set synchronously and
+ * catch RuntimeConfigError. The Rubrique site module, route gate and request
+ * proxy delegate to the new seams rather than assembling snapshots, evaluating
+ * the decision or reading legacy policy getters themselves.
+ */
+describe("publication reading seam boundary (#203/#205)", () => {
+  const SEAM_FILES = [
+    path.join("lib", "content", "publication-subject.ts"),
+    path.join("lib", "content", "publication-rules.ts"),
+    path.join("lib", "content", "publication-reading.ts"),
+  ]
+
+  it("keeps the new Publication seams database-free and behind the content seam", () => {
+    for (const file of SEAM_FILES) {
+      const source = readFileSync(path.join(ROOT, file), "utf8")
+      expect(source, `${file} must not import Payload`).not.toMatch(CMS_IMPORT)
+      expect(source, `${file} must not import a content provider`).not.toMatch(
+        PROVIDER_IMPORT
+      )
+    }
+
+    const rules = readFileSync(
+      path.join(ROOT, "lib", "content", "publication-rules.ts"),
+      "utf8"
+    )
+    expect(rules, "the rules seam must stay synchronous").not.toMatch(
+      /\b(?:async|await)\b/
+    )
+    expect(rules, "the rules seam must not import React").not.toMatch(
+      /from\s+["']react["']/
+    )
+    expect(rules, "the rules seam must not import Next").not.toMatch(
+      /from\s+["']next(?:\/[^"']*)?["']/
+    )
+    expect(rules, "the rules seam must not resolve a ContentSource").not.toMatch(
+      /\bgetContentSource\b|\bread[A-Za-z]+Snapshots\b/
+    )
+    expect(rules, "the rules seam resolves the active policy set synchronously").toMatch(
+      /\bgetPublicationPolicySet\(\)/
+    )
+
+    const reading = readFileSync(
+      path.join(ROOT, "lib", "content", "publication-reading.ts"),
+      "utf8"
+    )
+    expect(
+      reading,
+      "the runtime reader binding must be per-request React cache()"
+    ).toMatch(/import\s+\{\s*cache\s*\}\s+from\s+["']react["']/)
+    expect(reading).toMatch(/\bexport const getPublicationReader\s*=\s*cache\(/)
+    expect(reading, "the reader must not cache across requests").not.toMatch(
+      /\bunstable_cache\b/
+    )
+  })
+
+  it("routes the Rubrique site module, route gate and proxy through the deepened seams", () => {
+    const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8")
+    const OLD_POLICY_GETTER =
+      /\bget(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+
+    const rubriques = read(path.join("lib", "site", "rubriques.ts"))
+    expect(rubriques, "rubriques must use the reader seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-reading["']/
+    )
+    expect(rubriques, "rubriques must read through getPublicationReader()").toMatch(
+      /\bgetPublicationReader\(\)\.(?:read|list)\(/
+    )
+    expect(rubriques, "rubriques must not assemble snapshots").not.toMatch(
+      /\bgetContentSource\b|\bevaluatePublication\b/
+    )
+    expect(rubriques, "rubriques must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+
+    const routeGate = read(path.join("lib", "site", "route-gate.ts"))
+    expect(routeGate, "route-gate must use the rules seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-rules["']/
+    )
+    expect(routeGate, "route-gate must ask checkRules synchronously").toMatch(
+      /\bgetPublicationRules\(\)\.checkRules\(/
+    )
+    expect(routeGate, "route-gate must not evaluate the decision itself").not.toMatch(
+      /\bevaluatePublication\b|\bgetContentSource\b/
+    )
+    expect(routeGate, "route-gate must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+
+    const proxySource = read("proxy.ts")
+    expect(proxySource, "proxy must use the rules seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-rules["']/
+    )
+    expect(proxySource, "proxy must ask checkRules for Actualités").toMatch(
+      /\bgetPublicationRules\(\)\.checkRules\(/
+    )
+    expect(
+      proxySource,
+      "proxy must not import the pure evaluator or legacy policy getter"
+    ).not.toMatch(
+      /from\s+["']@\/lib\/content\/publication-decision["']|\bevaluatePublication\b/
+    )
+    expect(proxySource, "proxy must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+    expect(proxySource, "proxy must stay database-free").not.toMatch(
+      /\bgetContentSource\b|@\/lib\/content\/publication-reading["']/
+    )
+    expect(proxySource, "proxy must not import the content entrypoint").not.toMatch(
+      /from\s+["']@\/lib\/content["']/
+    )
+  })
+})
+
+/**
  * Dependency upkeep (#121).
  *
  * Dependabot opens one grouped pull request per ecosystem each week, and the

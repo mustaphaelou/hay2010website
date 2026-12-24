@@ -48,6 +48,16 @@ const state: {
 }
 
 const adapter = {
+  async readRubriqueSnapshots() {
+    if (state.fail) throw failure
+    return [
+      {
+        key: "a-propos" as const,
+        hasPublishedRevision: state.published,
+        document: await adapter.getPage(),
+      },
+    ]
+  },
   async getPublishState() {
     if (state.fail) throw failure
     return { published: state.published }
@@ -122,6 +132,13 @@ const adapter = {
 
 vi.mock("@/lib/content", () => ({
   getContentSource: async () => adapter,
+  getPublicationPolicySet: () => ({
+    rubrique: PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+    domaine: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+    realisation: PRODUCTION_REALISATION_PUBLICATION_POLICY,
+    actualite: PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+    "offre-emploi": PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
+  }),
   getRubriquePublicationPolicy: () => PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
   getRealisationPublicationPolicy: () => PRODUCTION_REALISATION_PUBLICATION_POLICY,
   getDomainePublicationPolicy: () => PRODUCTION_DOMAINE_PUBLICATION_POLICY,

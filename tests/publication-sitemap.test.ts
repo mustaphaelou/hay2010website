@@ -127,6 +127,16 @@ const fake = vi.hoisted(() => {
   }
 
   const source = {
+    async readRubriqueSnapshots(key?: string) {
+      if (failures.rubrique) throw new Error("rubrique state read failed")
+      return Object.entries(rubriques)
+        .filter(([entryKey]) => key === undefined || entryKey === key)
+        .map(([entryKey, entry]) => ({
+          key: entryKey,
+          hasPublishedRevision: entry.published,
+          document: entry.page,
+        }))
+    },
     async getPublishState(key: string) {
       if (failures.rubrique) throw new Error("rubrique state read failed")
       return { published: rubriques[key]?.published === true }
@@ -176,6 +186,13 @@ vi.mock("@/lib/content", async () => {
   return {
     ...actualContent,
     getContentSource: async () => fake.source,
+    getPublicationPolicySet: () => ({
+      rubrique: actualPolicies.PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+      domaine: actualPolicies.PRODUCTION_DOMAINE_PUBLICATION_POLICY,
+      realisation: actualPolicies.PRODUCTION_REALISATION_PUBLICATION_POLICY,
+      actualite: actualPolicies.PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+      "offre-emploi": actualPolicies.PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
+    }),
     getRubriquePublicationPolicy: () =>
       actualPolicies.PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
     getRealisationPublicationPolicy: () =>
