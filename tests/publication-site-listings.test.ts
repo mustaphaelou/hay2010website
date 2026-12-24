@@ -4,18 +4,12 @@
  * These tests use the real fixture source (no module mock on the content seam)
  * through the public site-module functions. They prove the Carrières wrapper
  * still preserves fixture order, explicit closing dates and public fields, and
- * that the Actualités exported compatibility surface stays intact.
+ * that the Actualités listing reads through the Publication reader alone.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { ACTUALITE_BLOCKER_CODES } from "../lib/content/publication-decision"
 import { getOpenJobs } from "../lib/site/careers"
-import {
-  decideActualite,
-  getPublishedActualites,
-  toActualiteDocument,
-} from "../lib/site/actualites"
-import type { ActualiteCandidate, ContentBlock } from "../lib/content/types"
+import { getPublishedActualites } from "../lib/site/actualites"
 
 const ENV_KEYS = [
   "CONTENT_SOURCE",
@@ -96,51 +90,22 @@ describe("Carrières listing wrapper (#207)", () => {
       "technicien-cfo-cfa"
     )
 
-    const current = await getOpenJobs()
-    expect(current.map((opening) => opening.slug)).toEqual([
-      "electricien-hta-bt",
-      "chef-de-chantier-eclairage-public",
-    ])
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"))
+      const current = await getOpenJobs()
+      expect(current.map((opening) => opening.slug)).toEqual([
+        "electricien-hta-bt",
+        "chef-de-chantier-eclairage-public",
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
 describe("Actualités listing wrapper (#207)", () => {
   it("returns no Actualité through the closed fixture family gate", async () => {
     expect(await getPublishedActualites()).toEqual([])
-  })
-
-  it("keeps the exported decision and document compatibility helpers stable", () => {
-    const blocks: readonly ContentBlock[] = [
-      { kind: "intro", paragraphs: ["Paragraphe."] },
-    ]
-    const candidate: ActualiteCandidate = {
-      slug: "actualite-test",
-      title: "Actualité de test",
-      publishedAt: "2026-12-01",
-      blocks,
-      hasPublishedRevision: true,
-      hasRequiredContent: true,
-    }
-
-    expect(toActualiteDocument(candidate)).toEqual({
-      slug: "actualite-test",
-      title: "Actualité de test",
-      publishedAt: "2026-12-01",
-      blocks,
-    })
-
-    const view = decideActualite(candidate, new Date("2026-12-02T00:00:00.000Z"))
-    expect(view.actualite).toEqual({
-      slug: "actualite-test",
-      title: "Actualité de test",
-      publishedAt: "2026-12-01",
-      blocks,
-    })
-    expect(view.decision.status).toBe("not-public")
-    if (view.decision.status === "not-public") {
-      expect(view.decision.blockers.map((blocker) => blocker.code)).toEqual([
-        ACTUALITE_BLOCKER_CODES.scenarioClosed,
-      ])
-    }
   })
 })

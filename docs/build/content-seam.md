@@ -125,30 +125,45 @@ Two cleanly separated seams sit between callers and the pure decision:
   `ContentSource`. `getPublicationRules()` resolves the active policy set
   synchronously through the content seam (`getPublicationPolicySet()`), so a
   `RuntimeConfigError` reaches the proxy's synchronous fail-closed `try/catch`.
-  Unknown or malformed subjects return `unknown` without throwing. Used by
-  `proxy.ts` (legacy `/blog/` redirect check) and `lib/site/route-gate.ts`.
+  Unregistered Rubrique keys, unregistered Domaine slugs and malformed slugs
+  (blank, padded, or carrying URL delimiters/whitespace) return
+  `{ status: "unknown" }` without throwing and without touching content. A
+  syntactically valid content slug (Réalisation, Actualité, offre d'emploi) is
+  a rules subject even when no content record exists: with no publication
+  state available, `checkRules` returns the rules-only decision —
+  `state-required` in production, or `not-public` when a scenario policy
+  closes it — never `unknown`. Used by `proxy.ts` (legacy `/blog/` redirect
+  check) and `lib/site/route-gate.ts`.
 - **Reader seam** — `lib/content/publication-reading.ts`:
   `createPublicationReader(sourceOrResolver, policySet)` and React
   `cache()`-bound `getPublicationReader()` expose
-  `read(subject, { asOf }?)` and `list(family, { asOf }?)` returning public
-  documents only. Subject validation (registered Rubrique key, registered
-  Domaine slug, semantic slug shape) runs before any source call;
-  unknown/malformed subjects return `{ status: "unknown" }` without invoking
-  the source. Outcomes are structurally non-leaking: `public` carries
+  `read(subject, { asOf, filterHiddenLinks }?)` and
+  `list(family, { asOf, filterHiddenLinks }?)` returning public documents only.
+  Subject validation (registered Rubrique key, registered Domaine slug,
+  semantic slug shape) rejects unregistered registry keys/slugs and malformed
+  slugs with `{ status: "unknown" }` before any source call. A valid subject
+  absent from the family snapshot (a syntactically valid Réalisation, Actualité
+  or offre d'emploi slug, or a registered Domaine slug with no stored record)
+  requires the family snapshot read: `read` then returns
+  `{ status: "unknown" }` and `list` omits it. Outcomes are structurally
+  non-leaking: `public` carries
   `document`; `not-public` carries only `blockers`; `unknown` carries neither.
   A full evaluation that returns `state-required`, or a public decision
   without a raw document, throws an invariant error instead of guessing.
   Actualité required content (`title.trim().length > 0 && blocks.length > 0`)
   is derived here from the raw document. `asOf` defaults to `new Date()` at
   call time and is forwarded explicitly for the offre d'emploi closing-date
-  rule.
+  rule. `filterHiddenLinks` defaults to `true` (see below).
 
 The reader memoises one raw snapshot promise per family per reader (plus the
 lazy public Rubrique set), so `read`, `list` and hidden-link filtering share
 one snapshot pass inside a render pass; rejected promises are evicted so
 retries succeed, and two readers never share state. `getPublicationReader()`
 is bound to React `cache()` and resolves `getContentSource()` lazily; nothing
-is cached across requests.
+is cached across requests. The site publication modules keep no React cache of
+their own: the reader runtime binding is the sole per-render-pass coalescer,
+so a rejected snapshot promise evicted by the reader can be retried in the
+same pass.
 
 Hidden-link filtering runs inside the reader before a public document leaves
 it: links in `PageDocument`, `DomainDocument` and `ActualiteDocument` blocks
@@ -161,6 +176,15 @@ for matching; `mailto:`, `http`/`https`, protocol-relative and non-Rubrique
 internal links stay intact, and all other document/block fields are preserved.
 Self-links and mutual links never recurse.
 
+`read`/`list` accept `{ filterHiddenLinks?: boolean }`, defaulting to `true`.
+Normal page reads keep the default, so a Rubrique snapshot failure during
+hidden-link filtering rejects the read and propagates as 5xx. `buildSiteSitemap`
+passes `filterHiddenLinks: false` for its URL-only projection: it skips
+hidden-link filtering (and therefore any Rubrique snapshot dependency) while
+still applying each family's publication decision. A Rubrique outage can no
+longer drop healthy Domaine or Réalisation sitemap URLs; each listed family's
+own read error still propagates to the sitemap's per-family catch.
+
 `lib/site/rubriques.ts`, `domaines.ts`, `projects.ts`, `careers.ts` and
 `actualites.ts` delegate their publication reads to the reader (a not-public
 view carries a null document); `lib/site/route-gate.ts` and `proxy.ts`
@@ -168,9 +192,14 @@ delegate their rules-only evaluations to the rules seam. `lib/site/routes.ts`
 holds the pure route constants so the proxy and route gate stay React-free and
 database-free. `lib/site/sitemap.ts` exposes `buildSiteSitemap(reader)`, which
 `app/(frontend)/sitemap.ts` calls with `getPublicationReader()`; each family
-degrades independently. The site modules keep their exported function names.
-The legacy methods, policy getters and CMS link-decision machinery are gone
-(#208).
+is read independently with `{ filterHiddenLinks: false }` and degrades
+independently. `getPublishedActualites()` delegates solely to the reader, which
+owns the family gate, required-content check and hidden-link filtering. The
+site modules keep their exported function names and keep no `react` `cache()`
+wrapper. The legacy synchronous Actualité compatibility helper
+(`decideActualite`, `ActualitePublicationView`, `toActualiteDocument`,
+`evaluateActualiteCandidate` and `ActualiteCandidate`) is removed. The legacy
+methods, policy getters and CMS link-decision machinery are gone (#208).
 
 Domain types are trame-oriented. The block union (`ContentBlock`) covers the
 fixed trames: `hero`, `intro`, `presentation`, `prestations`, `methods`,
@@ -748,7 +777,9 @@ appears there.
   not the adapter. #32 took over the origin and crawler policy in `lib/seo`
   (see [`crawler-surface.md`](./crawler-surface.md)). The injectable
   `buildSiteSitemap(reader)` in `lib/site/sitemap.ts` owns the per-family
-  graceful degradation; the route passes `getPublicationReader()`.
+  graceful degradation and lists each family with
+  `{ filterHiddenLinks: false }` (a URL-only projection with no Rubrique
+  snapshot dependency); the route passes `getPublicationReader()`.
 - 404 links: see §6.
 
 Interactive drawer behaviour (focus trap, Escape, scroll lock) is implemented in

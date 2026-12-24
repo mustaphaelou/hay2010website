@@ -20,19 +20,19 @@ import { cache } from "react"
 import { getContentSource, getPublicationPolicySet } from "@/lib/content"
 
 import {
-  actualiteSubject,
   evaluatePublication,
   type PublicationBlocker,
-  type PublicationDecision,
   type PublicationFamily,
+  type PublicationStateSnapshot,
   type PublicationSubject,
 } from "./publication-decision"
 import type { PublicationPolicySet } from "./publication-policies"
-import type { PublicationSubjectRef } from "./publication-rules"
-import { semanticSubjectFor } from "./publication-subject"
+import {
+  semanticSubjectFor,
+  type PublicationSubjectRef,
+} from "./publication-subject"
 import { RUBRIQUE_REGISTRY } from "../site/rubrique-registry"
 import type {
-  ActualiteCandidate,
   ActualiteDocument,
   ActualiteSnapshot,
   CaseStudyDocument,
@@ -45,15 +45,10 @@ import type {
   OffreEmploiSnapshot,
   PageDocument,
   RealisationFamilySnapshot,
+  RealisationSnapshot,
   RubriqueKey,
   RubriqueSnapshot,
 } from "./types"
-
-export { createPublicationRules, getPublicationRules } from "./publication-rules"
-export type {
-  PublicationRules,
-  PublicationSubjectRef,
-} from "./publication-rules"
 
 /** The public document type each content family hands back on a public read. */
 export interface FamilyDocumentMap {
@@ -75,15 +70,28 @@ export type PublicationReadOutcome<T> =
   | { readonly status: "not-public"; readonly blockers: readonly PublicationBlocker[] }
   | { readonly status: "unknown" }
 
+/**
+ * Options for a state-aware read or list.
+ *
+ * `asOf` defaults to the call-time clock. `filterHiddenLinks` defaults to true:
+ * a URL-only projection such as the sitemap can set it to false so a Rubrique
+ * snapshot failure cannot hide a healthy family whose documents link to a
+ * Rubrique. The family's own read errors still propagate unchanged.
+ */
+export interface PublicationReadOptions {
+  readonly asOf?: Date
+  readonly filterHiddenLinks?: boolean
+}
+
 /** State-aware Publication reader over raw snapshot facts and documents. */
 export interface PublicationReader {
   read<R extends PublicationSubjectRef>(
     subject: R,
-    options?: { readonly asOf?: Date }
+    options?: PublicationReadOptions
   ): Promise<PublicationReadOutcome<FamilyDocumentMap[R["family"]]>>
   list<F extends PublicationFamily>(
     family: F,
-    options?: { readonly asOf?: Date }
+    options?: PublicationReadOptions
   ): Promise<readonly FamilyDocumentMap[F][]>
 }
 
@@ -94,6 +102,7 @@ interface ReadInvariantInput {
   readonly policy: PublicationPolicySet[PublicationFamily]
   readonly state: Parameters<typeof evaluatePublication>[0]["state"]
   readonly asOf: Date
+  readonly filterHiddenLinks: boolean
 }
 
 function subjectLabel(subject: PublicationSubject): string {
@@ -126,27 +135,112 @@ function hasRequiredActualiteContent(document: ActualiteDocument | null): boolea
   )
 }
 
-/**
- * Synchronous compatibility evaluation for the legacy `decideActualite`
- * export of `lib/site/actualites.ts`. The required-content rule stays in this
- * module (derived from the candidate document, never from an adapter flag);
- * state-aware listing callers must use `list("actualite")` instead.
- */
-export function evaluateActualiteCandidate(
-  candidate: ActualiteCandidate,
-  asOf: Date = new Date()
-): PublicationDecision {
-  return evaluatePublication({
-    subject: actualiteSubject(candidate.slug),
-    policy: getPublicationPolicySet().actualite,
-    state: {
-      hasPublishedRevision: candidate.hasPublishedRevision,
-      hasRequiredContent: hasRequiredActualiteContent(candidate),
-    },
-    asOf,
-  })
+type FamilySnapshotMap = {
+  readonly rubrique: readonly RubriqueSnapshot[]
+  readonly domaine: readonly DomaineSnapshot[]
+  readonly realisation: RealisationFamilySnapshot
+  readonly actualite: readonly ActualiteSnapshot[]
+  readonly "offre-emploi": readonly OffreEmploiSnapshot[]
 }
 
+type FamilyCandidate<F extends PublicationFamily> = F extends "rubrique"
+  ? RubriqueSnapshot
+  : F extends "domaine"
+    ? DomaineSnapshot
+    : F extends "realisation"
+      ? RealisationSnapshot
+      : F extends "actualite"
+        ? ActualiteSnapshot
+        : OffreEmploiSnapshot
+
+interface FamilyDescriptor<F extends PublicationFamily> {
+  readonly read: (source: ContentSource) => Promise<FamilySnapshotMap[F]>
+  readonly entries: (
+    snapshot: FamilySnapshotMap[F]
+  ) => readonly FamilyCandidate<F>[]
+  readonly identity: (candidate: FamilyCandidate<F>) => string
+  readonly subject: (candidate: FamilyCandidate<F>) => PublicationSubject | null
+  readonly state: (
+    candidate: FamilyCandidate<F>,
+    snapshot: FamilySnapshotMap[F]
+  ) => PublicationStateSnapshot
+  readonly document: (candidate: FamilyCandidate<F>) => FamilyDocumentMap[F] | null
+}
+
+/**
+ * One descriptor per content family: where its snapshot comes from, how an
+ * entry is identified and validated, how its state facts are derived from the
+ * raw snapshot, and which document it produces. `read` and `list` share these
+ * descriptors instead of carrying five parallel branches.
+ */
+const FAMILY_DESCRIPTORS: {
+  readonly [F in PublicationFamily]: FamilyDescriptor<F>
+} = {
+  rubrique: {
+    read: (source) => source.readRubriqueSnapshots(),
+    entries: (snapshots) => snapshots,
+    identity: (snapshot) => snapshot.key,
+    subject: (snapshot) =>
+      semanticSubjectFor({ family: "rubrique", key: snapshot.key }),
+    state: (snapshot) => ({
+      hasPublishedRevision: snapshot.hasPublishedRevision,
+      hasRequiredPageDocument: snapshot.document !== null,
+    }),
+    document: (snapshot) => snapshot.document,
+  },
+  domaine: {
+    read: (source) => source.readDomaineSnapshots(),
+    entries: (snapshots) => snapshots,
+    identity: (snapshot) => snapshot.slug,
+    subject: (snapshot) =>
+      semanticSubjectFor({ family: "domaine", slug: snapshot.slug }),
+    state: (snapshot) => ({
+      hasPublishedRevision: snapshot.hasPublishedRevision,
+      hasRequiredPageDocument: snapshot.document !== null,
+    }),
+    document: (snapshot) => snapshot.document,
+  },
+  realisation: {
+    read: (source) => source.readRealisationSnapshots(),
+    entries: (snapshot) => snapshot.candidates,
+    identity: (candidate) => candidate.slug,
+    subject: (candidate) =>
+      semanticSubjectFor({ family: "realisation", slug: candidate.slug }),
+    state: (candidate, snapshot) => ({
+      hasPublishedRevision: candidate.hasPublishedRevision,
+      hasRequiredPageDocument: candidate.document !== null,
+      hasPublishedFamilyMember: snapshot.hasPublishedCaseStudy,
+    }),
+    document: (candidate) => candidate.document,
+  },
+  actualite: {
+    read: (source) => source.readActualiteSnapshots(),
+    entries: (snapshots) => snapshots,
+    identity: (snapshot) => snapshot.slug,
+    subject: (snapshot) =>
+      semanticSubjectFor({ family: "actualite", slug: snapshot.slug }),
+    state: (snapshot) => ({
+      hasPublishedRevision: snapshot.hasPublishedRevision,
+      hasRequiredContent: hasRequiredActualiteContent(snapshot.document),
+    }),
+    document: (snapshot) => snapshot.document,
+  },
+  "offre-emploi": {
+    read: (source) => source.readOffreEmploiSnapshots(),
+    entries: (snapshots) => snapshots,
+    identity: (snapshot) => snapshot.slug,
+    subject: (snapshot) =>
+      semanticSubjectFor({ family: "offre-emploi", slug: snapshot.slug }),
+    state: (snapshot) => ({
+      hasPublishedRevision: snapshot.hasPublishedRevision,
+      openingStatus: snapshot.openingStatus,
+      ...(snapshot.closingAt !== undefined
+        ? { closingAt: snapshot.closingAt }
+        : {}),
+    }),
+    document: (snapshot) => snapshot.document,
+  },
+}
 
 const RUBRIQUE_ROUTE_TO_KEY: ReadonlyMap<string, RubriqueKey> = new Map(
   RUBRIQUE_REGISTRY.map((entry) => [entry.href, entry.key] as const)
@@ -166,21 +260,32 @@ function rubriqueKeyForHref(href: string): RubriqueKey | null {
   return RUBRIQUE_ROUTE_TO_KEY.get(normalised) ?? null
 }
 
+/** The links a block carries, across the four link-bearing block kinds. */
+function blockLinks(block: ContentBlock): readonly ContentLink[] {
+  switch (block.kind) {
+    case "hero":
+      return block.links
+    case "intro":
+    case "credentials":
+    case "contact-cta":
+      return block.link ? [block.link] : []
+    default:
+      return []
+  }
+}
+
 function filterBlock(
   block: ContentBlock,
   allowed: (link: ContentLink) => boolean
 ): ContentBlock {
+  if (blockLinks(block).every(allowed)) return block
   switch (block.kind) {
     case "hero": {
-      const links = block.links.filter(allowed)
-      return links.length === block.links.length
-        ? block
-        : { ...block, links }
+      return { ...block, links: block.links.filter(allowed) }
     }
     case "intro":
     case "credentials":
     case "contact-cta": {
-      if (!block.link || allowed(block.link)) return block
       const { link: removed, ...rest } = block
       void removed
       return rest as ContentBlock
@@ -191,19 +296,7 @@ function filterBlock(
 }
 
 function blockHasRubriqueLink(block: ContentBlock): boolean {
-  switch (block.kind) {
-    case "hero":
-      return block.links.some((link) => rubriqueKeyForHref(link.href) !== null)
-    case "intro":
-    case "credentials":
-    case "contact-cta":
-      return (
-        block.link !== undefined &&
-        rubriqueKeyForHref(block.link.href) !== null
-      )
-    default:
-      return false
-  }
+  return blockLinks(block).some((link) => rubriqueKeyForHref(link.href) !== null)
 }
 
 function documentHasRubriqueLink(
@@ -252,43 +345,12 @@ export function createPublicationReader(
   }
 
   function familySnapshot<F extends PublicationFamily>(
-    family: F,
-    load: (source: ContentSource) => Promise<FamilySnapshotMap[F]>
+    family: F
   ): Promise<FamilySnapshotMap[F]> {
     return memoize(familyPromises, family, async () => {
       const source = await resolveSource()
-      return load(source)
+      return FAMILY_DESCRIPTORS[family].read(source)
     }) as Promise<FamilySnapshotMap[F]>
-  }
-
-  type FamilySnapshotMap = {
-    readonly rubrique: readonly RubriqueSnapshot[]
-    readonly domaine: readonly DomaineSnapshot[]
-    readonly realisation: RealisationFamilySnapshot
-    readonly actualite: readonly ActualiteSnapshot[]
-    readonly "offre-emploi": readonly OffreEmploiSnapshot[]
-  }
-
-  function rubriqueSnapshots(): Promise<readonly RubriqueSnapshot[]> {
-    return familySnapshot("rubrique", (source) => source.readRubriqueSnapshots())
-  }
-  function domaineSnapshots(): Promise<readonly DomaineSnapshot[]> {
-    return familySnapshot("domaine", (source) => source.readDomaineSnapshots())
-  }
-  function realisationSnapshots(): Promise<RealisationFamilySnapshot> {
-    return familySnapshot("realisation", (source) =>
-      source.readRealisationSnapshots()
-    )
-  }
-  function actualiteSnapshots(): Promise<readonly ActualiteSnapshot[]> {
-    return familySnapshot("actualite", (source) =>
-      source.readActualiteSnapshots()
-    )
-  }
-  function offreSnapshots(): Promise<readonly OffreEmploiSnapshot[]> {
-    return familySnapshot("offre-emploi", (source) =>
-      source.readOffreEmploiSnapshots()
-    )
   }
 
   async function evaluateToOutcome<T extends FamilyDocumentMap[PublicationFamily]>(
@@ -318,49 +380,13 @@ export function createPublicationReader(
     }
     return {
       status: "public",
-      document: await filterHiddenLinks(document),
+      document: input.filterHiddenLinks
+        ? await applyHiddenLinkFilter(document)
+        : document,
     }
   }
 
-  function rubriqueState(snapshot: RubriqueSnapshot) {
-    return {
-      hasPublishedRevision: snapshot.hasPublishedRevision,
-      hasRequiredPageDocument: snapshot.document !== null,
-    }
-  }
-  function domaineState(snapshot: DomaineSnapshot) {
-    return {
-      hasPublishedRevision: snapshot.hasPublishedRevision,
-      hasRequiredPageDocument: snapshot.document !== null,
-    }
-  }
-  function realisationState(
-    snapshot: { readonly hasPublishedRevision: boolean; readonly document: CaseStudyDocument | null },
-    family: RealisationFamilySnapshot
-  ) {
-    return {
-      hasPublishedRevision: snapshot.hasPublishedRevision,
-      hasRequiredPageDocument: snapshot.document !== null,
-      hasPublishedFamilyMember: family.hasPublishedCaseStudy,
-    }
-  }
-  function actualiteState(snapshot: ActualiteSnapshot) {
-    return {
-      hasPublishedRevision: snapshot.hasPublishedRevision,
-      hasRequiredContent: hasRequiredActualiteContent(snapshot.document),
-    }
-  }
-  function offreState(snapshot: OffreEmploiSnapshot) {
-    return {
-      hasPublishedRevision: snapshot.hasPublishedRevision,
-      openingStatus: snapshot.openingStatus,
-      ...(snapshot.closingAt !== undefined
-        ? { closingAt: snapshot.closingAt }
-        : {}),
-    }
-  }
-
-  async function filterHiddenLinks<T extends FamilyDocumentMap[PublicationFamily]>(
+  async function applyHiddenLinkFilter<T extends FamilyDocumentMap[PublicationFamily]>(
     document: T
   ): Promise<T> {
     if (!documentHasRubriqueLink(document)) return document
@@ -388,7 +414,7 @@ export function createPublicationReader(
   async function publicRubriqueKeys(): Promise<ReadonlySet<RubriqueKey>> {
     if (publicRubriqueKeysPromise) return publicRubriqueKeysPromise
     const promise = (async () => {
-      const snapshots = await rubriqueSnapshots()
+      const snapshots = await familySnapshot("rubrique")
       const publicKeys = new Set<RubriqueKey>()
       for (const snapshot of snapshots) {
         const subject = semanticSubjectFor({
@@ -399,7 +425,7 @@ export function createPublicationReader(
         const decision = evaluatePublication({
           subject,
           policy: policySet.rubrique,
-          state: rubriqueState(snapshot),
+          state: FAMILY_DESCRIPTORS.rubrique.state(snapshot, snapshots),
         })
         if (decision.status === "state-required") {
           throw new Error(
@@ -421,238 +447,118 @@ export function createPublicationReader(
     return promise
   }
 
+  async function evaluateCandidate<F extends PublicationFamily>(
+    family: F,
+    candidate: FamilyCandidate<F>,
+    snapshot: FamilySnapshotMap[F],
+    asOf: Date,
+    filterHiddenLinks: boolean
+  ): Promise<PublicationReadOutcome<FamilyDocumentMap[F]>> {
+    const descriptor = FAMILY_DESCRIPTORS[family]
+    const subject = descriptor.subject(candidate)
+    if (!subject) return { status: "unknown" }
+    return evaluateToOutcome(
+      {
+        subject,
+        policy: policySet[family],
+        state: descriptor.state(candidate, snapshot),
+        asOf,
+        filterHiddenLinks,
+      },
+      descriptor.document(candidate)
+    )
+  }
+
+  async function readFromFamily<F extends PublicationFamily>(
+    family: F,
+    identity: string,
+    asOf: Date,
+    filterHiddenLinks: boolean
+  ): Promise<PublicationReadOutcome<FamilyDocumentMap[F]>> {
+    const descriptor = FAMILY_DESCRIPTORS[family]
+    const snapshot = await familySnapshot(family)
+    const candidate = descriptor
+      .entries(snapshot)
+      .find((entry) => descriptor.identity(entry) === identity)
+    if (!candidate) return { status: "unknown" }
+    return evaluateCandidate(
+      family,
+      candidate,
+      snapshot,
+      asOf,
+      filterHiddenLinks
+    )
+  }
+
+  async function readSemantic(
+    semantic: PublicationSubject,
+    asOf: Date,
+    filterHiddenLinks: boolean
+  ): Promise<PublicationReadOutcome<FamilyDocumentMap[PublicationFamily]>> {
+    switch (semantic.family) {
+      case "rubrique":
+        return readFromFamily("rubrique", semantic.key, asOf, filterHiddenLinks)
+      case "domaine":
+        return readFromFamily("domaine", semantic.slug, asOf, filterHiddenLinks)
+      case "realisation":
+        return readFromFamily(
+          "realisation",
+          semantic.slug,
+          asOf,
+          filterHiddenLinks
+        )
+      case "actualite":
+        return readFromFamily(
+          "actualite",
+          semantic.slug,
+          asOf,
+          filterHiddenLinks
+        )
+      case "offre-emploi":
+        return readFromFamily(
+          "offre-emploi",
+          semantic.slug,
+          asOf,
+          filterHiddenLinks
+        )
+    }
+  }
+
   async function read<R extends PublicationSubjectRef>(
     subject: R,
-    options?: { readonly asOf?: Date }
+    options?: PublicationReadOptions
   ): Promise<PublicationReadOutcome<FamilyDocumentMap[R["family"]]>> {
     const asOf = options?.asOf ?? new Date()
+    const filterHiddenLinks = options?.filterHiddenLinks !== false
     const semantic = semanticSubjectFor(subject)
     if (!semantic) return { status: "unknown" }
-
-    switch (semantic.family) {
-      case "rubrique": {
-        const snapshots = await rubriqueSnapshots()
-        const snapshot = snapshots.find(
-          (candidate) => candidate.key === semantic.key
-        )
-        if (!snapshot) return { status: "unknown" }
-        return evaluateToOutcome(
-          {
-            subject: semantic,
-            policy: policySet.rubrique,
-            state: rubriqueState(snapshot),
-            asOf,
-          },
-          snapshot.document
-        ) as Promise<PublicationReadOutcome<FamilyDocumentMap[R["family"]]>>
-      }
-      case "domaine": {
-        const snapshots = await domaineSnapshots()
-        const snapshot = snapshots.find(
-          (candidate) => candidate.slug === semantic.slug
-        )
-        if (!snapshot) return { status: "unknown" }
-        return evaluateToOutcome(
-          {
-            subject: semantic,
-            policy: policySet.domaine,
-            state: domaineState(snapshot),
-            asOf,
-          },
-          snapshot.document
-        ) as Promise<PublicationReadOutcome<FamilyDocumentMap[R["family"]]>>
-      }
-      case "realisation": {
-        const family = await realisationSnapshots()
-        const candidate = family.candidates.find(
-          (entry) => entry.slug === semantic.slug
-        )
-        if (!candidate) return { status: "unknown" }
-        return evaluateToOutcome(
-          {
-            subject: semantic,
-            policy: policySet.realisation,
-            state: realisationState(candidate, family),
-            asOf,
-          },
-          candidate.document
-        ) as Promise<PublicationReadOutcome<FamilyDocumentMap[R["family"]]>>
-      }
-      case "actualite": {
-        const snapshots = await actualiteSnapshots()
-        const snapshot = snapshots.find(
-          (candidate) => candidate.slug === semantic.slug
-        )
-        if (!snapshot) return { status: "unknown" }
-        return evaluateToOutcome(
-          {
-            subject: semantic,
-            policy: policySet.actualite,
-            state: actualiteState(snapshot),
-            asOf,
-          },
-          snapshot.document
-        ) as Promise<PublicationReadOutcome<FamilyDocumentMap[R["family"]]>>
-      }
-      case "offre-emploi": {
-        const snapshots = await offreSnapshots()
-        const snapshot = snapshots.find(
-          (candidate) => candidate.slug === semantic.slug
-        )
-        if (!snapshot) return { status: "unknown" }
-        return evaluateToOutcome(
-          {
-            subject: semantic,
-            policy: policySet["offre-emploi"],
-            state: offreState(snapshot),
-            asOf,
-          },
-          snapshot.document
-        ) as Promise<PublicationReadOutcome<FamilyDocumentMap[R["family"]]>>
-      }
-    }
-  }
-
-  async function listRubriques(
-    asOf: Date
-  ): Promise<readonly PageDocument[]> {
-    const snapshots = await rubriqueSnapshots()
-    const documents: PageDocument[] = []
-    for (const snapshot of snapshots) {
-      const subject = semanticSubjectFor({
-        family: "rubrique",
-        key: snapshot.key,
-      })
-      if (!subject) continue
-      const outcome = await evaluateToOutcome(
-        {
-          subject,
-          policy: policySet.rubrique,
-          state: rubriqueState(snapshot),
-          asOf,
-        },
-        snapshot.document
-      )
-      if (outcome.status === "public") documents.push(outcome.document)
-    }
-    return documents
-  }
-
-  async function listDomaines(asOf: Date): Promise<readonly DomainDocument[]> {
-    const snapshots = await domaineSnapshots()
-    const documents: DomainDocument[] = []
-    for (const snapshot of snapshots) {
-      const subject = semanticSubjectFor({
-        family: "domaine",
-        slug: snapshot.slug,
-      })
-      if (!subject) continue
-      const outcome = await evaluateToOutcome(
-        {
-          subject,
-          policy: policySet.domaine,
-          state: domaineState(snapshot),
-          asOf,
-        },
-        snapshot.document
-      )
-      if (outcome.status === "public") documents.push(outcome.document)
-    }
-    return documents
-  }
-
-  async function listRealisations(
-    asOf: Date
-  ): Promise<readonly CaseStudyDocument[]> {
-    const family = await realisationSnapshots()
-    const documents: CaseStudyDocument[] = []
-    for (const candidate of family.candidates) {
-      const subject = semanticSubjectFor({
-        family: "realisation",
-        slug: candidate.slug,
-      })
-      if (!subject) continue
-      const outcome = await evaluateToOutcome(
-        {
-          subject,
-          policy: policySet.realisation,
-          state: realisationState(candidate, family),
-          asOf,
-        },
-        candidate.document
-      )
-      if (outcome.status === "public") documents.push(outcome.document)
-    }
-    return documents
-  }
-
-  async function listActualites(
-    asOf: Date
-  ): Promise<readonly ActualiteDocument[]> {
-    const snapshots = await actualiteSnapshots()
-    const documents: ActualiteDocument[] = []
-    for (const snapshot of snapshots) {
-      const subject = semanticSubjectFor({
-        family: "actualite",
-        slug: snapshot.slug,
-      })
-      if (!subject) continue
-      const outcome = await evaluateToOutcome(
-        {
-          subject,
-          policy: policySet.actualite,
-          state: actualiteState(snapshot),
-          asOf,
-        },
-        snapshot.document
-      )
-      if (outcome.status === "public") documents.push(outcome.document)
-    }
-    return documents
-  }
-
-  async function listOffres(asOf: Date): Promise<readonly JobOpening[]> {
-    const snapshots = await offreSnapshots()
-    const documents: JobOpening[] = []
-    for (const snapshot of snapshots) {
-      const subject = semanticSubjectFor({
-        family: "offre-emploi",
-        slug: snapshot.slug,
-      })
-      if (!subject) continue
-      const outcome = await evaluateToOutcome(
-        {
-          subject,
-          policy: policySet["offre-emploi"],
-          state: offreState(snapshot),
-          asOf,
-        },
-        snapshot.document
-      )
-      if (outcome.status === "public") documents.push(outcome.document)
-    }
-    return documents
+    return (await readSemantic(
+      semantic,
+      asOf,
+      filterHiddenLinks
+    )) as PublicationReadOutcome<FamilyDocumentMap[R["family"]]>
   }
 
   async function list<F extends PublicationFamily>(
     family: F,
-    options?: { readonly asOf?: Date }
+    options?: PublicationReadOptions
   ): Promise<readonly FamilyDocumentMap[F][]> {
     const asOf = options?.asOf ?? new Date()
-    switch (family) {
-      case "rubrique":
-        return (await listRubriques(asOf)) as unknown as readonly FamilyDocumentMap[F][]
-      case "domaine":
-        return (await listDomaines(asOf)) as unknown as readonly FamilyDocumentMap[F][]
-      case "realisation":
-        return (await listRealisations(asOf)) as unknown as readonly FamilyDocumentMap[F][]
-      case "actualite":
-        return (await listActualites(asOf)) as unknown as readonly FamilyDocumentMap[F][]
-      case "offre-emploi":
-        return (await listOffres(asOf)) as unknown as readonly FamilyDocumentMap[F][]
-      default:
-        return []
+    const filterHiddenLinks = options?.filterHiddenLinks !== false
+    const descriptor = FAMILY_DESCRIPTORS[family]
+    const snapshot = await familySnapshot(family)
+    const documents: FamilyDocumentMap[F][] = []
+    for (const candidate of descriptor.entries(snapshot)) {
+      const outcome = await evaluateCandidate(
+        family,
+        candidate,
+        snapshot,
+        asOf,
+        filterHiddenLinks
+      )
+      if (outcome.status === "public") documents.push(outcome.document)
     }
+    return documents
   }
 
   return { read, list }

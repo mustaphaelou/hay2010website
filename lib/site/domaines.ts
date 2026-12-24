@@ -9,8 +9,6 @@
  * Published revision and the required page document. No surface here applies
  * a second gate.
  */
-import { cache } from "react"
-
 import type { PublicationDecision } from "@/lib/content/publication-decision"
 import { getPublicationReader } from "@/lib/content/publication-reading"
 import type {
@@ -52,34 +50,33 @@ export interface DomainePublicationView {
  * semantic subject and is rejected before any read (`getPublishedDomain`
  * answers `null` for it without calling this view).
  *
- * Cached for one React render pass only: the guard, metadata, the index list
- * and the related band share one read per slug.
+ * The reader's per-render-pass binding coalesces the guard, metadata, the
+ * index list and the related band onto one read per slug. This module keeps
+ * no cache of its own.
  */
-export const getDomainePublicationView = cache(
-  async function getDomainePublicationView(
-    slug: DomainSlug
-  ): Promise<DomainePublicationView> {
-    if (!isDomaineSlug(slug)) {
-      throw new Error(`Unknown domaine slug "${slug}" is not a decision subject.`)
-    }
-    const outcome = await getPublicationReader().read({
-      family: "domaine",
-      slug,
-    })
-    if (outcome.status === "public") {
-      return { decision: { status: "public" }, domain: outcome.document }
-    }
-    if (outcome.status === "not-public") {
-      return {
-        decision: { status: "not-public", blockers: outcome.blockers },
-        domain: null,
-      }
-    }
-    throw new Error(
-      `Unknown domaine slug "${slug}" has no publication snapshot.`
-    )
+export async function getDomainePublicationView(
+  slug: DomainSlug
+): Promise<DomainePublicationView> {
+  if (!isDomaineSlug(slug)) {
+    throw new Error(`Unknown domaine slug "${slug}" is not a decision subject.`)
   }
-)
+  const outcome = await getPublicationReader().read({
+    family: "domaine",
+    slug,
+  })
+  if (outcome.status === "public") {
+    return { decision: { status: "public" }, domain: outcome.document }
+  }
+  if (outcome.status === "not-public") {
+    return {
+      decision: { status: "not-public", blockers: outcome.blockers },
+      domain: null,
+    }
+  }
+  throw new Error(
+    `Unknown domaine slug "${slug}" has no publication snapshot.`
+  )
+}
 
 /** The state-aware Publication decision for one Domaine (no document payload). */
 export async function getDomaineDecision(
@@ -94,13 +91,11 @@ export async function getDomaineDecision(
  * CDC order. This is the one public list the index, homepage band, Réalisation
  * tabs/tags and sitemap derive from.
  */
-export const getPublishedDomains = cache(
-  async function getPublishedDomains(): Promise<readonly DomainDocument[]> {
-    // One family snapshot read in canonical CDC order; the reader has already
-    // decided every entry and filtered its hidden internal links.
-    return getPublicationReader().list("domaine")
-  }
-)
+export async function getPublishedDomains(): Promise<readonly DomainDocument[]> {
+  // One family snapshot read in canonical CDC order; the reader has already
+  // decided every entry and filtered its hidden internal links.
+  return getPublicationReader().list("domaine")
+}
 
 /**
  * A published domain by slug, or `null` when the decision is not public.

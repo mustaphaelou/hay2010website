@@ -75,8 +75,10 @@ function family(
   return { candidates, hasPublishedCaseStudy }
 }
 
-const unusedLegacy = async (): Promise<never> => {
-  throw new Error("the reader must never call a legacy ContentSource method")
+const unexpectedNonPublicationRead = async (): Promise<never> => {
+  throw new Error(
+    "the reader must never call a non-publication ContentSource method"
+  )
 }
 
 function emptySource(): ContentSource {
@@ -86,9 +88,9 @@ function emptySource(): ContentSource {
     readRealisationSnapshots: async () => family([]),
     readActualiteSnapshots: async () => [],
     readOffreEmploiSnapshots: async () => [],
-    getCareersChannel: unusedLegacy,
-    getMedia: unusedLegacy,
-    getClientLogos: unusedLegacy,
+    getCareersChannel: unexpectedNonPublicationRead,
+    getMedia: unexpectedNonPublicationRead,
+    getClientLogos: unexpectedNonPublicationRead,
   }
 }
 

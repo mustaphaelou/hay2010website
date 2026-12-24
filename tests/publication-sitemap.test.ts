@@ -80,7 +80,13 @@ const DOMAINES: ReadonlyArray<{
     document: {
       slug: "eclairage-public",
       title: "Éclairage public",
-      blocks: [],
+      blocks: [
+        {
+          kind: "contact-cta",
+          title: "À propos",
+          link: { label: "À propos", href: "/a-propos" },
+        },
+      ],
     },
   },
   // The code-owned Domaine gate keeps this one closed even when published.
@@ -120,6 +126,7 @@ const CASE_STUDIES: ReadonlyArray<{
       location: "Rabat",
       year: 2024,
       scope: "Périmètre factice du test du sitemap.",
+      relatedProjects: [{ label: "À propos", href: "/a-propos" }],
     },
   },
   {

@@ -67,6 +67,7 @@ import type {
   MediaRecord,
   OffreEmploiSnapshot,
   PageDocument,
+  PublishState,
   RealisationFamilySnapshot,
   RealisationSnapshot,
   RubriqueSnapshot,
@@ -369,35 +370,16 @@ export function getFixtureContentSource(): ContentSource {
 export function getFixturePublicationPolicySet(): PublicationPolicySet {
   const scenario = getScenario()
 
-  const rubriqueGates: Partial<Record<RubriqueKey, ScenarioRubriqueGate>> = {}
-  for (const [key, state] of Object.entries(scenario.rubriques)) {
-    rubriqueGates[key as RubriqueKey] = state?.published === true
-      ? { open: true }
-      : { open: false, message: state?.reason }
-  }
-
-  const domaineGates: Partial<Record<string, ScenarioDomaineGate>> = {}
-  for (const [slug, state] of Object.entries(scenario.domains)) {
-    domaineGates[slug] = state?.published === true
-      ? { open: true }
-      : { open: false, message: state?.reason }
-  }
-
-  const realisationGates: Partial<Record<string, ScenarioRealisationGate>> = {}
-  for (const [slug, state] of Object.entries(scenario.projects ?? {})) {
-    realisationGates[slug] = state?.published === true
-      ? { open: true }
-      : { open: false, message: state?.reason }
-  }
+  const rubriqueGates: Partial<Record<RubriqueKey, ScenarioRubriqueGate>> =
+    scenarioGateMap(scenario.rubriques)
+  const domaineGates: Partial<Record<string, ScenarioDomaineGate>> =
+    scenarioGateMap(scenario.domains)
+  const realisationGates: Partial<Record<string, ScenarioRealisationGate>> =
+    scenarioGateMap(scenario.projects)
 
   const actualiteGate = scenario.rubriques.actualites
-  const offreGates: Record<string, ScenarioGate> = {}
-  for (const [slug, state] of Object.entries(scenario.jobs ?? {})) {
-    offreGates[slug] =
-      state?.published === true
-        ? { open: true }
-        : { open: false, ...(state?.reason ? { message: state.reason } : {}) }
-  }
+  const offreGates: Readonly<Record<string, ScenarioGate>> =
+    scenarioGateMap(scenario.jobs)
 
   return {
     rubrique: scenarioRubriquePublicationPolicy(rubriqueGates),
@@ -415,4 +397,25 @@ export function getFixturePublicationPolicySet(): PublicationPolicySet {
     ),
     "offre-emploi": scenarioOffreEmploiPublicationPolicy(offreGates),
   }
+}
+
+/**
+ * Convert one scenario gate map into Publication policy gates. Entries that
+ * are absent stay absent so the policy fails closed; a published entry is open
+ * and a closed entry carries the scenario's test-only reason when present.
+ */
+function scenarioGateMap<Key extends string>(
+  states: Readonly<Partial<Record<Key, PublishState>>> | undefined
+): Readonly<Record<Key, ScenarioGate>> {
+  const gates = {} as Record<Key, ScenarioGate>
+  for (const [key, state] of Object.entries(states ?? {}) as [
+    Key,
+    PublishState | undefined,
+  ][]) {
+    gates[key] =
+      state?.published === true
+        ? { open: true }
+        : { open: false, ...(state?.reason ? { message: state.reason } : {}) }
+  }
+  return gates
 }

@@ -40,8 +40,10 @@ import type {
  * In-memory ContentSource double and snapshot builders
  * ------------------------------------------------------------------------- */
 
-const unusedLegacy = async (): Promise<never> => {
-  throw new Error("the reader must never call a legacy ContentSource method")
+const unexpectedNonPublicationRead = async (): Promise<never> => {
+  throw new Error(
+    "the reader must never call a non-publication ContentSource method"
+  )
 }
 
 function emptySource(): ContentSource {
@@ -54,9 +56,9 @@ function emptySource(): ContentSource {
     }),
     readActualiteSnapshots: async () => [],
     readOffreEmploiSnapshots: async () => [],
-    getCareersChannel: unusedLegacy,
-    getMedia: unusedLegacy,
-    getClientLogos: unusedLegacy,
+    getCareersChannel: unexpectedNonPublicationRead,
+    getMedia: unexpectedNonPublicationRead,
+    getClientLogos: unexpectedNonPublicationRead,
   }
 }
 
@@ -766,103 +768,109 @@ describe("PublicationReader — core read/list behaviour", () => {
     ])
   })
 
-  it("evaluates offre d'emploi closing dates with explicit asOf boundaries and a call-time default clock", async () => {
-    const endOfClosingDay = new Date("2026-12-31T23:59:59Z")
-    const nextDay = new Date("2027-01-01T00:00:00Z")
-    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10)
-    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10)
+  it("evaluates offre d'emploi closing dates with explicit asOf boundaries and a fake-clock default", async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-06-15T12:00:00Z"))
+      const endOfClosingDay = new Date("2026-12-31T23:59:59Z")
+      const nextDay = new Date("2027-01-01T00:00:00Z")
+      const yesterday = "2026-06-14"
+      const tomorrow = "2026-06-16"
 
-    const source = sourceWith({
-      readOffreEmploiSnapshots: async () => [
-        offreSnapshot("offre-limite", { closingAt: "2026-12-31" }),
-        offreSnapshot("offre-sans-date"),
-        offreSnapshot("offre-date-invalide", { closingAt: "not-a-date" }),
-        offreSnapshot("offre-demain", { closingAt: tomorrow }),
-        offreSnapshot("offre-hier", { closingAt: yesterday }),
-      ],
-    })
-    const reader = createPublicationReader(source, PRODUCTION_PUBLICATION_POLICIES)
+      const source = sourceWith({
+        readOffreEmploiSnapshots: async () => [
+          offreSnapshot("offre-limite", { closingAt: "2026-12-31" }),
+          offreSnapshot("offre-sans-date"),
+          offreSnapshot("offre-date-invalide", { closingAt: "not-a-date" }),
+          offreSnapshot("offre-demain", { closingAt: tomorrow }),
+          offreSnapshot("offre-hier", { closingAt: yesterday }),
+        ],
+      })
+      const reader = createPublicationReader(
+        source,
+        PRODUCTION_PUBLICATION_POLICIES
+      )
 
-    const atBoundary = await reader.read(
-      { family: "offre-emploi", slug: "offre-limite" },
-      { asOf: endOfClosingDay }
-    )
-    expect(atBoundary.status).toBe("public")
+      const atBoundary = await reader.read(
+        { family: "offre-emploi", slug: "offre-limite" },
+        { asOf: endOfClosingDay }
+      )
+      expect(atBoundary.status).toBe("public")
 
-    const afterBoundary = await reader.read(
-      { family: "offre-emploi", slug: "offre-limite" },
-      { asOf: nextDay }
-    )
-    expect(afterBoundary.status).toBe("not-public")
-    if (afterBoundary.status === "not-public") {
-      expect(blockerCodes(afterBoundary.blockers)).toEqual([
-        OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
+      const afterBoundary = await reader.read(
+        { family: "offre-emploi", slug: "offre-limite" },
+        { asOf: nextDay }
+      )
+      expect(afterBoundary.status).toBe("not-public")
+      if (afterBoundary.status === "not-public") {
+        expect(blockerCodes(afterBoundary.blockers)).toEqual([
+          OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
+        ])
+      }
+
+      expect(
+        (
+          await reader.read(
+            { family: "offre-emploi", slug: "offre-sans-date" },
+            { asOf: new Date("2500-01-01T00:00:00Z") }
+          )
+        ).status
+      ).toBe("public")
+
+      const invalidDate = await reader.read(
+        { family: "offre-emploi", slug: "offre-date-invalide" },
+        { asOf: endOfClosingDay }
+      )
+      expect(invalidDate.status).toBe("not-public")
+      if (invalidDate.status === "not-public") {
+        expect(blockerCodes(invalidDate.blockers)).toEqual([
+          OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
+        ])
+      }
+
+      // Omitted asOf evaluates the current call-time clock (fake clock).
+      expect(
+        (await reader.read({ family: "offre-emploi", slug: "offre-demain" }))
+          .status
+      ).toBe("public")
+      const expiredByDefault = await reader.read({
+        family: "offre-emploi",
+        slug: "offre-hier",
+      })
+      expect(expiredByDefault.status).toBe("not-public")
+      if (expiredByDefault.status === "not-public") {
+        expect(blockerCodes(expiredByDefault.blockers)).toEqual([
+          OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
+        ])
+      }
+
+      // An explicit asOf always overrides the current clock.
+      expect(
+        (
+          await reader.read(
+            { family: "offre-emploi", slug: "offre-demain" },
+            { asOf: new Date("2500-01-01T00:00:00Z") }
+          )
+        ).status
+      ).toBe("not-public")
+      expect(
+        (
+          await reader.read(
+            { family: "offre-emploi", slug: "offre-hier" },
+            { asOf: new Date("1999-12-31T23:59:59Z") }
+          )
+        ).status
+      ).toBe("public")
+
+      expect(
+        await reader.list("offre-emploi", { asOf: endOfClosingDay })
+      ).toEqual([
+        jobOpening("offre-limite", { closingAt: "2026-12-31" }),
+        jobOpening("offre-sans-date"),
       ])
+    } finally {
+      vi.useRealTimers()
     }
-
-    expect(
-      (
-        await reader.read(
-          { family: "offre-emploi", slug: "offre-sans-date" },
-          { asOf: new Date("2500-01-01T00:00:00Z") }
-        )
-      ).status
-    ).toBe("public")
-
-    const invalidDate = await reader.read(
-      { family: "offre-emploi", slug: "offre-date-invalide" },
-      { asOf: endOfClosingDay }
-    )
-    expect(invalidDate.status).toBe("not-public")
-    if (invalidDate.status === "not-public") {
-      expect(blockerCodes(invalidDate.blockers)).toEqual([
-        OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
-      ])
-    }
-
-    // Omitted asOf evaluates the current call-time clock.
-    expect(
-      (await reader.read({ family: "offre-emploi", slug: "offre-demain" })).status
-    ).toBe("public")
-    const expiredByDefault = await reader.read({
-      family: "offre-emploi",
-      slug: "offre-hier",
-    })
-    expect(expiredByDefault.status).toBe("not-public")
-    if (expiredByDefault.status === "not-public") {
-      expect(blockerCodes(expiredByDefault.blockers)).toEqual([
-        OFFRE_EMPLOI_BLOCKER_CODES.closingDatePassed,
-      ])
-    }
-
-    // An explicit asOf always overrides the current clock.
-    expect(
-      (
-        await reader.read(
-          { family: "offre-emploi", slug: "offre-demain" },
-          { asOf: new Date("2500-01-01T00:00:00Z") }
-        )
-      ).status
-    ).toBe("not-public")
-    expect(
-      (
-        await reader.read(
-          { family: "offre-emploi", slug: "offre-hier" },
-          { asOf: new Date("1999-12-31T23:59:59Z") }
-        )
-      ).status
-    ).toBe("public")
-
-    expect(
-      await reader.list("offre-emploi", { asOf: endOfClosingDay })
-    ).toEqual([
-      jobOpening("offre-limite", { closingAt: "2026-12-31" }),
-      jobOpening("offre-sans-date"),
-    ])
   })
 
   it("keeps non-public and unknown outcomes structurally free of documents", async () => {
@@ -1764,6 +1772,60 @@ describe("PublicationReader — memoisation and errors", () => {
     ])
     expect(readRubriqueSnapshots).toHaveBeenCalledTimes(2)
     expect(readDomaineSnapshots).toHaveBeenCalledTimes(1)
+  })
+
+  it("skips hidden-link filtering only when asked while default reads still filter and propagate Rubrique failures", async () => {
+    const failure = new Error("rubrique snapshot failed")
+    const readRubriqueSnapshots = vi.fn(async () => {
+      throw failure
+    })
+    const linkedDomain = domainDocument("eclairage-public", [
+      {
+        kind: "contact-cta",
+        title: "À propos",
+        link: { label: "À propos", href: "/a-propos" },
+      },
+    ])
+    const linkedProject = caseStudyDocument("projet-a", [
+      { label: "À propos", href: "/a-propos" },
+    ])
+    const reader = createPublicationReader(
+      sourceWith({
+        readRubriqueSnapshots,
+        readDomaineSnapshots: async () => [
+          domaineSnapshot("eclairage-public", { document: linkedDomain }),
+        ],
+        readRealisationSnapshots: async () =>
+          realisationFamily([
+            realisationSnapshot("projet-a", { document: linkedProject }),
+          ]),
+      }),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
+
+    await expect(
+      reader.read({ family: "domaine", slug: "eclairage-public" })
+    ).rejects.toBe(failure)
+    await expect(reader.list("domaine")).rejects.toBe(failure)
+    await expect(
+      reader.read({ family: "realisation", slug: "projet-a" })
+    ).rejects.toBe(failure)
+    await expect(reader.list("realisation")).rejects.toBe(failure)
+    expect(readRubriqueSnapshots).toHaveBeenCalledTimes(4)
+
+    await expect(
+      reader.read(
+        { family: "domaine", slug: "eclairage-public" },
+        { filterHiddenLinks: false }
+      )
+    ).resolves.toEqual({ status: "public", document: linkedDomain })
+    await expect(
+      reader.list("domaine", { filterHiddenLinks: false })
+    ).resolves.toEqual([linkedDomain])
+    await expect(
+      reader.list("realisation", { filterHiddenLinks: false })
+    ).resolves.toEqual([linkedProject])
+    expect(readRubriqueSnapshots).toHaveBeenCalledTimes(4)
   })
 
   it("throws a clear invariant error when a full read or list returns state-required", async () => {

@@ -5,9 +5,12 @@
  * It derives its entries from the public documents the reader returns over a
  * raw `ContentSource`: Rubriques in canonical registry order, Domaines in CDC
  * order and Réalisations in the reader's featured-then-newest order. Each
- * family is read independently and a state-read failure omits only that
- * family's entries: unlike a page render (which keeps the error as 5xx), the
- * sitemap still answers 200 (docs/build/content-seam.md §7).
+ * family is read independently with hidden-link filtering disabled — the
+ * sitemap only needs URLs, so an unrelated Rubrique snapshot failure cannot
+ * drop a healthy Domaine or Réalisation family. Each family's own state-read
+ * failure omits only that family's entries: unlike a page render (which keeps
+ * the error as 5xx), the sitemap still answers 200
+ * (docs/build/content-seam.md §7).
  *
  * Rules preserved from the route:
  * - absolute apex URLs, no trailing slash, no query (built by `absoluteUrl`);
@@ -40,9 +43,12 @@ export async function buildSiteSitemap(
   reader: PublicationReader
 ): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = []
+  // URL-only projection: skip hidden-link filtering so this read never depends
+  // on Rubrique snapshots. Normal page reads keep the default filter.
+  const urlOptions = { filterHiddenLinks: false } as const
 
   try {
-    for (const page of await reader.list("rubrique")) {
+    for (const page of await reader.list("rubrique", urlOptions)) {
       const href = RUBRIQUE_HREF_BY_KEY.get(page.key)
       if (href) entries.push({ url: absoluteUrl(href) })
     }
@@ -53,7 +59,7 @@ export async function buildSiteSitemap(
   }
 
   try {
-    for (const domain of await reader.list("domaine")) {
+    for (const domain of await reader.list("domaine", urlOptions)) {
       entries.push({ url: absoluteUrl(getDomainPath(domain.slug)) })
     }
   } catch {
@@ -67,7 +73,7 @@ export async function buildSiteSitemap(
     // Published fiches: a project enters the sitemap only when the one
     // Publication decision returns it public, so a draft, an unpublished or
     // an unknown record can never be advertised.
-    for (const project of await reader.list("realisation")) {
+    for (const project of await reader.list("realisation", urlOptions)) {
       entries.push({ url: absoluteUrl(getProjectPath(project.slug)) })
     }
   } catch {
