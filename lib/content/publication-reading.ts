@@ -20,8 +20,10 @@ import { cache } from "react"
 import { getContentSource, getPublicationPolicySet } from "@/lib/content"
 
 import {
+  actualiteSubject,
   evaluatePublication,
   type PublicationBlocker,
+  type PublicationDecision,
   type PublicationFamily,
   type PublicationSubject,
 } from "./publication-decision"
@@ -30,6 +32,7 @@ import type { PublicationSubjectRef } from "./publication-rules"
 import { semanticSubjectFor } from "./publication-subject"
 import { RUBRIQUE_REGISTRY } from "../site/rubrique-registry"
 import type {
+  ActualiteCandidate,
   ActualiteDocument,
   ActualiteSnapshot,
   CaseStudyDocument,
@@ -121,6 +124,27 @@ function hasRequiredActualiteContent(document: ActualiteDocument | null): boolea
     document.title.trim().length > 0 &&
     document.blocks.length > 0
   )
+}
+
+/**
+ * Synchronous compatibility evaluation for the legacy `decideActualite`
+ * export of `lib/site/actualites.ts`. The required-content rule stays in this
+ * module (derived from the candidate document, never from an adapter flag);
+ * state-aware listing callers must use `list("actualite")` instead.
+ */
+export function evaluateActualiteCandidate(
+  candidate: ActualiteCandidate,
+  asOf: Date = new Date()
+): PublicationDecision {
+  return evaluatePublication({
+    subject: actualiteSubject(candidate.slug),
+    policy: getPublicationPolicySet().actualite,
+    state: {
+      hasPublishedRevision: candidate.hasPublishedRevision,
+      hasRequiredContent: hasRequiredActualiteContent(candidate),
+    },
+    asOf,
+  })
 }
 
 
