@@ -10,7 +10,6 @@ import { SectionBand } from "@/components/site/section-band"
 import { SpecList, type SpecListItem } from "@/components/site/spec-list"
 import { Button } from "@/components/ui/button"
 import type {
-  CaseStudyDocument,
   ContentLink,
   ContactCtaBlock,
   CredentialsBlock,
@@ -19,8 +18,8 @@ import type {
   EngagementsBlock,
   FactItem,
   IntroBlock,
-  MediaRecord,
 } from "@/lib/content/types"
+import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 /**
  * The Accueil bands (ADR-0009), still assembled by `home-page.tsx` in its two
@@ -216,28 +215,20 @@ export function HomeProof({
  * location, year) and the approved scope.
  */
 export function HomeRealisations({
-  projects,
-  covers,
-  domains,
+  cards,
   fallback,
 }: {
-  readonly projects: readonly CaseStudyDocument[]
-  /** One resolved cover per project, in the same order. */
-  readonly covers: readonly (MediaRecord | null)[]
-  /** Published Domaines, used to label the project cards from the seam. */
-  readonly domains: readonly DomainDocument[]
+  readonly cards: readonly CaseStudyCard[]
   readonly fallback: CredentialsBlock | null
 }) {
-  if (projects.length > 0) {
+  if (cards.length > 0) {
     return (
       <Band
         tone="surface"
         labelledBy="accueil-realisations"
         bleed={
           <ProjectCardCarousel
-            projects={projects}
-            covers={covers}
-            domains={domains}
+            cards={cards}
             ariaLabel={LABELS.realisationsClaim}
             headingLevel={3}
             className="mbs-10"

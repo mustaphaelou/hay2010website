@@ -9,10 +9,9 @@ import { getPublishedDomains } from "@/lib/site/domaines"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 import {
-  getFeaturedCaseStudies,
-  getOngoingCaseStudies,
-  resolveCaseStudyCovers,
-} from "@/lib/site/projects"
+  getFeaturedCaseStudyCards,
+  getOngoingCaseStudyCards,
+} from "@/lib/site/project-cards"
 import { pageMetadata } from "@/lib/seo"
 
 /**
@@ -44,13 +43,13 @@ export default async function Page() {
   const { page: homepage, seo } = await getPublishedRubriquePage(KEY)
 
   const source = await getContentSource()
-  const [domains, rubriques, clientLogos, projects, ongoingProjects] =
+  const [domains, rubriques, clientLogos, completedCards, ongoingCards] =
     await Promise.all([
       getPublishedDomains(),
       getPublishedRubriques(),
       getClientLogos(),
-      getFeaturedCaseStudies(3),
-      getOngoingCaseStudies(2),
+      getFeaturedCaseStudyCards(3),
+      getOngoingCaseStudyCards(2),
     ])
 
   const heroBlock =
@@ -71,15 +70,6 @@ export default async function Page() {
     ? { label: aPropos.navLabel, href: aPropos.href }
     : null
 
-  // Only cleared covers leave the seam; a project without one renders the
-  // original HAY2010 Domaine art on its card instead of a placeholder image.
-  // Completed Réalisations and ongoing Chantiers en cours are separate carousels
-  // with their own cover lists.
-  const [covers, ongoingCovers] = await Promise.all([
-    resolveCaseStudyCovers(projects),
-    resolveCaseStudyCovers(ongoingProjects),
-  ])
-
   return (
     <>
       <PageJsonLd seo={seo} />
@@ -89,10 +79,8 @@ export default async function Page() {
         heroMedia={heroMedia}
         aProposLink={aProposLink}
         clientLogos={clientLogos}
-        projects={projects}
-        covers={covers}
-        ongoingProjects={ongoingProjects}
-        ongoingCovers={ongoingCovers}
+        completedCards={completedCards}
+        ongoingCards={ongoingCards}
       />
     </>
   )

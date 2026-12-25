@@ -7,14 +7,13 @@ import { SpecList } from "@/components/site/spec-list"
 import { Button } from "@/components/ui/button"
 import type { EligibleConditionedElement } from "@/lib/content/conditioned"
 import type {
-  CaseStudyDocument,
   ContactCtaBlock,
   DomainDocument,
-  MediaRecord,
   MethodsBlock,
   PresentationBlock,
   PrestationsBlock,
 } from "@/lib/content/types"
+import type { CaseStudyCard } from "@/lib/site/project-cards"
 import { DomaineHero } from "@/components/domaines/domaine-hero"
 import { DomaineRelated } from "@/components/domaines/domaine-related"
 
@@ -201,15 +200,12 @@ function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
 export function DomainePage({
   domain,
   claims,
-  related,
-  relatedCovers,
+  relatedCards,
 }: {
   readonly domain: DomainDocument
   readonly claims: readonly EligibleConditionedElement[]
-  /** Published completed Réalisations of this Domaine, at most three. */
-  readonly related: readonly CaseStudyDocument[]
-  /** One resolved cover per related project, in the same order. */
-  readonly relatedCovers: readonly (MediaRecord | null)[]
+  /** Published completed Réalisation cards of this Domaine, at most three. */
+  readonly relatedCards: readonly CaseStudyCard[]
 }) {
   const blocks: ReactNode[] = []
   let contactCta: ContactCtaBlock | null = null
@@ -267,7 +263,7 @@ export function DomainePage({
   }
 
   const contactLink = contactCta?.link ?? null
-  const relatedHref = related.length > 0 ? "#domaine-realisations" : null
+  const relatedHref = relatedCards.length > 0 ? "#domaine-realisations" : null
 
   return (
     <>
@@ -279,11 +275,7 @@ export function DomainePage({
 
       {blocks}
 
-      <DomaineRelated
-        domains={[domain]}
-        projects={related}
-        covers={relatedCovers}
-      />
+      <DomaineRelated cards={relatedCards} />
 
       <ApprovedClaims claims={claims} />
 
