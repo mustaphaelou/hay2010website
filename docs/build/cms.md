@@ -803,13 +803,17 @@ reads CMS publication state:
   CMS publication state (the former content-seam lookup is gone);
 - any other pathname → not a known route (router 404 or state-aware guard).
 
-The CMS provider still has no project read (#168 keeps the documented
-project-import limitation): `listCaseStudies()` returns `[]`, `getCaseStudy()`
-returns `null`, and `getCaseStudyPublishState()` / `hasPublishedCaseStudy()`
-report no Published revision and no published family member. The guarded
-Réalisation decision therefore stays 404 in CMS mode; the fixture scenarios
-prove the detail family opening at its first published member. No fabricated
-project read is introduced by the publication-decision migration.
+The CMS provider still has no project or communiqué read (#168 keeps the
+documented project-import limitation): `readRealisationSnapshots()` returns
+`{ candidates: [], hasPublishedCaseStudy: false }` and
+`readActualiteSnapshots()` returns `[]` — no Published revision and no
+published family member. The guarded Réalisation decision therefore stays 404
+in CMS mode; the fixture scenarios prove the detail family opening at its first
+published member. No fabricated project read is introduced by the
+publication-decision migration. The CMS adapter returns raw unfiltered
+`ContentLink`s and carries no decision logic: hidden-link filtering is owned by
+the Publication reader (#203/#208). URL-only sitemap reads opt out with
+`{ filterHiddenLinks: false }`; page reads keep the default filtering.
 
 The render guard asks the same module with the state snapshot (the **Published
 revision** for the gate and for the content read, the required page document,

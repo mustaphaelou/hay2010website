@@ -1,20 +1,42 @@
 /**
- * The state-aware interface seam of the Réalisation Publication decision
- * (#168, ADR-0008).
+ * Réalisation / Chantier en cours publication through the injectable reader
+ * seam (#203/#206).
  *
- * A content source is stubbed with the state facts a real adapter supplies —
- * the candidate documents, whether this record has its Published revision and
- * whether the family has at least one published member. Everything under test
- * is the real site-layer interface: the fiche guard, the published fiche and
- * the public case-study list. No database, no HTTP server, no private helper.
+ * No module mock: `createPublicationReader` is driven directly with an
+ * in-memory `ContentSource` and explicit `PublicationPolicySet`s. The reader
+ * owns the decision, the hidden-link filtering and the error propagation; the
+ * site module keeps the selection helpers (`isOngoingCaseStudy`,
+ * `selectCompletedCaseStudies`, `selectOngoingCaseStudies`) and reads through
+ * the same seam.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
-  PRODUCTION_REALISATION_PUBLICATION_POLICY,
-  PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
+  REALISATION_BLOCKER_CODES,
+  scenarioRealisationPublicationPolicy,
+  scenarioRubriquePublicationPolicy,
+  type PublicationCondition,
+  type PublicationPolicy,
 } from "../lib/content/publication-decision"
-import type { CaseStudyDocument } from "../lib/content/types"
+import {
+  PRODUCTION_PUBLICATION_POLICIES,
+  type PublicationPolicySet,
+} from "../lib/content/publication-policies"
+import { createPublicationReader } from "../lib/content/publication-reading"
+import type {
+  CaseStudyDocument,
+  ContentSource,
+  RealisationFamilySnapshot,
+  RealisationSnapshot,
+  RubriqueSnapshot,
+} from "../lib/content/types"
+import {
+  isOngoingCaseStudy,
+  selectCompletedCaseStudies,
+  selectOngoingCaseStudies,
+} from "../lib/site/projects"
+
+const ONE = "eclairage-public-rabat-sale-2024"
 
 function project(
   slug: string,
@@ -31,187 +53,412 @@ function project(
   }
 }
 
-const ONE = "eclairage-public-rabat-sale-2024"
-const TWO = "postes-transformation-kenitra-2023"
-const ONGOING = "renovation-eclairage-public-rabat-en-cours"
-
-/** The adapter's mutable state: declared before the hoisted module mock. */
-const state: {
-  documents: readonly CaseStudyDocument[]
-  publishedSlugs: ReadonlySet<string>
-  hasPublishedFamilyMember: boolean
-} = {
-  documents: [],
-  publishedSlugs: new Set<string>(),
-  hasPublishedFamilyMember: false,
-}
-
-const adapter = {
-  async listCaseStudies(): Promise<readonly CaseStudyDocument[]> {
-    return state.documents
-  },
-  async getCaseStudy(slug: string): Promise<CaseStudyDocument | null> {
-    return state.documents.find((document) => document.slug === slug) ?? null
-  },
-  async getCaseStudyPublishState(slug: string) {
-    return { published: state.publishedSlugs.has(slug) }
-  },
-  async hasPublishedCaseStudy(): Promise<boolean> {
-    return state.hasPublishedFamilyMember
-  },
-}
-
-vi.mock("@/lib/content", () => ({
-  getContentSource: async () => adapter,
-  getRubriquePublicationPolicy: () => PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
-  getRealisationPublicationPolicy: () => PRODUCTION_REALISATION_PUBLICATION_POLICY,
-}))
-
-import { requirePublishedCaseStudy } from "../lib/site/gates"
-import {
-  getPublishedCaseStudies,
-  getPublishedCaseStudy,
-  getRealisationPublicationView,
-} from "../lib/site/projects"
-
-/** The Next `notFound()` interrupt digest, or the caught error itself. */
-async function caughtError(promise: Promise<unknown>): Promise<unknown> {
-  try {
-    await promise
-    return null
-  } catch (error) {
-    return error
+function snapshot(
+  slug: string,
+  options: {
+    revision?: boolean
+    document?: CaseStudyDocument | null
+  } = {}
+): RealisationSnapshot {
+  return {
+    slug,
+    hasPublishedRevision: options.revision ?? true,
+    document:
+      options.document === undefined ? project(slug) : options.document,
   }
 }
 
-function blockedCodes(
-  view: Awaited<ReturnType<typeof getRealisationPublicationView>>
-): readonly string[] {
-  return view?.decision.status === "not-public"
-    ? view.decision.blockers.map((blocker) => blocker.code)
-    : []
+function family(
+  candidates: readonly RealisationSnapshot[],
+  hasPublishedCaseStudy = true
+): RealisationFamilySnapshot {
+  return { candidates, hasPublishedCaseStudy }
 }
 
-beforeEach(() => {
-  state.documents = []
-  state.publishedSlugs = new Set<string>()
-  state.hasPublishedFamilyMember = false
-})
+const unexpectedNonPublicationRead = async (): Promise<never> => {
+  throw new Error(
+    "the reader must never call a non-publication ContentSource method"
+  )
+}
 
-describe("Réalisation publication interface", () => {
-  it("keeps every fiche not public and answers 404 while no published member exists", async () => {
-    state.documents = [project(ONE)]
-    state.publishedSlugs = new Set([ONE])
-    state.hasPublishedFamilyMember = false
+function emptySource(): ContentSource {
+  return {
+    readRubriqueSnapshots: async () => [],
+    readDomaineSnapshots: async () => [],
+    readRealisationSnapshots: async () => family([]),
+    readActualiteSnapshots: async () => [],
+    readOffreEmploiSnapshots: async () => [],
+    getCareersChannel: unexpectedNonPublicationRead,
+    getMedia: unexpectedNonPublicationRead,
+    getClientLogos: unexpectedNonPublicationRead,
+  }
+}
 
-    const view = await getRealisationPublicationView(ONE)
-    expect(view?.decision.status).toBe("not-public")
-    expect(blockedCodes(view)).toEqual(["realisation.family-closed"])
+function sourceWith(overrides: Partial<ContentSource>): ContentSource {
+  return { ...emptySource(), ...overrides }
+}
 
-    expect(await getPublishedCaseStudy(ONE)).toBeNull()
-    expect(await getPublishedCaseStudies()).toEqual([])
+function realisationsSource(
+  candidates: readonly RealisationSnapshot[],
+  hasPublishedCaseStudy = true
+): ContentSource {
+  return sourceWith({
+    readRealisationSnapshots: async () =>
+      family(candidates, hasPublishedCaseStudy),
+  })
+}
 
-    const error = await caughtError(requirePublishedCaseStudy(ONE))
-    expect(String((error as { digest?: string }).digest ?? "")).toContain(
-      "NEXT_HTTP_ERROR_FALLBACK;404"
+function scenarioPolicySet(
+  overrides: {
+    readonly rubriques?: Parameters<typeof scenarioRubriquePublicationPolicy>[0]
+    readonly realisations?: Parameters<
+      typeof scenarioRealisationPublicationPolicy
+    >[0]
+  } = {}
+): PublicationPolicySet {
+  return {
+    ...PRODUCTION_PUBLICATION_POLICIES,
+    rubrique: scenarioRubriquePublicationPolicy(overrides.rubriques ?? {}),
+    realisation: scenarioRealisationPublicationPolicy(
+      overrides.realisations ?? {}
+    ),
+  }
+}
+
+function blockerCodes(outcome: {
+  readonly status: string
+  readonly blockers?: readonly { readonly code: string }[]
+}): readonly string[] {
+  return outcome.blockers?.map((blocker) => blocker.code) ?? []
+}
+
+describe("PublicationReader — Réalisation decisions", () => {
+  it("returns the public fiche when the revision, the document and the family member all exist", async () => {
+    const raw = project(ONE)
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE, { document: raw })]),
+      PRODUCTION_PUBLICATION_POLICIES
     )
+
+    await expect(
+      reader.read({ family: "realisation", slug: ONE })
+    ).resolves.toEqual({ status: "public", document: raw })
+    await expect(reader.list("realisation")).resolves.toEqual([raw])
   })
 
-  it("opens the detail family at exactly the first published member and returns that fiche", async () => {
-    state.documents = [project(ONE), project(TWO)]
-    state.publishedSlugs = new Set([ONE])
-    state.hasPublishedFamilyMember = true
-
-    const view = await getRealisationPublicationView(ONE)
-    expect(view?.decision).toEqual({ status: "public" })
-    expect(view?.project?.slug).toBe(ONE)
-
-    expect((await getPublishedCaseStudy(ONE))?.slug).toBe(ONE)
-    expect((await getPublishedCaseStudies()).map((item) => item.slug)).toEqual([ONE])
-    expect((await requirePublishedCaseStudy(ONE)).slug).toBe(ONE)
-  })
-
-  it("keeps a same-family unpublished or draft record not public even when the family is open", async () => {
-    state.documents = [project(ONE), project(TWO)]
-    state.publishedSlugs = new Set([ONE])
-    state.hasPublishedFamilyMember = true
-
-    const draft = await getRealisationPublicationView(TWO)
-    expect(draft?.decision.status).toBe("not-public")
-    expect(blockedCodes(draft)).toEqual(["realisation.published-revision-missing"])
-
-    expect(await getPublishedCaseStudy(TWO)).toBeNull()
-    expect((await getPublishedCaseStudies()).map((item) => item.slug)).toEqual([ONE])
-
-    const error = await caughtError(requirePublishedCaseStudy(TWO))
-    expect(String((error as { digest?: string }).digest ?? "")).toContain(
-      "NEXT_HTTP_ERROR_FALLBACK;404"
+  it("names the exact blocker for a missing Published revision", async () => {
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE, { revision: false })]),
+      PRODUCTION_PUBLICATION_POLICIES
     )
+
+    const outcome = await reader.read({ family: "realisation", slug: ONE })
+    expect(outcome).toEqual({
+      status: "not-public",
+      blockers: [
+        {
+          code: REALISATION_BLOCKER_CODES.publishedRevisionMissing,
+          message: expect.any(String),
+          source: "state",
+        },
+      ],
+    })
+    expect("document" in outcome).toBe(false)
   })
 
   it("names the missing required page document when a published record has no content", async () => {
-    state.documents = []
-    state.publishedSlugs = new Set([ONE])
-    state.hasPublishedFamilyMember = true
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE, { document: null })]),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
 
-    const view = await getRealisationPublicationView(ONE)
-    expect(view?.decision.status).toBe("not-public")
-    expect(blockedCodes(view)).toEqual(["realisation.page-document-missing"])
-    expect(view?.project).toBeNull()
+    const outcome = await reader.read({ family: "realisation", slug: ONE })
+    expect(outcome).toEqual({
+      status: "not-public",
+      blockers: [
+        {
+          code: REALISATION_BLOCKER_CODES.pageDocumentMissing,
+          message: expect.any(String),
+          source: "state",
+        },
+      ],
+    })
+    expect("document" in outcome).toBe(false)
+  })
+
+  it("keeps every fiches not public while no published family member exists", async () => {
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE)], false),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
+
+    const outcome = await reader.read({ family: "realisation", slug: ONE })
+    expect(outcome).toEqual({
+      status: "not-public",
+      blockers: [
+        {
+          code: REALISATION_BLOCKER_CODES.familyClosed,
+          message: expect.any(String),
+          source: "state",
+        },
+      ],
+    })
+    expect("document" in outcome).toBe(false)
+    await expect(reader.list("realisation")).resolves.toEqual([])
   })
 
   it("returns every blocker it can name in the stable order when the family is closed too", async () => {
-    state.documents = []
-    state.publishedSlugs = new Set([ONE])
-    state.hasPublishedFamilyMember = false
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE, { document: null })], false),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
 
-    const view = await getRealisationPublicationView(ONE)
-    expect(blockedCodes(view)).toEqual([
-      "realisation.page-document-missing",
-      "realisation.family-closed",
+    const outcome = await reader.read({ family: "realisation", slug: ONE })
+    expect(blockerCodes(outcome)).toEqual([
+      REALISATION_BLOCKER_CODES.pageDocumentMissing,
+      REALISATION_BLOCKER_CODES.familyClosed,
     ])
+    expect("document" in outcome).toBe(false)
   })
 
-  it("treats an unknown slug as no record, never as a publication decision", async () => {
-    state.documents = [project(ONE)]
-    state.publishedSlugs = new Set([ONE])
-    state.hasPublishedFamilyMember = true
+  it("treats an unknown slug, an absent candidate and a malformed slug as unknown", async () => {
+    const read = vi.fn(async () => family([snapshot(ONE)]))
+    const reader = createPublicationReader(
+      sourceWith({ readRealisationSnapshots: read }),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
 
-    expect(await getRealisationPublicationView("slug-inconnu")).toBeNull()
-    expect(await getPublishedCaseStudy("slug-inconnu")).toBeNull()
+    await expect(
+      reader.read({ family: "realisation", slug: "slug-inconnu" })
+    ).resolves.toEqual({ status: "unknown" })
+    expect(read, "an unknown valid slug reads the family snapshot once").toHaveBeenCalledTimes(1)
 
-    const error = await caughtError(requirePublishedCaseStudy("slug-inconnu"))
-    expect(String((error as { digest?: string }).digest ?? "")).toContain(
-      "NEXT_HTTP_ERROR_FALLBACK;404"
+    for (const slug of ["", " ", " padded", "a b", "/realisations/x", "x?y", "x#y"]) {
+      await expect(
+        reader.read({ family: "realisation", slug })
+      ).resolves.toEqual({ status: "unknown" })
+    }
+    expect(
+      read,
+      "a malformed slug is not a semantic subject and never reads the source"
+    ).toHaveBeenCalledTimes(1)
+    expect(await reader.list("realisation")).toEqual([project(ONE)])
+  })
+
+  it("applies the injected scenario gate and reports its exact closed blocker", async () => {
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE)]),
+      scenarioPolicySet({
+        realisations: {
+          [ONE]: { open: false, message: "Fermé pour le scénario." },
+        },
+      })
+    )
+
+    await expect(
+      reader.read({ family: "realisation", slug: ONE })
+    ).resolves.toEqual({
+      status: "not-public",
+      blockers: [
+        {
+          code: REALISATION_BLOCKER_CODES.scenarioClosed,
+          message: "Fermé pour le scénario.",
+          source: "code",
+        },
+      ],
+    })
+
+    const open = createPublicationReader(
+      realisationsSource([snapshot(ONE)]),
+      scenarioPolicySet({ realisations: { [ONE]: { open: true } } })
+    )
+    await expect(
+      open.read({ family: "realisation", slug: ONE })
+    ).resolves.toEqual({ status: "public", document: project(ONE) })
+  })
+
+  it("preserves the adapter's featured-then-newest candidate order", async () => {
+    const featuredOld = project("featured-old", {
+      featured: true,
+      publishedAt: "2024-01-01",
+    })
+    const newest = project("newest", { publishedAt: "2026-01-01" })
+    const older = project("older", { publishedAt: "2025-01-01" })
+    const draft = project("draft", { publishedAt: "2026-06-01" })
+    const reader = createPublicationReader(
+      realisationsSource([
+        snapshot("featured-old", { document: featuredOld }),
+        snapshot("newest", { document: newest }),
+        snapshot("older", { document: older }),
+        snapshot("draft", { document: draft, revision: false }),
+      ]),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
+
+    expect((await reader.list("realisation")).map((item) => item.slug)).toEqual(
+      ["featured-old", "newest", "older"]
+    )
+    await expect(
+      reader.read({ family: "realisation", slug: "newest" })
+    ).resolves.toEqual({ status: "public", document: newest })
+  })
+
+  it("counts an ongoing Chantier en cours as a published member and feeds the selection helpers", async () => {
+    const ongoingNew = project("ongoing-new", {
+      status: "ongoing",
+      publishedAt: "2026-11-01",
+    })
+    const completed = project("completed", { publishedAt: "2024-01-01" })
+    const ongoingOld = project("ongoing-old", {
+      status: "ongoing",
+      publishedAt: "2026-01-01",
+    })
+    const reader = createPublicationReader(
+      realisationsSource([
+        snapshot("ongoing-new", { document: ongoingNew }),
+        snapshot("completed", { document: completed }),
+        snapshot("ongoing-old", { document: ongoingOld }),
+      ]),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
+
+    const documents = await reader.list("realisation")
+    expect(documents.map((item) => item.slug)).toEqual([
+      "ongoing-new",
+      "completed",
+      "ongoing-old",
+    ])
+    expect(isOngoingCaseStudy(documents[0])).toBe(true)
+    expect(isOngoingCaseStudy(documents[1])).toBe(false)
+    expect(selectCompletedCaseStudies(documents).map((item) => item.slug)).toEqual([
+      "completed",
+    ])
+    expect(selectOngoingCaseStudies(documents).map((item) => item.slug)).toEqual([
+      "ongoing-new",
+      "ongoing-old",
+    ])
+    expect(
+      selectOngoingCaseStudies(documents, 1).map((item) => item.slug)
+    ).toEqual(["ongoing-new"])
+    await expect(
+      reader.read({ family: "realisation", slug: "ongoing-new" })
+    ).resolves.toEqual({ status: "public", document: ongoingNew })
+  })
+
+  it("filters relatedProjects links targeting closed rubriques while keeping the rest", async () => {
+    const raw = project(ONE, {
+      relatedProjects: [
+        { label: "Références et partenaires", href: "/references-et-partenaires" },
+        { label: "Nous contacter", href: "/contact" },
+        { label: "Courriel", href: "mailto:contact@hay2010.ma" },
+        { label: "Site", href: "https://example.com/actualites" },
+        {
+          label: "Domaine",
+          href: "/domaines-activite/eclairage-public",
+        },
+        { label: "Actualités", href: "/actualites/" },
+      ],
+    })
+    const rubrique = (
+      key: "contact" | "references-et-partenaires" | "actualites",
+      document: boolean
+    ): RubriqueSnapshot => ({
+      key,
+      hasPublishedRevision: true,
+      document: document
+        ? { key, title: `${key} title`, blocks: [] }
+        : null,
+    })
+    const reader = createPublicationReader(
+      sourceWith({
+        readRubriqueSnapshots: async () => [
+          rubrique("contact", true),
+          rubrique("references-et-partenaires", false),
+          rubrique("actualites", false),
+        ],
+        readRealisationSnapshots: async () =>
+          family([snapshot(ONE, { document: raw })]),
+      }),
+      scenarioPolicySet({
+        rubriques: {
+          contact: { open: true },
+          "references-et-partenaires": { open: false },
+          actualites: { open: false },
+        },
+        realisations: { [ONE]: { open: true } },
+      })
+    )
+
+    const outcome = await reader.read({ family: "realisation", slug: ONE })
+    expect(outcome.status).toBe("public")
+    if (outcome.status !== "public") throw new Error("expected public")
+    expect(outcome.document.relatedProjects).toEqual([
+      { label: "Nous contacter", href: "/contact" },
+      { label: "Courriel", href: "mailto:contact@hay2010.ma" },
+      { label: "Site", href: "https://example.com/actualites" },
+      { label: "Domaine", href: "/domaines-activite/eclairage-public" },
+    ])
+    expect(raw.relatedProjects).toHaveLength(6)
+    expect((await reader.list("realisation"))[0]?.relatedProjects).toHaveLength(4)
+  })
+
+  it("propagates a family read failure unchanged and retries after the rejection is evicted", async () => {
+    const failure = new Error("database unavailable")
+    let calls = 0
+    const reader = createPublicationReader(
+      sourceWith({
+        readRealisationSnapshots: async () => {
+          calls += 1
+          if (calls === 1) throw failure
+          return family([snapshot(ONE)])
+        },
+      }),
+      PRODUCTION_PUBLICATION_POLICIES
+    )
+
+    await expect(
+      reader.read({ family: "realisation", slug: ONE })
+    ).rejects.toBe(failure)
+    await expect(reader.list("realisation")).resolves.toEqual([project(ONE)])
+    expect(calls).toBe(2)
+  })
+
+  it("throws a Publication invariant when a policy makes a document-less candidate public", async () => {
+    const permissive: PublicationPolicySet = {
+      ...PRODUCTION_PUBLICATION_POLICIES,
+      realisation: { family: "realisation", conditions: [] },
+    }
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE, { document: null })]),
+      permissive
+    )
+
+    await expect(
+      reader.read({ family: "realisation", slug: ONE })
+    ).rejects.toThrow(/Publication invariant violated/)
+    await expect(reader.list("realisation")).rejects.toThrow(
+      /Publication invariant violated/
     )
   })
 
-  it("counts an ongoing Chantier en cours as a published member and opens its fiche", async () => {
-    state.documents = [project(ONGOING, { status: "ongoing", publishedAt: "2026-11-01" })]
-    state.publishedSlugs = new Set([ONGOING])
-    state.hasPublishedFamilyMember = true
+  it("throws a Publication invariant when the complete state cannot satisfy a state condition", async () => {
+    const undecidableCondition: PublicationCondition = {
+      code: "realisation.test-state-required",
+      kind: "revision",
+      message: "Fact missing from the snapshot.",
+      isMet: () => undefined,
+    }
+    const undecidable: PublicationPolicy = {
+      family: "realisation",
+      conditions: [undecidableCondition],
+    }
+    const reader = createPublicationReader(
+      realisationsSource([snapshot(ONE)]),
+      { ...PRODUCTION_PUBLICATION_POLICIES, realisation: undecidable }
+    )
 
-    expect((await getRealisationPublicationView(ONGOING))?.decision).toEqual({
-      status: "public",
-    })
-    expect((await getPublishedCaseStudies()).map((item) => item.slug)).toEqual([ONGOING])
-    expect((await requirePublishedCaseStudy(ONGOING)).status).toBe("ongoing")
-  })
-
-  it("keeps the seam order of the public set and drops the records the decision closes", async () => {
-    state.documents = [
-      project("a", { featured: true }),
-      project("b"),
-      project("c"),
-      project("d"),
-    ]
-    state.publishedSlugs = new Set(["a", "c", "d"])
-    state.hasPublishedFamilyMember = true
-
-    expect((await getPublishedCaseStudies()).map((item) => item.slug)).toEqual([
-      "a",
-      "c",
-      "d",
-    ])
+    await expect(
+      reader.read({ family: "realisation", slug: ONE })
+    ).rejects.toThrow(/Publication invariant violated/)
   })
 })

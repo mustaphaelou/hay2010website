@@ -47,6 +47,15 @@ export default {
               label: "Nous contacter",
               href: "/contact",
             },
+            {
+              // Raw fixture link to an always-non-public rubrique: the
+              // Publication reader must strip it before rendering (#203/#205).
+              // The CMS seed maps only the first two hero actions, so this
+              // raw link stays fixture-only and never changes the rendered
+              // HTML or CMS parity.
+              label: "Références et partenaires",
+              href: "/references-et-partenaires",
+            },
           ],
         },
         {
@@ -513,6 +522,21 @@ export default {
       description:
         "HAY2010 réalise les installations électriques CFO/CFA : tableaux, distribution, protection, câblage et mise en service, pour collectivités et entreprises.",
       blocks: [
+        {
+          // Raw fixture link to an always-non-public rubrique: the Publication
+          // reader must strip it before rendering (#203/#206). The Domaine
+          // renderer does not render a hero block and the CMS seed does not map
+          // this block, so the visible HTML and CMS parity stay unchanged.
+          kind: "hero",
+          headline: "Installations électriques",
+          links: [
+            { label: "Nous contacter", href: "/contact" },
+            {
+              label: "Références et partenaires",
+              href: "/references-et-partenaires",
+            },
+          ],
+        },
         {
           kind: "presentation",
           title: "Présentation et besoins",
