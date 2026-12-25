@@ -267,14 +267,58 @@ describe("content seam architecture", () => {
       ).toMatch(/mediaRightsCleared\(/)
     }
 
-    // …and the Payload hook consumes the shared decision.
+    // …the Payload-row eligibility module is the sole evaluator, delegates to
+    // the shared decision, and stays free of Payload/Next/React runtime imports…
+    const payloadEligibilityFile = path.join(
+      "lib",
+      "payload",
+      "media-eligibility.ts"
+    )
+    const evaluatorDefiners = allSourceFiles().filter((file) =>
+      /export function evaluatePayloadMediaRights\b/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
     expect(
-      readFileSync(
-        path.join(ROOT, "lib", "payload", "media-rights.ts"),
-        "utf8"
-      ),
-      "the Payload hook must call the shared media decision"
+      evaluatorDefiners,
+      "the Payload-row media evaluator must have exactly one definition"
+    ).toEqual([payloadEligibilityFile])
+
+    const payloadEligibility = readFileSync(
+      path.join(ROOT, payloadEligibilityFile),
+      "utf8"
+    )
+    expect(
+      payloadEligibility,
+      "evaluatePayloadMediaRights must call the shared media decision"
     ).toMatch(/mediaEligibility\(/)
+    expect(
+      payloadEligibility,
+      "lib/payload/media-eligibility.ts must not import payload, @payloadcms/*, next or react"
+    ).not.toMatch(
+      /\b(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)["'](?:payload|@payloadcms\/[^"']*|next(?:\/[^"']*)?|react(?:\/[^"']*)?)["']/
+    )
+
+    // …and the Payload hook delegates to evaluatePayloadMediaRights with no
+    // duplicate local field mapping.
+    const payloadHooks = readFileSync(
+      path.join(ROOT, "lib", "payload", "media-rights.ts"),
+      "utf8"
+    )
+    expect(
+      payloadHooks,
+      "the Payload hook must call evaluatePayloadMediaRights"
+    ).toMatch(/evaluatePayloadMediaRights\(/)
+    for (const forbidden of [
+      "toSeamRights",
+      "mediaRightsProblems",
+      "mediaIsCleared",
+    ]) {
+      expect(
+        payloadHooks,
+        `lib/payload/media-rights.ts must not define or keep ${forbidden}`
+      ).not.toMatch(new RegExp(`\\b${forbidden}\\b`))
+    }
   })
 
   /**
