@@ -122,12 +122,12 @@ describe("createCaseStudyCardReader — featured cards", () => {
       domains,
       media: {
         "m-1": media("m-1", {
-          srcLarge: "/media/m-1-large.jpg",
+          srcLarge: "  /media/m-1-large.jpg  ",
           width: 1920,
           height: 1080,
         }),
         "m-2": media("m-2", {
-          src: "/media/m-2.jpg",
+          src: "  /media/m-2.jpg  ",
           srcLarge: "   ",
           alt: "Alt source m-2",
           width: undefined,
@@ -548,13 +548,22 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
     expect(actionCheck).toEqual(actionTypeCheck)
   })
 
-  it("propagates thrown getMedia errors unhandled instead of falling back", async () => {
+  it("propagates thrown getMedia errors unhandled across all five queries instead of falling back", async () => {
     const boom = new Error("media store unavailable")
+    const current = caseStudy("current", {
+      domains: ["eclairage-public"],
+    })
     const { deps } = createMemoryDeps({
       projects: [
-        caseStudy("failing-cover", {
+        caseStudy("failing-completed", {
           domains: ["eclairage-public"],
-          cover: { mediaId: "cover-boom", alt: "Couverture" },
+          cover: { mediaId: "cover-boom-completed", alt: "Couverture" },
+        }),
+        current,
+        caseStudy("failing-ongoing", {
+          status: "ongoing",
+          domains: ["eclairage-public"],
+          cover: { mediaId: "cover-boom-ongoing", alt: "Chantier" },
         }),
       ],
       domains: [domain("eclairage-public", "Éclairage public")],
@@ -565,6 +574,14 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
     const reader = createCaseStudyCardReader(deps)
 
     await expect(reader.getFeaturedCaseStudyCards(1)).rejects.toBe(boom)
+    await expect(reader.getOngoingCaseStudyCards(1)).rejects.toBe(boom)
+    await expect(reader.getRealisationsIndexCards()).rejects.toBe(boom)
+    await expect(
+      reader.getRelatedCaseStudyCardsForDomain("eclairage-public")
+    ).rejects.toBe(boom)
+    await expect(
+      reader.getRelatedCaseStudyCardsForProject(current)
+    ).rejects.toBe(boom)
   })
 
   it("skips media reads when a query selects zero cards", async () => {
@@ -583,7 +600,4 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
     expect(mediaCalls).toEqual([])
   })
 })
-
-
-
 

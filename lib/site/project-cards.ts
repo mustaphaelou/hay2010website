@@ -15,6 +15,7 @@ import { getContentSource } from "@/lib/content"
 import type {
   CaseStudyDocument,
   DomainDocument,
+  DomainSlug,
   MediaId,
   MediaRecord,
 } from "@/lib/content/types"
@@ -92,7 +93,7 @@ export interface CaseStudyCardReader {
     requestedDomain?: string | null
   ): Promise<RealisationsIndexCards>
   getRelatedCaseStudyCardsForDomain(
-    slug: string,
+    slug: DomainSlug,
     limit?: number
   ): Promise<readonly CaseStudyCard[]>
   getRelatedCaseStudyCardsForProject(
@@ -142,11 +143,13 @@ function buildCard(
   const media = project.cover?.mediaId
     ? (mediaById.get(project.cover.mediaId) ?? null)
     : null
+  const trimmedSrc = media?.src?.trim()
+  const trimmedLarge = media?.srcLarge?.trim()
   const visual: CaseStudyCardVisual =
-    media && media.src?.trim()
+    media && trimmedSrc
       ? {
           kind: "photo",
-          src: media.srcLarge?.trim() ? media.srcLarge : media.src,
+          src: trimmedLarge || trimmedSrc,
           alt: project.cover?.alt.trim() || media.alt,
           width: media.width ?? DEFAULT_COVER_WIDTH,
           height: media.height ?? DEFAULT_COVER_HEIGHT,
@@ -192,43 +195,52 @@ function buildDomainTitleMap(
 export function createCaseStudyCardReader(
   deps: CaseStudyCardReaderDeps
 ): CaseStudyCardReader {
+  async function readCorpus(): Promise<
+    readonly [readonly CaseStudyDocument[], readonly DomainDocument[]]
+  > {
+    return Promise.all([
+      deps.getPublishedCaseStudies(),
+      deps.getPublishedDomains(),
+    ])
+  }
+
+  async function buildCardContext(
+    projects: readonly CaseStudyDocument[],
+    domains: readonly DomainDocument[]
+  ) {
+    const domainTitles = buildDomainTitleMap(domains)
+    const mediaById = await resolveCoverMedia(projects, deps.getMedia)
+    return (project: CaseStudyDocument): CaseStudyCard =>
+      buildCard(project, domainTitles, mediaById)
+  }
+
   async function loadCards(
     projects: readonly CaseStudyDocument[],
     domains: readonly DomainDocument[]
   ): Promise<readonly CaseStudyCard[]> {
     if (projects.length === 0) return []
-    const domainTitles = buildDomainTitleMap(domains)
-    const mediaById = await resolveCoverMedia(projects, deps.getMedia)
-    return projects.map((project) => buildCard(project, domainTitles, mediaById))
+    const toCard = await buildCardContext(projects, domains)
+    return projects.map(toCard)
   }
 
   return {
     async getFeaturedCaseStudyCards(limit = 3) {
       if (limit <= 0) return []
-      const [projects, domains] = await Promise.all([
-        deps.getPublishedCaseStudies(),
-        deps.getPublishedDomains(),
-      ])
+      const [projects, domains] = await readCorpus()
       return loadCards(
-        selectCompletedCaseStudies(projects).slice(0, Math.max(0, limit)),
+        selectCompletedCaseStudies(projects).slice(0, limit),
         domains
       )
     },
 
     async getOngoingCaseStudyCards(limit?: number) {
       if (limit !== undefined && limit <= 0) return []
-      const [projects, domains] = await Promise.all([
-        deps.getPublishedCaseStudies(),
-        deps.getPublishedDomains(),
-      ])
+      const [projects, domains] = await readCorpus()
       return loadCards(selectOngoingCaseStudies(projects, limit), domains)
     },
 
     async getRealisationsIndexCards(requestedDomain?: string | null) {
-      const [projects, domains] = await Promise.all([
-        deps.getPublishedCaseStudies(),
-        deps.getPublishedDomains(),
-      ])
+      const [projects, domains] = await readCorpus()
       const completedProjects = selectCompletedCaseStudies(projects)
       const filterableDomains = domains.filter((domain) =>
         completedProjects.some((project) =>
@@ -248,33 +260,25 @@ export function createCaseStudyCardReader(
         : completedProjects
       const selectedOngoing = selectOngoingCaseStudies(projects)
 
-      const domainTitles = buildDomainTitleMap(domains)
-      const mediaById = await resolveCoverMedia(
+      const toCard = await buildCardContext(
         [...selectedCompleted, ...selectedOngoing],
-        deps.getMedia
+        domains
       )
 
       return {
-        completed: selectedCompleted.map((project) =>
-          buildCard(project, domainTitles, mediaById)
-        ),
-        ongoing: selectedOngoing.map((project) =>
-          buildCard(project, domainTitles, mediaById)
-        ),
+        completed: selectedCompleted.map(toCard),
+        ongoing: selectedOngoing.map(toCard),
         tabs,
         activeDomain,
       }
     },
 
     async getRelatedCaseStudyCardsForDomain(
-      slug: string,
+      slug: DomainSlug,
       limit: number = RELATED_REALISATIONS_LIMIT
     ) {
       if (limit <= 0) return []
-      const [projects, domains] = await Promise.all([
-        deps.getPublishedCaseStudies(),
-        deps.getPublishedDomains(),
-      ])
+      const [projects, domains] = await readCorpus()
       if (!domains.some((domain) => domain.slug === slug)) return []
       return loadCards(selectRelatedCaseStudies(projects, slug, limit), domains)
     },
@@ -284,10 +288,7 @@ export function createCaseStudyCardReader(
       limit: number = RELATED_REALISATIONS_LIMIT
     ) {
       if (!project.domains?.length || limit <= 0) return []
-      const [projects, domains] = await Promise.all([
-        deps.getPublishedCaseStudies(),
-        deps.getPublishedDomains(),
-      ])
+      const [projects, domains] = await readCorpus()
       const targetDomains = new Set(project.domains)
       const selected = selectCompletedCaseStudies(projects)
         .filter(
@@ -295,7 +296,7 @@ export function createCaseStudyCardReader(
             other.slug !== project.slug &&
             (other.domains?.some((slug) => targetDomains.has(slug)) ?? false)
         )
-        .slice(0, Math.max(0, limit))
+        .slice(0, limit)
       return loadCards(selected, domains)
     },
   }
@@ -326,7 +327,7 @@ export function getRealisationsIndexCards(
 }
 
 export function getRelatedCaseStudyCardsForDomain(
-  slug: string,
+  slug: DomainSlug,
   limit: number = RELATED_REALISATIONS_LIMIT
 ): Promise<readonly CaseStudyCard[]> {
   return defaultReader.getRelatedCaseStudyCardsForDomain(slug, limit)

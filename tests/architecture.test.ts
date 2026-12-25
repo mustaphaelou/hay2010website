@@ -7268,11 +7268,15 @@ describe("case-study cards architecture (#215/#217)", () => {
     expect(
       carouselCode,
       "ProjectCardCarousel must not import lib/site/projects"
-    ).not.toMatch(/from\s+["'][^"']*lib\/site\/projects["']/)
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'][^"']*lib\/site\/projects["']/
+    )
     expect(
       carouselCode,
       "ProjectCardCarousel must not import lib/content/types"
-    ).not.toMatch(/from\s+["'][^"']*lib\/content\/types["']/)
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'][^"']*lib\/content\/types["']/
+    )
     expect(
       carouselCode,
       "ProjectCardCarousel must not define PROJECT_CARD_LABELS"
