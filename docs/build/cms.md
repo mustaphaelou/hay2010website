@@ -107,6 +107,7 @@ lib/auth/policy.ts                 shared auth constants and labels (pure; safe 
 lib/auth/provision.ts              credential provisioning helpers (seed, operator CLI, admin password)
 components/admin/auth/             French back-office login and logout views (Better Auth)
 lib/payload/media-rights.ts        rights validation + publish media gate (collections & globals)
+lib/payload/media-eligibility.ts   pure Payload media-row normalisation + shared verdict delegation
 lib/site/rubrique-registry.ts      pure rubrique registry: identity and structure — key, title, label, route, tier
 lib/payload/content-map.ts         code-owned map: rubrique→global, domain keys; derives labels/tiers
                                    from the registry (gate reasons move to the Publication decision policy, ADR-0008)
@@ -638,19 +639,27 @@ types:
    on the field. The hook merges `originalDoc` + `data` because an update is a
    delta and an upload relation arrives as an id (the naive `data.cover` check
    silently publishes uncleared media — verified in #29 research).
-3. The content adapter only returns cleared media, and anonymous media reads are
+3. The content adapter (`lib/content/providers/cms.ts`) evaluates every fetched
+   row through `evaluatePayloadMediaRights` and only returns cleared media
+   (with `disableErrors: true` so missing rows return `null`, while genuine
+   database read errors propagate per ADR-0008), and anonymous media reads are
    filtered to `rightsStatus: cleared`.
 
-The image-rights verdict is also expressed once as the shared decision:
+The image-rights verdict is expressed once as the shared decision:
 `lib/content/media-rights.ts` keeps `mediaRightsCleared` as its only predicate
-and exports `mediaEligibility(rights)` beside it, which delegates to that
-predicate and returns the module's `Eligibility` type — the same type §4.2's
-project requirements use. The Payload hook consumes that decision
-(`mediaIsCleared`) instead of re-deriving the boolean, so the admin, the publish
-gate and the rendered site speak one vocabulary; the predicate itself and the
-save-time coherence rules (`mediaRightsProblems`) are intentionally unchanged
-(ADR-0005). **Droits sur l'image** is a separate module outside the Publication
-decision (ADR-0008); neither its predicate nor its save-time rules change.
+and enforces all four **Droits sur l'image** requirements (including
+**Preuve documentaire** via `permissionReference`), exporting
+`mediaEligibility(rights)` beside it — which delegates to that predicate and
+returns the module's `Eligibility` type, the same type §4.2's project
+requirements use (ADR-0005). `lib/payload/media-eligibility.ts` owns the
+unified Payload-row normalisation (`evaluatePayloadMediaRights`), delegates
+visibility to `mediaEligibility`, and projects unmet requirements onto the
+save-time `ValidationError` problems. Both the Payload hooks
+(`lib/payload/media-rights.ts`) and the CMS content adapter
+(`lib/content/providers/cms.ts`) consume `evaluatePayloadMediaRights`, so the
+admin, the publish gate and the rendered site share one mapping and one verdict
+without duplicating Payload-row rules. **Droits sur l'image** stays a separate
+module outside the Publication decision (ADR-0008).
 `seo.ogImage` is still validated by the publish gate though nothing
 renders it: that discrepancy is recorded as out of scope (§13), not resolved
 here.

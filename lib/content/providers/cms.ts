@@ -40,7 +40,10 @@
  * - link destinations (the admin stores a target enum, `lib/payload/link-targets.ts`).
  */
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
-import { mediaRightsCleared } from "@/lib/content/media-rights"
+import {
+  evaluatePayloadMediaRights,
+  type PayloadMediaRightsRow,
+} from "@/lib/payload/media-eligibility"
 import type { Payload } from "payload"
 import type { Config } from "@/payload-types"
 import type {
@@ -156,52 +159,23 @@ function normalizeMediaUrl(
 }
 
 /** Map a CMS media row to the seam record; `null` when rights are not cleared. */
-function toMediaRecord(media: {
-  id: number | string
-  url?: string | null
-  alt: string
-  caption?: string | null
-  credit?: string | null
-  width?: number | null
-  height?: number | null
-  sizes?: Record<string, { url?: string | null } | null> | null
-  rightsStatus?: string | null
-  rightsBasis?: string | null
-  rightsReference?: string | null
-  peoplePresent?: boolean | null
-  releaseStatus?: string | null
-  clientMarks?: boolean | null
-  clientPermission?: boolean | null
-  trademarkPermission?: boolean | null
-}, serverUrl: string): MediaRecord | null {
-  const basis: MediaRecord["rights"]["basis"] =
-    media.rightsBasis === "client-supplied"
-      ? "authorised"
-      : media.rightsBasis === "licensed"
-        ? "licensed"
-        : media.rightsBasis === "company-owned"
-          ? "company-owned"
-          : "unknown"
-
-  const rights: MediaRecord["rights"] = {
-    status:
-      media.rightsStatus === "cleared"
-        ? "cleared"
-        : media.rightsStatus === "revoked"
-          ? "revoked"
-          : "pending",
-    basis,
-    permissionReference: media.rightsReference ?? undefined,
-    peoplePresent: media.peoplePresent === true,
-    releaseStatus:
-      (media.releaseStatus as MediaRecord["rights"]["releaseStatus"]) ?? "not-required",
-    clientMarks: media.clientMarks === true,
-    clientPermission: media.clientPermission === true,
-    trademarkPermission: media.trademarkPermission === true,
-  }
+function toMediaRecord(
+  media: PayloadMediaRightsRow & {
+    id: number | string
+    url?: string | null
+    alt: string
+    caption?: string | null
+    credit?: string | null
+    width?: number | null
+    height?: number | null
+    sizes?: Record<string, { url?: string | null } | null> | null
+  },
+  serverUrl: string
+): MediaRecord | null {
+  const { rights, eligibility } = evaluatePayloadMediaRights(media)
 
   // The seam and the admin apply the same rule: only a cleared record leaves.
-  if (!mediaRightsCleared(rights)) return null
+  if (!eligibility.eligible) return null
 
   return {
     id: String(media.id),
@@ -839,17 +813,15 @@ export function createCmsContentSource(payload: Payload): ContentSource {
     async getMedia(id: string): Promise<MediaRecord | null> {
       const numericId = Number(id)
       if (!Number.isInteger(numericId) || numericId <= 0) return null
-      try {
-        const media = await payload.findByID({
-          collection: "media",
-          id: numericId,
-          depth: 0,
-          overrideAccess: true,
-        })
-        return toMediaRecord(media, serverUrl)
-      } catch {
-        return null
-      }
+      const media = await payload.findByID({
+        collection: "media",
+        id: numericId,
+        depth: 0,
+        disableErrors: true,
+        overrideAccess: true,
+      })
+      if (!media) return null
+      return toMediaRecord(media, serverUrl)
     },
 
     async getClientLogos(): Promise<readonly ClientLogo[]> {
