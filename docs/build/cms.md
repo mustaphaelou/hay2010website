@@ -107,6 +107,7 @@ lib/auth/policy.ts                 shared auth constants and labels (pure; safe 
 lib/auth/provision.ts              credential provisioning helpers (seed, operator CLI, admin password)
 components/admin/auth/             French back-office login and logout views (Better Auth)
 lib/payload/media-rights.ts        rights validation + publish media gate (collections & globals)
+lib/payload/media-eligibility.ts   pure Payload media-row normalisation + shared verdict delegation
 lib/site/rubrique-registry.ts      pure rubrique registry: identity and structure — key, title, label, route, tier
 lib/payload/content-map.ts         code-owned map: rubrique→global, domain keys; derives labels/tiers
                                    from the registry (gate reasons move to the Publication decision policy, ADR-0008)

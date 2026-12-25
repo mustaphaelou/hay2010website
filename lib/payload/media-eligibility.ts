@@ -3,8 +3,8 @@
  * (spec #209, ticket #211).
  *
  * Kept free of `payload`, `@payloadcms/*`, `next`, `react`, `lib/site` and
- * `lib/content/providers` runtime imports so the back-office hooks, future CMS
- * reads (#212) and database-free unit tests share one mapping and one verdict
+ * `lib/content/providers` runtime imports so the back-office hooks, CMS reads
+ * and database-free unit tests share one mapping and one verdict
  * delegated directly to `mediaEligibility` (`lib/content/media-rights.ts`).
  */
 import {

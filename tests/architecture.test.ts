@@ -261,6 +261,12 @@ describe("content seam architecture", () => {
     ).not.toMatch(/^\s*import\s+(?!type\b)/m)
     expect(
       seam,
+      "lib/content/media-rights.ts must have zero runtime re-exports (only export type ... from)"
+    ).not.toMatch(
+      /^\s*export\s+(?!type\b)(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s*from\s+["']/m
+    )
+    expect(
+      seam,
       "lib/content/media-rights.ts must not use dynamic import() or require()"
     ).not.toMatch(/\b(?:import|require)\s*\(/)
     for (const payloadField of [
@@ -308,9 +314,9 @@ describe("content seam architecture", () => {
     ).toMatch(/mediaEligibility\(/)
     expect(
       payloadEligibility,
-      "lib/payload/media-eligibility.ts must not import payload, @payloadcms/*, next or react"
+      "lib/payload/media-eligibility.ts must not import payload, @payloadcms/*, next, react, lib/site or lib/content/providers"
     ).not.toMatch(
-      /\b(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)["'](?:payload|@payloadcms\/[^"']*|next(?:\/[^"']*)?|react(?:\/[^"']*)?)["']/
+      /\b(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)["'](?:payload(?:\/[^"']*)?|@payloadcms\/[^"']*|next(?:\/[^"']*)?|react(?:\/[^"']*)?|(?:@\/|(?:\.\.?\/)+)?(?:lib\/)?(?:site|content\/providers)(?:\/[^"']*)?)["']/
     )
 
     // …and both the Payload hooks and the CMS content adapter delegate to
@@ -331,14 +337,16 @@ describe("content seam architecture", () => {
         `${file} must call evaluatePayloadMediaRights`
       ).toMatch(/evaluatePayloadMediaRights\(/)
       for (const forbidden of [
-        "rightsBasis ===",
-        "rightsStatus ===",
-        "releaseStatus as",
+        /\brightsBasis\s*(?:===|!==)/,
+        /\brightsStatus\s*(?:===|!==)/,
+        /\bswitch\s*\([^)]*\b(?:rightsBasis|rightsStatus|releaseStatus)\b/,
+        /\brightsReference\s*(?:\?\.|\.)?trim\s*\(/,
+        /\breleaseStatus\s+as\b/,
       ]) {
         expect(
           withoutPresenceGuard,
           `${file} must not duplicate Payload-row rights mapping (${forbidden})`
-        ).not.toContain(forbidden)
+        ).not.toMatch(forbidden)
       }
     }
 

@@ -57,51 +57,34 @@ function hasPermissionReference(rights: MediaRights): boolean {
   )
 }
 
-/** May a media record with these rights appear on the public site? */
-export function mediaRightsCleared(rights: MediaRights): boolean {
-  if (rights.status !== "cleared") return false
-  // A cleared record must name its Preuve documentaire.
-  if (!hasPermissionReference(rights)) return false
-  // Identifiable people need their own release on file.
-  if (rights.peoplePresent && rights.releaseStatus !== "cleared") return false
-  // Visible client marks need both the client's and the trademark holder's
-  // permission.
-  if (
-    rights.clientMarks &&
-    !(rights.clientPermission && rights.trademarkPermission)
-  ) {
-    return false
-  }
-  return true
-}
-
 /**
- * The requirements the visible decision reports, one per visibility branch of
- * the predicate above. They carry the dashboard vocabulary, not new rules: the
- * verdict is always `mediaRightsCleared(rights)`.
+ * The requirements the visible decision reports, one per visibility branch in
+ * `mediaFailures` below. They carry the dashboard vocabulary, not new rules:
+ * `mediaRightsCleared` and `mediaEligibility` both derive their verdict from
+ * that single branch list.
  */
 const MEDIA_REQUIREMENTS = {
-  rightsCleared: {
+  "media-rights-cleared": {
     id: "media-rights-cleared",
     label: "Statut des droits « cleared »",
     registerReference: "Modèle de contenu §5.8",
   },
-  permissionReference: {
+  "media-rights-reference": {
     id: "media-rights-reference",
     label: "Preuve documentaire des droits sur l’image",
     registerReference: "Modèle de contenu §5.8",
   },
-  peopleRelease: {
+  "media-people-release": {
     id: "media-people-release",
     label: "Autorisation de diffusion des personnes identifiables",
     registerReference: "Modèle de contenu §5.8",
   },
-  clientMarks: {
+  "media-client-marks": {
     id: "media-client-marks",
     label: "Autorisation du client et du titulaire de la marque",
     registerReference: "Modèle de contenu §5.8",
   },
-} satisfies Record<string, MediaRequirement>
+} satisfies Record<MediaRequirementId, MediaRequirement>
 
 /** One failed visibility branch: the requirement it closes and its French clause. */
 interface MediaFailure {
@@ -110,44 +93,44 @@ interface MediaFailure {
 }
 
 /**
- * Which visibility requirements the rights fail, and why, in predicate order.
- *
- * The four branches below intentionally mirror the four branches of
- * `mediaRightsCleared`, which stays the one visibility verdict: this list only
- * maps a failed branch to the French clause the dashboard shows, so it must be
- * changed whenever the predicate is. The pure matrix asserts
- * `mediaEligibility(rights).eligible === mediaRightsCleared(rights)` on every
- * branch to keep the two from drifting.
+ * The single four-branch visibility check: returns every unmet requirement and
+ * its French clause in predicate order. Both `mediaRightsCleared` and
+ * `mediaEligibility` read this list so the boolean predicate and the reported
+ * reasons cannot drift.
  */
 function mediaFailures(rights: MediaRights): MediaFailure[] {
   const failures: MediaFailure[] = []
 
   if (rights.status !== "cleared") {
     failures.push({
-      requirement: MEDIA_REQUIREMENTS.rightsCleared,
+      requirement: MEDIA_REQUIREMENTS["media-rights-cleared"],
       clause: "le statut des droits n’est pas « cleared »",
     })
   }
+  // A cleared record must name its Preuve documentaire.
   if (!hasPermissionReference(rights)) {
     failures.push({
-      requirement: MEDIA_REQUIREMENTS.permissionReference,
+      requirement: MEDIA_REQUIREMENTS["media-rights-reference"],
       clause:
         "aucune référence de preuve documentaire des droits n’est enregistrée",
     })
   }
+  // Identifiable people need their own release on file.
   if (rights.peoplePresent && rights.releaseStatus !== "cleared") {
     failures.push({
-      requirement: MEDIA_REQUIREMENTS.peopleRelease,
+      requirement: MEDIA_REQUIREMENTS["media-people-release"],
       clause:
         "les personnes identifiables n’ont pas d’autorisation de diffusion (« cleared »)",
     })
   }
+  // Visible client marks need both the client's and the trademark holder's
+  // permission.
   if (
     rights.clientMarks &&
     !(rights.clientPermission && rights.trademarkPermission)
   ) {
     failures.push({
-      requirement: MEDIA_REQUIREMENTS.clientMarks,
+      requirement: MEDIA_REQUIREMENTS["media-client-marks"],
       clause:
         "les marques client n’ont pas leurs deux autorisations (client et titulaire de la marque)",
     })
@@ -156,12 +139,17 @@ function mediaFailures(rights: MediaRights): MediaFailure[] {
   return failures
 }
 
+/** May a media record with these rights appear on the public site? */
+export function mediaRightsCleared(rights: MediaRights): boolean {
+  return mediaFailures(rights).length === 0
+}
+
 /**
  * The image's visibility as the shared conditioned decision.
  *
- * It delegates to `mediaRightsCleared` — the only visibility predicate — and
- * only adds the decision shape and its French reasons, so the admin and the
- * seam cannot disagree.
+ * It delegates to `mediaRightsCleared` — backed by `mediaFailures`, the single
+ * branch list — and adds the decision shape and its French reasons, so the
+ * admin and the seam cannot disagree.
  */
 export function mediaEligibility(rights: MediaRights): MediaEligibility {
   if (mediaRightsCleared(rights)) {
