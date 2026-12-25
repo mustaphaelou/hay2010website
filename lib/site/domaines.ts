@@ -3,21 +3,14 @@
  *
  * Domains are content documents, not navigation entries (the flat row has no
  * dropdowns). Their five canonical slugs and CDC labels live in the pure
- * Domaine registry; the content source supplies state facts and documents
- * only, never a verdict. Every public surface goes through the one Publication
- * decision (`lib/content/publication-decision.ts`, ADR-0008): the code-owned
- * Domaine gate, the stored Published revision and the required page document.
- * No surface here applies a second gate.
+ * Domaine registry; the Publication reader supplies the decision, the public
+ * document and the filtered internal links (ADR-0008). Every public surface
+ * goes through that one decision: the code-owned Domaine gate, the stored
+ * Published revision and the required page document. No surface here applies
+ * a second gate.
  */
-import { cache } from "react"
-
-import { getContentSource, getDomainePublicationPolicy } from "@/lib/content"
-import {
-  domaineSubject,
-  evaluatePublication,
-  type PublicationDecision,
-  type PublicationStateSnapshot,
-} from "@/lib/content/publication-decision"
+import type { PublicationDecision } from "@/lib/content/publication-decision"
+import { getPublicationReader } from "@/lib/content/publication-reading"
 import type {
   CaseStudyDocument,
   DomainDocument,
@@ -29,9 +22,9 @@ import {
   getPublishedCaseStudies,
   isOngoingCaseStudy,
 } from "@/lib/site/projects"
+import { DOMAINES_ROUTE } from "@/lib/site/routes"
 
-/** Route prefix of the domain child pages (code-owned). */
-export const DOMAINES_ROUTE = "/domaines-activite"
+export { DOMAINES_ROUTE }
 
 /** Canonical route of a domain page. */
 export function getDomainPath(slug: DomainSlug): string {
@@ -50,44 +43,40 @@ export interface DomainePublicationView {
 /**
  * The state-aware Publication decision for one Domaine.
  *
- * The content source supplies the state facts (`getDomainPublishState`: a
- * Published revision exists; `getDomain`: the required page document exists)
- * and the document. The active policy is the production declaration — with its
- * code-owned Domaine gate — or the fixture adapter's test-only scenario policy.
- * The pure module evaluates both; this function never builds a verdict. A
+ * Delegates to the Publication reader: the reader supplies the state facts,
+ * the active policy, the verdict and the filtered public document. A not-public
+ * view carries the blockers and a null document, never the raw snapshot. A
  * state read error propagates. A slug outside the code-owned registry is not a
  * semantic subject and is rejected before any read (`getPublishedDomain`
  * answers `null` for it without calling this view).
  *
- * Cached for one React render pass only: the guard, metadata, the index list
- * and the related band share one read per slug.
+ * The reader's per-render-pass binding coalesces the guard, metadata, the
+ * index list and the related band onto one read per slug. This module keeps
+ * no cache of its own.
  */
-export const getDomainePublicationView = cache(
-  async function getDomainePublicationView(
-    slug: DomainSlug
-  ): Promise<DomainePublicationView> {
-    if (!isDomaineSlug(slug)) {
-      throw new Error(`Unknown domaine slug "${slug}" is not a decision subject.`)
-    }
-    const source = await getContentSource()
-    const [publishState, domain] = await Promise.all([
-      source.getDomainPublishState(slug),
-      source.getDomain(slug),
-    ])
-    const state: PublicationStateSnapshot = {
-      hasPublishedRevision: publishState.published,
-      hasRequiredPageDocument: domain !== null,
-    }
+export async function getDomainePublicationView(
+  slug: DomainSlug
+): Promise<DomainePublicationView> {
+  if (!isDomaineSlug(slug)) {
+    throw new Error(`Unknown domaine slug "${slug}" is not a decision subject.`)
+  }
+  const outcome = await getPublicationReader().read({
+    family: "domaine",
+    slug,
+  })
+  if (outcome.status === "public") {
+    return { decision: { status: "public" }, domain: outcome.document }
+  }
+  if (outcome.status === "not-public") {
     return {
-      decision: evaluatePublication({
-        subject: domaineSubject(slug),
-        policy: getDomainePublicationPolicy(),
-        state,
-      }),
-      domain,
+      decision: { status: "not-public", blockers: outcome.blockers },
+      domain: null,
     }
   }
-)
+  throw new Error(
+    `Unknown domaine slug "${slug}" has no publication snapshot.`
+  )
+}
 
 /** The state-aware Publication decision for one Domaine (no document payload). */
 export async function getDomaineDecision(
@@ -102,18 +91,11 @@ export async function getDomaineDecision(
  * CDC order. This is the one public list the index, homepage band, Réalisation
  * tabs/tags and sitemap derive from.
  */
-export const getPublishedDomains = cache(
-  async function getPublishedDomains(): Promise<readonly DomainDocument[]> {
-    const source = await getContentSource()
-    const candidates = await source.listPublishedDomains()
-    const views = await Promise.all(
-      candidates.map((candidate) => getDomainePublicationView(candidate.slug))
-    )
-    return views.flatMap((view) =>
-      view.decision.status === "public" && view.domain !== null ? [view.domain] : []
-    )
-  }
-)
+export async function getPublishedDomains(): Promise<readonly DomainDocument[]> {
+  // One family snapshot read in canonical CDC order; the reader has already
+  // decided every entry and filtered its hidden internal links.
+  return getPublicationReader().list("domaine")
+}
 
 /**
  * A published domain by slug, or `null` when the decision is not public.

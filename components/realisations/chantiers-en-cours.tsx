@@ -40,20 +40,25 @@ export function ChantiersEnCours({
   if (projects.length === 0) return null
 
   return (
-    <Band tone="surface" labelledBy={id}>
+    <Band
+      tone="surface"
+      labelledBy={id}
+      bleed={
+        <ProjectCardCarousel
+          projects={projects}
+          covers={covers}
+          domains={domains}
+          ariaLabel={CHANTIERS_EN_COURS_LABEL}
+          headingLevel={3}
+          className="mbs-10"
+          priority={priority}
+        />
+      }
+    >
       <SectionBand
         id={id}
         eyebrow="Réalisations"
         claim={CHANTIERS_EN_COURS_LABEL}
-      />
-      <ProjectCardCarousel
-        projects={projects}
-        covers={covers}
-        domains={domains}
-        ariaLabel={CHANTIERS_EN_COURS_LABEL}
-        headingLevel={3}
-        className="mbs-10"
-        priority={priority}
       />
     </Band>
   )

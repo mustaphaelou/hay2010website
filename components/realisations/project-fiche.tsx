@@ -232,19 +232,24 @@ export function ProjectFiche({
       ) : null}
 
       {related.length > 0 ? (
-        <Band tone="paper" labelledBy="fiche-liees">
+        <Band
+          tone="paper"
+          labelledBy="fiche-liees"
+          bleed={
+            <ProjectCardCarousel
+              projects={related}
+              covers={relatedCovers}
+              domains={domains}
+              ariaLabel={RELATED_TITLE}
+              headingLevel={3}
+              className="mbs-10"
+            />
+          }
+        >
           <SectionBand
             id="fiche-liees"
             eyebrow="Réalisations"
             claim={RELATED_TITLE}
-          />
-          <ProjectCardCarousel
-            projects={related}
-            covers={relatedCovers}
-            domains={domains}
-            ariaLabel={RELATED_TITLE}
-            headingLevel={3}
-            className="mbs-10"
           />
         </Band>
       ) : null}

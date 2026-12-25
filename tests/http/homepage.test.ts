@@ -408,6 +408,21 @@ describe(`accueil — hero (${scenario.name})`, () => {
     expect(hrefs).toContain("/contact")
   })
 
+  it("omits a raw internal link to a non-public rubrique from the rendered HTML while keeping public links", async () => {
+    const { page, main } = await fetchHomepage()
+    const hero = heroOf(main)
+    const hrefs = linksIn(hero).map((link) => link.href)
+
+    // The fixture corpus stores a raw link to /references-et-partenaires in
+    // the public homepage hero. The Publication reader strips it because that
+    // rubrique is not public in every scenario; a public internal link stays.
+    expect(hrefs).toContain("/realisations")
+    expect(hrefs).toContain("/contact")
+    expect(hrefs).not.toContain("/references-et-partenaires")
+    expect(page.html).not.toContain("/references-et-partenaires")
+    expect(page.html).not.toContain("Références et partenaires")
+  })
+
   it("renders the supplied licensed image with explicit dimensions and no layout shift", async () => {
     if (!scenario.heroImage) return
 
@@ -1739,8 +1754,11 @@ describe(`accueil — interaction contract (${scenario.name})`, () => {
       css,
       /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
     ).join("\n")
-    expect(fineHover, "the carousel arrow lightens on a fine pointer").toMatch(
-      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-paper\)/
+    expect(
+      fineHover,
+      "the carousel arrow brightens on a fine pointer"
+    ).toMatch(
+      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-surface\)/
     )
     expect(fineHover, "the card artwork scales in on a fine pointer").toMatch(
       /\.feature-card:hover\s+\.feature-card__media\s*\{[^}]*transform:\s*scale\(1\.025\)/

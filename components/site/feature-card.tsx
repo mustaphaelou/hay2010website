@@ -64,7 +64,7 @@ export function FeatureCard({
         {eyebrow ? (
           <p
             data-slot="feature-card-eyebrow"
-            className="feature-card__eyebrow text-label"
+            className="feature-card__eyebrow"
           >
             {eyebrow}
           </p>
@@ -81,7 +81,7 @@ export function FeatureCard({
           {description ? (
             <p
               data-slot="feature-card-description"
-              className="mbs-2.5 max-w-[44ch] text-copy text-surface/85 md:mbs-3 md:text-lead"
+              className="feature-card__description text-copy md:text-lead"
             >
               {description}
             </p>
@@ -102,13 +102,15 @@ export function FeatureCard({
                   tone: "inverse",
                   "aria-label": action.ariaLabel,
                 } as const
+                const buttonClasses =
+                  "w-full text-center whitespace-normal [overflow-wrap:anywhere] md:w-auto md:min-w-44"
 
                 return isPath ? (
                   <Button
                     key={`${action.href}-${action.label}`}
                     render={<Link href={action.href} />}
                     {...shared}
-                    className="w-full text-center whitespace-normal [overflow-wrap:anywhere] md:w-auto md:min-w-48 lg:min-w-[12.5rem]"
+                    className={buttonClasses}
                   >
                     {action.label}
                   </Button>
@@ -117,7 +119,7 @@ export function FeatureCard({
                     key={`${action.href}-${action.label}`}
                     render={<a href={action.href} />}
                     {...shared}
-                    className="w-full text-center whitespace-normal [overflow-wrap:anywhere] md:w-auto md:min-w-48 lg:min-w-[12.5rem]"
+                    className={buttonClasses}
                   >
                     {action.label}
                   </Button>
