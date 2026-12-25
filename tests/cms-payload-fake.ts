@@ -76,6 +76,7 @@ interface FakeFindByIDArgs {
   readonly collection: string
   readonly id: number | string
   readonly draft?: boolean
+  readonly disableErrors?: boolean
   readonly [key: string]: unknown
 }
 
@@ -231,6 +232,7 @@ export function createFakePayload(options: FakePayloadOptions = {}): FakePayload
         (candidate) => String(candidate.id) === String(rawArgs.id)
       )
       if (!store || !doc) {
+        if (rawArgs.disableErrors === true) return null
         throw new Error(
           `Fake Payload: ${rawArgs.collection} document ${String(rawArgs.id)} not found.`
         )

@@ -417,7 +417,7 @@ function contractMedia(): FakeDocument[] {
       sizes: { hero: { url: "/media/cleared-photo-hero.png" } },
       rightsStatus: "cleared",
       rightsBasis: "company-owned",
-      rightsReference: null,
+      rightsReference: "TEST-CONTRACT-REF-101",
       peoplePresent: false,
       releaseStatus: "not-required",
       clientMarks: false,
