@@ -7166,3 +7166,120 @@ describe("card-system browser gate (ADR-0013)", () => {
     expect(readme).toContain("0013-required-card-browser-gate.md")
   })
 })
+
+describe("case-study cards architecture (#215/#217)", () => {
+  const CARD_MODULE = path.join("lib", "site", "project-cards.ts")
+  const PROJECTS_MODULE = path.join("lib", "site", "projects.ts")
+  const CAROUSEL_MODULE = path.join(
+    "components",
+    "realisations",
+    "project-card-carousel.tsx"
+  )
+  const CARD_ROUTES = [
+    path.join("app", "(frontend)", "page.tsx"),
+    path.join("app", "(frontend)", "realisations", "page.tsx"),
+    path.join("app", "(frontend)", "realisations", "[slug]", "page.tsx"),
+    path.join("app", "(frontend)", "domaines-activite", "[slug]", "page.tsx"),
+  ]
+  const SURFACE_QUERIES = [
+    "getFeaturedCaseStudyCards",
+    "getOngoingCaseStudyCards",
+    "getRealisationsIndexCards",
+    "getRelatedCaseStudyCardsForDomain",
+    "getRelatedCaseStudyCardsForProject",
+  ] as const
+
+  function code(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "")
+  }
+
+  it("keeps resolveCaseStudyCovers deleted everywhere", () => {
+    const projectsSource = readFileSync(path.join(ROOT, PROJECTS_MODULE), "utf8")
+    expect(
+      projectsSource,
+      "resolveCaseStudyCovers must be removed from lib/site/projects.ts"
+    ).not.toMatch(/\bresolveCaseStudyCovers\b/)
+
+    const offenders = allSourceFiles().filter((file) =>
+      /\bresolveCaseStudyCovers\b/.test(code(file))
+    )
+    expect(
+      offenders,
+      "no source file may define or call resolveCaseStudyCovers"
+    ).toEqual([])
+  })
+
+  it("keeps CaseStudyCard assembly solely in lib/site/project-cards.ts", () => {
+    expect(
+      existsSync(path.join(ROOT, CARD_MODULE)),
+      "lib/site/project-cards.ts must exist"
+    ).toBe(true)
+
+    const cardCode = code(CARD_MODULE)
+    expect(cardCode).toMatch(/\bexport function createCaseStudyCardReader\b/)
+    for (const query of SURFACE_QUERIES) {
+      expect(
+        cardCode,
+        `lib/site/project-cards.ts must export ${query}`
+      ).toMatch(new RegExp(`\\bexport function ${query}\\b`))
+    }
+
+    expect(
+      cardCode,
+      "lib/site/project-cards.ts must not import from components/"
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'](?:@\/|(?:\.\.?\/)+)?components\//
+    )
+    expect(
+      cardCode,
+      "lib/site/project-cards.ts must not use React.cache locally"
+    ).not.toMatch(/from\s+["']react["']|\bcache\s*\(/)
+
+    const others = allSourceFiles().filter((file) => file !== CARD_MODULE)
+    expect(
+      others.filter((file) =>
+        /\b(?:interface|type)\s+CaseStudyCard\b/.test(code(file))
+      ),
+      "no other source file may define CaseStudyCard"
+    ).toEqual([])
+    expect(
+      others.filter((file) => /\bPROJECT_CARD_LABELS\b/.test(code(file))),
+      "no other source file may define or reference PROJECT_CARD_LABELS"
+    ).toEqual([])
+    expect(
+      others.filter((file) =>
+        /["'](?:Voir le chantier|Voir la réalisation)["']/.test(code(file))
+      ),
+      "card CTA strings live only in lib/site/project-cards.ts"
+    ).toEqual([])
+
+    for (const route of CARD_ROUTES) {
+      expect(
+        code(route),
+        `${route} must import @/lib/site/project-cards`
+      ).toMatch(/from\s+["']@\/lib\/site\/project-cards["']/)
+    }
+  })
+
+  it("keeps ProjectCardCarousel as a pure card renderer", () => {
+    const carouselCode = code(CAROUSEL_MODULE)
+    expect(
+      carouselCode,
+      "ProjectCardCarousel must not import lib/site/projects"
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'][^"']*lib\/site\/projects["']/
+    )
+    expect(
+      carouselCode,
+      "ProjectCardCarousel must not import lib/content/types"
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'][^"']*lib\/content\/types["']/
+    )
+    expect(
+      carouselCode,
+      "ProjectCardCarousel must not define PROJECT_CARD_LABELS"
+    ).not.toMatch(/\bPROJECT_CARD_LABELS\b/)
+  })
+})

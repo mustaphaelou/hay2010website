@@ -3,13 +3,7 @@ import type { Metadata } from "next"
 import { ProjectIndex } from "@/components/realisations/project-index"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { pageMetadata } from "@/lib/seo"
-import { getPublishedDomains } from "@/lib/site/domaines"
-import {
-  getPublishedCaseStudies,
-  resolveCaseStudyCovers,
-  selectCompletedCaseStudies,
-  selectOngoingCaseStudies,
-} from "@/lib/site/projects"
+import { getRealisationsIndexCards } from "@/lib/site/project-cards"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 
 /**
@@ -24,8 +18,8 @@ import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
  *
  * The publication gate, copy guarantee and metadata resolution belong to the
  * rubrique-page module (docs/build/content-seam.md §5): the gate runs before
- * the document is read. Media covers go through the rights gate
- * (`resolveCaseStudyCovers`), never straight from the record.
+ * the document is read. Card selection, tab assembly and rights-cleared cover
+ * resolution belong to `lib/site/project-cards.ts`.
  */
 
 const KEY = "realisations" as const
@@ -47,46 +41,12 @@ export default async function Page({
     Readonly<Record<string, string | string[] | undefined>>
   >
 }) {
-  const [{ page, seo }, domains, allProjects, query] = await Promise.all([
-    getPublishedRubriquePage(KEY),
-    getPublishedDomains(),
-    getPublishedCaseStudies(),
-    searchParams,
-  ])
-
-  // #156/#162: completed Réalisations and ongoing Chantiers en cours are two
-  // distinct bands. Tabs, the `?domaine=` filter and the fallback key on the
-  // completed set only; the ongoing band is shown above them, unfiltered.
-  const completedProjects = selectCompletedCaseStudies(allProjects)
-  const ongoingProjects = selectOngoingCaseStudies(allProjects)
-
-  // Tabs exist only at two Domaines d'activité with published completed
-  // Réalisations (#156 "Réalisations index"). The set is computed from the full
-  // completed corpus, never from the filtered slice, so an active filter cannot
-  // remove the tab switch itself.
-  const filterableDomains = domains.filter((domain) =>
-    completedProjects.some((project) => project.domains?.includes(domain.slug))
-  )
+  const query = await searchParams
   const requested =
-    typeof query.domaine === "string" ? query.domaine.trim() : null
-  const activeDomain =
-    filterableDomains.length >= 2 &&
-    requested &&
-    filterableDomains.some((domain) => domain.slug === requested)
-      ? requested
-      : null
-
-  const projects = activeDomain
-    ? completedProjects.filter((project) =>
-        project.domains?.includes(activeDomain)
-      )
-    : completedProjects
-
-  // Only cleared media leaves the seam: a project without a rights-cleared
-  // cover gets `null` and renders the original HAY2010 Domaine art on its card.
-  const [covers, ongoingCovers] = await Promise.all([
-    resolveCaseStudyCovers(projects),
-    resolveCaseStudyCovers(ongoingProjects),
+    typeof query.domaine === "string" ? query.domaine : null
+  const [{ page, seo }, indexCards] = await Promise.all([
+    getPublishedRubriquePage(KEY),
+    getRealisationsIndexCards(requested),
   ])
 
   return (
@@ -94,13 +54,10 @@ export default async function Page({
       <PageJsonLd seo={seo} />
       <ProjectIndex
         page={page}
-        projects={projects}
-        covers={covers}
-        ongoingProjects={ongoingProjects}
-        ongoingCovers={ongoingCovers}
-        domains={domains}
-        tabs={filterableDomains}
-        activeDomain={activeDomain}
+        completedCards={indexCards.completed}
+        ongoingCards={indexCards.ongoing}
+        tabs={indexCards.tabs}
+        activeDomain={indexCards.activeDomain}
       />
     </>
   )
