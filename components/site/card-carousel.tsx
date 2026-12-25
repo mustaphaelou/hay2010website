@@ -52,7 +52,24 @@ export function CardCarousel({
   const [canPrev, setCanPrev] = useState(false)
   const [canNext, setCanNext] = useState(multi)
 
-  /** Scroll a slide's leading edge to the track's scroll-padding edge. */
+  /** Target scroll offset for a slide: centered (clamped to rail bounds). */
+  const targetForSlide = useCallback(
+    (track: HTMLUListElement, slide: HTMLElement) => {
+      const max = Math.max(0, track.scrollWidth - track.clientWidth)
+      const trackRect = track.getBoundingClientRect()
+      const slideRect = slide.getBoundingClientRect()
+      const raw =
+        track.scrollLeft +
+        slideRect.left -
+        trackRect.left +
+        slideRect.width / 2 -
+        trackRect.width / 2
+      return Math.min(max, Math.max(0, raw))
+    },
+    []
+  )
+
+  /** Scroll a slide to its snapped position on the native scroll container. */
   const moveTo = useCallback(
     (index: number) => {
       const track = trackRef.current
@@ -60,18 +77,7 @@ export function CardCarousel({
       const slide = track.children.item(index)
       if (!(slide instanceof HTMLElement)) return
 
-      const styles = getComputedStyle(track)
-      const startPad = Number.parseFloat(styles.paddingInlineStart) || 0
-      const trackRect = track.getBoundingClientRect()
-      const slideRect = slide.getBoundingClientRect()
-      const max = Math.max(0, track.scrollWidth - track.clientWidth)
-      const target = Math.min(
-        max,
-        Math.max(
-          0,
-          track.scrollLeft + slideRect.left - trackRect.left - startPad
-        )
-      )
+      const target = targetForSlide(track, slide)
       const reduced = window.matchMedia(
         "(prefers-reduced-motion: reduce)"
       ).matches
@@ -81,7 +87,7 @@ export function CardCarousel({
         behavior: multi && !reduced ? "smooth" : "auto",
       })
     },
-    [multi]
+    [multi, targetForSlide]
   )
 
   const sync = useCallback(() => {
@@ -98,20 +104,13 @@ export function CardCarousel({
       return
     }
 
-    const styles = getComputedStyle(track)
-    const startPad = Number.parseFloat(styles.paddingInlineStart) || 0
-    const trackRect = track.getBoundingClientRect()
     let nearest = 0
     let best = Number.POSITIVE_INFINITY
 
     for (let index = 0; index < track.children.length; index += 1) {
       const slide = track.children.item(index)
       if (!(slide instanceof HTMLElement)) continue
-      const slideRect = slide.getBoundingClientRect()
-      const target = Math.min(
-        max,
-        Math.max(0, scroll + slideRect.left - trackRect.left - startPad)
-      )
+      const target = targetForSlide(track, slide)
       const distance = Math.abs(scroll - target)
       if (distance < best) {
         best = distance
@@ -120,7 +119,7 @@ export function CardCarousel({
     }
 
     setActiveIndex(nearest)
-  }, [multi])
+  }, [multi, targetForSlide])
 
   /**
    * Keyboard use of the scroll region steps whole cards instead of the

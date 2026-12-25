@@ -235,10 +235,10 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
       "var(--radius-card)"
     )
     expect(declared(rules, ".feature-card", "overflow")).toBe("clip")
-    expect(declared(rules, ".feature-card", "min-block-size")).toBe("30rem")
+    expect(declared(rules, ".feature-card", "min-block-size")).toBe("32.5rem")
     expect(declared(rules, ".feature-card", "border")).toBeNull()
     expect(declared(rules, ".feature-card", "box-shadow")).toBeNull()
-    expect(css).toMatch(/--radius-card\s*:\s*1rem/u)
+    expect(css).toMatch(/--radius-card\s*:\s*0?\.5rem/u)
     expect(css).toMatch(/--radius-control\s*:\s*0?\.25rem/u)
 
     expect(declared(rules, ".feature-card__media", "position")).toBe("absolute")
@@ -269,9 +269,9 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
     expect(
       compact(declared(desktopRules, ".feature-card", "aspect-ratio") ?? "")
     ).toBe("auto")
-    expect(declared(desktopRules, ".feature-card", "min-block-size")).toBe(
-      "56.25cqi"
-    )
+    expect(
+      compact(declared(desktopRules, ".feature-card", "min-block-size") ?? "")
+    ).toBe("clamp(32rem,40cqi,36.25rem)")
 
     // Every card rule avoids border/shadow chrome.
     for (const rule of cssRules(base).filter((candidate) =>
@@ -282,16 +282,16 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
     }
   })
 
-  it("serves a native scroll-snap rail with one full desktop card", async () => {
+  it("serves a full-bleed native scroll-snap rail with peeking adjacent cards", async () => {
     const { css } = await servedHomepage()
     const base = cssRules(withoutEnvironmentBlocks(css))
 
     expect(declared(base, ".feature-carousel__viewport", "position")).toBe(
       "relative"
     )
-    expect(
-      declared(base, ".feature-carousel__viewport", "margin-inline")
-    ).toContain("var(--spacing-gutter)")
+    expect(declared(base, ".feature-carousel__viewport", "margin-inline")).toBe(
+      "0"
+    )
 
     const overflow = overflowAxes(base, ".feature-carousel__track")
     expect(overflow.x).toBe("auto")
@@ -302,7 +302,7 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
     )
     expect(
       declared(base, ".feature-carousel__track", "scroll-padding-inline")
-    ).toBe("var(--spacing-gutter)")
+    ).toContain("min(")
     expect(
       declared(base, ".feature-carousel__track", "overscroll-behavior-x")
     ).toBe("contain")
@@ -316,33 +316,30 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
     expect(declared(base, ".feature-carousel__slide", "display")).toBe("flex")
     expect(
       declared(base, ".feature-carousel__slide", "scroll-snap-align")
-    ).toBe("start")
+    ).toBe("center")
     expect(declared(base, ".feature-carousel__slide", "scroll-snap-stop")).toBe(
       "always"
     )
     expect(
-      (declared(base, ".feature-carousel__slide", "flex") ?? "").split(/\s+/u)
-    ).toEqual(["0", "0", "95%"])
+      compact(declared(base, ".feature-carousel__slide", "flex") ?? "")
+    ).toContain("calc(100%-min(1.75rem,8vw))")
 
     const tablet = cssRules(
       mediaBlockBodies(css, /min-width:\s*40rem/u).join("\n")
     )
     expect(declared(tablet, ".feature-carousel__slide", "flex-basis")).toBe(
-      "80%"
+      "78%"
     )
 
     const desktop = cssRules(
       mediaBlockBodies(css, /min-width:\s*64rem/u).join("\n")
     )
     expect(
-      declared(desktop, ".feature-carousel__viewport", "margin-inline")
-    ).toBe("0")
-    expect(
       declared(desktop, ".feature-carousel__track", "padding-inline")
-    ).toBe("0")
-    expect(declared(desktop, ".feature-carousel__slide", "flex-basis")).toBe(
-      "100%"
-    )
+    ).toContain("clamp(")
+    expect(
+      declared(desktop, ".feature-carousel__slide", "flex-basis")
+    ).toContain("64rem")
   })
 
   it("hides arrows on phones, shows 44 px arrows from 48rem, and keeps 44 px-high dots everywhere", async () => {
@@ -375,10 +372,10 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
     )
 
     expect(declared(base, ".feature-carousel__dot>span", "inline-size")).toBe(
-      "0.5rem"
+      "0.625rem"
     )
     expect(declared(base, ".feature-carousel__dot>span", "block-size")).toBe(
-      "0.5rem"
+      "0.625rem"
     )
     expect(css).toMatch(
       /\.feature-carousel__dot\[aria-current=["']?true["']?\]\s*>\s*span\s*\{[^}]*background-color:\s*var\(--color-ink\)/u
@@ -396,7 +393,7 @@ describe(`image-led cards — card anatomy CSS (${scenario.name})`, () => {
       /\.feature-card:hover\s+\.feature-card__media\s*\{[^}]*transform:\s*scale\(1\.025\)/u
     )
     expect(finePointer).toMatch(
-      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-paper\)/u
+      /\.feature-carousel__arrow:hover:not\(:disabled\)\s*\{[^}]*background-color:\s*var\(--color-surface\)/u
     )
     expect(finePointer).toMatch(
       /\.feature-carousel__dot:hover\s*>\s*span\s*\{[^}]*background-color:/u

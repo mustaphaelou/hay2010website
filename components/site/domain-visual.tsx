@@ -33,9 +33,13 @@ function isKnown(slug: string): slug is KnownSlug {
 /** Soft electric horizon used by every panel. */
 function Glow({ id }: { readonly id: string }) {
   return (
-    <radialGradient id={id} cx="50%" cy="78%" r="68%">
-      <stop offset="0%" stopColor="var(--color-electric)" stopOpacity=".58" />
-      <stop offset="44%" stopColor="var(--color-electric-deep)" stopOpacity=".28" />
+    <radialGradient id={id} cx="54%" cy="56%" r="64%">
+      <stop offset="0%" stopColor="var(--color-electric)" stopOpacity=".82" />
+      <stop
+        offset="42%"
+        stopColor="var(--color-electric-deep)"
+        stopOpacity=".52"
+      />
       <stop offset="100%" stopColor="var(--color-ink)" stopOpacity="0" />
     </radialGradient>
   )
@@ -60,23 +64,23 @@ function Lamp({
         d="M0 0 V-150 Q0 -214 58 -214 H104"
         fill="none"
         stroke="var(--color-surface)"
-        strokeOpacity=".62"
-        strokeWidth="4"
+        strokeOpacity=".82"
+        strokeWidth="4.2"
         strokeLinecap="round"
       />
-      <ellipse cx="104" cy="-214" rx="25" ry="7" fill="var(--color-surface)" />
+      <ellipse cx="104" cy="-214" rx="26" ry="7.5" fill="var(--color-surface)" />
       <ellipse
         cx="104"
         cy="-214"
-        rx="76"
-        ry="56"
+        rx="88"
+        ry="64"
         fill={`url(#${glowId})`}
-        opacity=".88"
+        opacity=".95"
       />
       <path
-        d="M80 -208 H128 L176 34 H32 Z"
+        d="M78 -208 H130 L182 34 H26 Z"
         fill="var(--color-surface)"
-        opacity=".07"
+        opacity=".12"
       />
     </g>
   )
@@ -428,16 +432,26 @@ export function DomainVisual({
       <defs>
         <linearGradient id={skyId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--color-ink)" />
-          <stop offset="56%" stopColor="var(--color-ink)" />
-          <stop offset="100%" stopColor="var(--color-electric-deep)" stopOpacity=".46" />
+          <stop
+            offset="44%"
+            stopColor="var(--color-electric-deep)"
+            stopOpacity=".72"
+          />
+          <stop
+            offset="76%"
+            stopColor="var(--color-electric)"
+            stopOpacity=".44"
+          />
+          <stop offset="100%" stopColor="var(--color-ink)" />
         </linearGradient>
         <Glow id={glowId} />
         <radialGradient id={lampId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--color-surface)" stopOpacity=".88" />
-          <stop offset="32%" stopColor="var(--color-electric)" stopOpacity=".54" />
+          <stop offset="0%" stopColor="var(--color-surface)" stopOpacity=".96" />
+          <stop offset="34%" stopColor="var(--color-electric)" stopOpacity=".68" />
           <stop offset="100%" stopColor="var(--color-electric)" stopOpacity="0" />
         </radialGradient>
       </defs>
+      <rect width="640" height="480" fill="var(--color-ink)" />
       <rect width="640" height="480" fill={`url(#${skyId})`} />
       {sceneFor(slug, glowId, lampId)}
       <rect
@@ -445,7 +459,7 @@ export function DomainVisual({
         width="640"
         height="140"
         fill="var(--color-ink)"
-        fillOpacity=".24"
+        fillOpacity=".18"
       />
     </svg>
   )

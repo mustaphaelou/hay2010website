@@ -151,7 +151,22 @@ export function ProjectIndex({
       />
 
       {hasProjects ? (
-        <Band tone="surface" labelledBy="realisations-liste">
+        <Band
+          tone="surface"
+          labelledBy="realisations-liste"
+          bleed={
+            <ProjectCardCarousel
+              key={projects.map((project) => project.slug).join("|")}
+              projects={projects}
+              covers={covers}
+              domains={domains}
+              ariaLabel={LABELS.completed}
+              headingLevel={3}
+              className="mbs-10"
+              priority
+            />
+          }
+        >
           <SectionBand
             id="realisations-liste"
             eyebrow={LABELS.eyebrow}
@@ -165,17 +180,6 @@ export function ProjectIndex({
               className="mbs-8"
             />
           ) : null}
-
-          <ProjectCardCarousel
-            key={projects.map((project) => project.slug).join("|")}
-            projects={projects}
-            covers={covers}
-            domains={domains}
-            ariaLabel={LABELS.completed}
-            headingLevel={3}
-            className="mbs-10"
-            priority
-          />
         </Band>
       ) : fallback?.statement ? (
         <Band tone="surface" labelledBy="realisations-references">

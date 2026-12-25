@@ -24,6 +24,7 @@ export function Band({
   labelledBy,
   label,
   backdrop,
+  bleed,
   children,
   className,
 }: {
@@ -34,6 +35,8 @@ export function Band({
   readonly label?: string
   /** Optional decorative full-bleed backdrop layer behind the shell. */
   readonly backdrop?: ReactNode
+  /** Optional full-bleed content rendered below the centered shell. */
+  readonly bleed?: ReactNode
   readonly children: ReactNode
   readonly className?: string
 }) {
@@ -45,7 +48,8 @@ export function Band({
       aria-label={label}
       className={cn(
         TONES[tone],
-        backdrop && "relative overflow-clip",
+        (backdrop || bleed) && "relative overflow-x-clip",
+        backdrop && "overflow-clip",
         className
       )}
     >
@@ -54,6 +58,9 @@ export function Band({
       >
         {children}
       </div>
+      {bleed ? (
+        <div className="-mbs-section pbe-section">{bleed}</div>
+      ) : null}
       {backdrop}
     </section>
   )
