@@ -1,12 +1,7 @@
-import type {
-  CaseStudyDocument,
-  DomainDocument,
-  MediaRecord,
-} from "@/lib/content/types"
-
 import { ProjectCardCarousel } from "@/components/realisations/project-card-carousel"
 import { Band } from "@/components/site/band"
 import { SectionBand } from "@/components/site/section-band"
+import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 /** The related band's code-owned claim, within the #156 copy budget. */
 export const RELATED_REALISATIONS_CLAIM = "Réalisations dans ce domaine"
@@ -17,21 +12,15 @@ export const RELATED_REALISATIONS_CLAIM = "Réalisations dans ce domaine"
  * Up to three published Réalisations whose `domaines` relation names this
  * Domaine, rendered with the shared image-led `ProjectCardCarousel`. No
  * match → the whole band is omitted by the caller and by this guard: never an
- * empty carousel, never a placeholder. The selection and cover resolution
- * happen in the route through the content seam (`getRelatedCaseStudies`).
+ * empty carousel, never a placeholder. Card selection and cover resolution
+ * happen in the route through `lib/site/project-cards.ts`.
  */
 export function DomaineRelated({
-  domains,
-  projects,
-  covers,
+  cards,
 }: {
-  /** The current published Domaine, used to resolve the factual card label. */
-  readonly domains: readonly DomainDocument[]
-  readonly projects: readonly CaseStudyDocument[]
-  /** One resolved cover per project, in the same order (`null` → typographic). */
-  readonly covers: readonly (MediaRecord | null)[]
+  readonly cards: readonly CaseStudyCard[]
 }) {
-  if (projects.length === 0) return null
+  if (cards.length === 0) return null
 
   return (
     <Band
@@ -39,9 +28,7 @@ export function DomaineRelated({
       labelledBy="domaine-realisations"
       bleed={
         <ProjectCardCarousel
-          projects={projects}
-          covers={covers}
-          domains={domains}
+          cards={cards}
           ariaLabel={RELATED_REALISATIONS_CLAIM}
           headingLevel={3}
           className="mbs-10"
