@@ -11,10 +11,14 @@ import {
   evaluateEligibility,
   selectEligibleElements,
   type ConditionedElement,
+  type Eligibility,
 } from "../lib/content/conditioned"
 import {
   mediaEligibility,
   mediaRightsCleared,
+  type MediaEligibility,
+  type MediaRequirement,
+  type MediaRequirementId,
 } from "../lib/content/media-rights"
 import type { MediaRights } from "../lib/content/types"
 import {
@@ -1150,13 +1154,14 @@ describe("Réalisation publish eligibility (projects)", () => {
  * `mediaRightsCleared` stays the only visibility predicate; `mediaEligibility`
  * expresses the same verdict in the shared decision vocabulary so the admin and
  * the seam speak once. This matrix pins both against each other on every
- * branch, including the three that block publication.
+ * branch, including the four that block publication.
  */
 describe("Droits sur l’image eligibility (media)", () => {
   /** A cleared company-owned image with nothing to release or license. */
   const cleared: MediaRights = {
     status: "cleared",
     basis: "company-owned",
+    permissionReference: "PROP-HAY2010-2026-01",
     peoplePresent: false,
     releaseStatus: "not-required",
     clientMarks: false,
@@ -1167,6 +1172,21 @@ describe("Droits sur l’image eligibility (media)", () => {
     ["cleared with no people and no marks", cleared, true],
     ["rights pending", { ...cleared, status: "pending" }, false],
     ["rights revoked", { ...cleared, status: "revoked" }, false],
+    [
+      "missing permission reference",
+      { ...cleared, permissionReference: undefined },
+      false,
+    ],
+    [
+      "empty permission reference",
+      { ...cleared, permissionReference: "" },
+      false,
+    ],
+    [
+      "whitespace-only permission reference",
+      { ...cleared, permissionReference: "   " },
+      false,
+    ],
     [
       "identifiable people without a release",
       { ...cleared, peoplePresent: true, releaseStatus: "pending" },
@@ -1249,6 +1269,39 @@ describe("Droits sur l’image eligibility (media)", () => {
     expect(result.reason).toContain("cleared")
   })
 
+  it("refuses a cleared image with a missing, empty, or whitespace-only permission reference", () => {
+    for (const [label, permissionReference] of [
+      ["missing", undefined],
+      ["empty", ""],
+      ["whitespace-only", "   "],
+    ] as const) {
+      const result: MediaEligibility = mediaEligibility({
+        ...cleared,
+        permissionReference,
+      })
+      const shared: Eligibility = result
+      expect(shared.eligible, `${label} reference must be refused`).toBe(false)
+      if (result.eligible) continue
+
+      const missing: readonly MediaRequirement[] = result.missing
+      const ids: readonly MediaRequirementId[] = missing.map(
+        (requirement) => requirement.id
+      )
+      expect(ids, `${label} reference requirement id`).toEqual([
+        "media-rights-reference",
+      ])
+      expect(missing[0], `${label} reference metadata`).toEqual({
+        id: "media-rights-reference",
+        label: "Preuve documentaire des droits sur l’image",
+        registerReference: "Modèle de contenu §5.8",
+      })
+      expect(result.expired).toEqual([])
+      expect(result.reason).toBe(
+        "Droits sur l’image non validés : aucune référence de preuve documentaire des droits n’est enregistrée."
+      )
+    }
+  })
+
   it("names the people release when identifiable people are not released", () => {
     const result = mediaEligibility({
       ...cleared,
@@ -1299,13 +1352,45 @@ describe("Droits sur l’image eligibility (media)", () => {
     expect(result.reason).toContain("marques client")
   })
 
-  it("carries the three exact French reason labels", () => {
-    // The labels are the dashboard wording for the three branches of the one
+  it("reports every cause in predicate order across all four branches", () => {
+    const result: MediaEligibility = mediaEligibility({
+      ...cleared,
+      status: "pending",
+      permissionReference: "   ",
+      peoplePresent: true,
+      releaseStatus: "pending",
+      clientMarks: true,
+    })
+    const shared: Eligibility = result
+    expect(shared.eligible).toBe(false)
+    if (result.eligible) return
+
+    const ids: readonly MediaRequirementId[] = result.missing.map(
+      (requirement) => requirement.id
+    )
+    expect(ids).toEqual([
+      "media-rights-cleared",
+      "media-rights-reference",
+      "media-people-release",
+      "media-client-marks",
+    ])
+    expect(result.expired).toEqual([])
+    expect(result.reason).toBe(
+      "Droits sur l’image non validés : le statut des droits n’est pas « cleared » ; aucune référence de preuve documentaire des droits n’est enregistrée ; les personnes identifiables n’ont pas d’autorisation de diffusion (« cleared ») ; les marques client n’ont pas leurs deux autorisations (client et titulaire de la marque)."
+    )
+  })
+
+  it("carries the four exact French reason labels", () => {
+    // The labels are the dashboard wording for the four branches of the one
     // predicate; pin them literally so a reworded clause cannot drift.
     const cases: ReadonlyArray<[string, MediaRights]> = [
       [
         "le statut des droits n’est pas « cleared »",
         { ...cleared, status: "pending" },
+      ],
+      [
+        "aucune référence de preuve documentaire des droits n’est enregistrée",
+        { ...cleared, permissionReference: undefined },
       ],
       [
         "les personnes identifiables n’ont pas d’autorisation de diffusion (« cleared »)",
