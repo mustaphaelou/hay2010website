@@ -255,17 +255,31 @@ describe("content seam architecture", () => {
     ).toMatch(
       /export function mediaEligibility\b[\s\S]*?mediaRightsCleared\(rights\)/
     )
-
-    // Both providers apply the predicate itself…
-    for (const file of [
-      path.join("lib", "content", "providers", "fixture.ts"),
-      path.join("lib", "content", "providers", "cms.ts"),
+    expect(
+      seam,
+      "lib/content/media-rights.ts must have zero runtime imports (only import type)"
+    ).not.toMatch(/^\s*import\s+(?!type\b)/m)
+    expect(
+      seam,
+      "lib/content/media-rights.ts must not use dynamic import() or require()"
+    ).not.toMatch(/\b(?:import|require)\s*\(/)
+    for (const payloadField of [
+      "rightsStatus",
+      "rightsBasis",
+      "rightsReference",
     ]) {
       expect(
-        readFileSync(path.join(ROOT, file), "utf8"),
-        `${file} must call the shared media-rights predicate`
-      ).toMatch(/mediaRightsCleared\(/)
+        seam,
+        `lib/content/media-rights.ts must not contain Payload field name ${payloadField}`
+      ).not.toMatch(new RegExp(`\\b${payloadField}\\b`))
     }
+
+    // The fixture provider applies the seam predicate itself…
+    const fixtureFile = path.join("lib", "content", "providers", "fixture.ts")
+    expect(
+      readFileSync(path.join(ROOT, fixtureFile), "utf8"),
+      `${fixtureFile} must call the shared media-rights predicate`
+    ).toMatch(/mediaRightsCleared\(/)
 
     // …the Payload-row eligibility module is the sole evaluator, delegates to
     // the shared decision, and stays free of Payload/Next/React runtime imports…
@@ -299,16 +313,39 @@ describe("content seam architecture", () => {
       /\b(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)["'](?:payload|@payloadcms\/[^"']*|next(?:\/[^"']*)?|react(?:\/[^"']*)?)["']/
     )
 
-    // …and the Payload hook delegates to evaluatePayloadMediaRights with no
-    // duplicate local field mapping.
+    // …and both the Payload hooks and the CMS content adapter delegate to
+    // evaluatePayloadMediaRights with no duplicate Payload-row rights mapping.
+    for (const file of [
+      path.join("lib", "payload", "media-rights.ts"),
+      path.join("lib", "content", "providers", "cms.ts"),
+    ]) {
+      const source = readFileSync(path.join(ROOT, file), "utf8")
+      // Ignore the populated-object presence guard (`typeof document.rightsStatus === "string"`),
+      // which checks whether the relation is already hydrated rather than mapping rights.
+      const withoutPresenceGuard = source.replace(
+        /\btypeof\s+[\w.]+\.rightsStatus\s*===\s*["']string["']/g,
+        ""
+      )
+      expect(
+        source,
+        `${file} must call evaluatePayloadMediaRights`
+      ).toMatch(/evaluatePayloadMediaRights\(/)
+      for (const forbidden of [
+        "rightsBasis ===",
+        "rightsStatus ===",
+        "releaseStatus as",
+      ]) {
+        expect(
+          withoutPresenceGuard,
+          `${file} must not duplicate Payload-row rights mapping (${forbidden})`
+        ).not.toContain(forbidden)
+      }
+    }
+
     const payloadHooks = readFileSync(
       path.join(ROOT, "lib", "payload", "media-rights.ts"),
       "utf8"
     )
-    expect(
-      payloadHooks,
-      "the Payload hook must call evaluatePayloadMediaRights"
-    ).toMatch(/evaluatePayloadMediaRights\(/)
     for (const forbidden of [
       "toSeamRights",
       "mediaRightsProblems",

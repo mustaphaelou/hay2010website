@@ -86,7 +86,7 @@ const MEDIA_REQUIREMENTS = {
     label: "Statut des droits « cleared »",
     registerReference: "Modèle de contenu §5.8",
   },
-  rightsReference: {
+  permissionReference: {
     id: "media-rights-reference",
     label: "Preuve documentaire des droits sur l’image",
     registerReference: "Modèle de contenu §5.8",
@@ -130,7 +130,7 @@ function mediaFailures(rights: MediaRights): MediaFailure[] {
   }
   if (!hasPermissionReference(rights)) {
     failures.push({
-      requirement: MEDIA_REQUIREMENTS.rightsReference,
+      requirement: MEDIA_REQUIREMENTS.permissionReference,
       clause:
         "aucune référence de preuve documentaire des droits n’est enregistrée",
     })
