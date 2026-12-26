@@ -7,8 +7,8 @@ import type { HeroBlock, MediaRecord } from "@/lib/content/types"
 import { COMPANY } from "@/lib/site/company"
 
 /**
- * Accueil hero — full-bleed visual stage with a short centred claim and paired
- * Tesla-like actions (ADR-0009 §5).
+ * Accueil hero — compact full-bleed visual stage with a grouped upper-center
+ * claim and paired Tesla-like actions (ADR-0009 §5).
  *
  * Two content states, never a third:
  * - a rights-cleared documentary photograph: full-bleed `<Image>` with
@@ -18,9 +18,13 @@ import { COMPANY } from "@/lib/site/company"
  *   illustration, not a fake photograph and not evidence of real work.
  *
  * The hero stays single and static: no carousel, no image zoom, no entrance
- * animation. Copy is centred with a display headline at Tesla's 48→64 px /
- * weight 500 range. The primary action is the contact/quote path (electric
- * blue), the secondary is the white high-contrast link to the proof pages.
+ * animation. Its compact showcase height uses the single fluid `--spacing-hero`
+ * token so the following band peeks below the fold on desktop, while uploaded
+ * media layers sit `absolute inset-0` so they never stretch the stage. Copy and
+ * paired actions sit together in an upper-center stack with the display
+ * headline at Tesla's 48→64 px / weight 500 range. The primary action is the
+ * contact/quote path (electric blue), the secondary is the white high-contrast
+ * link to the proof pages.
  */
 
 /** A media record good enough to render as the hero photograph. */
@@ -67,11 +71,14 @@ export function HomeHero({
     >
       <div
         data-slot="hero-stage"
-        className="grid [min-block-size:var(--spacing-hero)]"
+        className="relative grid [min-block-size:var(--spacing-hero)]"
       >
         {image ? (
           <>
-            <div data-slot="hero-media" className="pointer-events-none col-start-1 row-start-1">
+            <div
+              data-slot="hero-media"
+              className="pointer-events-none absolute inset-0 overflow-clip"
+            >
               {/*
                 `unoptimized` is a rights control, not a performance choice
                 (ADR-0004): a withdrawn photograph must not stay reachable from
@@ -86,32 +93,32 @@ export function HomeHero({
                 loading="eager"
                 fetchPriority="high"
                 unoptimized
-                className="size-full object-cover"
+                className="block size-full object-cover object-center"
               />
             </div>
             <div
               aria-hidden="true"
-              className="accueil-hero-veil pointer-events-none relative col-start-1 row-start-1"
+              className="accueil-hero-veil pointer-events-none absolute inset-0"
             />
           </>
         ) : (
           <div
             data-slot="hero-visual"
-            className="accueil-hero-fallback pointer-events-none relative col-start-1 row-start-1 overflow-clip"
+            className="accueil-hero-fallback pointer-events-none absolute inset-0 overflow-clip"
           >
             <HomeHeroVisual />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-linear-to-b from-ink/55 via-transparent to-ink/65"
+              className="absolute inset-0 bg-linear-to-b from-ink/65 via-ink/25 to-ink/45"
             />
           </div>
         )}
 
         <div
           data-slot="hero-copy"
-          className="relative col-start-1 row-start-1 mx-auto flex w-full max-w-page flex-col items-center justify-between gap-12 px-gutter pbs-16 pbe-10 text-center sm:pbs-20 sm:pbe-12 lg:pbs-24 lg:pbe-14"
+          className="relative mx-auto flex w-full max-w-page flex-col items-center justify-start gap-7 px-gutter [padding-block-start:var(--spacing-hero-pad-start)] [padding-block-end:var(--spacing-hero-pad-end)] text-center"
         >
-          <div className="flex w-full flex-col items-center">
+          <div className="flex w-full flex-col items-center gap-3.5">
             <p
               data-slot="hero-eyebrow"
               className="text-label text-surface/80"
@@ -121,7 +128,7 @@ export function HomeHero({
 
             <h1
               id="accueil-titre"
-              className="mbs-3 max-w-[18ch] text-display text-balance wrap-anywhere text-surface [text-shadow:0_2px_28px_rgb(0_0_0/0.45)]"
+              className="max-w-[18ch] text-display text-balance wrap-anywhere text-surface [text-shadow:0_2px_28px_oklch(0_0_none/0.45)]"
             >
               {headline}
             </h1>
@@ -129,7 +136,7 @@ export function HomeHero({
             {block?.tagline ? (
               <p
                 data-slot="hero-proof"
-                className="mbs-4 max-w-[48ch] text-lead text-pretty text-surface/80 [text-shadow:0_1px_16px_rgb(0_0_0/0.35)]"
+                className="max-w-[48ch] text-lead text-pretty text-surface/80 [text-shadow:0_1px_16px_oklch(0_0_none/0.35)]"
               >
                 {block.tagline}
               </p>
@@ -137,9 +144,14 @@ export function HomeHero({
           </div>
 
           {orderedLinks.length > 0 ? (
-            <div className="flex w-full max-w-[28rem] flex-col flex-wrap items-stretch gap-3 sm:w-auto sm:max-w-full sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+            <div
+              className={`grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3 ${
+                orderedLinks.length > 1 ? "max-w-[33rem]" : "max-w-[16rem]"
+              }`}
+            >
               {orderedLinks.map((link, index) => {
-                const isPrimary = link.href === "/contact" || (primaryIndex < 0 && index === 0)
+                const isPrimary =
+                  link.href === "/contact" || (primaryIndex < 0 && index === 0)
                 return (
                   <Button
                     key={`${link.href}-${link.label}`}
@@ -147,7 +159,7 @@ export function HomeHero({
                     nativeButton={false}
                     variant={isPrimary ? "primary" : "secondary"}
                     tone={isPrimary ? "hero" : "inverse"}
-                    className="min-h-12 w-full min-w-0 justify-center sm:w-auto sm:min-w-64"
+                    className="[min-block-size:3rem] w-full min-w-0 justify-center"
                   >
                     {link.label}
                   </Button>
