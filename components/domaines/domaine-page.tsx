@@ -165,9 +165,9 @@ function ApprovedClaims({
 }
 
 /**
- * The closing orange call-to-action band: the shared band grammar on the
- * accent tone, with the shared accent-surface Button. Its label is a real
- * link, never a page button.
+ * The closing near-black `ink` call-to-action band: the shared band grammar
+ * with the electric-blue inverse primary Button. Its label is a real link,
+ * never a page button.
  */
 function ContactCta({ block }: { readonly block: ContactCtaBlock }) {
   return (
