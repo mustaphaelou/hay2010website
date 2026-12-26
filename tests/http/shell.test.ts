@@ -13,7 +13,7 @@ import {
   isFrench,
   mediaBlockBodies,
   mediaBlocks,
-  resolveCssVars,
+  resolveLengthPx,
   textOf,
   withoutEnvironmentBlocks,
 } from "./helpers"
@@ -25,25 +25,6 @@ function expectMatch(haystack: string, pattern: RegExp, description: string) {
   expect(pattern.test(haystack), `${description} (missing ${pattern})`).toBe(
     true
   )
-}
-
-/** Resolve a served CSS length (`44px`, `2.75rem`, `calc(var(--spacing) * 11)`) to px. */
-function resolveLengthPx(
-  css: string,
-  value: string | undefined,
-  declarations: ReadonlyMap<string, string>
-): number | undefined {
-  if (!value) return undefined
-  const resolved = resolveCssVars(css, value, declarations).replace(/\s+/gu, "")
-  const px = /^(-?[\d.]+)px$/u.exec(resolved)
-  if (px) return Number(px[1])
-  const rem = /^(-?[\d.]+)rem$/u.exec(resolved)
-  if (rem) return Number(rem[1]) * 16
-  const calc =
-    /^calc\((-?[\d.]+)rem\*(-?[\d.]+)\)$/u.exec(resolved) ??
-    /^calc\((-?[\d.]+)\*(-?[\d.]+)rem\)$/u.exec(resolved)
-  if (calc) return Number(calc[1]) * Number(calc[2]) * 16
-  return undefined
 }
 
 /**
@@ -774,17 +755,20 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
       .map((stylesheet) => stylesheet.text)
       .join("\n")
     const restCss = withoutEnvironmentBlocks(css)
-    const smCss = mediaBlockBodies(
-      css,
-      /(?:min-width:\s*40rem|width\s*>=\s*40rem)/u
-    ).join("\n")
+    const allMediaBlocks = mediaBlocks(css)
 
     const mailtos = footer.querySelectorAll('a[href^="mailto:"]')
     expect(mailtos).toHaveLength(1)
 
-    const navLinks = footer.querySelectorAll(
-      'nav[aria-label="Pied de page"] a'
-    )
+    const footerNav = footer.querySelector('nav[aria-label="Pied de page"]')
+    expect(footerNav, "footer must render its navigation").not.toBeNull()
+    const navDeclarations = elementStateDeclarations(restCss, footerNav!, "")
+    expect(
+      resolveLengthPx(css, navDeclarations.get("row-gap"), navDeclarations),
+      "footer nav must keep row-gap at 0"
+    ).toBe(0)
+
+    const navLinks = footerNav!.querySelectorAll("a")
     expect(navLinks.length).toBeGreaterThan(0)
 
     for (const link of [...mailtos, ...navLinks]) {
@@ -798,14 +782,16 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
         `footer link ${textOf(link)} must be at least 44 px tall at rest`
       ).toBeGreaterThanOrEqual(44)
 
-      const smDeclarations = elementStateDeclarations(smCss, link, "")
-      const smRawMinHeight = smDeclarations.get("min-height")
-      if (smRawMinHeight !== undefined) {
-        const smMinHeight = resolveLengthPx(css, smRawMinHeight, smDeclarations)
-        expect(
-          smMinHeight,
-          `footer link ${textOf(link)} must not override min-height to ${smRawMinHeight} (< 44 px) at >= 40rem`
-        ).toBeGreaterThanOrEqual(44)
+      for (const block of allMediaBlocks) {
+        const blockDeclarations = elementStateDeclarations(block.body, link, "")
+        const rawMinHeight = blockDeclarations.get("min-height")
+        if (rawMinHeight !== undefined) {
+          const minHeight = resolveLengthPx(css, rawMinHeight, blockDeclarations)
+          expect(
+            minHeight,
+            `footer link ${textOf(link)} must not override min-height to ${rawMinHeight} (< 44 px) in @media ${block.condition}`
+          ).toBeGreaterThanOrEqual(44)
+        }
       }
     }
   })

@@ -5,7 +5,11 @@ import {
   PLAN_101,
   PROPOSAL_201,
 } from "../../scripts/odoo-test-fixtures.mjs"
-import { expectStickyPortalTable, signInFixture } from "./espace-client-helpers"
+import {
+  expectStickyPortalTable,
+  signInFixture,
+  toPageDocument,
+} from "./espace-client-helpers"
 import { baseUrl, fetchPage, getSetCookies, textOf } from "./helpers"
 
 /**
@@ -20,7 +24,10 @@ const ODOO_BASE_URL = (process.env.TEST_ODOO_BASE_URL ?? "").replace(/\/+$/, "")
 const ODOO_API_KEY = process.env.TEST_ODOO_API_KEY ?? ""
 const ODOO_DATABASE = process.env.TEST_ODOO_DATABASE ?? ""
 
-function expectPrivateHeaders(response: Response, label: string): void {
+function expectPrivateHeaders(
+  response: Pick<Response, "headers">,
+  label: string
+): void {
   expect(
     response.headers.get("cache-control") ?? "",
     `${label}: cache-control must be no-store`
@@ -108,10 +115,7 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       // indexed, and offers no public registration path.
       const signInPage = await fetchPage("/espace-client/connexion")
       expect(signInPage.status).toBe(200)
-      expectPrivateHeaders(
-        new Response(null, { headers: signInPage.headers }),
-        "/espace-client/connexion"
-      )
+      expectPrivateHeaders(signInPage, "/espace-client/connexion")
       const signInHtml = signInPage.html
       expect(signInHtml).toContain("Connexion à l’Espace client")
       expect(signInHtml).not.toContain("/inscription")
@@ -232,7 +236,7 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       }
       expect(html).not.toContain("Documents partagés")
       expect(html).not.toContain("Télécharger")
-      await expectStickyPortalTable(html, {
+      await expectStickyPortalTable(toPageDocument(res, html), {
         label: "odoo /espace-client Dossiers client",
         mobileListLabel: "Dossiers de Société Exemple Alpha",
         expectedMobileItems: ["ODOO-PRJ-101", "ODOO-DEV-103", "ODOO-DEM-102"],
@@ -272,7 +276,7 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
         expect(html).toContain(needle)
       }
       expect(html).toMatch(/\d+(?:,\d+)?\s*(?:o|ko|Mo|Go)/)
-      await expectStickyPortalTable(html, {
+      await expectStickyPortalTable(toPageDocument(res, html), {
         label: "odoo /espace-client/dossiers/101 Documents partagés",
         mobileListLabel: "Documents partagés pour le dossier ODOO-PRJ-101",
         expectedMobileItems: [

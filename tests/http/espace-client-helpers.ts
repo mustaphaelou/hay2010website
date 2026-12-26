@@ -4,10 +4,11 @@ import { parse } from "node-html-parser"
 import {
   baseUrl,
   elementDeclarations,
-  fetchText,
+  fetchStylesheets,
   getSetCookies,
   resolveCssVars,
   withoutEnvironmentBlocks,
+  type PageDocument,
 } from "./helpers"
 
 /**
@@ -16,6 +17,19 @@ import {
  * password and expect the same hardened session cookie.
  */
 export const FIXTURE_PASSWORD = "Hay2010Client!2026"
+
+export function toPageDocument(
+  response: Pick<Response, "url" | "status" | "headers">,
+  html: string
+): PageDocument {
+  return {
+    url: response.url,
+    status: response.status,
+    headers: response.headers,
+    html,
+    document: parse(html),
+  }
+}
 
 export async function signInFixture(email: string): Promise<string> {
   const res = await fetch(`${baseUrl}/api/client-auth/sign-in/email`, {
@@ -37,7 +51,7 @@ export async function signInFixture(email: string): Promise<string> {
  * mobile stacked list (`<ul>`) remains intact outside the table container.
  */
 export async function expectStickyPortalTable(
-  html: string,
+  page: PageDocument,
   options: {
     label: string
     mobileListLabel: string
@@ -45,24 +59,12 @@ export async function expectStickyPortalTable(
   }
 ): Promise<void> {
   const { label, mobileListLabel, expectedMobileItems } = options
-  const document = parse(html)
+  const { document } = page
 
-  const hrefs = document
-    .querySelectorAll('link[rel="stylesheet"]')
-    .map((link) => link.getAttribute("href"))
-    .filter((href): href is string => Boolean(href))
-  expect(
-    hrefs.length,
-    `${label}: document must reference at least one stylesheet`
-  ).toBeGreaterThan(0)
-
-  const chunks: string[] = []
-  for (const href of hrefs) {
-    const res = await fetchText(href)
-    expect(res.status, `${label}: stylesheet ${href} must be served`).toBe(200)
-    chunks.push(res.text)
-  }
-  const restCss = withoutEnvironmentBlocks(chunks.join("\n"))
+  const stylesheets = await fetchStylesheets(page)
+  const restCss = withoutEnvironmentBlocks(
+    stylesheets.map((stylesheet) => stylesheet.text).join("\n")
+  )
 
   const containers = document.querySelectorAll(
     '[data-slot="table-container"][data-sticky-header="true"]'
@@ -102,14 +104,14 @@ export async function expectStickyPortalTable(
     `${label}: sticky table header must use position: sticky`
   ).toBe("sticky")
 
-  const resolvedTop = resolveCssVars(
+  const resolvedInsetBlockStart = resolveCssVars(
     restCss,
-    headerDecls.get("top") ?? "",
+    headerDecls.get("inset-block-start") ?? "",
     headerDecls
   )
   expect(
-    resolvedTop,
-    `${label}: sticky table header must stick at top: 0`
+    resolvedInsetBlockStart,
+    `${label}: sticky table header must stick at inset-block-start: 0`
   ).toMatch(/^(?:0(?:px)?|calc\(.*?\*\s*0\))$/u)
 
   const rawBg = headerDecls.get("background-color") ?? ""
@@ -132,22 +134,14 @@ export async function expectStickyPortalTable(
     headerDecls.get("--tw-shadow") ?? "",
     headerDecls
   )
-  const borderBottomWidth = resolveCssVars(
-    restCss,
-    headerDecls.get("border-bottom-width") ?? "",
-    headerDecls
+  const shadowValues = `${shadow}\n${twShadow}`
+  const hasOuterHairline = /(?:^|[\s,])0(?:px)?\s+1px\s+0(?:px)?\b/u.test(
+    shadowValues
   )
-  const borderBottomColor = headerDecls.get("border-bottom-color") ?? ""
-  const hasShadowHairline =
-    /inset\s+0(?:px)?\s+-1px\s+0(?:px)?/u.test(shadow) ||
-    /inset\s+0(?:px)?\s+-1px\s+0(?:px)?/u.test(twShadow)
-  const hasBorderHairline =
-    borderBottomWidth === "1px" &&
-    borderBottomColor !== "" &&
-    !/transparent/iu.test(borderBottomColor)
+  const hasInsetHairline = /\binset\b/iu.test(shadowValues)
   expect(
-    hasShadowHairline || hasBorderHairline,
-    `${label}: sticky table header must carry a bottom hairline (got box-shadow=${shadow}, --tw-shadow=${twShadow}, border-bottom=${borderBottomWidth} ${borderBottomColor})`
+    hasOuterHairline && !hasInsetHairline,
+    `${label}: sticky table header must carry an outer bottom hairline (0 1px 0), not a painted-over inset shadow (got box-shadow=${shadow}, --tw-shadow=${twShadow})`
   ).toBe(true)
 
   // Mobile stacked list remains intact outside the table container
