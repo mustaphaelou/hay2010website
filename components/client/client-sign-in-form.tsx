@@ -3,19 +3,11 @@
 import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { AlertCircleIcon, LockIcon } from "@hugeicons/core-free-icons"
+import { AlertCircleIcon } from "@hugeicons/core-free-icons"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -163,129 +155,115 @@ export function ClientSignInForm({
     lastMethod && isKnownClientLoginMethod(lastMethod) ? lastMethod : null
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
-      <Card>
-        <CardHeader>
-          <div className="mb-1 flex items-center gap-2 text-subtle">
-            <HugeiconsIcon icon={LockIcon} strokeWidth={1.75} className="size-4" />
-            <span className="text-meta font-medium">Accès sur invitation</span>
+    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-title-sm font-medium text-ink">
+          Connexion à l’Espace client
+        </h1>
+        <p className="text-copy text-subtle">
+          Connectez-vous avec l’adresse e-mail enregistrée par HAY2010 pour
+          votre organisation.
+        </p>
+        {normalizedLastMethod ? (
+          <div className="pbs-1">
+            <Badge variant="outline">
+              Dernière méthode utilisée{"\u00a0"}:{" "}
+              {clientLoginMethodLabel(normalizedLastMethod)}
+            </Badge>
           </div>
-          <CardTitle>
-            <h1 className="text-title-sm font-medium text-ink">
-              Connexion à l’Espace client
-            </h1>
-          </CardTitle>
-          <CardDescription>
-            Connectez-vous avec l’adresse e-mail enregistrée par HAY2010 pour
-            votre organisation.
-          </CardDescription>
-          {normalizedLastMethod ? (
-            <div className="pt-2">
-              <Badge variant="outline">
-                Dernière méthode utilisée{"\u00a0"}:{" "}
-                {clientLoginMethodLabel(normalizedLastMethod)}
-              </Badge>
-            </div>
-          ) : null}
-        </CardHeader>
+        ) : null}
+      </div>
 
-        <CardContent>
-          <div className="flex flex-col gap-5">
-          {error ? (
-            <Alert variant="destructive">
-              <HugeiconsIcon
-                icon={AlertCircleIcon}
-                strokeWidth={1.75}
-                className="size-4"
-              />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
+      {error ? (
+        <Alert variant="destructive">
+          <HugeiconsIcon
+            icon={AlertCircleIcon}
+            strokeWidth={1.75}
+            className="size-4"
+          />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
 
-          {providers.length > 0 ? (
-            <>
-              <div className="flex flex-col gap-2.5">
-                {providers.map((provider) => (
-                  <Button
-                    key={provider}
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    disabled={pending}
-                    onClick={() => void handleSocial(provider)}
-                    className="w-full"
-                  >
-                    Continuer avec {clientLoginMethodLabel(provider)}
-                    {normalizedLastMethod === provider ? (
-                      <Badge variant="accent">Récent</Badge>
-                    ) : null}
-                  </Button>
-                ))}
-              </div>
-              <div className="flex items-center gap-3 text-meta text-subtle">
-                <Separator className="flex-1" />
-                <span>ou avec vos identifiants</span>
-                <Separator className="flex-1" />
-              </div>
-            </>
-          ) : null}
-
-          <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="client-email">Adresse e-mail</Label>
-              <Input
-                id="client-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="contact@entreprise.ma"
+      {providers.length > 0 ? (
+        <>
+          <div className="flex flex-col gap-2.5">
+            {providers.map((provider) => (
+              <Button
+                key={provider}
+                type="button"
+                variant="secondary"
+                size="md"
                 disabled={pending}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="client-password">Mot de passe</Label>
-              <Input
-                id="client-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={pending}
-              />
-            </div>
-
-            <Button type="submit" variant="primary" size="md" disabled={pending} className="w-full">
-              {pending ? "Connexion…" : "Se connecter"}
-            </Button>
-          </form>
-          </div>
-        </CardContent>
-
-        <CardFooter>
-          <div className="flex w-full flex-col items-start gap-2 border-t border-border pt-4 text-meta text-subtle">
-            <p>
-              Accès réservé aux contacts enregistrés par HAY2010. Aucune
-              inscription publique n’est disponible.
-            </p>
-            <p>
-              Mot de passe oublié ou accès bloqué{"\u00a0"}? Contactez HAY2010 à{" "}
-              <a
-                href="mailto:contact@hay2010.ma"
-                className="text-ink underline underline-offset-4"
+                onClick={() => void handleSocial(provider)}
+                className="w-full"
               >
-                contact@hay2010.ma
-              </a>
-              .
-            </p>
+                Continuer avec {clientLoginMethodLabel(provider)}
+                {normalizedLastMethod === provider ? (
+                  <Badge variant="accent">Récent</Badge>
+                ) : null}
+              </Button>
+            ))}
           </div>
-        </CardFooter>
-      </Card>
+          <div className="flex items-center gap-3 text-meta text-subtle">
+            <Separator className="flex-1" />
+            <span>ou avec vos identifiants</span>
+            <Separator className="flex-1" />
+          </div>
+        </>
+      ) : null}
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="client-email">Adresse e-mail</Label>
+          <Input
+            id="client-email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="contact@entreprise.ma"
+            disabled={pending}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="client-password">Mot de passe</Label>
+          <Input
+            id="client-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            disabled={pending}
+          />
+        </div>
+
+        <Button
+          type="submit"
+          variant="primary"
+          size="md"
+          disabled={pending}
+          className="w-full"
+        >
+          {pending ? "Connexion…" : "Se connecter"}
+        </Button>
+
+        <p className="text-meta text-subtle">
+          Mot de passe oublié ou accès bloqué{"\u00a0"}? Contactez HAY2010 à{" "}
+          <a
+            href="mailto:contact@hay2010.ma"
+            className="text-ink underline underline-offset-4"
+          >
+            contact@hay2010.ma
+          </a>
+          .
+        </p>
+      </form>
     </div>
   )
 }

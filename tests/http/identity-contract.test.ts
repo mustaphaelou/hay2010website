@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
   assertCanonicalDocument,
   elementDeclarations,
+  elementStateDeclarations,
   fetchPage,
   fetchStylesheets,
   mediaBlockBodies,
+  resolveCssVars,
+  withoutEnvironmentBlocks,
 } from "./helpers"
 
 /**
@@ -191,6 +194,100 @@ describe("identity contract — hero measure (ADR-0009 §4/§6)", () => {
       expect(value, "the retired 100svh hero may not come back").not.toContain(
         "100svh"
       )
+    }
+  })
+})
+
+describe("identity contract — secondary buttons (ADR-0009, #222)", () => {
+  it("gives light-band secondary buttons a crisp 2 px solid ink outline on white at rest", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const restCss = withoutEnvironmentBlocks(css)
+    const fineHoverCss = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/u
+    ).join("\n")
+
+    const buttons = page.document.querySelectorAll(
+      'main [data-slot="button"][data-variant="secondary"][data-tone="default"]'
+    )
+    expect(
+      buttons.length,
+      "expected at least one light-band secondary button on /"
+    ).toBeGreaterThan(0)
+
+    for (const button of buttons) {
+      const declarations = elementStateDeclarations(restCss, button, "")
+      expect(
+        declarations.get("border-width"),
+        "light-band secondary button must have a 2 px border at rest"
+      ).toBe("2px")
+      const borderStyle =
+        declarations.get("border-style") ??
+        declarations.get("--tw-border-style") ??
+        ""
+      expect(
+        resolveCssVars(restCss, borderStyle, declarations),
+        "light-band secondary button must have a solid border at rest"
+      ).toBe("solid")
+      expect(
+        declarations.get("border-color"),
+        "light-band secondary button must use --color-ink for its border at rest"
+      ).toBe("var(--color-ink)")
+      expect(
+        declarations.get("background-color"),
+        "light-band secondary button must keep --color-surface fill at rest"
+      ).toBe("var(--color-surface)")
+
+      const hover = elementStateDeclarations(fineHoverCss, button, ":hover")
+      expect(
+        hover.get("background-color"),
+        "light-band secondary button must invert background to --color-ink on fine-pointer hover"
+      ).toBe("var(--color-ink)")
+      expect(
+        hover.get("color"),
+        "light-band secondary button must invert text to --color-surface on fine-pointer hover"
+      ).toBe("var(--color-surface)")
+
+      const focus = elementStateDeclarations(restCss, button, ":focus-visible")
+      expect(
+        focus.get("outline-color"),
+        "light-band secondary button must use --color-electric for :focus-visible outline"
+      ).toBe("var(--color-electric)")
+    }
+  })
+
+  it("keeps inverse dark-band secondary buttons white without the 2 px ink outline", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const restCss = withoutEnvironmentBlocks(css)
+
+    const buttons = page.document.querySelectorAll(
+      'main [data-slot="button"][data-variant="secondary"][data-tone="inverse"]'
+    )
+    expect(
+      buttons.length,
+      "expected at least one inverse secondary button on /"
+    ).toBeGreaterThan(0)
+
+    for (const button of buttons) {
+      const declarations = elementStateDeclarations(restCss, button, "")
+      expect(
+        declarations.get("background-color"),
+        "inverse secondary button must keep --color-surface fill at rest"
+      ).toBe("var(--color-surface)")
+      expect(
+        declarations.get("border-width"),
+        "inverse secondary button must not pick up the 2 px light-band border"
+      ).not.toBe("2px")
+      expect(
+        declarations.get("border-color"),
+        "inverse secondary button must not pick up the --color-ink light-band border"
+      ).not.toBe("var(--color-ink)")
     }
   })
 })

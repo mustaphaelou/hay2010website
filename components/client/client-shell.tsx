@@ -38,7 +38,7 @@ export function ClientShell({
 }) {
   if (!session) {
     return (
-      <div className="flex min-h-svh flex-col bg-paper text-foreground">
+      <div className="flex min-h-svh flex-col bg-surface text-foreground">
         <a href="#contenu" data-skip-link>
           Aller au contenu
         </a>
@@ -68,15 +68,16 @@ export function ClientShell({
 
         <footer className="border-t border-border bg-surface py-6">
           <div className="mx-auto flex max-w-[var(--container-page)] flex-wrap items-center justify-between gap-3 px-[var(--spacing-gutter)] text-meta text-subtle">
-            <p>Accès privé réservé aux contacts invités par HAY2010.</p>
             <p>
-              Besoin d’aide{"\u00a0"}?{" "}
+              Accès privé réservé aux contacts invités par HAY2010. Aucune
+              inscription publique n’est disponible. Besoin d’aide{"\u00a0"}?{" "}
               <a
                 href="mailto:contact@hay2010.ma"
                 className="text-ink underline underline-offset-4"
               >
                 contact@hay2010.ma
               </a>
+              .
             </p>
           </div>
         </footer>

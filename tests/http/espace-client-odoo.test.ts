@@ -5,8 +5,12 @@ import {
   PLAN_101,
   PROPOSAL_201,
 } from "../../scripts/odoo-test-fixtures.mjs"
-import { signInFixture } from "./espace-client-helpers"
-import { baseUrl, getSetCookies } from "./helpers"
+import {
+  expectStickyPortalTable,
+  signInFixture,
+  toPageDocument,
+} from "./espace-client-helpers"
+import { baseUrl, fetchPage, getSetCookies, textOf } from "./helpers"
 
 /**
  * Production-build HTTP acceptance for `CLIENT_PORTAL_SOURCE=odoo` against the
@@ -20,7 +24,10 @@ const ODOO_BASE_URL = (process.env.TEST_ODOO_BASE_URL ?? "").replace(/\/+$/, "")
 const ODOO_API_KEY = process.env.TEST_ODOO_API_KEY ?? ""
 const ODOO_DATABASE = process.env.TEST_ODOO_DATABASE ?? ""
 
-function expectPrivateHeaders(response: Response, label: string): void {
+function expectPrivateHeaders(
+  response: Pick<Response, "headers">,
+  label: string
+): void {
   expect(
     response.headers.get("cache-control") ?? "",
     `${label}: cache-control must be no-store`
@@ -106,16 +113,29 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
 
       // The sign-in page renders for an enabled portal, never cached or
       // indexed, and offers no public registration path.
-      const signInPage = await fetch(`${baseUrl}/espace-client/connexion`, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(10_000),
-      })
+      const signInPage = await fetchPage("/espace-client/connexion")
       expect(signInPage.status).toBe(200)
       expectPrivateHeaders(signInPage, "/espace-client/connexion")
-      const signInHtml = await signInPage.text()
+      const signInHtml = signInPage.html
       expect(signInHtml).toContain("Connexion à l’Espace client")
       expect(signInHtml).not.toContain("/inscription")
       expect(signInHtml).not.toContain("Créer un compte")
+      expect(signInHtml).not.toContain("Accès sur invitation")
+      const signInMain = signInPage.document.querySelector("main")
+      const signInFooter = signInPage.document.querySelector("footer")
+      expect(signInMain?.querySelectorAll('[data-slot="card"]')).toHaveLength(0)
+      for (const name of ["email", "password"] as const) {
+        const input = signInMain?.querySelector(`input[name="${name}"]`)
+        expect(input?.getAttribute("data-slot")).toBe("input")
+        expect(input?.getAttribute("data-surface")).toBe("paper")
+      }
+      expect(textOf(signInFooter!)).toContain(
+        "Aucune inscription publique n’est disponible."
+      )
+      expect(textOf(signInMain!)).not.toContain("Aucune inscription publique")
+      expect(textOf(signInMain!)).toContain(
+        "Mot de passe oublié ou accès bloqué"
+      )
 
       // Public sign-up is refused outright, without a client cookie.
       const signUp = await fetch(`${baseUrl}/api/client-auth/sign-up/email`, {
@@ -216,6 +236,11 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       }
       expect(html).not.toContain("Documents partagés")
       expect(html).not.toContain("Télécharger")
+      await expectStickyPortalTable(toPageDocument(res, html), {
+        label: "odoo /espace-client Dossiers client",
+        mobileListLabel: "Dossiers de Société Exemple Alpha",
+        expectedMobileItems: ["ODOO-PRJ-101", "ODOO-DEV-103", "ODOO-DEM-102"],
+      })
       expectNoOdooLeak(res, html)
     })
 
@@ -251,6 +276,14 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
         expect(html).toContain(needle)
       }
       expect(html).toMatch(/\d+(?:,\d+)?\s*(?:o|ko|Mo|Go)/)
+      await expectStickyPortalTable(toPageDocument(res, html), {
+        label: "odoo /espace-client/dossiers/101 Documents partagés",
+        mobileListLabel: "Documents partagés pour le dossier ODOO-PRJ-101",
+        expectedMobileItems: [
+          "cahier-des-charges-prj-101.pdf",
+          "planning-intervention-prj-101.txt",
+        ],
+      })
 
       for (const hidden of [
         "note-interne-non-partagee-odoo",

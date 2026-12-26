@@ -6,13 +6,13 @@ import { cn } from "cn"
  * The one button of the site — Tesla-like geometry (ADR-0009 §4).
  *
  * Four variants (`primary`, `secondary`, `ghost`, `link`), two sizes
- * (`md` 44 px, `sm` 36 px) and the colour-context `tone` prop. The API is the
- * one the trame closed in ADR-0007; only its geometry and palette move:
+ * (`md` 44 px, `sm` 36 px) and the colour-context `tone` prop:
  *
  * - 4 px corners, never a pill (`rounded-[var(--radius-control)]`);
  * - the primary is Tesla's electric blue with a white label and the darker
- *   blue hover; secondary is a flat white field with a hairline rim that
- *   inverts to ink on hover, and flips to a white field on dark imagery;
+ *   blue hover; secondary is a flat white field with a crisp 2 px solid ink
+ *   outline on light bands that inverts to ink on hover, and a solid white
+ *   field on dark imagery;
  * - no hero drop shadow: the button separates itself by colour and contrast,
  *   not elevation;
  * - the 44 px pointer target, 2 px focus ring with 2 px offset, 0.97 press
@@ -79,7 +79,7 @@ const buttonVariants = cva(
         variant: "secondary",
         tone: "default",
         class:
-          "border-ink/25 bg-surface text-ink hover:border-ink hover:bg-ink hover:text-surface active:bg-ink/90 active:text-surface focus-visible:outline-electric",
+          "border-2 border-ink bg-surface text-ink hover:bg-ink hover:text-surface active:bg-ink/90 active:text-surface focus-visible:outline-electric",
       },
       {
         variant: "secondary",

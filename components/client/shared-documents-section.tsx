@@ -111,12 +111,12 @@ export function SharedDocumentsSection({
             <div className="overflow-hidden rounded-[var(--radius-control)] border border-border">
               {/* Desktop / tablet table */}
               <div className="hidden md:block">
-                <Table>
+                <Table stickyHeader>
                   <caption className="sr-only">
                     Documents partagés pour le dossier {dossierReference}, triés
                     du plus récent au plus ancien.
                   </caption>
-                  <TableHeader>
+                  <TableHeader sticky>
                     <TableRow>
                       <TableHead scope="col">Document</TableHead>
                       <TableHead scope="col">Type</TableHead>

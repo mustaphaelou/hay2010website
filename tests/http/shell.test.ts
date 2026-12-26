@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   assertCanonicalDocument,
+  elementStateDeclarations,
   fetchPage,
   fetchStylesheets,
   fetchText,
@@ -12,7 +13,9 @@ import {
   isFrench,
   mediaBlockBodies,
   mediaBlocks,
+  resolveLengthPx,
   textOf,
+  withoutEnvironmentBlocks,
 } from "./helpers"
 import { scenario, UNKNOWN_ROUTE } from "./scenarios"
 import { mobileDrawer } from "./surfaces"
@@ -722,6 +725,75 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
       /scrollbar-gutter:\s*stable/,
       "the page must reserve the scrollbar while the drawer locks scroll"
     )
+  })
+
+  it("keeps the mobile drawer mailto target inline-flex at least 44 px tall (#222)", async () => {
+    const page = await fetchPage("/")
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const restCss = withoutEnvironmentBlocks(css)
+
+    const mailtos = mobileDrawer(page).querySelectorAll('a[href^="mailto:"]')
+    expect(mailtos).toHaveLength(1)
+
+    const declarations = elementStateDeclarations(restCss, mailtos[0], "")
+    expect(
+      declarations.get("display"),
+      "drawer mailto link must be inline-flex so its minimum block size applies"
+    ).toBe("inline-flex")
+    expect(
+      resolveLengthPx(css, declarations.get("min-height"), declarations),
+      "drawer mailto link must be at least 44 px (2.75rem) tall at rest"
+    ).toBeGreaterThanOrEqual(44)
+  })
+
+  it("keeps the footer mailto and navigation links at least 44 px tall across viewports (#222)", async () => {
+    const page = await fetchPage("/")
+    const { footer } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const restCss = withoutEnvironmentBlocks(css)
+    const allMediaBlocks = mediaBlocks(css)
+
+    const mailtos = footer.querySelectorAll('a[href^="mailto:"]')
+    expect(mailtos).toHaveLength(1)
+
+    const footerNav = footer.querySelector('nav[aria-label="Pied de page"]')
+    expect(footerNav, "footer must render its navigation").not.toBeNull()
+    const navDeclarations = elementStateDeclarations(restCss, footerNav!, "")
+    expect(
+      resolveLengthPx(css, navDeclarations.get("row-gap"), navDeclarations),
+      "footer nav must keep row-gap at 0"
+    ).toBe(0)
+
+    const navLinks = footerNav!.querySelectorAll("a")
+    expect(navLinks.length).toBeGreaterThan(0)
+
+    for (const link of [...mailtos, ...navLinks]) {
+      const restDeclarations = elementStateDeclarations(restCss, link, "")
+      expect(
+        resolveLengthPx(
+          css,
+          restDeclarations.get("min-height"),
+          restDeclarations
+        ),
+        `footer link ${textOf(link)} must be at least 44 px tall at rest`
+      ).toBeGreaterThanOrEqual(44)
+
+      for (const block of allMediaBlocks) {
+        const blockDeclarations = elementStateDeclarations(block.body, link, "")
+        const rawMinHeight = blockDeclarations.get("min-height")
+        if (rawMinHeight !== undefined) {
+          const minHeight = resolveLengthPx(css, rawMinHeight, blockDeclarations)
+          expect(
+            minHeight,
+            `footer link ${textOf(link)} must not override min-height to ${rawMinHeight} (< 44 px) in @media ${block.condition}`
+          ).toBeGreaterThanOrEqual(44)
+        }
+      }
+    }
   })
 })
 
