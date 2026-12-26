@@ -6,7 +6,7 @@ import {
   PROPOSAL_201,
 } from "../../scripts/odoo-test-fixtures.mjs"
 import { expectStickyPortalTable, signInFixture } from "./espace-client-helpers"
-import { baseUrl, getSetCookies } from "./helpers"
+import { baseUrl, fetchPage, getSetCookies, textOf } from "./helpers"
 
 /**
  * Production-build HTTP acceptance for `CLIENT_PORTAL_SOURCE=odoo` against the
@@ -106,16 +106,32 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
 
       // The sign-in page renders for an enabled portal, never cached or
       // indexed, and offers no public registration path.
-      const signInPage = await fetch(`${baseUrl}/espace-client/connexion`, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(10_000),
-      })
+      const signInPage = await fetchPage("/espace-client/connexion")
       expect(signInPage.status).toBe(200)
-      expectPrivateHeaders(signInPage, "/espace-client/connexion")
-      const signInHtml = await signInPage.text()
+      expectPrivateHeaders(
+        new Response(null, { headers: signInPage.headers }),
+        "/espace-client/connexion"
+      )
+      const signInHtml = signInPage.html
       expect(signInHtml).toContain("Connexion à l’Espace client")
       expect(signInHtml).not.toContain("/inscription")
       expect(signInHtml).not.toContain("Créer un compte")
+      expect(signInHtml).not.toContain("Accès sur invitation")
+      const signInMain = signInPage.document.querySelector("main")
+      const signInFooter = signInPage.document.querySelector("footer")
+      expect(signInMain?.querySelectorAll('[data-slot="card"]')).toHaveLength(0)
+      for (const name of ["email", "password"] as const) {
+        const input = signInMain?.querySelector(`input[name="${name}"]`)
+        expect(input?.getAttribute("data-slot")).toBe("input")
+        expect(input?.getAttribute("data-surface")).toBe("paper")
+      }
+      expect(textOf(signInFooter!)).toContain(
+        "Aucune inscription publique n’est disponible."
+      )
+      expect(textOf(signInMain!)).not.toContain("Aucune inscription publique")
+      expect(textOf(signInMain!)).toContain(
+        "Mot de passe oublié ou accès bloqué"
+      )
 
       // Public sign-up is refused outright, without a client cookie.
       const signUp = await fetch(`${baseUrl}/api/client-auth/sign-up/email`, {

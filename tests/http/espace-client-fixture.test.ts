@@ -1,3 +1,4 @@
+import type { HTMLElement } from "node-html-parser"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -5,7 +6,41 @@ import {
   expectStickyPortalTable,
   signInFixture,
 } from "./espace-client-helpers"
-import { baseUrl, getSetCookies } from "./helpers"
+import {
+  baseUrl,
+  elementStateDeclarations,
+  fetchPage,
+  fetchStylesheets,
+  getSetCookies,
+  mediaBlockBodies,
+  resolveCssVars,
+  textOf,
+  withoutEnvironmentBlocks,
+} from "./helpers"
+
+function parseRemValue(raw: string): number | null {
+  const trimmed = raw.trim()
+  const direct = /^([0-9.]+)rem$/u.exec(trimmed)
+  if (direct) return Number(direct[1])
+  const calcMul = /^calc\(\s*([0-9.]+)rem\s*\*\s*([0-9.]+)\s*\)$/u.exec(trimmed)
+  if (calcMul) return Number(calcMul[1]) * Number(calcMul[2])
+  const calcMulRev = /^calc\(\s*([0-9.]+)\s*\*\s*([0-9.]+)rem\s*\)$/u.exec(
+    trimmed
+  )
+  if (calcMulRev) return Number(calcMulRev[1]) * Number(calcMulRev[2])
+  return null
+}
+
+function isTransparent(value: string | undefined): boolean {
+  if (!value) return false
+  const normalized = value.trim().toLowerCase()
+  return (
+    normalized === "transparent" ||
+    normalized === "#0000" ||
+    normalized === "#00000000" ||
+    normalized === "rgba(0, 0, 0, 0)"
+  )
+}
 
 const IS_FIXTURE_PORTAL_SCENARIO =
   process.env.TEST_HTTP_SCENARIO === "espace-client-fixture"
@@ -53,17 +88,121 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
       expect(anonDetail.headers.get("x-robots-tag") ?? "").toContain("noindex")
 
       // 2. Sign-in page renders French form, no sign-up link, no-store + noindex
-      const loginPage = await fetch(`${baseUrl}/espace-client/connexion`, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(10_000),
-      })
+      const loginPage = await fetchPage("/espace-client/connexion")
       expect(loginPage.status).toBe(200)
       expect(loginPage.headers.get("cache-control") ?? "").toContain("no-store")
       expect(loginPage.headers.get("x-robots-tag") ?? "").toContain("noindex")
-      const loginHtml = await loginPage.text()
+      const loginHtml = loginPage.html
       expect(loginHtml).toContain("Connexion à l’Espace client")
       expect(loginHtml).not.toContain("/inscription")
       expect(loginHtml).not.toContain("Créer un compte")
+
+      // 2a. Borderless sign-in layout and filled Input contract (#221)
+      const loginDoc = loginPage.document
+      const loginMain = loginDoc.querySelector("main")
+      const loginFooter = loginDoc.querySelector("footer")
+      expect(loginMain, "sign-in page must render <main>").not.toBeNull()
+      expect(loginFooter, "sign-in page must render <footer>").not.toBeNull()
+      expect(
+        loginMain!.querySelectorAll('[data-slot="card"]'),
+        "sign-in form must not be wrapped in a Card"
+      ).toHaveLength(0)
+      expect(loginHtml).not.toContain("Accès sur invitation")
+
+      const loginMainText = textOf(loginMain!)
+      const loginFooterText = textOf(loginFooter!)
+      expect(loginFooterText).toContain(
+        "Accès privé réservé aux contacts invités par HAY2010."
+      )
+      expect(loginFooterText).toContain(
+        "Aucune inscription publique n’est disponible."
+      )
+      expect(loginFooterText).toContain("contact@hay2010.ma")
+      expect(loginMainText).not.toContain("Aucune inscription publique")
+      expect(loginMainText).not.toContain(
+        "Accès réservé aux contacts enregistrés"
+      )
+      expect(loginMainText).toContain("Mot de passe oublié ou accès bloqué")
+      expect(loginMainText).toContain("contact@hay2010.ma")
+
+      const stylesheets = await fetchStylesheets(loginPage)
+      const css = stylesheets.map((s) => s.text).join("\n")
+      const restCss = withoutEnvironmentBlocks(css)
+      const smBodies = mediaBlockBodies(
+        css,
+        /(?:min-width\s*:\s*40rem|width\s*>=\s*40rem)/i
+      )
+      expect(
+        smBodies.length,
+        "expected at least one 40rem @media block"
+      ).toBeGreaterThan(0)
+
+      const pageRoot = loginMain!.parentNode
+      expect(pageRoot?.nodeType, "main must have an element parent").toBe(1)
+      const rootRest = elementStateDeclarations(
+        restCss,
+        pageRoot as HTMLElement,
+        ""
+      )
+      expect(
+        rootRest.get("background-color"),
+        "unauthenticated page root must serve background-color: var(--color-surface)"
+      ).toBe("var(--color-surface)")
+
+      for (const name of ["email", "password"] as const) {
+        const input = loginMain!.querySelector(`input[name="${name}"]`)
+        expect(input, `expected input[name="${name}"]`).not.toBeNull()
+        expect(input!.getAttribute("data-slot")).toBe("input")
+        expect(input!.getAttribute("data-surface")).toBe("paper")
+
+        const rest = elementStateDeclarations(restCss, input!, "")
+        expect(
+          rest.get("background-color"),
+          `${name} input must serve var(--color-paper) background`
+        ).toBe("var(--color-paper)")
+        expect(
+          isTransparent(
+            resolveCssVars(css, rest.get("border-color") ?? "", rest)
+          ),
+          `${name} input rest border must be transparent, got ${rest.get("border-color")}`
+        ).toBe(true)
+        expect(
+          parseRemValue(
+            resolveCssVars(css, rest.get("min-height") ?? "", rest)
+          ),
+          `${name} input min-height must resolve to 2.75rem (44px), got ${rest.get("min-height")}`
+        ).toBe(2.75)
+        expect(
+          parseRemValue(resolveCssVars(css, rest.get("font-size") ?? "", rest)),
+          `${name} input rest font-size must resolve to 1rem (16px), got ${rest.get("font-size")}`
+        ).toBe(1)
+
+        let smFontSize: string | undefined
+        for (const body of smBodies) {
+          const val = elementStateDeclarations(body, input!, "").get(
+            "font-size"
+          )
+          if (val) smFontSize = val
+        }
+        expect(
+          parseRemValue(resolveCssVars(css, smFontSize ?? "", rest)),
+          `${name} input 40rem font-size must resolve to 0.875rem (14px), got ${smFontSize}`
+        ).toBe(0.875)
+
+        const focus = elementStateDeclarations(
+          restCss,
+          input!,
+          ":focus-visible"
+        )
+        expect(
+          focus.get("border-color"),
+          `${name} input :focus-visible border must be var(--color-ink)`
+        ).toBe("var(--color-ink)")
+        expect(
+          focus.get("outline-color"),
+          `${name} input :focus-visible outline must be var(--color-electric)`
+        ).toBe("var(--color-electric)")
+      }
 
       // 2b. Sign-in page renders last-used-method highlight from cookie
       const loginWithLastMethod = await fetch(
