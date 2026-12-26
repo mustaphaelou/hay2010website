@@ -13,6 +13,7 @@ import type {
   DomainDocument,
   MediaRecord,
 } from "@/lib/content/types"
+import type { CaseStudyCard } from "@/lib/site/project-cards"
 import {
   isOngoingCaseStudy,
   selectProjectBodySections,
@@ -56,8 +57,7 @@ export function ProjectFiche({
   cover,
   gallery,
   domains,
-  related,
-  relatedCovers,
+  relatedCards,
 }: {
   readonly project: CaseStudyDocument
   /** The rights-cleared cover, or `null` (typographic fiche). */
@@ -66,10 +66,8 @@ export function ProjectFiche({
   readonly gallery: readonly ResolvedCaseStudyGalleryImage[]
   /** The published Domaines d'activité, for the metadata labels. */
   readonly domains: readonly DomainDocument[]
-  /** Other published fiches of the same Domaine, at most three. */
-  readonly related: readonly CaseStudyDocument[]
-  /** One resolved cover per related fiche, in the same order. */
-  readonly relatedCovers: readonly (MediaRecord | null)[]
+  /** Other published fiche cards of the same Domaine, at most three. */
+  readonly relatedCards: readonly CaseStudyCard[]
 }) {
   const domainTitles = new Map(
     domains.map((domain) => [domain.slug, domain.title])
@@ -231,15 +229,13 @@ export function ProjectFiche({
         </Band>
       ) : null}
 
-      {related.length > 0 ? (
+      {relatedCards.length > 0 ? (
         <Band
           tone="paper"
           labelledBy="fiche-liees"
           bleed={
             <ProjectCardCarousel
-              projects={related}
-              covers={relatedCovers}
-              domains={domains}
+              cards={relatedCards}
               ariaLabel={RELATED_TITLE}
               headingLevel={3}
               className="mbs-10"

@@ -8,26 +8,17 @@
  * the same blocks, and no renderer renegotiates the union.
  *
  * Invariants the provider must keep (docs/build/content-seam.md):
- * - content sources supply state facts and documents, never the policy verdict:
- *   the pure Publication decision (`lib/content/publication-decision.ts`) owns
- *   public presence (ADR-0008);
- * - for a rubrique, `getPublishState` only answers whether a **Published
- *   revision** exists and `getPage` supplies the document — a document may
- *   exist while the decision is not public;
- * - for a Réalisation, `getCaseStudyPublishState` answers whether that
- *   record's **Published revision** exists, `getCaseStudy` supplies the
- *   candidate document and `hasPublishedCaseStudy` is the family fact of the
- *   first-published-Réalisation rule; none of them is a verdict;
- * - for a Domaine, `getDomainPublishState` is the Published-revision fact and
- *   `getDomain` supplies the document at the source's stored revision; a
- *   document may exist while the decision is not public;
- * - the candidate listings are not verdicts: every public surface filters
- *   through the Publication decision (`lib/site/rubriques.ts`,
- *   `lib/site/domaines.ts`, `lib/site/projects.ts`) so navigation, footer,
- *   sitemap and internal links cannot disagree;
- * - candidate listings (jobs, actualités) carry state facts only and never a
- *   verdict: the site layer filters every candidate through the Publication
- *   decision;
+ * - `ContentSource` exposes exactly five uniform raw publication snapshot
+ *   readers (`read*Snapshots`) plus three non-publication reads
+ *   (`getCareersChannel`, `getMedia`, `getClientLogos`);
+ * - every snapshot carries only stored state facts and raw documents — a
+ *   **Published revision** flag, the raw document (with unfiltered
+ *   `ContentLink`s) and raw record/family facts. It is never a Publication
+ *   decision, never a derived rule (no `hasRequiredContent`) and never has
+ *   filtered links. The deepened reader owns the verdict, policy selection,
+ *   unknown-subject outcomes and hidden-link filtering (ADR-0008);
+ * - a snapshot document may exist while the Publication decision is not
+ *   public: document presence is the required-page-document state fact;
  * - an unknown Domaine slug is validated against the code-owned registry
  *   before any content-source read and is never a decision subject;
  * - media is only returned when its rights are cleared.
@@ -54,14 +45,11 @@ export type RubriqueKey =
   | "politique-de-confidentialite"
 
 /**
- * Publication state of a rubrique or document.
- *
- * For a rubrique, `published` is the state fact "a Published revision exists"
- * (never the policy verdict). Production providers return state only; the
- * optional `reason` carries a fixture scenario's own test-only message (the
- * fixture adapter passes it to the scenario policy). The pure Publication
- * decision owns every production blocker message, and no reason is rendered on
- * the public site.
+ * The fixture scenario's publication gate input (test-only policy data, never
+ * a snapshot state fact). `published` opens the scenario gate; the optional
+ * `reason` is the fixture scenario's own test-only message, passed to the
+ * scenario policy. The pure Publication decision owns every production blocker
+ * message, and no reason is rendered on the public site.
  */
 export interface PublishState {
   readonly published: boolean
@@ -221,20 +209,6 @@ export interface JobOpening {
 }
 
 /**
- * Candidate offre d'emploi with its publication state facts (#169).
- *
- * The content source never decides public presence and never pre-filters: the
- * site listing (`lib/site/careers.ts`) asks the Publication decision with
- * these facts. `hasPublishedRevision` is the stored **Published revision**
- * (never a newer draft); `openingStatus` and `closingAt` are the record
- * conditions the decision evaluates.
- */
-export interface JobOpeningCandidate extends JobOpening {
-  readonly hasPublishedRevision: boolean
-  readonly openingStatus: "open" | "closed"
-}
-
-/**
  * Careers application channel — the F-113 gate (forms doc §4.4).
  *
  * `recrutement@hay2010.ma` is an approved but gated channel: it may not be
@@ -319,19 +293,6 @@ export interface ActualiteDocument {
   /** ISO date of publication, when the content source records one. */
   readonly publishedAt?: string
   readonly blocks: readonly ContentBlock[]
-}
-
-/**
- * Candidate Actualité with its publication state facts (#169).
- *
- * `hasPublishedRevision` is the stored **Published revision** (never a newer
- * draft); `hasRequiredContent` is the required-content condition fact. The
- * content source supplies these facts; the Publication decision owns the
- * family gate and the verdict.
- */
-export interface ActualiteCandidate extends ActualiteDocument {
-  readonly hasPublishedRevision: boolean
-  readonly hasRequiredContent: boolean
 }
 
 /**
@@ -461,54 +422,119 @@ export interface ClientLogo {
 }
 
 /**
+ * Uniform raw publication snapshot of one rubrique (or Page utilitaire): the
+ * stored **Published revision** fact and the raw page document. It is never a
+ * Publication decision and never carries filtered links; the reader owns the
+ * verdict and hidden-link filtering.
+ */
+export interface RubriqueSnapshot {
+  readonly key: RubriqueKey
+  readonly hasPublishedRevision: boolean
+  readonly document: PageDocument | null
+}
+
+/**
+ * Uniform raw publication snapshot of one Domaine d'activité: the stored
+ * **Published revision** fact and the raw domain document (with unfiltered
+ * links). It is never a Publication decision or a verdict.
+ */
+export interface DomaineSnapshot {
+  readonly slug: DomainSlug
+  readonly hasPublishedRevision: boolean
+  readonly document: DomainDocument | null
+}
+
+/**
+ * One candidate Réalisation record in the family snapshot: the stored
+ * **Published revision** fact and the raw candidate document. Not a verdict.
+ */
+export interface RealisationSnapshot {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly document: CaseStudyDocument | null
+}
+
+/**
+ * The Réalisation family snapshot. `candidates` holds the whole family in
+ * canonical order, or only the narrowed record when a slug was supplied;
+ * `hasPublishedCaseStudy` is always the whole-family fact (a completed
+ * Réalisation or ongoing Chantier en cours with a Published revision exists),
+ * so a single-slug read still carries the first-published-member fact.
+ */
+export interface RealisationFamilySnapshot {
+  readonly candidates: readonly RealisationSnapshot[]
+  readonly hasPublishedCaseStudy: boolean
+}
+
+/**
+ * Uniform raw publication snapshot of one Actualité: the stored Published
+ * revision fact and the raw document. Required-content eligibility is derived
+ * by the Publication reader from the document, never stored here.
+ */
+export interface ActualiteSnapshot {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly document: ActualiteDocument | null
+}
+
+/**
+ * Uniform raw publication snapshot of one offre d'emploi: the stored Published
+ * revision fact, the raw opening document, and the opening/closing record
+ * facts. The Publication reader evaluates them with its explicit date.
+ */
+export interface OffreEmploiSnapshot {
+  readonly slug: string
+  readonly hasPublishedRevision: boolean
+  readonly document: JobOpening | null
+  readonly openingStatus: "open" | "closed"
+  readonly closingAt?: string
+}
+
+/**
  * The only door between rendering code and content (spec: "Single content
- * seam"). Fixture and CMS providers implement exactly this interface.
+ * seam"). Fixture and CMS providers implement exactly these eight methods:
+ * five uniform raw publication snapshot readers plus three non-publication
+ * reads. All decision assembly, policy selection, unknown-subject outcomes
+ * and hidden-link filtering live behind the deepened Publication reader.
  */
 export interface ContentSource {
   /**
-   * State fact for a rubrique: does the source hold a **Published revision**?
-   * It is not a verdict — ask the Publication decision with the other facts.
+   * Rubrique snapshots in canonical registry (CDC) order, or one narrowed
+   * subject when a key is supplied. An unregistered key yields `[]`. Each
+   * snapshot carries the stored Published-revision fact and the raw page
+   * document with unfiltered ContentLinks; it never carries a verdict.
    */
-  getPublishState(key: RubriqueKey): Promise<PublishState>
+  readRubriqueSnapshots(key?: RubriqueKey): Promise<readonly RubriqueSnapshot[]>
   /**
-   * Page document by rubrique key at the **Published revision**; a page that
-   * is not public may still have a document. Its presence is the state fact
-   * for the required-page-document condition.
+   * Domaine snapshots in canonical CDC order, or one narrowed subject when a
+   * slug is supplied. An unknown or malformed slug is rejected against the
+   * code-owned registry BEFORE any storage query and yields `[]`. Each snapshot
+   * carries the stored Published-revision fact and the raw domain document
+   * with unfiltered ContentLinks; it never carries a verdict.
    */
-  getPage(key: RubriqueKey): Promise<PageDocument | null>
+  readDomaineSnapshots(slug?: DomainSlug): Promise<readonly DomaineSnapshot[]>
   /**
-   * Candidate Domaine documents in the source's CDC order. This is not a
-   * verdict: every public surface filters through the Publication decision
-   * (`lib/site/domaines.ts`). The source supplies documents, not gate reasons.
+   * The Réalisation family snapshot: candidates in canonical order (featured
+   * first, then newest), narrowed when a slug is supplied, plus the
+   * whole-family first-published-member fact. An unknown slug yields no
+   * candidate while keeping the family fact. Never a verdict.
    */
-  listPublishedDomains(): Promise<readonly DomainDocument[]>
+  readRealisationSnapshots(slug?: string): Promise<RealisationFamilySnapshot>
   /**
-   * State fact for a Domaine: does the source hold a **Published revision**?
-   * It is not a verdict — ask the Publication decision with the other facts.
-   * An unknown slug is validated before any CMS query.
+   * Actualité snapshots in candidate order, or one narrowed subject when a
+   * slug is supplied. Stores the Published-revision fact and the raw document;
+   * required-content eligibility is derived by the reader, never by an
+   * adapter.
    */
-  getDomainPublishState(slug: DomainSlug): Promise<PublishState>
+  readActualiteSnapshots(slug?: string): Promise<readonly ActualiteSnapshot[]>
   /**
-   * Domaine document by slug at the source's stored revision; `null` when it
-   * has none. Presence is the required-page-document state fact — a document
-   * may exist while the decision is not public. An unknown slug is validated
-   * before any CMS query.
+   * Offre d'emploi snapshots in canonical order (featured first, then
+   * `postedAt` descending), or one narrowed subject when a slug is supplied.
+   * Each snapshot carries the stored Published-revision fact, the raw opening
+   * document and the opening/closing record facts; it never pre-filters or
+   * decides public presence.
    */
-  getDomain(slug: DomainSlug): Promise<DomainDocument | null>
-  /**
-   * Candidate Actualité documents with their state facts (#169). Not a
-   * verdict: `lib/site/actualites.ts` filters every candidate through the
-   * Publication decision. Empty while no CMS Actualité read exists.
-   */
-  listActualiteCandidates(): Promise<readonly ActualiteCandidate[]>
-  /**
-   * Candidate offre d'emploi records with their state facts, ordered
-   * `featured` first, then `postedAt` descending (forms doc §4.2). Not a
-   * verdict and never pre-filtered: `lib/site/careers.ts` asks the Publication
-   * decision for the Published revision, the opening state and the closing
-   * date (with the caller's explicit date).
-   */
-  listJobOpeningCandidates(): Promise<readonly JobOpeningCandidate[]>
+  readOffreEmploiSnapshots(slug?: string): Promise<readonly OffreEmploiSnapshot[]>
   /** F-113 careers application channel state; fails closed when unknown. */
   getCareersChannel(): Promise<CareersChannel>
   /** A media record whose rights are cleared; `null` otherwise. */
@@ -519,28 +545,4 @@ export interface ContentSource {
    * publishes no mark, so the band is omitted rather than placeholdered.
    */
   getClientLogos(): Promise<readonly ClientLogo[]>
-  /**
-   * Candidate case-study records — completed Réalisations and ongoing
-   * Chantiers en cours, `featured` first then newest (#156/#162). A candidate
-   * list is not a verdict: every public surface filters it through the
-   * Publication decision (`lib/site/projects.ts`). Callers select the
-   * completed/ongoing subset through the same module.
-   */
-  listCaseStudies(): Promise<readonly CaseStudyDocument[]>
-  /**
-   * One candidate case-study document by slug, whatever its publication state;
-   * `null` when the source has no such record. Presence only — never a verdict.
-   */
-  getCaseStudy(slug: string): Promise<CaseStudyDocument | null>
-  /**
-   * State fact for one Réalisation: does the source hold its **Published
-   * revision**? It is not a verdict — ask the Publication decision.
-   */
-  getCaseStudyPublishState(slug: string): Promise<PublishState>
-  /**
-   * State fact for the first-Réalisation family rule: does a published
-   * case study exist (completed Réalisation or ongoing Chantier en cours)?
-   * It is not a verdict — ask the Publication decision.
-   */
-  hasPublishedCaseStudy(): Promise<boolean>
 }

@@ -5,11 +5,10 @@ import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { pageMetadata } from "@/lib/seo"
 import { getPublishedDomains } from "@/lib/site/domaines"
 import { requirePublishedCaseStudy } from "@/lib/site/gates"
+import { getRelatedCaseStudyCardsForProject } from "@/lib/site/project-cards"
 import {
-  getCompletedCaseStudies,
   getPublishedCaseStudy,
   projectPageSeo,
-  resolveCaseStudyCovers,
   resolveCaseStudyMedia,
 } from "@/lib/site/projects"
 
@@ -49,27 +48,11 @@ export default async function Page({
 }) {
   const { slug } = await params
   const project = await requirePublishedCaseStudy(slug)
-  const [{ cover, gallery }, domains, completedProjects] = await Promise.all([
+  const [{ cover, gallery }, domains, relatedCards] = await Promise.all([
     resolveCaseStudyMedia(project),
     getPublishedDomains(),
-    getCompletedCaseStudies(),
+    getRelatedCaseStudyCardsForProject(project),
   ])
-
-  // Related fiches are content-computed: other published completed
-  // Réalisations sharing a Domaine d'activité with this one, at most three
-  // (#156 "Fiche Réalisation", #162 completed-only). An ongoing Chantier en
-  // cours is never related proof, and an unpublished or unknown slug never
-  // appears because the seam only returns the published set.
-  const related = completedProjects
-    .filter(
-      (other) =>
-        other.slug !== project.slug &&
-        (other.domains ?? []).some((domain) =>
-          project.domains?.includes(domain)
-        )
-    )
-    .slice(0, 3)
-  const relatedCovers = await resolveCaseStudyCovers(related)
 
   return (
     <>
@@ -79,8 +62,7 @@ export default async function Page({
         cover={cover}
         gallery={gallery}
         domains={domains}
-        related={related}
-        relatedCovers={relatedCovers}
+        relatedCards={relatedCards}
       />
     </>
   )

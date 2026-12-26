@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-import { getRubriquePublicationPolicy } from "@/lib/content"
-import {
-  evaluatePublication,
-  rubriqueSubject,
-} from "@/lib/content/publication-decision"
+import { getPublicationRules } from "@/lib/content/publication-rules"
 import { inspectRuntimeConfig, RuntimeConfigError } from "@/lib/runtime-config"
 import {
   applyDocumentSecurityHeaders,
@@ -242,18 +238,18 @@ function goneResponse(staging: boolean): NextResponse {
 
 /**
  * May the Actualités rules-only decision redirect the legacy `/blog/` URL? The
- * Publication decision for the Actualités rubrique answers (ADR-0008): the
- * database-free proxy never reads publication state. Only a rules-only
- * `public` result may redirect; `not-public` and `state-required` keep the
- * retired URL at 410 (SEO §7.3/§8.6). A fixture scenario still supplies the
- * only test-only policy.
+ * rules-only Publication seam answers for the Actualités rubrique (ADR-0008):
+ * the database-free proxy never reads publication state. Only a rules-only
+ * `public` result may redirect; `not-public`, `state-required` and `unknown`
+ * keep the retired URL at 410 (SEO §7.3/§8.6). A fixture scenario still
+ * supplies the only test-only policy.
  */
 function actualitesRoutePublic(): boolean {
   try {
     return (
-      evaluatePublication({
-        subject: rubriqueSubject("actualites"),
-        policy: getRubriquePublicationPolicy(),
+      getPublicationRules().checkRules({
+        family: "rubrique",
+        key: "actualites",
       }).status === "public"
     )
   } catch (error) {

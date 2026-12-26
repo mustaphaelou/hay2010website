@@ -1,5 +1,4 @@
 import type {
-  CaseStudyDocument,
   ClientLogo,
   ContactCtaBlock,
   ContentLink,
@@ -13,6 +12,7 @@ import type {
   PageDocument,
   ReperesBlock,
 } from "@/lib/content/types"
+import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 import { HomeClientLogos } from "@/components/home/home-client-logos"
 import { HomeHero } from "@/components/home/home-hero"
@@ -49,10 +49,8 @@ export function HomePage({
   heroMedia,
   aProposLink,
   clientLogos,
-  projects,
-  covers,
-  ongoingProjects,
-  ongoingCovers,
+  completedCards,
+  ongoingCards,
 }: {
   readonly page: PageDocument
   readonly domains: readonly DomainDocument[]
@@ -62,14 +60,10 @@ export function HomePage({
   readonly aProposLink: ContentLink | null
   /** Active Logos client in display order; `[]` omits the band (#68/#69). */
   readonly clientLogos: readonly ClientLogo[]
-  /** Published completed Réalisations, at most three, in seam order. */
-  readonly projects: readonly CaseStudyDocument[]
-  /** One resolved cover per completed project, in the same order. */
-  readonly covers: readonly (MediaRecord | null)[]
-  /** Published ongoing Chantiers en cours, newest first, at most two (#162). */
-  readonly ongoingProjects: readonly CaseStudyDocument[]
-  /** One resolved cover per ongoing record, in the same order. */
-  readonly ongoingCovers: readonly (MediaRecord | null)[]
+  /** Published completed Réalisation cards, at most three, in seam order. */
+  readonly completedCards: readonly CaseStudyCard[]
+  /** Published ongoing Chantiers en cours cards, newest first, at most two (#162). */
+  readonly ongoingCards: readonly CaseStudyCard[]
 }) {
   const hero =
     page.blocks.find((block): block is HeroBlock => block.kind === "hero") ??
@@ -98,16 +92,11 @@ export function HomePage({
       (block): block is ContactCtaBlock => block.kind === "contact-cta"
     ) ?? null
 
-  const hasProjects = projects.length > 0
+  const hasProjects = completedCards.length > 0
   // Renders nothing when no ongoing record is published; one component, one
   // unique id per page, never a new content-block kind (#156/#162).
   const ongoingBand = (
-    <ChantiersEnCours
-      id="accueil-chantiers"
-      projects={ongoingProjects}
-      covers={ongoingCovers}
-      domains={domains}
-    />
+    <ChantiersEnCours id="accueil-chantiers" cards={ongoingCards} />
   )
   const proof =
     reperes || engagements ? (
@@ -125,12 +114,7 @@ export function HomePage({
 
       {hasProjects ? (
         <>
-          <HomeRealisations
-            projects={projects}
-            covers={covers}
-            domains={domains}
-            fallback={credentials}
-          />
+          <HomeRealisations cards={completedCards} fallback={credentials} />
           {ongoingBand}
         </>
       ) : null}
@@ -143,12 +127,7 @@ export function HomePage({
 
       {!hasProjects ? (
         <>
-          <HomeRealisations
-            projects={[]}
-            covers={[]}
-            domains={domains}
-            fallback={credentials}
-          />
+          <HomeRealisations cards={[]} fallback={credentials} />
           {ongoingBand}
         </>
       ) : null}

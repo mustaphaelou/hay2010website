@@ -244,9 +244,9 @@
 
   /*
    * One focus ring everywhere, drawn in `currentColor` so it is as legible on
-   * the ink bands and the orange CTA as it is on paper: a fixed ink ring
-   * disappeared against every dark section (WCAG 2.4.7). Components that paint
-   * a light surface override the colour, never the ring.
+   * the ink bands and electric primary actions as it is on paper: a fixed ink
+   * ring disappeared against every dark section (WCAG 2.4.7). Components that
+   * paint a light surface override the colour, never the ring.
    */
   :focus-visible {
     outline: 2px solid currentColor;
@@ -331,17 +331,17 @@
 }
 
 /*
- * Header — the solid, sticky bar (ADR-0007, trame §2; #136).
+ * Header — the solid, sticky bar (ADR-0009 §3, trame §3).
  *
  * One bar, the same on every route, the Accueil hero included: edge to edge,
- * 4.75 rem tall, on --color-surface. The capsule's material is gone — no
+ * 3.5 rem (56 px) tall via `--header-height`, on --color-surface. No
  * translucency, no backdrop-filter, no rim, no sheen, no shadow, no inset.
  *
  * The only state is [data-scrolled], written by the passive listener in
  * components/site/site-navigation.tsx once the page has moved more than 4 px.
  * It reveals one 1 px --color-line hairline at the bottom edge. The hairline is
- * an absolutely positioned ::after so turning it on never changes the 4.75 rem
- * height (no layout shift).
+ * an absolutely positioned ::after so turning it on never changes the
+ * `--header-height` (3.5 rem) bar height (no layout shift).
  */
 header[data-header-variant="solid"][data-scrolled]::after {
   content: "";

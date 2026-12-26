@@ -255,26 +255,115 @@ describe("content seam architecture", () => {
     ).toMatch(
       /export function mediaEligibility\b[\s\S]*?mediaRightsCleared\(rights\)/
     )
-
-    // Both providers apply the predicate itself…
-    for (const file of [
-      path.join("lib", "content", "providers", "fixture.ts"),
-      path.join("lib", "content", "providers", "cms.ts"),
+    expect(
+      seam,
+      "lib/content/media-rights.ts must have zero runtime imports (only import type)"
+    ).not.toMatch(/^\s*import\s+(?!type\b)/m)
+    expect(
+      seam,
+      "lib/content/media-rights.ts must have zero runtime re-exports (only export type ... from)"
+    ).not.toMatch(
+      /^\s*export\s+(?!type\b)(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s*from\s+["']/m
+    )
+    expect(
+      seam,
+      "lib/content/media-rights.ts must not use dynamic import() or require()"
+    ).not.toMatch(/\b(?:import|require)\s*\(/)
+    for (const payloadField of [
+      "rightsStatus",
+      "rightsBasis",
+      "rightsReference",
     ]) {
       expect(
-        readFileSync(path.join(ROOT, file), "utf8"),
-        `${file} must call the shared media-rights predicate`
-      ).toMatch(/mediaRightsCleared\(/)
+        seam,
+        `lib/content/media-rights.ts must not contain Payload field name ${payloadField}`
+      ).not.toMatch(new RegExp(`\\b${payloadField}\\b`))
     }
 
-    // …and the Payload hook consumes the shared decision.
+    // The fixture provider applies the seam predicate itself…
+    const fixtureFile = path.join("lib", "content", "providers", "fixture.ts")
     expect(
-      readFileSync(
-        path.join(ROOT, "lib", "payload", "media-rights.ts"),
-        "utf8"
-      ),
-      "the Payload hook must call the shared media decision"
+      readFileSync(path.join(ROOT, fixtureFile), "utf8"),
+      `${fixtureFile} must call the shared media-rights predicate`
+    ).toMatch(/mediaRightsCleared\(/)
+
+    // …the Payload-row eligibility module is the sole evaluator, delegates to
+    // the shared decision, and stays free of Payload/Next/React runtime imports…
+    const payloadEligibilityFile = path.join(
+      "lib",
+      "payload",
+      "media-eligibility.ts"
+    )
+    const evaluatorDefiners = allSourceFiles().filter((file) =>
+      /export function evaluatePayloadMediaRights\b/.test(
+        readFileSync(path.join(ROOT, file), "utf8")
+      )
+    )
+    expect(
+      evaluatorDefiners,
+      "the Payload-row media evaluator must have exactly one definition"
+    ).toEqual([payloadEligibilityFile])
+
+    const payloadEligibility = readFileSync(
+      path.join(ROOT, payloadEligibilityFile),
+      "utf8"
+    )
+    expect(
+      payloadEligibility,
+      "evaluatePayloadMediaRights must call the shared media decision"
     ).toMatch(/mediaEligibility\(/)
+    expect(
+      payloadEligibility,
+      "lib/payload/media-eligibility.ts must not import payload, @payloadcms/*, next, react, lib/site or lib/content/providers"
+    ).not.toMatch(
+      /\b(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)["'](?:payload(?:\/[^"']*)?|@payloadcms\/[^"']*|next(?:\/[^"']*)?|react(?:\/[^"']*)?|(?:@\/|(?:\.\.?\/)+)?(?:lib\/)?(?:site|content\/providers)(?:\/[^"']*)?)["']/
+    )
+
+    // …and both the Payload hooks and the CMS content adapter delegate to
+    // evaluatePayloadMediaRights with no duplicate Payload-row rights mapping.
+    for (const file of [
+      path.join("lib", "payload", "media-rights.ts"),
+      path.join("lib", "content", "providers", "cms.ts"),
+    ]) {
+      const source = readFileSync(path.join(ROOT, file), "utf8")
+      // Ignore the populated-object presence guard (`typeof document.rightsStatus === "string"`),
+      // which checks whether the relation is already hydrated rather than mapping rights.
+      const withoutPresenceGuard = source.replace(
+        /\btypeof\s+[\w.]+\.rightsStatus\s*===\s*["']string["']/g,
+        ""
+      )
+      expect(
+        source,
+        `${file} must call evaluatePayloadMediaRights`
+      ).toMatch(/evaluatePayloadMediaRights\(/)
+      for (const forbidden of [
+        /\brightsBasis\s*(?:===|!==)/,
+        /\brightsStatus\s*(?:===|!==)/,
+        /\bswitch\s*\([^)]*\b(?:rightsBasis|rightsStatus|releaseStatus)\b/,
+        /\brightsReference\s*(?:\?\.|\.)?trim\s*\(/,
+        /\breleaseStatus\s+as\b/,
+      ]) {
+        expect(
+          withoutPresenceGuard,
+          `${file} must not duplicate Payload-row rights mapping (${forbidden})`
+        ).not.toMatch(forbidden)
+      }
+    }
+
+    const payloadHooks = readFileSync(
+      path.join(ROOT, "lib", "payload", "media-rights.ts"),
+      "utf8"
+    )
+    for (const forbidden of [
+      "toSeamRights",
+      "mediaRightsProblems",
+      "mediaIsCleared",
+    ]) {
+      expect(
+        payloadHooks,
+        `lib/payload/media-rights.ts must not define or keep ${forbidden}`
+      ).not.toMatch(new RegExp(`\\b${forbidden}\\b`))
+    }
   })
 
   /**
@@ -394,11 +483,11 @@ describe("publication decision boundary (#166–#167)", () => {
     )
   })
 
-  it("lets only the fixture adapter supply the scenario policy", () => {
+  it("lets only the fixture adapter supply the scenario policies and policy set", () => {
     const users = allSourceFiles()
       .filter((file) => file !== DECISION)
       .filter((file) =>
-        /\b(?:scenario|getFixture)(?:Rubrique|Domaine|Realisation|Actualite|OffreEmploi)PublicationPolicy\b/.test(
+        /\b(?:(?:scenario|getFixture)(?:Rubrique|Domaine|Realisation|Actualite|OffreEmploi)PublicationPolicy|(?:getFixture|scenario)PublicationPolicySet)\b/.test(
           readFileSync(path.join(ROOT, file), "utf8")
         )
       )
@@ -407,6 +496,356 @@ describe("publication decision boundary (#166–#167)", () => {
       path.join("lib", "content", "index.ts"),
       path.join("lib", "content", "providers", "fixture.ts"),
     ])
+  })
+})
+
+/**
+ * Publication reading and rules seams (#203/#205, ADR-0008).
+ *
+ * The deepened seams stay inside the content seam: neither imports Payload, a
+ * provider or a CMS client. The rules seam stays synchronous and React-free so
+ * the database-free proxy can resolve the active policy set synchronously and
+ * catch RuntimeConfigError. The Rubrique site module, route gate and request
+ * proxy delegate to the new seams rather than assembling snapshots, evaluating
+ * the decision or reading legacy policy getters themselves.
+ */
+describe("publication reading seam boundary (#203/#205)", () => {
+  const SEAM_FILES = [
+    path.join("lib", "content", "publication-subject.ts"),
+    path.join("lib", "content", "publication-rules.ts"),
+    path.join("lib", "content", "publication-reading.ts"),
+  ]
+
+  it("keeps the new Publication seams database-free and behind the content seam", () => {
+    for (const file of SEAM_FILES) {
+      const source = readFileSync(path.join(ROOT, file), "utf8")
+      expect(source, `${file} must not import Payload`).not.toMatch(CMS_IMPORT)
+      expect(source, `${file} must not import a content provider`).not.toMatch(
+        PROVIDER_IMPORT
+      )
+    }
+
+    const rules = readFileSync(
+      path.join(ROOT, "lib", "content", "publication-rules.ts"),
+      "utf8"
+    )
+    expect(rules, "the rules seam must stay synchronous").not.toMatch(
+      /\b(?:async|await)\b/
+    )
+    expect(rules, "the rules seam must not import React").not.toMatch(
+      /from\s+["']react["']/
+    )
+    expect(rules, "the rules seam must not import Next").not.toMatch(
+      /from\s+["']next(?:\/[^"']*)?["']/
+    )
+    expect(rules, "the rules seam must not resolve a ContentSource").not.toMatch(
+      /\bgetContentSource\b|\bread[A-Za-z]+Snapshots\b/
+    )
+    expect(rules, "the rules seam resolves the active policy set synchronously").toMatch(
+      /\bgetPublicationPolicySet\(\)/
+    )
+
+    const reading = readFileSync(
+      path.join(ROOT, "lib", "content", "publication-reading.ts"),
+      "utf8"
+    )
+    expect(
+      reading,
+      "the runtime reader binding must be per-request React cache()"
+    ).toMatch(/import\s+\{\s*cache\s*\}\s+from\s+["']react["']/)
+    expect(reading).toMatch(/\bexport const getPublicationReader\s*=\s*cache\(/)
+    expect(reading, "the reader must not cache across requests").not.toMatch(
+      /\bunstable_cache\b/
+    )
+  })
+
+  it("routes the Rubrique site module, route gate and proxy through the deepened seams", () => {
+    const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8")
+    const OLD_POLICY_GETTER =
+      /\bget(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+
+    const rubriques = read(path.join("lib", "site", "rubriques.ts"))
+    expect(rubriques, "rubriques must use the reader seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-reading["']/
+    )
+    expect(rubriques, "rubriques must read through getPublicationReader()").toMatch(
+      /\bgetPublicationReader\(\)\.(?:read|list)\(/
+    )
+    expect(rubriques, "rubriques must not assemble snapshots").not.toMatch(
+      /\bgetContentSource\b|\bevaluatePublication\b/
+    )
+    expect(rubriques, "rubriques must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+
+    const routeGate = read(path.join("lib", "site", "route-gate.ts"))
+    expect(routeGate, "route-gate must use the rules seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-rules["']/
+    )
+    expect(routeGate, "route-gate must ask checkRules synchronously").toMatch(
+      /\bgetPublicationRules\(\)\.checkRules\(/
+    )
+    expect(routeGate, "route-gate must not evaluate the decision itself").not.toMatch(
+      /\bevaluatePublication\b|\bgetContentSource\b/
+    )
+    expect(routeGate, "route-gate must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+
+    const proxySource = read("proxy.ts")
+    expect(proxySource, "proxy must use the rules seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-rules["']/
+    )
+    expect(proxySource, "proxy must ask checkRules for Actualités").toMatch(
+      /\bgetPublicationRules\(\)\.checkRules\(/
+    )
+    expect(
+      proxySource,
+      "proxy must not import the pure evaluator or legacy policy getter"
+    ).not.toMatch(
+      /from\s+["']@\/lib\/content\/publication-decision["']|\bevaluatePublication\b/
+    )
+    expect(proxySource, "proxy must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+    expect(proxySource, "proxy must stay database-free").not.toMatch(
+      /\bgetContentSource\b|@\/lib\/content\/publication-reading["']/
+    )
+    expect(proxySource, "proxy must not import the content entrypoint").not.toMatch(
+      /from\s+["']@\/lib\/content["']/
+    )
+  })
+
+  it("keeps the CMS adapter completely decision-free and link-filter free (#208)", () => {
+    const cms = readFileSync(
+      path.join(ROOT, "lib", "content", "providers", "cms.ts"),
+      "utf8"
+    )
+    expect(
+      cms,
+      "the CMS adapter must not import the pure Publication decision"
+    ).not.toMatch(
+      /publication-decision|\bevaluatePublication\b|\brubriqueSubject\b/
+    )
+    expect(
+      cms,
+      "the CMS adapter must not import AsyncLocalStorage"
+    ).not.toMatch(/\bAsyncLocalStorage\b|node:async_hooks/)
+    for (const retired of [
+      "publishedLink",
+      "rubriqueDecisionOf",
+      "mappingRubriques",
+    ]) {
+      expect(cms, `the CMS adapter must not contain ${retired}`).not.toContain(
+        retired
+      )
+    }
+  })
+
+  it("exposes one PublicationPolicySet seam and retires the ten per-family getters (#208)", () => {
+    const seam = readFileSync(
+      path.join(ROOT, "lib", "content", "index.ts"),
+      "utf8"
+    )
+    const fixture = readFileSync(
+      path.join(ROOT, "lib", "content", "providers", "fixture.ts"),
+      "utf8"
+    )
+    expect(seam, "the content seam exports the active policy set").toMatch(
+      /export function getPublicationPolicySet\(\): PublicationPolicySet/
+    )
+    expect(fixture, "the fixture adapter exports its one policy-set builder").toMatch(
+      /export function getFixturePublicationPolicySet\(\): PublicationPolicySet/
+    )
+    expect(
+      seam,
+      "the five content-seam per-family policy getters are retired"
+    ).not.toMatch(
+      /\bget(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+    )
+    expect(
+      fixture,
+      "the five fixture per-family policy getters are retired"
+    ).not.toMatch(
+      /\bgetFixture(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+    )
+  })
+
+  it("routes every site publication module and the sitemap through the reader or rules seam (#208)", () => {
+    const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8")
+    const OLD_POLICY_GETTER =
+      /\bget(?:Rubrique|Domaine|Realisation|OffreEmploi|Actualite)PublicationPolicy\b/
+    const SNAPSHOT_READ = /\bread[A-Z]\w*Snapshots\b/
+
+    for (const file of [
+      path.join("lib", "site", "rubriques.ts"),
+      path.join("lib", "site", "domaines.ts"),
+      path.join("lib", "site", "projects.ts"),
+      path.join("lib", "site", "careers.ts"),
+      path.join("lib", "site", "actualites.ts"),
+    ]) {
+      const source = read(file)
+      expect(source, `${file} must import the reader seam`).toMatch(
+        /from\s+["']@\/lib\/content\/publication-reading["']/
+      )
+      expect(source, `${file} must use getPublicationReader()`).toMatch(
+        /\bgetPublicationReader\(\)\.(?:read|list)\(/
+      )
+      expect(source, `${file} must not evaluate the decision directly`).not.toMatch(
+        /\bevaluatePublication\b/
+      )
+      expect(source, `${file} must not assemble snapshots`).not.toMatch(
+        SNAPSHOT_READ
+      )
+      expect(source, `${file} must not read legacy policy getters`).not.toMatch(
+        OLD_POLICY_GETTER
+      )
+    }
+    for (const file of [
+      path.join("lib", "site", "rubriques.ts"),
+      path.join("lib", "site", "domaines.ts"),
+      path.join("lib", "site", "actualites.ts"),
+    ]) {
+      expect(
+        read(file),
+        `${file} must not reach the content source directly`
+      ).not.toMatch(/\bgetContentSource\b/)
+    }
+
+    const routeGate = read(path.join("lib", "site", "route-gate.ts"))
+    expect(routeGate, "route-gate must use the rules seam").toMatch(
+      /from\s+["']@\/lib\/content\/publication-rules["']/
+    )
+    expect(routeGate, "route-gate must ask checkRules synchronously").toMatch(
+      /\bgetPublicationRules\(\)\.checkRules\(/
+    )
+    expect(routeGate, "route-gate must stay rules-only").not.toMatch(
+      /\bevaluatePublication\b|\bgetContentSource\b/
+    )
+    expect(routeGate, "route-gate must not assemble snapshots").not.toMatch(
+      SNAPSHOT_READ
+    )
+    expect(routeGate, "route-gate must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+    expect(routeGate, "route-gate must not import React").not.toMatch(
+      /from\s+["']react["']/
+    )
+    expect(
+      routeGate,
+      "route-gate must import route constants from the pure routes module"
+    ).toMatch(/from\s+["']@\/lib\/site\/routes["']/)
+    expect(
+      routeGate,
+      "route-gate must not import site modules that load React or the content source"
+    ).not.toMatch(
+      /from\s+["']@\/lib\/site\/(?:rubriques|domaines|projects|careers|actualites)["']/
+    )
+    expect(
+      routeGate,
+      "route-gate must not import Payload, React, Next or a content provider"
+    ).not.toMatch(
+      /from\s+["'](?:payload|@payloadcms\/|next(?:\/[^"']*)?|react)["']|@\/lib\/content\/providers\//
+    )
+    expect(
+      routeGate,
+      "route-gate must not import the state-aware reading seam"
+    ).not.toMatch(/@\/lib\/content\/publication-reading/)
+
+    const proxySource = read("proxy.ts")
+    expect(proxySource, "proxy must stay rules-only").not.toMatch(
+      /\bgetContentSource\b|@\/lib\/content\/publication-reading|@\/lib\/content["']/
+    )
+    expect(
+      proxySource,
+      "proxy must not import Payload, React or a content provider"
+    ).not.toMatch(
+      /from\s+["'](?:payload|@payloadcms\/|react)["']|@\/lib\/content\/providers\//
+    )
+    expect(proxySource, "proxy must not assemble snapshots").not.toMatch(
+      SNAPSHOT_READ
+    )
+    expect(proxySource, "proxy must not read legacy policy getters").not.toMatch(
+      OLD_POLICY_GETTER
+    )
+
+    const sitemapRoute = read(
+      path.join("app", "(frontend)", "sitemap.ts")
+    )
+    expect(
+      sitemapRoute,
+      "the sitemap route must delegate to the injectable builder over the reader"
+    ).toMatch(/\bbuildSiteSitemap\(\s*getPublicationReader\(\)\s*\)/)
+    expect(sitemapRoute, "the sitemap must not read legacy site getters").not.toMatch(
+      /\bgetContentSource\b|\bevaluatePublication\b|\bgetPublished(?:Rubriques|Domains|CaseStudies)\b/
+    )
+  })
+
+  it("has retired every content-seam vi.mock from the publication suites (#208)", () => {
+    const testsDir = path.join(ROOT, "tests")
+    const publicationSuites = readdirSync(testsDir).filter((file) =>
+      /^publication-.*\.test\.ts$/.test(file)
+    )
+    expect(publicationSuites.length).toBeGreaterThan(0)
+    for (const file of publicationSuites) {
+      const source = readFileSync(path.join(testsDir, file), "utf8")
+      expect(
+        source,
+        `${file} must not module-mock the content seam or the reader`
+      ).not.toMatch(/\bvi\.(?:mock|doMock)\s*\(/)
+    }
+    for (const file of readdirSync(testsDir).filter((entry) =>
+      entry.endsWith(".test.ts")
+    )) {
+      const source = readFileSync(path.join(testsDir, file), "utf8")
+      expect(
+        source,
+        `${file} must not mock @/lib/content`
+      ).not.toMatch(
+        /\bvi\.(?:mock|doMock)\s*\(\s*["']@\/lib\/content["']/
+      )
+    }
+  })
+
+  it("keeps each publication site module free of its own cache; the reader binding is the only render-pass coalescer (#203)", () => {
+    for (const file of [
+      path.join("lib", "site", "rubriques.ts"),
+      path.join("lib", "site", "domaines.ts"),
+      path.join("lib", "site", "projects.ts"),
+      path.join("lib", "site", "actualites.ts"),
+    ]) {
+      const source = readFileSync(path.join(ROOT, file), "utf8")
+      expect(source, `${file} must not import React`).not.toMatch(
+        /from\s+["']react["']/
+      )
+      expect(
+        source,
+        `${file} must not wrap publication reads in cache()`
+      ).not.toMatch(/\b(?:unstable_)?cache\s*\(/)
+    }
+  })
+
+  it("retires the synchronous Actualité compatibility helper; getPublishedActualites reads through the reader alone (#203)", () => {
+    const actualites = readFileSync(
+      path.join(ROOT, "lib", "site", "actualites.ts"),
+      "utf8"
+    )
+    expect(actualites).toMatch(
+      /\bgetPublishedActualites\s*\([^)]*\)[^{]*\{[^}]*getPublicationReader\(\)\.list\("actualite"\)/
+    )
+    expect(actualites).not.toMatch(
+      /\b(?:decideActualite|evaluateActualiteCandidate|toActualiteDocument|ActualitePublicationView|ActualiteCandidate)\b/
+    )
+    const reading = readFileSync(
+      path.join(ROOT, "lib", "content", "publication-reading.ts"),
+      "utf8"
+    )
+    expect(reading).not.toMatch(/\bevaluateActualiteCandidate\b/)
+    const types = readFileSync(
+      path.join(ROOT, "lib", "content", "types.ts"),
+      "utf8"
+    )
+    expect(types).not.toMatch(/\bActualiteCandidate\b/)
   })
 })
 
@@ -6725,5 +7164,122 @@ describe("card-system browser gate (ADR-0013)", () => {
     ).toMatch(/real (?:iOS|device|iPhone)/iu)
     const readme = readFileSync(path.join(ROOT, "docs", "README.md"), "utf8")
     expect(readme).toContain("0013-required-card-browser-gate.md")
+  })
+})
+
+describe("case-study cards architecture (#215/#217)", () => {
+  const CARD_MODULE = path.join("lib", "site", "project-cards.ts")
+  const PROJECTS_MODULE = path.join("lib", "site", "projects.ts")
+  const CAROUSEL_MODULE = path.join(
+    "components",
+    "realisations",
+    "project-card-carousel.tsx"
+  )
+  const CARD_ROUTES = [
+    path.join("app", "(frontend)", "page.tsx"),
+    path.join("app", "(frontend)", "realisations", "page.tsx"),
+    path.join("app", "(frontend)", "realisations", "[slug]", "page.tsx"),
+    path.join("app", "(frontend)", "domaines-activite", "[slug]", "page.tsx"),
+  ]
+  const SURFACE_QUERIES = [
+    "getFeaturedCaseStudyCards",
+    "getOngoingCaseStudyCards",
+    "getRealisationsIndexCards",
+    "getRelatedCaseStudyCardsForDomain",
+    "getRelatedCaseStudyCardsForProject",
+  ] as const
+
+  function code(relative: string): string {
+    return readFileSync(path.join(ROOT, relative), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "")
+  }
+
+  it("keeps resolveCaseStudyCovers deleted everywhere", () => {
+    const projectsSource = readFileSync(path.join(ROOT, PROJECTS_MODULE), "utf8")
+    expect(
+      projectsSource,
+      "resolveCaseStudyCovers must be removed from lib/site/projects.ts"
+    ).not.toMatch(/\bresolveCaseStudyCovers\b/)
+
+    const offenders = allSourceFiles().filter((file) =>
+      /\bresolveCaseStudyCovers\b/.test(code(file))
+    )
+    expect(
+      offenders,
+      "no source file may define or call resolveCaseStudyCovers"
+    ).toEqual([])
+  })
+
+  it("keeps CaseStudyCard assembly solely in lib/site/project-cards.ts", () => {
+    expect(
+      existsSync(path.join(ROOT, CARD_MODULE)),
+      "lib/site/project-cards.ts must exist"
+    ).toBe(true)
+
+    const cardCode = code(CARD_MODULE)
+    expect(cardCode).toMatch(/\bexport function createCaseStudyCardReader\b/)
+    for (const query of SURFACE_QUERIES) {
+      expect(
+        cardCode,
+        `lib/site/project-cards.ts must export ${query}`
+      ).toMatch(new RegExp(`\\bexport function ${query}\\b`))
+    }
+
+    expect(
+      cardCode,
+      "lib/site/project-cards.ts must not import from components/"
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'](?:@\/|(?:\.\.?\/)+)?components\//
+    )
+    expect(
+      cardCode,
+      "lib/site/project-cards.ts must not use React.cache locally"
+    ).not.toMatch(/from\s+["']react["']|\bcache\s*\(/)
+
+    const others = allSourceFiles().filter((file) => file !== CARD_MODULE)
+    expect(
+      others.filter((file) =>
+        /\b(?:interface|type)\s+CaseStudyCard\b/.test(code(file))
+      ),
+      "no other source file may define CaseStudyCard"
+    ).toEqual([])
+    expect(
+      others.filter((file) => /\bPROJECT_CARD_LABELS\b/.test(code(file))),
+      "no other source file may define or reference PROJECT_CARD_LABELS"
+    ).toEqual([])
+    expect(
+      others.filter((file) =>
+        /["'](?:Voir le chantier|Voir la réalisation)["']/.test(code(file))
+      ),
+      "card CTA strings live only in lib/site/project-cards.ts"
+    ).toEqual([])
+
+    for (const route of CARD_ROUTES) {
+      expect(
+        code(route),
+        `${route} must import @/lib/site/project-cards`
+      ).toMatch(/from\s+["']@\/lib\/site\/project-cards["']/)
+    }
+  })
+
+  it("keeps ProjectCardCarousel as a pure card renderer", () => {
+    const carouselCode = code(CAROUSEL_MODULE)
+    expect(
+      carouselCode,
+      "ProjectCardCarousel must not import lib/site/projects"
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'][^"']*lib\/site\/projects["']/
+    )
+    expect(
+      carouselCode,
+      "ProjectCardCarousel must not import lib/content/types"
+    ).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'][^"']*lib\/content\/types["']/
+    )
+    expect(
+      carouselCode,
+      "ProjectCardCarousel must not define PROJECT_CARD_LABELS"
+    ).not.toMatch(/\bPROJECT_CARD_LABELS\b/)
   })
 })

@@ -37,7 +37,7 @@ export async function SiteFooter() {
               </address>
               <a
                 href={CONTACT_MAILTO}
-                className="mbs-1 inline-flex min-h-9 w-fit items-center font-medium text-ink underline decoration-1 decoration-line-strong underline-offset-4 transition-[color,text-decoration-color,opacity] duration-150 ease-out hover:decoration-ink hover:decoration-2 active:opacity-70"
+                className="mbs-1 inline-flex min-h-11 w-fit items-center font-medium text-ink underline decoration-1 decoration-line-strong underline-offset-4 transition-[color,text-decoration-color,opacity] duration-150 ease-out hover:decoration-ink hover:decoration-2 active:opacity-70"
               >
                 {COMPANY.email}
               </a>
@@ -46,13 +46,13 @@ export async function SiteFooter() {
 
           <nav
             aria-label="Pied de page"
-            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-sm"
+            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm"
           >
             {allLinks.map((item) => (
               <Link
                 key={item.key}
                 href={item.href}
-                className="inline-flex min-h-11 items-center font-medium text-subtle transition-[color,opacity] duration-150 ease-out hover:text-ink active:opacity-70 sm:min-h-9"
+                className="inline-flex min-h-11 items-center font-medium text-subtle transition-[color,opacity] duration-150 ease-out hover:text-ink active:opacity-70"
               >
                 {item.label}
               </Link>

@@ -402,6 +402,26 @@ export function resolveCssVars(
   )
 }
 
+/** Resolve a served CSS length (`44px`, `2.75rem`, `calc(var(--spacing) * 11)`) to px. */
+export function resolveLengthPx(
+  css: string,
+  value: string | undefined,
+  declarations?: ReadonlyMap<string, string>
+): number | undefined {
+  if (!value) return undefined
+  const resolved = resolveCssVars(css, value, declarations).replace(/\s+/gu, "")
+  if (resolved === "0") return 0
+  const px = /^(-?[\d.]+)px$/u.exec(resolved)
+  if (px) return Number(px[1])
+  const rem = /^(-?[\d.]+)rem$/u.exec(resolved)
+  if (rem) return Number(rem[1]) * 16
+  const calc =
+    /^calc\((-?[\d.]+)rem\*(-?[\d.]+)\)$/u.exec(resolved) ??
+    /^calc\((-?[\d.]+)\*(-?[\d.]+)rem\)$/u.exec(resolved)
+  if (calc) return Number(calc[1]) * Number(calc[2]) * 16
+  return undefined
+}
+
 /**
  * Font files the document preloads.
  *

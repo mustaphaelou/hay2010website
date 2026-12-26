@@ -1,7 +1,35 @@
+import type { HTMLElement } from "node-html-parser"
 import { describe, expect, it } from "vitest"
 
-import { FIXTURE_PASSWORD, signInFixture } from "./espace-client-helpers"
-import { baseUrl, getSetCookies } from "./helpers"
+import {
+  FIXTURE_PASSWORD,
+  expectStickyPortalTable,
+  signInFixture,
+  toPageDocument,
+} from "./espace-client-helpers"
+import {
+  baseUrl,
+  elementStateDeclarations,
+  fetchPage,
+  fetchStylesheets,
+  getSetCookies,
+  mediaBlockBodies,
+  resolveCssVars,
+  resolveLengthPx,
+  textOf,
+  withoutEnvironmentBlocks,
+} from "./helpers"
+
+function isTransparent(value: string | undefined): boolean {
+  if (!value) return false
+  const normalized = value.trim().toLowerCase()
+  return (
+    normalized === "transparent" ||
+    normalized === "#0000" ||
+    normalized === "#00000000" ||
+    normalized === "rgba(0, 0, 0, 0)"
+  )
+}
 
 const IS_FIXTURE_PORTAL_SCENARIO =
   process.env.TEST_HTTP_SCENARIO === "espace-client-fixture"
@@ -49,17 +77,138 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
       expect(anonDetail.headers.get("x-robots-tag") ?? "").toContain("noindex")
 
       // 2. Sign-in page renders French form, no sign-up link, no-store + noindex
-      const loginPage = await fetch(`${baseUrl}/espace-client/connexion`, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(10_000),
-      })
+      const loginPage = await fetchPage("/espace-client/connexion")
       expect(loginPage.status).toBe(200)
       expect(loginPage.headers.get("cache-control") ?? "").toContain("no-store")
       expect(loginPage.headers.get("x-robots-tag") ?? "").toContain("noindex")
-      const loginHtml = await loginPage.text()
+      const loginHtml = loginPage.html
       expect(loginHtml).toContain("Connexion à l’Espace client")
       expect(loginHtml).not.toContain("/inscription")
       expect(loginHtml).not.toContain("Créer un compte")
+
+      // 2a. Borderless sign-in layout and filled Input contract (#221)
+      const loginDoc = loginPage.document
+      const loginMain = loginDoc.querySelector("main")
+      const loginFooter = loginDoc.querySelector("footer")
+      expect(loginMain, "sign-in page must render <main>").not.toBeNull()
+      expect(loginFooter, "sign-in page must render <footer>").not.toBeNull()
+      expect(
+        loginMain!.querySelectorAll('[data-slot="card"]'),
+        "sign-in form must not be wrapped in a Card"
+      ).toHaveLength(0)
+      expect(loginHtml).not.toContain("Accès sur invitation")
+
+      const loginMainText = textOf(loginMain!)
+      const loginFooterText = textOf(loginFooter!)
+      expect(loginFooterText).toContain(
+        "Accès privé réservé aux contacts invités par HAY2010."
+      )
+      expect(loginFooterText).toContain(
+        "Aucune inscription publique n’est disponible."
+      )
+      expect(loginFooterText).toContain("contact@hay2010.ma")
+      expect(loginMainText).not.toContain("Aucune inscription publique")
+      expect(loginMainText).not.toContain(
+        "Accès réservé aux contacts enregistrés"
+      )
+      expect(loginMainText).toContain("Mot de passe oublié ou accès bloqué")
+      expect(loginMainText).toContain("contact@hay2010.ma")
+
+      const stylesheets = await fetchStylesheets(loginPage)
+      const css = stylesheets.map((s) => s.text).join("\n")
+      const restCss = withoutEnvironmentBlocks(css)
+      const fineHoverCss = mediaBlockBodies(
+        css,
+        /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/u
+      ).join("\n")
+      const smBodies = mediaBlockBodies(
+        css,
+        /(?:min-width\s*:\s*40rem|width\s*>=\s*40rem)/i
+      )
+      expect(
+        smBodies.length,
+        "expected at least one 40rem @media block"
+      ).toBeGreaterThan(0)
+
+      const pageRoot = loginMain!.parentNode
+      expect(pageRoot?.nodeType, "main must have an element parent").toBe(1)
+      const rootRest = elementStateDeclarations(
+        restCss,
+        pageRoot as HTMLElement,
+        ""
+      )
+      expect(
+        rootRest.get("background-color"),
+        "unauthenticated page root must serve background-color: var(--color-surface)"
+      ).toBe("var(--color-surface)")
+
+      for (const name of ["email", "password"] as const) {
+        const input = loginMain!.querySelector(`input[name="${name}"]`)
+        expect(input, `expected input[name="${name}"]`).not.toBeNull()
+        expect(input!.getAttribute("data-slot")).toBe("input")
+        expect(input!.getAttribute("data-surface")).toBe("paper")
+
+        const rest = elementStateDeclarations(restCss, input!, "")
+        expect(
+          rest.get("background-color"),
+          `${name} input must serve var(--color-paper) background`
+        ).toBe("var(--color-paper)")
+        expect(
+          isTransparent(
+            resolveCssVars(css, rest.get("border-color") ?? "", rest)
+          ),
+          `${name} input rest border must be transparent, got ${rest.get("border-color")}`
+        ).toBe(true)
+        expect(
+          resolveLengthPx(css, rest.get("min-height"), rest),
+          `${name} input min-height must resolve to 44px (2.75rem), got ${rest.get("min-height")}`
+        ).toBe(44)
+        expect(
+          resolveLengthPx(css, rest.get("font-size"), rest),
+          `${name} input rest font-size must resolve to 16px (1rem), got ${rest.get("font-size")}`
+        ).toBe(16)
+        const rawRadius = rest.get("border-radius")
+        expect(
+          rawRadius,
+          `${name} input border-radius must use var(--radius-control)`
+        ).toBe("var(--radius-control)")
+        expect(
+          resolveLengthPx(css, rawRadius, rest),
+          `${name} input border-radius must resolve to 4px`
+        ).toBe(4)
+
+        let smFontSize: string | undefined
+        for (const body of smBodies) {
+          const val = elementStateDeclarations(body, input!, "").get(
+            "font-size"
+          )
+          if (val) smFontSize = val
+        }
+        expect(
+          resolveLengthPx(css, smFontSize, rest),
+          `${name} input 40rem font-size must resolve to 14px (0.875rem), got ${smFontSize}`
+        ).toBe(14)
+
+        const hover = elementStateDeclarations(fineHoverCss, input!, ":hover")
+        expect(
+          hover.get("border-color"),
+          `${name} input :hover border must be var(--color-line-strong) on fine pointers`
+        ).toBe("var(--color-line-strong)")
+
+        const focus = elementStateDeclarations(
+          restCss,
+          input!,
+          ":focus-visible"
+        )
+        expect(
+          focus.get("border-color"),
+          `${name} input :focus-visible border must be var(--color-ink)`
+        ).toBe("var(--color-ink)")
+        expect(
+          focus.get("outline-color"),
+          `${name} input :focus-visible outline must be var(--color-electric)`
+        ).toBe("var(--color-electric)")
+      }
 
       // 2b. Sign-in page renders last-used-method highlight from cookie
       const loginWithLastMethod = await fetch(
@@ -190,6 +339,14 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
       expect(authedHtml).not.toContain("Atelier Bêta")
       expect(authedHtml).not.toContain("Documents partagés")
       expect(authedHtml).not.toContain("Télécharger")
+      await expectStickyPortalTable(
+        toPageDocument(authedLanding, authedHtml),
+        {
+          label: "fixture /espace-client Dossiers client",
+          mobileListLabel: "Dossiers de Société Exemple Alpha",
+          expectedMobileItems: ["PRJ-2026-003", "DEV-2026-041", "DEM-2026-014"],
+        }
+      )
 
       // 6b. Org A dossier detail returns 200 with full details and Documents partagés
       const detailRes = await fetch(
@@ -222,6 +379,15 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
         expect(detailHtml).toContain(needle)
       }
       expect(detailHtml).toMatch(/\d+(?:,\d+)?\s*(?:o|ko|Mo|Go)/)
+      await expectStickyPortalTable(toPageDocument(detailRes, detailHtml), {
+        label: "fixture /espace-client/dossiers/dos-a-projet-bt Documents partagés",
+        mobileListLabel: "Documents partagés pour le dossier PRJ-2026-003",
+        expectedMobileItems: [
+          "cctp-projet-prj-2026-003.pdf",
+          "planning-intervention-prj-2026-003.txt",
+          "compte-rendu-visite-2026-12-18.txt",
+        ],
+      })
       for (const leaked of [
         "note-interne-non-partagee",
         "CONFIDENTIEL INTERNE",

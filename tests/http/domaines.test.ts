@@ -637,6 +637,29 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       )
     }
   })
+
+  it("omits raw links to a closed Rubrique from a published domain while keeping public links", async () => {
+    // installations-electriques is public in every fixture scenario; its raw
+    // DomainDocument carries a fixture-only link to the always-non-public
+    // Références et partenaires rubrique (#203/#206). The Publication reader
+    // strips it before rendering; the public contact link stays.
+    const page = await fetchPage(domainPath("installations-electriques"))
+    expect(page.status).toBe(200)
+    const { main } = assertCanonicalDocument(page)
+
+    expect(
+      page.html,
+      "a closed Rubrique href must never reach the rendered domain HTML"
+    ).not.toContain("/references-et-partenaires")
+    expect(
+      page.html,
+      "a closed Rubrique label must never reach the rendered domain HTML"
+    ).not.toContain("Références et partenaires")
+    expect(
+      main.querySelectorAll('a[href="/contact"]').length,
+      "the public contact action remains on the domain page"
+    ).toBeGreaterThan(0)
+  })
 })
 
 describe(`domaine pages — related Réalisations band (${scenario.name})`, () => {

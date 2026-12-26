@@ -9,16 +9,15 @@ import { SpecList } from "@/components/site/spec-list"
 import { TabSwitch } from "@/components/site/tab-switch"
 import { Button } from "@/components/ui/button"
 import type {
-  CaseStudyDocument,
   ContentLink,
   ContactCtaBlock,
   CredentialsBlock,
   DomainDocument,
   HeroBlock,
   IntroBlock,
-  MediaRecord,
   PageDocument,
 } from "@/lib/content/types"
+import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 /**
  * `/realisations` — the single Réalisations index on the Bloc Trame (#156/#158).
@@ -68,28 +67,19 @@ function HeaderAction({
 
 export function ProjectIndex({
   page,
-  projects,
-  covers,
-  ongoingProjects,
-  ongoingCovers,
-  domains,
+  completedCards,
+  ongoingCards,
   tabs,
   activeDomain,
 }: {
   readonly page: PageDocument & { readonly title: string }
-  /** Completed Réalisations after the optional `?domaine=` filter. */
-  readonly projects: readonly CaseStudyDocument[]
-  /** One resolved cover per completed project, in the same order. */
-  readonly covers: readonly (MediaRecord | null)[]
-  /** Every published ongoing Chantier en cours, newest first, never filtered. */
-  readonly ongoingProjects: readonly CaseStudyDocument[]
-  /** One resolved cover per ongoing record, in the same order. */
-  readonly ongoingCovers: readonly (MediaRecord | null)[]
-  /** The published Domaines d'activité, for the tab labels and card metadata. */
-  readonly domains: readonly DomainDocument[]
+  /** Completed Réalisation cards after the optional `?domaine=` filter. */
+  readonly completedCards: readonly CaseStudyCard[]
+  /** Every published ongoing Chantier en cours card, newest first, never filtered. */
+  readonly ongoingCards: readonly CaseStudyCard[]
   /**
-   * The Domaines that carry a published Réalisation, computed by the route
-   * from the full published set so a filter never removes the tab switch.
+   * The Domaines that carry a published Réalisation, computed from the full
+   * published set so a filter never removes the tab switch.
    */
   readonly tabs: readonly DomainDocument[]
   /** Selected domain slug from `?domaine=`, or `null` for the full set. */
@@ -110,8 +100,8 @@ export function ProjectIndex({
       (block): block is ContactCtaBlock => block.kind === "contact-cta"
     ) ?? null
 
-  const showTabs = tabs.length >= 2 && projects.length > 0
-  const hasProjects = projects.length > 0
+  const showTabs = tabs.length >= 2 && completedCards.length > 0
+  const hasProjects = completedCards.length > 0
 
   const tabItems = [
     {
@@ -144,9 +134,7 @@ export function ProjectIndex({
 
       <ChantiersEnCours
         id="realisations-chantiers"
-        projects={ongoingProjects}
-        covers={ongoingCovers}
-        domains={domains}
+        cards={ongoingCards}
         priority
       />
 
@@ -156,10 +144,8 @@ export function ProjectIndex({
           labelledBy="realisations-liste"
           bleed={
             <ProjectCardCarousel
-              key={projects.map((project) => project.slug).join("|")}
-              projects={projects}
-              covers={covers}
-              domains={domains}
+              key={completedCards.map((card) => card.slug).join("|")}
+              cards={completedCards}
               ariaLabel={LABELS.completed}
               headingLevel={3}
               className="mbs-10"

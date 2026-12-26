@@ -7,10 +7,9 @@ import { pageMetadata } from "@/lib/seo"
 import {
   domainPageSeo,
   getPublishedDomain,
-  getRelatedCaseStudies,
 } from "@/lib/site/domaines"
 import { requirePublishedDomain } from "@/lib/site/gates"
-import { resolveCaseStudyCovers } from "@/lib/site/projects"
+import { getRelatedCaseStudyCardsForDomain } from "@/lib/site/project-cards"
 
 /**
  * A published domaine d'activité page (ticket #22).
@@ -64,8 +63,7 @@ export default async function Page({
   // #156/#159: the related band is content-computed, not a content block.
   // Only the published completed Réalisations of this Domaine leave the seam;
   // an empty selection is passed through and the band is omitted.
-  const related = await getRelatedCaseStudies(domain.slug)
-  const relatedCovers = await resolveCaseStudyCovers(related)
+  const relatedCards = await getRelatedCaseStudyCardsForDomain(domain.slug)
 
   return (
     <>
@@ -73,8 +71,7 @@ export default async function Page({
       <DomainePage
         domain={domain}
         claims={claims}
-        related={related}
-        relatedCovers={relatedCovers}
+        relatedCards={relatedCards}
       />
     </>
   )
