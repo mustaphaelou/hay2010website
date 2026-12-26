@@ -170,6 +170,50 @@ export const SNAPSHOTS = [
     selector: '[data-slot="feature-card"]',
     hasText: "Deux postes de transformation à Kénitra",
   },
+  {
+    name: "hero-home-fallback-desktop",
+    scenario: "p1-chantiers-mixte",
+    route: "/",
+    viewport: desktop,
+    selector: '[data-slot="hero-stage"]',
+  },
+  {
+    name: "hero-home-fallback-mobile",
+    scenario: "p1-chantiers-mixte",
+    route: "/",
+    viewport: mobile,
+    selector: '[data-slot="hero-stage"]',
+  },
+  {
+    name: "hero-home-image-desktop",
+    scenario: "p1-hero-image",
+    route: "/",
+    viewport: desktop,
+    selector: '[data-slot="hero-stage"]',
+    waitForImages: true,
+  },
+  {
+    name: "hero-home-image-mobile",
+    scenario: "p1-hero-image",
+    route: "/",
+    viewport: mobile,
+    selector: '[data-slot="hero-stage"]',
+    waitForImages: true,
+  },
+  {
+    name: "hero-domaine-desktop",
+    scenario: "p1-chantiers-mixte",
+    route: "/domaines-activite/eclairage-public",
+    viewport: desktop,
+    selector: '[data-slot="domain-hero-stage"]',
+  },
+  {
+    name: "hero-domaine-mobile",
+    scenario: "p1-chantiers-mixte",
+    route: "/domaines-activite/eclairage-public",
+    viewport: mobile,
+    selector: '[data-slot="domain-hero-stage"]',
+  },
 ]
 
 export function snapshotsFor(scenario) {

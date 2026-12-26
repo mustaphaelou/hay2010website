@@ -12,7 +12,8 @@ import {
   auditPage,
   viewportOffenders,
 } from "./dom.mjs"
-import { worstCaseContrast } from "./contrast.mjs"
+import { worstCaseContrast, worstCaseHeroContrast } from "./contrast.mjs"
+import { auditHeroResize } from "./hero.mjs"
 import { runAxe } from "./axe.mjs"
 import { cleanlinessFindings } from "./suite.mjs"
 import { delay } from "./harness.mjs"
@@ -862,6 +863,11 @@ export async function desktopRouteCheck(suite, id, session, route, options = {})
     const contrast = await worstCaseContrast(page)
     findings.push(...contrast.findings)
     details.contrast = contrast.summary
+    const heroContrast = await worstCaseHeroContrast(page)
+    findings.push(...heroContrast.findings)
+    if (heroContrast.summary.measured) {
+      details.heroContrast = heroContrast.summary
+    }
   }
   findings.push(...cleanlinessFindings(session))
   return { findings, details }
@@ -898,6 +904,11 @@ export async function mobileRouteCheck(suite, session, route, browserName, optio
     const contrast = await worstCaseContrast(page)
     findings.push(...contrast.findings)
     details.contrast = contrast.summary
+    const heroContrast = await worstCaseHeroContrast(page)
+    findings.push(...heroContrast.findings)
+    if (heroContrast.summary.measured) {
+      details.heroContrast = heroContrast.summary
+    }
   }
   findings.push(...cleanlinessFindings(session))
   return { findings, details }
@@ -954,6 +965,7 @@ export async function resizeRouteAtWidth(suite, session, route, width) {
   for (const offender of offenders) {
     findings.push(`outside the ${width}px viewport at 200 % text: ${offender}`)
   }
+  findings.push(...(await auditHeroResize(page, width)))
   findings.push(...cleanlinessFindings(session))
   return {
     findings,

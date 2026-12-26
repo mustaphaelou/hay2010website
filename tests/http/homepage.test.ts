@@ -456,6 +456,21 @@ describe(`accueil — hero (${scenario.name})`, () => {
       "the hero image must carry its intrinsic height"
     ).toBeGreaterThan(0)
 
+    const { page } = await fetchHomepage()
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const mediaLayer = hero.querySelector('[data-slot="hero-media"]')
+    expect(mediaLayer, "the hero image layer must exist").not.toBeNull()
+    expect(
+      elementDeclarations(css, mediaLayer as HTMLElement).get("position"),
+      "the hero media layer must not stretch the stage past --spacing-hero"
+    ).toBe("absolute")
+    expect(
+      elementDeclarations(css, image).get("object-fit"),
+      "the hero image must cover its contained stage"
+    ).toBe("cover")
+
     // Never a stock or external host: the media comes from the content source
     // (brand direction §2.5/§4).
     const sources = [
@@ -682,26 +697,29 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
     expect(Number(variables.get("--text-meta--font-weight"))).toBe(400)
   })
 
-  it("declares the hero measure at 90svh below 768 px and max(38rem, 80svh) from 768 px", async () => {
+  it("declares one fluid --spacing-hero clamp with no breakpoint override", async () => {
     const css = await homepageCss()
     const compact = css.replace(/\s+/gu, "")
 
-    // ADR-0009 §4: Tesla's homepage hero is 90 vh on mobile and 80 vh on
-    // desktop, with a 35 rem floor below 48 rem and 38 rem above.
-    expect(compact).toContain("--spacing-hero:max(35rem,90svh)")
+    expect(compact).toContain("--spacing-hero:clamp(34rem,68svh,42.5rem)")
     const wide = mediaBlockBodies(css, /min-width:\s*48rem/u)
       .join("\n")
       .replace(/\s+/gu, "")
-    expect(wide).toContain("--spacing-hero:max(38rem,80svh)")
+    expect(wide).not.toContain("--spacing-hero:")
 
     const values = [...css.matchAll(/--spacing-hero\s*:\s*([^;}]+)/gu)].map(
       (match) => match[1].replace(/\s+/gu, "")
     )
-    expect(values).toContain("max(35rem,90svh)")
-    expect(values).toContain("max(38rem,80svh)")
+    expect(values).toEqual(["clamp(34rem,68svh,42.5rem)"])
     for (const value of values) {
       expect(value, "the retired 100svh hero stays retired").not.toContain(
         "100svh"
+      )
+      expect(value, "the retired 90svh hero stays retired").not.toContain(
+        "90svh"
+      )
+      expect(value, "the retired 80svh hero stays retired").not.toContain(
+        "80svh"
       )
     }
   })
@@ -825,13 +843,14 @@ describe(`accueil — trame type scale and section band (${scenario.name})`, () 
 
     expect(eyebrows).toEqual(BAND_EYEBROWS)
 
-    // The hero copy is centred too (ADR-0009 §4: hero and bands share the
-    // centred composition).
+    // The hero copy is centred in a grouped upper-center stack.
     const heroCopy = heroOf(main).querySelector('[data-slot="hero-copy"]')
+    const heroCopyTokens = classTokens(heroCopy as HTMLElement)
+    expect(heroCopyTokens, "the hero is centred").toContain("text-center")
     expect(
-      classTokens(heroCopy as HTMLElement),
-      "the hero is centred"
-    ).toContain("text-center")
+      heroCopyTokens,
+      "the hero groups copy and actions from the upper center"
+    ).toContain("justify-start")
   })
 
   it("caps every band claim at two lines from 48rem and three below, in the served CSS", async () => {
