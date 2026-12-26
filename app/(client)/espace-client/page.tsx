@@ -78,12 +78,12 @@ async function DossierListSection({
         <div className="overflow-hidden rounded-[var(--radius-control)] border border-border bg-card">
           {/* Desktop / tablet table */}
           <div className="hidden md:block">
-            <Table>
+            <Table stickyHeader>
               <caption className="sr-only">
                 Liste des dossiers client de {session.organisationLabel}, triés
                 du plus récent au plus ancien.
               </caption>
-              <TableHeader>
+              <TableHeader sticky>
                 <TableRow>
                   <TableHead scope="col">Référence</TableHead>
                   <TableHead scope="col">Titre</TableHead>
