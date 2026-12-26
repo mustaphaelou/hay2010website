@@ -261,11 +261,11 @@ export function SiteNavigation({
             </nav>
           ) : null}
 
-          <p className="mbs-auto border-bs border-line pbs-6 text-sm text-subtle">
+          <p className="mbs-auto flex flex-wrap items-center gap-x-1.5 border-bs border-line pbs-6 text-sm text-subtle">
             {base} ·{" "}
             <a
               href={contactMailto}
-              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
+              className="inline-flex min-h-11 items-center font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
             >
               {contactEmail}
             </a>
