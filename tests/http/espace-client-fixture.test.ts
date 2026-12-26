@@ -5,6 +5,7 @@ import {
   FIXTURE_PASSWORD,
   expectStickyPortalTable,
   signInFixture,
+  toPageDocument,
 } from "./espace-client-helpers"
 import {
   baseUrl,
@@ -14,22 +15,10 @@ import {
   getSetCookies,
   mediaBlockBodies,
   resolveCssVars,
+  resolveLengthPx,
   textOf,
   withoutEnvironmentBlocks,
 } from "./helpers"
-
-function parseRemValue(raw: string): number | null {
-  const trimmed = raw.trim()
-  const direct = /^([0-9.]+)rem$/u.exec(trimmed)
-  if (direct) return Number(direct[1])
-  const calcMul = /^calc\(\s*([0-9.]+)rem\s*\*\s*([0-9.]+)\s*\)$/u.exec(trimmed)
-  if (calcMul) return Number(calcMul[1]) * Number(calcMul[2])
-  const calcMulRev = /^calc\(\s*([0-9.]+)\s*\*\s*([0-9.]+)rem\s*\)$/u.exec(
-    trimmed
-  )
-  if (calcMulRev) return Number(calcMulRev[1]) * Number(calcMulRev[2])
-  return null
-}
 
 function isTransparent(value: string | undefined): boolean {
   if (!value) return false
@@ -128,6 +117,10 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
       const stylesheets = await fetchStylesheets(loginPage)
       const css = stylesheets.map((s) => s.text).join("\n")
       const restCss = withoutEnvironmentBlocks(css)
+      const fineHoverCss = mediaBlockBodies(
+        css,
+        /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/u
+      ).join("\n")
       const smBodies = mediaBlockBodies(
         css,
         /(?:min-width\s*:\s*40rem|width\s*>=\s*40rem)/i
@@ -167,15 +160,22 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
           `${name} input rest border must be transparent, got ${rest.get("border-color")}`
         ).toBe(true)
         expect(
-          parseRemValue(
-            resolveCssVars(css, rest.get("min-height") ?? "", rest)
-          ),
-          `${name} input min-height must resolve to 2.75rem (44px), got ${rest.get("min-height")}`
-        ).toBe(2.75)
+          resolveLengthPx(css, rest.get("min-height"), rest),
+          `${name} input min-height must resolve to 44px (2.75rem), got ${rest.get("min-height")}`
+        ).toBe(44)
         expect(
-          parseRemValue(resolveCssVars(css, rest.get("font-size") ?? "", rest)),
-          `${name} input rest font-size must resolve to 1rem (16px), got ${rest.get("font-size")}`
-        ).toBe(1)
+          resolveLengthPx(css, rest.get("font-size"), rest),
+          `${name} input rest font-size must resolve to 16px (1rem), got ${rest.get("font-size")}`
+        ).toBe(16)
+        const rawRadius = rest.get("border-radius")
+        expect(
+          rawRadius,
+          `${name} input border-radius must use var(--radius-control)`
+        ).toBe("var(--radius-control)")
+        expect(
+          resolveLengthPx(css, rawRadius, rest),
+          `${name} input border-radius must resolve to 4px`
+        ).toBe(4)
 
         let smFontSize: string | undefined
         for (const body of smBodies) {
@@ -185,9 +185,15 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
           if (val) smFontSize = val
         }
         expect(
-          parseRemValue(resolveCssVars(css, smFontSize ?? "", rest)),
-          `${name} input 40rem font-size must resolve to 0.875rem (14px), got ${smFontSize}`
-        ).toBe(0.875)
+          resolveLengthPx(css, smFontSize, rest),
+          `${name} input 40rem font-size must resolve to 14px (0.875rem), got ${smFontSize}`
+        ).toBe(14)
+
+        const hover = elementStateDeclarations(fineHoverCss, input!, ":hover")
+        expect(
+          hover.get("border-color"),
+          `${name} input :hover border must be var(--color-line-strong) on fine pointers`
+        ).toBe("var(--color-line-strong)")
 
         const focus = elementStateDeclarations(
           restCss,
@@ -333,11 +339,14 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
       expect(authedHtml).not.toContain("Atelier Bêta")
       expect(authedHtml).not.toContain("Documents partagés")
       expect(authedHtml).not.toContain("Télécharger")
-      await expectStickyPortalTable(authedHtml, {
-        label: "fixture /espace-client Dossiers client",
-        mobileListLabel: "Dossiers de Société Exemple Alpha",
-        expectedMobileItems: ["PRJ-2026-003", "DEV-2026-041", "DEM-2026-014"],
-      })
+      await expectStickyPortalTable(
+        toPageDocument(authedLanding, authedHtml),
+        {
+          label: "fixture /espace-client Dossiers client",
+          mobileListLabel: "Dossiers de Société Exemple Alpha",
+          expectedMobileItems: ["PRJ-2026-003", "DEV-2026-041", "DEM-2026-014"],
+        }
+      )
 
       // 6b. Org A dossier detail returns 200 with full details and Documents partagés
       const detailRes = await fetch(
@@ -370,7 +379,7 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
         expect(detailHtml).toContain(needle)
       }
       expect(detailHtml).toMatch(/\d+(?:,\d+)?\s*(?:o|ko|Mo|Go)/)
-      await expectStickyPortalTable(detailHtml, {
+      await expectStickyPortalTable(toPageDocument(detailRes, detailHtml), {
         label: "fixture /espace-client/dossiers/dos-a-projet-bt Documents partagés",
         mobileListLabel: "Documents partagés pour le dossier PRJ-2026-003",
         expectedMobileItems: [

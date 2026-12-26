@@ -160,12 +160,12 @@ export function ClientSignInForm({
         <h1 className="text-title-sm font-medium text-ink">
           Connexion à l’Espace client
         </h1>
-        <p className="text-sm leading-relaxed text-muted-foreground">
+        <p className="text-copy text-subtle">
           Connectez-vous avec l’adresse e-mail enregistrée par HAY2010 pour
           votre organisation.
         </p>
         {normalizedLastMethod ? (
-          <div className="pt-1">
+          <div className="pbs-1">
             <Badge variant="outline">
               Dernière méthode utilisée{"\u00a0"}:{" "}
               {clientLoginMethodLabel(normalizedLastMethod)}

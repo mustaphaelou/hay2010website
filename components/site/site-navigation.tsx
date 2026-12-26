@@ -265,7 +265,7 @@ export function SiteNavigation({
             {base} ·{" "}
             <a
               href={contactMailto}
-              className="inline-flex min-h-11 items-center font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
+              className="inline-flex min-h-11 items-center font-medium text-ink underline decoration-line-strong underline-offset-4 transition-[color,text-decoration-color,opacity] duration-150 ease-out hover:decoration-ink active:opacity-70"
             >
               {contactEmail}
             </a>

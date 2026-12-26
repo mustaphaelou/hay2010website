@@ -5,10 +5,8 @@ import { cn } from "cn"
 export type InputSurface = "paper" | "white"
 
 const INPUT_SURFACE_CLASSES: Record<InputSurface, string> = {
-  paper:
-    "border-transparent bg-paper hover:border-line-strong focus-visible:border-ink focus-visible:outline-electric",
-  white:
-    "border-input bg-surface hover:border-subtle focus-visible:border-ink focus-visible:outline-electric",
+  paper: "border-transparent bg-paper hover:border-line-strong",
+  white: "border-input bg-surface hover:border-subtle",
 }
 
 function Input({
@@ -23,7 +21,7 @@ function Input({
       data-slot="input"
       data-surface={surface}
       className={cn(
-        "min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border px-3.5 py-2 text-base text-ink transition-[background-color,border-color,box-shadow] duration-150 ease-out placeholder:text-subtle disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-paper disabled:opacity-60 aria-invalid:border-destructive sm:text-sm",
+        "min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border px-3.5 py-2 text-base text-ink transition-[background-color,border-color,box-shadow] duration-150 ease-out placeholder:text-subtle focus-visible:border-ink focus-visible:outline-electric disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-paper disabled:opacity-60 aria-invalid:border-destructive sm:text-sm",
         INPUT_SURFACE_CLASSES[surface],
         className
       )}

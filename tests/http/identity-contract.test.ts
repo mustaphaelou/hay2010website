@@ -7,6 +7,7 @@ import {
   fetchPage,
   fetchStylesheets,
   mediaBlockBodies,
+  resolveCssVars,
   withoutEnvironmentBlocks,
 } from "./helpers"
 
@@ -204,6 +205,10 @@ describe("identity contract — secondary buttons (ADR-0009, #222)", () => {
       .map((stylesheet) => stylesheet.text)
       .join("\n")
     const restCss = withoutEnvironmentBlocks(css)
+    const fineHoverCss = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/u
+    ).join("\n")
 
     const buttons = page.document.querySelectorAll(
       'main [data-slot="button"][data-variant="secondary"][data-tone="default"]'
@@ -219,6 +224,14 @@ describe("identity contract — secondary buttons (ADR-0009, #222)", () => {
         declarations.get("border-width"),
         "light-band secondary button must have a 2 px border at rest"
       ).toBe("2px")
+      const borderStyle =
+        declarations.get("border-style") ??
+        declarations.get("--tw-border-style") ??
+        ""
+      expect(
+        resolveCssVars(restCss, borderStyle, declarations),
+        "light-band secondary button must have a solid border at rest"
+      ).toBe("solid")
       expect(
         declarations.get("border-color"),
         "light-band secondary button must use --color-ink for its border at rest"
@@ -227,6 +240,22 @@ describe("identity contract — secondary buttons (ADR-0009, #222)", () => {
         declarations.get("background-color"),
         "light-band secondary button must keep --color-surface fill at rest"
       ).toBe("var(--color-surface)")
+
+      const hover = elementStateDeclarations(fineHoverCss, button, ":hover")
+      expect(
+        hover.get("background-color"),
+        "light-band secondary button must invert background to --color-ink on fine-pointer hover"
+      ).toBe("var(--color-ink)")
+      expect(
+        hover.get("color"),
+        "light-band secondary button must invert text to --color-surface on fine-pointer hover"
+      ).toBe("var(--color-surface)")
+
+      const focus = elementStateDeclarations(restCss, button, ":focus-visible")
+      expect(
+        focus.get("outline-color"),
+        "light-band secondary button must use --color-electric for :focus-visible outline"
+      ).toBe("var(--color-electric)")
     }
   })
 

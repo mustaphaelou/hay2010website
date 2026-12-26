@@ -12,7 +12,7 @@ function Table({
       data-sticky-header={stickyHeader ? "true" : undefined}
       className={cn(
         "relative w-full overflow-x-auto",
-        stickyHeader && "max-h-[70vh] overflow-y-auto"
+        stickyHeader && "max-h-[70vh] overflow-y-auto overscroll-contain"
       )}
     >
       <table
@@ -34,9 +34,10 @@ function TableHeader({
       data-slot="table-header"
       data-sticky={sticky ? "true" : undefined}
       className={cn(
+        "[&_tr]:border-be [&_tr]:border-border",
         sticky
-          ? "sticky top-0 z-10 bg-paper [&_th]:bg-paper shadow-[inset_0_-1px_0_var(--color-border)] [&_tr]:border-b [&_tr]:border-border [&_tr:hover]:bg-paper"
-          : "bg-paper/60 [&_tr]:border-b [&_tr]:border-border [&_tr:hover]:bg-paper/60",
+          ? "sticky inset-bs-0 z-10 bg-paper shadow-[0_1px_0_var(--color-border)] [&_th]:bg-paper [&_tr]:hover:bg-paper"
+          : "bg-paper/60 [&_tr]:hover:bg-paper/60",
         className
       )}
       {...props}
