@@ -47,6 +47,14 @@ export const SERVER_STOP_TIMEOUT_MS = 5_000
 export const DESKTOP_VIEWPORT = { width: 1440, height: 1000 }
 export const MOBILE_VIEWPORT = { width: 390, height: 844 }
 
+/** Viewports that exercise the compact fluid `--spacing-hero` clamp. */
+export const HERO_VIEWPORTS = [
+  { width: 390, height: 844 },
+  { width: 1280, height: 720 },
+  { width: 1440, height: 900 },
+  { width: 1440, height: 1400 },
+]
+
 /** The 100 % width sweep of the card surface. */
 export const SWEEP_WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440]
 
@@ -78,6 +86,10 @@ export const MEDIA_FIXTURES = {
   },
   "/media/chantier-cfo-cfa-tableaux-test.jpg": {
     path: path.join(MEDIA_FIXTURE_DIR, "cleared-gallery-test.svg"),
+    contentType: "image/svg+xml",
+  },
+  "/media/hero-documentaire-test.jpg": {
+    path: path.join(MEDIA_FIXTURE_DIR, "hero-documentaire-test.svg"),
     contentType: "image/svg+xml",
   },
 }

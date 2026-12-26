@@ -167,29 +167,31 @@ describe("identity contract — header (ADR-0009, trame §3/§6)", () => {
   })
 })
 
-describe("identity contract — hero measure (ADR-0009 §4/§6)", () => {
-  it("keeps the 35rem floor at 90svh below 768 px and 80svh (38rem floor) from 768 px", async () => {
+describe("identity contract — hero measure (compact showcase hero)", () => {
+  it("declares one fluid --spacing-hero clamp with no breakpoint override", async () => {
     const css = await servedCss()
     const compact = css.replace(/\s+/gu, "")
 
-    // ADR-0009 §4: Tesla's homepage hero is 80 vh on desktop / 90 vh on
-    // mobile; the approved 35 rem floor below 48 rem becomes a 38 rem floor
-    // above it. The token stays the one the hero stage reads.
-    expect(compact).toContain("--spacing-hero:max(35rem,90svh)")
+    expect(compact).toContain("--spacing-hero:clamp(34rem,68svh,42.5rem)")
 
     const wide = mediaBlockBodies(css, /min-width:\s*48rem/u)
       .join("\n")
       .replace(/\s+/gu, "")
-    expect(wide).toContain("--spacing-hero:max(38rem,80svh)")
+    expect(wide).not.toContain("--spacing-hero:")
 
     const values = [...css.matchAll(/--spacing-hero\s*:\s*([^;}]+)/gu)].map(
       (match) => match[1].replace(/\s+/gu, "")
     )
-    expect(values).toContain("max(35rem,90svh)")
-    expect(values).toContain("max(38rem,80svh)")
+    expect(values).toEqual(["clamp(34rem,68svh,42.5rem)"])
     for (const value of values) {
       expect(value, "the retired 100svh hero may not come back").not.toContain(
         "100svh"
+      )
+      expect(value, "the retired 90svh hero may not come back").not.toContain(
+        "90svh"
+      )
+      expect(value, "the retired 80svh hero may not come back").not.toContain(
+        "80svh"
       )
     }
   })

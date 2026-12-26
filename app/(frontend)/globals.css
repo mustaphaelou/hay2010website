@@ -142,7 +142,9 @@
      48–80 px section padding, 56 px sticky header, 4 px radius. */
   --spacing-gutter: clamp(1.25rem, 0.6rem + 2.6vw, 2.25rem);
   --spacing-section: clamp(3rem, 2.2rem + 2.5vw, 5rem);
-  --spacing-hero: max(35rem, 90svh);
+  --spacing-hero: clamp(34rem, 68svh, 42.5rem);
+  --spacing-hero-pad-start: clamp(2.5rem, 1rem + 6svh, 5.5rem);
+  --spacing-hero-pad-end: clamp(2.5rem, 1.5rem + 3svh, 4rem);
   --container-page: 66.25rem;
   --header-height: 3.5rem;
   --radius-control: 0.25rem;
@@ -609,16 +611,14 @@ dialog.site-drawer .site-drawer-logo:active {
   background-image:
     linear-gradient(
       to bottom,
-      color-mix(in oklch, var(--color-ink) 62%, transparent) 0%,
-      color-mix(in oklch, var(--color-ink) 28%, transparent) 24%,
-      transparent 48%,
-      color-mix(in oklch, var(--color-ink) 78%, transparent) 82%,
-      var(--color-ink) 100%
+      color-mix(in oklch, var(--color-ink) 80%, transparent) 0%,
+      color-mix(in oklch, var(--color-ink) 76%, transparent) 72%,
+      color-mix(in oklch, var(--color-ink) 48%, transparent) 100%
     ),
     radial-gradient(
-      68% 54% at 50% 52%,
-      color-mix(in oklch, var(--color-ink) 76%, transparent) 0%,
-      color-mix(in oklch, var(--color-ink) 36%, transparent) 100%
+      80% 62% at 50% 42%,
+      color-mix(in oklch, var(--color-ink) 46%, transparent) 0%,
+      transparent 100%
     );
 }
 
@@ -730,13 +730,6 @@ dialog.site-drawer .site-drawer-logo:active {
   [data-copy-button] [data-copy-layer] {
     transition: opacity 200ms var(--ease-out);
     filter: none;
-  }
-}
-
-/* ADR-0009: the hero floor is 35rem; 90svh below 768 px, 80svh from 768 px. */
-@media (min-width: 48rem) {
-  :root {
-    --spacing-hero: max(38rem, 80svh);
   }
 }
 

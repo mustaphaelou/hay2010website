@@ -17,7 +17,7 @@ import type { ContentLink, DomainDocument } from "@/lib/content/types"
  * jump to it. The band is the hero's only `<section>`; `SectionBand` stays a
  * header group, not a nested section.
  */
-const HERO_BUTTON_CLASS = "min-h-12 w-full justify-center sm:w-auto sm:min-w-52"
+const HERO_BUTTON_CLASS = "[min-block-size:3rem] w-full min-w-0 justify-center"
 
 export function DomaineHero({
   domain,
@@ -28,9 +28,14 @@ export function DomaineHero({
   readonly contactLink: ContentLink | null
   readonly relatedHref: string | null
 }) {
+  const actionCount = Number(Boolean(contactLink)) + Number(Boolean(relatedHref))
   const action =
-    contactLink || relatedHref ? (
-      <div className="flex w-full flex-col flex-wrap items-stretch justify-center gap-3 sm:w-auto sm:max-w-full sm:flex-row sm:items-center sm:gap-4">
+    actionCount > 0 ? (
+      <div
+        className={`mx-auto grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3 ${
+          actionCount > 1 ? "max-w-[33rem]" : "max-w-[16rem]"
+        }`}
+      >
         {contactLink ? (
           <Button
             render={<Link href={contactLink.href} />}
@@ -75,13 +80,13 @@ export function DomaineHero({
           <DomainVisual slug={domain.slug} />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-linear-to-b from-ink/75 via-ink/35 to-ink/85"
+            className="absolute inset-0 bg-linear-to-b from-ink/82 via-ink/78 via-65% to-ink/52"
           />
         </div>
 
         <div
           data-slot="domain-hero-copy"
-          className="relative mx-auto flex w-full max-w-page flex-col items-center justify-center px-gutter pbs-12 pbe-16 text-center lg:pbs-16 lg:pbe-20"
+          className="relative mx-auto flex w-full max-w-page flex-col items-center justify-start px-gutter [padding-block-start:var(--spacing-hero-pad-start)] [padding-block-end:var(--spacing-hero-pad-end)] text-center"
         >
           <SectionBand
             id="domaine-titre"

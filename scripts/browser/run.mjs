@@ -10,6 +10,7 @@
  */
 import {
   DESKTOP_VIEWPORT,
+  HERO_VIEWPORTS,
   MOBILE_VIEWPORT,
   RESIZE_WIDTHS,
   SWEEP_WIDTHS,
@@ -28,6 +29,7 @@ import {
   mediaStateCheck,
   crawlRoutes,
 } from "./checks.mjs"
+import { heroGeometryCheck } from "./hero.mjs"
 import { snapshotsFor, captureSnapshot, compareSnapshot } from "./visuals.mjs"
 
 /** Routes of the browser matrix, per fixture scenario. */
@@ -39,6 +41,7 @@ export const BROWSER_MATRIX = {
     "/domaines-activite/eclairage-public",
     "/realisations/eclairage-public-rabat-sale-2024",
   ],
+  "p1-hero-image": ["/"],
   "p1-realisations-same-domaine": [
     "/domaines-activite/eclairage-public",
     "/realisations/eclairage-public-rabat-sale-2024",
@@ -202,6 +205,31 @@ export async function runScenarioSuite({
   }
 
   if (scenario === "p1-chantiers-mixte") {
+    for (const [heroRoute, expectActions] of [
+      ["/", 2],
+      ["/domaines-activite/eclairage-public", 2],
+    ]) {
+      await suite.each(
+        "hero-geometry",
+        { route: heroRoute },
+        HERO_VIEWPORTS.map((viewport) => ({
+          key: `${viewport.width}x${viewport.height}`,
+          label: `${viewport.width}x${viewport.height}`,
+          viewport,
+        })),
+        (item) => ({
+          viewport: item.viewport,
+          mobile: item.viewport.width < 768,
+          trace: false,
+        }),
+        (session, item) =>
+          heroGeometryCheck(session, heroRoute, item.viewport, {
+            expectImage: false,
+            expectActions,
+          })
+      )
+    }
+
     await suite.case(
       "isolation",
       { route: "/", viewport: "1440x1000" },
@@ -249,6 +277,75 @@ export async function runScenarioSuite({
         findings.push(...cleanlinessFindings(session))
         return findings
       }
+    )
+  }
+
+  if (scenario === "p1-hero-image") {
+    await suite.each(
+      "hero-geometry",
+      { route: "/" },
+      HERO_VIEWPORTS.map((viewport) => ({
+        key: `${viewport.width}x${viewport.height}`,
+        label: `${viewport.width}x${viewport.height}`,
+        viewport,
+      })),
+      (item) => ({
+        viewport: item.viewport,
+        mobile: item.viewport.width < 768,
+        trace: false,
+      }),
+      (session, item) =>
+        heroGeometryCheck(session, "/", item.viewport, {
+          expectImage: true,
+          expectActions: 2,
+          checkPortraitStretch:
+            item.viewport.width === 1440 && item.viewport.height === 900,
+        })
+    )
+  }
+
+  if (scenario === "p3") {
+    await suite.each(
+      "hero-geometry",
+      { route: "/domaines-activite/eclairage-public" },
+      HERO_VIEWPORTS.map((viewport) => ({
+        key: `${viewport.width}x${viewport.height}`,
+        label: `${viewport.width}x${viewport.height}`,
+        viewport,
+      })),
+      (item) => ({
+        viewport: item.viewport,
+        mobile: item.viewport.width < 768,
+        trace: false,
+      }),
+      (session, item) =>
+        heroGeometryCheck(
+          session,
+          "/domaines-activite/eclairage-public",
+          item.viewport,
+          { expectImage: false, expectActions: 1 }
+        )
+    )
+    await suite.each(
+      "hero-resize-200",
+      { route: "/domaines-activite/eclairage-public", rootFontSize: "32px" },
+      [390, 1440].map((width) => ({
+        key: `${width}`,
+        label: `${width}px @32px`,
+        width,
+      })),
+      (item) => ({
+        viewport: { width: item.width, height: 1000 },
+        mobile: item.width < 768,
+        trace: false,
+      }),
+      (session, item) =>
+        resizeRouteAtWidth(
+          suite,
+          session,
+          "/domaines-activite/eclairage-public",
+          item.width
+        )
     )
   }
 

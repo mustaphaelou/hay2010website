@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1350" viewBox="0 0 2400 1350" role="img" aria-label="Image de test héro — motif abstrait neutre">
+  <!-- TEST-ONLY fixture served by the browser harness for the cleared hero
+       image URL of the p1-hero-image fixture scenario. It is an abstract
+       calibration pattern, not a photograph or a representation of real work. -->
+  <rect width="2400" height="1350" fill="#dfe4ea"/>
+  <g fill="#b5bfcc">
+    <rect x="0" y="0" width="2400" height="170"/>
+    <rect x="0" y="1180" width="2400" height="170"/>
+    <rect x="0" y="0" width="160" height="1350"/>
+    <rect x="2240" y="0" width="160" height="1350"/>
+  </g>
+  <g fill="none" stroke="#7d8a9c" stroke-width="12">
+    <rect x="320" y="240" width="1760" height="870" rx="28"/>
+    <circle cx="1200" cy="675" r="280"/>
+    <path d="M400 960 L2000 390"/>
+    <path d="M400 390 L2000 960"/>
+  </g>
+  <rect x="810" y="990" width="780" height="96" rx="12" fill="#f8fafc"/>
+  <text x="1200" y="1053" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#171a20">HÉRO DE TEST — APERÇU</text>
+</svg>
