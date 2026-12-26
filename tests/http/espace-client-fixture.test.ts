@@ -1,7 +1,11 @@
 import type { HTMLElement } from "node-html-parser"
 import { describe, expect, it } from "vitest"
 
-import { FIXTURE_PASSWORD, signInFixture } from "./espace-client-helpers"
+import {
+  FIXTURE_PASSWORD,
+  expectStickyPortalTable,
+  signInFixture,
+} from "./espace-client-helpers"
 import {
   baseUrl,
   elementStateDeclarations,
@@ -329,6 +333,11 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
       expect(authedHtml).not.toContain("Atelier Bêta")
       expect(authedHtml).not.toContain("Documents partagés")
       expect(authedHtml).not.toContain("Télécharger")
+      await expectStickyPortalTable(authedHtml, {
+        label: "fixture /espace-client Dossiers client",
+        mobileListLabel: "Dossiers de Société Exemple Alpha",
+        expectedMobileItems: ["PRJ-2026-003", "DEV-2026-041", "DEM-2026-014"],
+      })
 
       // 6b. Org A dossier detail returns 200 with full details and Documents partagés
       const detailRes = await fetch(
@@ -361,6 +370,15 @@ describe.skipIf(!IS_FIXTURE_PORTAL_SCENARIO)(
         expect(detailHtml).toContain(needle)
       }
       expect(detailHtml).toMatch(/\d+(?:,\d+)?\s*(?:o|ko|Mo|Go)/)
+      await expectStickyPortalTable(detailHtml, {
+        label: "fixture /espace-client/dossiers/dos-a-projet-bt Documents partagés",
+        mobileListLabel: "Documents partagés pour le dossier PRJ-2026-003",
+        expectedMobileItems: [
+          "cctp-projet-prj-2026-003.pdf",
+          "planning-intervention-prj-2026-003.txt",
+          "compte-rendu-visite-2026-12-18.txt",
+        ],
+      })
       for (const leaked of [
         "note-interne-non-partagee",
         "CONFIDENTIEL INTERNE",

@@ -5,7 +5,7 @@ import {
   PLAN_101,
   PROPOSAL_201,
 } from "../../scripts/odoo-test-fixtures.mjs"
-import { signInFixture } from "./espace-client-helpers"
+import { expectStickyPortalTable, signInFixture } from "./espace-client-helpers"
 import { baseUrl, fetchPage, getSetCookies, textOf } from "./helpers"
 
 /**
@@ -232,6 +232,11 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
       }
       expect(html).not.toContain("Documents partagés")
       expect(html).not.toContain("Télécharger")
+      await expectStickyPortalTable(html, {
+        label: "odoo /espace-client Dossiers client",
+        mobileListLabel: "Dossiers de Société Exemple Alpha",
+        expectedMobileItems: ["ODOO-PRJ-101", "ODOO-DEV-103", "ODOO-DEM-102"],
+      })
       expectNoOdooLeak(res, html)
     })
 
@@ -267,6 +272,14 @@ describe.skipIf(!IS_ODOO_PORTAL_SCENARIO)(
         expect(html).toContain(needle)
       }
       expect(html).toMatch(/\d+(?:,\d+)?\s*(?:o|ko|Mo|Go)/)
+      await expectStickyPortalTable(html, {
+        label: "odoo /espace-client/dossiers/101 Documents partagés",
+        mobileListLabel: "Documents partagés pour le dossier ODOO-PRJ-101",
+        expectedMobileItems: [
+          "cahier-des-charges-prj-101.pdf",
+          "planning-intervention-prj-101.txt",
+        ],
+      })
 
       for (const hidden of [
         "note-interne-non-partagee-odoo",

@@ -1,11 +1,19 @@
 import type * as React from "react"
 import { cn } from "cn"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  stickyHeader = false,
+  ...props
+}: React.ComponentProps<"table"> & { stickyHeader?: boolean }) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      data-sticky-header={stickyHeader ? "true" : undefined}
+      className={cn(
+        "relative w-full overflow-x-auto",
+        stickyHeader && "max-h-[70vh] overflow-y-auto"
+      )}
     >
       <table
         data-slot="table"
@@ -16,12 +24,19 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   )
 }
 
-function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+function TableHeader({
+  className,
+  sticky = false,
+  ...props
+}: React.ComponentProps<"thead"> & { sticky?: boolean }) {
   return (
     <thead
       data-slot="table-header"
+      data-sticky={sticky ? "true" : undefined}
       className={cn(
-        "bg-paper/60 [&_tr]:border-b [&_tr]:border-border [&_tr:hover]:bg-paper/60",
+        sticky
+          ? "sticky top-0 z-10 bg-paper [&_th]:bg-paper shadow-[inset_0_-1px_0_var(--color-border)] [&_tr]:border-b [&_tr]:border-border [&_tr:hover]:bg-paper"
+          : "bg-paper/60 [&_tr]:border-b [&_tr]:border-border [&_tr:hover]:bg-paper/60",
         className
       )}
       {...props}
