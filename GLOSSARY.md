@@ -54,6 +54,10 @@ _Avoid_: template, layout, wireframe
 A typed composition unit inside a Trame — the nine renderer-level Blocs are hero, section_header_group, basic_section, text_with_media, info_card_group, tab_switch, specs, gallery and tile_grid. A Bloc composes existing content kinds and is never a CMS block kind or an owner-composed page-builder module; the Trame order is code-owned. The owner accepted the Bloc vocabulary on 2026-12-14 (#156).
 _Avoid_: block kind, composant, widget, module, section builder
 
+**Carte de présence**:
+The interactive geographic map on the Accueil and Contact **Rubriques** showing HAY2010's Rabat Siège social and the **Tracés d'intervention** of published completed **Réalisations**. It never displays **Chantiers en cours** or fabricated locations.
+_Avoid_: Google Map, carte interactive, widget carte, plan d'accès
+
 ## Editorial objects
 
 **Réalisation**:
@@ -63,6 +67,10 @@ _Avoid_: référence, projet, case study
 **Chantier en cours**:
 A HAY2010 project being delivered, recorded with `projectStatus` = `en-cours` and publishable only when its engagement evidence — bon de commande, ordre de service or contrat, never a procès-verbal de réception — is recorded. It is not a Réalisation and never completed-work evidence; it appears only in the conditional « Chantiers en cours » band and on its own fiche, which says « En cours » and never shows a percentage, a progress bar, an unverified date, an unauthorised client name, a result or a testimonial. The owner accepted the term with #156.
 _Avoid_: réalisation en cours, projet en cours, portfolio item, case study
+
+**Tracé d'intervention**:
+A street corridor or point location on the **Carte de présence** associated with a published **Réalisation**, optionally named and illustrated by site photographs with cleared **Droits sur l'image**.
+_Avoid_: pin, marqueur, polyline, polygone, GeoJSON, site projet
 
 **Qualification**:
 A ministerial classification, agrément or professional credential held by HAY2010, recorded with its issuing body, sector, class, code, covered domain and validity dates, and backed by a mandatory Preuve documentaire.

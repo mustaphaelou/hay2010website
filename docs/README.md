@@ -11,6 +11,7 @@ lists every file, what question it answers and its status.
 |---|---|
 | run the gate, or debug a failing PR | [verification.md](build/verification.md) §Merge gate, §Scenarios, §Reading CI failures |
 | change the card system or debug the browser gate | [verification.md](build/verification.md) §The browser gate (cards), [ADR-0013](adr/0013-required-card-browser-gate.md) |
+| build or modify the Carte de présence | [presence-map.md](spec/presence-map.md), [ADR-0014](adr/0014-first-party-pmtiles-presence-map.md) |
 | work in a ticket worktree beside another agent | [worktrees.md](agents/worktrees.md) |
 | change the header or navigation | [brand-direction.md](brand/brand-direction.md) §2.4, [header-css-audit.md](build/header-css-audit.md), `tests/http/header.test.ts` |
 | change the CMS or content model | [cms.md](build/cms.md) §4, [content-model.md](content/content-model.md) §5 |
@@ -36,6 +37,7 @@ lists every file, what question it answers and its status.
 | `docs/adr/0011-espace-client.md` | Why is the Espace client a separate identity domain behind a read-only Odoo seam? | current |
 | `docs/adr/0012-image-led-card-system.md` | Why do public card surfaces use one image-led FeatureCard and native CardCarousel instead of grids and text-only info cards? | current |
 | `docs/adr/0013-required-card-browser-gate.md` | Why does every non-doc change also pass a required Chromium + WebKit card browser gate, and what does it assert? | current |
+| `docs/adr/0014-first-party-pmtiles-presence-map.md` | Why does the Carte de présence use MapLibre GL JS and R2-hosted PMTiles instead of Google Maps or static SVG? | current |
 | `docs/agents/worktrees.md` | How do ticket worktrees, ports, the CMS lock and integration merges work? | current |
 | `docs/analysis/frontend-analysis-2026-12-05.md` | What was the state of the live frontend on 2026-12-05, and what did it imply? | record |
 | `docs/analysis/portfolio-homepage-spec.md` | What did the portfolio homepage prototype specify, and which decisions did it record? | record |
@@ -85,6 +87,7 @@ lists every file, what question it answers and its status.
 | `docs/seo/seo-metadata.md` | What are the SEO, metadata, structured data, sitemap and legacy-URL decisions? | current |
 | `docs/spec/agent-orientation.md` | How should the repository's front door, documents index and docs gate work? | current |
 | `docs/spec/p1-website-build.md` | What is the Phase 1 website build brief, its scope and its delivery plan? | current |
+| `docs/spec/presence-map.md` | What are the product, CMS authoring, visual, privacy and verification rules for the Carte de présence? | current |
 | `docs/spec/referentiel-editorial.md` | What is the canonical editorial baseline for structure, voice, identity and phases? | current |
 | `docs/spec/tesla-like-trame.md` | What are the Tesla-like tokens, shell, templates, imagery path and gates? | current |
 | `docs/spec/tesla-redesign-plan.md` | What was the file-by-file build plan for the superseded Tesla-reference redesign? | superseded |
