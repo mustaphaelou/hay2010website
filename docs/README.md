@@ -76,6 +76,7 @@ lists every file, what question it answers and its status.
 | `docs/research/hay2010-company-activity-and-careers.md` | What does public research say about HAY2010's company activity and recruitment? | record |
 | `docs/research/tesla-com-structure-type-and-design.md` | What are Tesla's structure, typography, palette and design traits, and what transfers? | record |
 | `docs/research/tesla-layout-blocks-and-minimal-ui.md` | What block vocabulary, card anatomy and minimal UI grammar did Tesla use? | record |
+| `docs/research/tesla-ui-ux-interaction-patterns-and-gap-audit.md` | What Tesla UI/UX interaction patterns exist in primary sources, and what gaps remain in HAY2010? | record |
 | `docs/security/asvs-checklist.md` | Which ASVS controls does HAY2010 Phase 1 claim, and where is the evidence for each? | current |
 | `docs/security/evidence/` | What dated evidence records the security program's runs and observations? | record |
 | `docs/security/quarterly-checklist.md` | What is the quarterly infrastructure security checklist, and where is its record? | current |
