@@ -12,7 +12,10 @@ import type {
   PageDocument,
   ReperesBlock,
 } from "@/lib/content/types"
-import type { HeadquartersLocation } from "@/lib/site/presence-map"
+import type {
+  HeadquartersLocation,
+  PresenceMapLocation,
+} from "@/lib/site/presence-map"
 import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 import { HomeClientLogos } from "@/components/home/home-client-logos"
@@ -54,6 +57,7 @@ export function HomePage({
   completedCards,
   ongoingCards,
   headquarters,
+  mapLocations = [],
   pmtilesUrl,
 }: {
   readonly page: PageDocument
@@ -70,6 +74,8 @@ export function HomePage({
   readonly ongoingCards: readonly CaseStudyCard[]
   /** Code-owned Rabat Siège social descriptor (ADR-0014). */
   readonly headquarters: HeadquartersLocation
+  /** Mapped completed Réalisations / Tracés d'intervention (#228). */
+  readonly mapLocations?: readonly PresenceMapLocation[]
   /** Runtime PMTiles URL, or `null` when offline fallback only. */
   readonly pmtilesUrl: string | null
 }) {
@@ -140,7 +146,11 @@ export function HomePage({
         </>
       ) : null}
 
-      <HomePresenceMap headquarters={headquarters} pmtilesUrl={pmtilesUrl} />
+      <HomePresenceMap
+        headquarters={headquarters}
+        locations={mapLocations}
+        pmtilesUrl={pmtilesUrl}
+      />
 
       {contactCta ? <HomeContactCta block={contactCta} /> : null}
     </>

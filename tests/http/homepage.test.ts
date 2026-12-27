@@ -64,7 +64,7 @@ const DOMAIN_TITLES: Readonly<Record<string, string>> = {
 }
 
 /** The tile order this scenario's published completed seam serves (#157/#158). */
-const TILES = scenario.realisations.published
+const TILES = scenario.realisations.published.slice(0, 3)
 const TILE_TITLES = TILES.map((realisation) => realisation.title)
 
 /**
@@ -338,12 +338,16 @@ describe(`accueil — composition (${scenario.name})`, () => {
     }
   })
 
-  it("renders the full-bleed Carte de présence directly before Contact with calm Rabat copy (#227)", async () => {
+  it("renders the full-bleed Carte de présence directly before Contact (#227/#228)", async () => {
     const { main } = await fetchHomepage()
     const mapBand = sectionByEyebrow(main, "Carte de présence")
     const mapText = textOf(mapBand)
 
-    expect(mapText).toContain("Siège social à Rabat")
+    if (scenario.name === "p1-presence-map") {
+      expect(mapText).toContain("Siège social et réalisations")
+    } else {
+      expect(mapText).toContain("Siège social à Rabat")
+    }
     expect(mapText).toContain("Liste des implantations")
     expect(mapText).toContain("© OpenStreetMap")
     expect(mapBand.querySelectorAll("iframe")).toHaveLength(0)
@@ -1345,7 +1349,9 @@ describe(`accueil — réalisations (${scenario.name})`, () => {
           eyebrow,
           "the eyebrow carries the record's factual metadata"
         ).toContain(expected.domaineTitre)
-        expect(eyebrow).toContain(expected.maitreOuvrage)
+        if (expected.maitreOuvrage) {
+          expect(eyebrow).toContain(expected.maitreOuvrage)
+        }
         expect(eyebrow).toContain(expected.lieu)
         expect(eyebrow).toContain(String(expected.annee))
         expect(eyebrow).not.toContain("En cours")

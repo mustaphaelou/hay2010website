@@ -368,6 +368,48 @@ export interface CaseStudyDocument {
   readonly relatedProjects?: readonly ContentLink[]
   /** ISO date of publication, when the content source records one. */
   readonly publishedAt?: string
+  /**
+   * Explicit opt-in flag for the Carte de présence (ADR-0014, Spec #224).
+   * Off by default; ignored for `status: "ongoing"` (Chantiers en cours).
+   */
+  readonly showOnMap?: boolean
+  /**
+   * Tracés d'intervention attached to this completed Réalisation.
+   * Every street-specific photograph still passes through `mediaRightsCleared`.
+   */
+  readonly mapItems?: readonly CaseStudyMapItem[]
+}
+
+/** GeoJSON geometry types supported for a Tracé d'intervention (ADR-0014). */
+export type MapTraceGeometry =
+  | {
+      readonly type: "Point"
+      readonly coordinates: readonly [number, number]
+    }
+  | {
+      readonly type: "LineString"
+      readonly coordinates: readonly (readonly [number, number])[]
+    }
+  | {
+      readonly type: "MultiLineString"
+      readonly coordinates: readonly (readonly (readonly [number, number])[])[]
+    }
+
+/** One Tracé d'intervention attached to a completed Réalisation. */
+export interface CaseStudyMapItem {
+  readonly id?: string
+  /** Optional street, avenue, or site label (e.g. "Avenue Mohammed VI"). */
+  readonly label?: string
+  /** Display kind matching the geometry (`line` or `point`). */
+  readonly type: "line" | "point"
+  /** Validated GeoJSON geometry (`Point`, `LineString`, or `MultiLineString`). */
+  readonly geometry: MapTraceGeometry
+  /** Optional derived centroid; projection recomputes deterministically. */
+  readonly centroid?: { readonly lng: number; readonly lat: number }
+  /** Optional precision indicator (`exact` or `zone`). */
+  readonly precision?: "exact" | "zone"
+  /** Optional street-specific photographs (gated by `mediaRightsCleared`). */
+  readonly photos?: readonly CaseStudyImage[]
 }
 
 /** Permission state of a media asset (content model §7). */

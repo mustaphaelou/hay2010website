@@ -1,11 +1,30 @@
 import type { StyleSpecification } from "maplibre-gl"
 
+import type { MapCoordinates, MapTraceGeometry, MapTraceKind } from "./geometry"
 import { HQ_COORDINATES } from "@/lib/site/company"
 
 import {
   MOROCCO_FALLBACK_GEOJSON,
   RABAT_FALLBACK_ROADS_GEOJSON,
 } from "./morocco-fallback"
+
+/** Minimal shape needed to convert projected traces into MapLibre GeoJSON. */
+export interface MapGeoJSONInput {
+  readonly id: string
+  readonly slug: string
+  readonly type: MapTraceKind
+  readonly domainSlug: string
+  readonly geometry: MapTraceGeometry
+  readonly centroid: MapCoordinates
+}
+
+export const TRACE_CLUSTER_SOURCE_ID = "presence-clusters" as const
+export const TRACE_LINES_SOURCE_ID = "presence-trace-lines" as const
+export const TRACE_LINES_GLOW_LAYER_ID = "presence-trace-lines-glow" as const
+export const TRACE_LINES_CORE_LAYER_ID = "presence-trace-lines-core" as const
+export const TRACE_LINES_HIT_LAYER_ID = "presence-trace-lines-hit" as const
+export const CLUSTER_MAX_ZOOM = 11
+export const CLUSTER_RADIUS = 48
 
 /**
  * Monochrome MapLibre GL JS styling tokens aligned strictly with ADR-0009.
@@ -19,6 +38,99 @@ export const MAP_PALETTE = {
   ink: "#171a20",
   electric: "#3e6ae1",
 } as const
+
+/**
+ * Build the `Point` FeatureCollection used by MapLibre's clustered source
+ * (grouping both street corridors and single-site works via their centroid).
+ * Note: Siège social stays on its own unclustered DOM layer and never enters
+ * this collection.
+ */
+export function buildMapClusterPointsGeoJSON(
+  locations: readonly MapGeoJSONInput[]
+): GeoJSON.FeatureCollection<
+  GeoJSON.Point,
+  {
+    readonly locationId: string
+    readonly slug: string
+    readonly traceType: MapTraceKind
+    readonly domainSlug: string
+  }
+> {
+  return {
+    type: "FeatureCollection",
+    features: locations.map((loc) => ({
+      type: "Feature",
+      properties: {
+        locationId: loc.id,
+        slug: loc.slug,
+        traceType: loc.type,
+        domainSlug: loc.domainSlug,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [loc.centroid.lng, loc.centroid.lat],
+      },
+    })),
+  }
+}
+
+/**
+ * Build the `LineString` / `MultiLineString` FeatureCollection for glowing
+ * electric-blue street corridors (Tracés d'intervention) shown zoomed in.
+ * Stable numeric feature ids let MapLibre `setFeatureState` thicken and
+ * brighten the hovered or selected corridor cleanly without React re-renders.
+ */
+export function buildMapTraceLinesGeoJSON(
+  locations: readonly MapGeoJSONInput[]
+): GeoJSON.FeatureCollection<
+  GeoJSON.LineString | GeoJSON.MultiLineString,
+  {
+    readonly locationId: string
+    readonly slug: string
+    readonly domainSlug: string
+  }
+> {
+  const features: GeoJSON.Feature<
+    GeoJSON.LineString | GeoJSON.MultiLineString,
+    {
+      readonly locationId: string
+      readonly slug: string
+      readonly domainSlug: string
+    }
+  >[] = []
+
+  locations.forEach((loc, index) => {
+    if (loc.geometry.type === "Point") return
+    const geometry: GeoJSON.LineString | GeoJSON.MultiLineString =
+      loc.geometry.type === "LineString"
+        ? {
+            type: "LineString",
+            coordinates: loc.geometry.coordinates.map(([lng, lat]) => [
+              lng,
+              lat,
+            ]),
+          }
+        : {
+            type: "MultiLineString",
+            coordinates: loc.geometry.coordinates.map((segment) =>
+              segment.map(([lng, lat]) => [lng, lat])
+            ),
+          }
+
+    features.push({
+      type: "Feature",
+      id: index + 1,
+      properties: {
+        locationId: loc.id,
+        slug: loc.slug,
+        domainSlug: loc.domainSlug,
+      },
+      geometry,
+    })
+  })
+
+  return { type: "FeatureCollection", features }
+}
 
 /** Initial camera framing for Accueil when zero Réalisations are mapped. */
 export const DEFAULT_ACCUEIL_VIEW = {

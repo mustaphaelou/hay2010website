@@ -111,15 +111,33 @@ const LEGACY_REDIRECTS: readonly LegacyRedirect[] = [
  * `Location`, which the proxy gives.
  */
 
-// Next.js 16.5.1 Turbopack refuses to resolve `next/package.json` when
-// `node_modules` is a symlink pointing outside the workspace root (the layout
-// used by git worktrees). This is a no-op when `node_modules` is a real
+// Next.js 16.5.1+ Turbopack refuses to resolve `next/package.json` when
+// `node_modules` is a symlink pointing outside the workspace root, and requires
+// `turbopack.root` to contain both the project root and the symlink target (e.g.
+// sibling git worktrees). This is a no-op when `node_modules` is a real
 // directory (CI, Docker builds).
+function commonAncestor(a: string, b: string): string {
+  const partsA = a.split(path.sep)
+  const partsB = b.split(path.sep)
+  let shared = 0
+  while (
+    shared < partsA.length &&
+    shared < partsB.length &&
+    partsA[shared] === partsB[shared]
+  ) {
+    shared += 1
+  }
+  return shared > 1 ? partsA.slice(0, shared).join(path.sep) : path.sep
+}
+
 const nodeModulesPath = path.resolve(process.cwd(), "node_modules")
 const linkedNodeModules =
   existsSync(nodeModulesPath) && lstatSync(nodeModulesPath).isSymbolicLink()
     ? realpathSync(nodeModulesPath)
     : null
+const turbopackRoot = linkedNodeModules
+  ? commonAncestor(realpathSync(process.cwd()), linkedNodeModules)
+  : null
 
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_STANDALONE === "1"
@@ -170,10 +188,10 @@ const nextConfig: NextConfig = {
      */
     globalNotFound: true,
   },
-  ...(linkedNodeModules
+  ...(turbopackRoot
     ? {
         turbopack: {
-          root: path.dirname(linkedNodeModules),
+          root: turbopackRoot,
         },
       }
     : {}),

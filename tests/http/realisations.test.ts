@@ -557,7 +557,9 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
           ) as HTMLElement
         )
         expect(eyebrow).toContain(expected.domaineTitre)
-        expect(eyebrow).toContain(expected.maitreOuvrage)
+        if (expected.maitreOuvrage) {
+          expect(eyebrow).toContain(expected.maitreOuvrage)
+        }
         expect(eyebrow).toContain(expected.lieu)
         expect(eyebrow).toContain(String(expected.annee))
         expect(eyebrow).not.toContain("En cours")
@@ -1001,7 +1003,9 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
           )
         ).toEqual(["Maître d’ouvrage", "Lieu", "Année", "Domaines"])
         const specText = textOf(specs as HTMLElement)
-        expect(specText).toContain(expected.maitreOuvrage)
+        expect(specText).toContain(
+          expected.maitreOuvrage || "Communicable sur demande"
+        )
         expect(specText).toContain(expected.lieu)
         expect(specText).toContain(String(expected.annee))
         expect(specText).toContain(expected.domaineTitre)
@@ -1180,9 +1184,12 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
         } else {
           expect(cover, "no cleared cover → no cover band").toBeNull()
         }
+        const ficheImages = main
+          .querySelectorAll("img")
+          .filter((img) => !img.closest('[data-slot="feature-card"]'))
         expect(
-          main.querySelectorAll("img").length,
-          "no image renders except a cleared cover and the cleared gallery"
+          ficheImages.length,
+          "no image renders on the fiche except a cleared cover and the cleared gallery"
         ).toBe((expected.media ? 1 : 0) + expected.gallery)
       }
 

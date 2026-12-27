@@ -20,7 +20,10 @@ import type {
   FactItem,
   IntroBlock,
 } from "@/lib/content/types"
-import type { HeadquartersLocation } from "@/lib/site/presence-map"
+import type {
+  HeadquartersLocation,
+  PresenceMapLocation,
+} from "@/lib/site/presence-map"
 import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 /**
@@ -291,11 +294,18 @@ export function HomeRealisations({
  */
 export function HomePresenceMap({
   headquarters,
+  locations = [],
   pmtilesUrl,
 }: {
   readonly headquarters: HeadquartersLocation
+  readonly locations?: readonly PresenceMapLocation[]
   readonly pmtilesUrl: string | null
 }) {
+  const claim =
+    locations.length > 0
+      ? "Siège social et réalisations"
+      : headquarters.shortLabel
+
   return (
     <Band
       tone="surface"
@@ -305,6 +315,7 @@ export function HomePresenceMap({
           <PresenceMap
             surface="accueil"
             headquarters={headquarters}
+            locations={locations}
             pmtilesUrl={pmtilesUrl}
           />
         </div>
@@ -313,7 +324,7 @@ export function HomePresenceMap({
       <SectionBand
         id="accueil-carte-presence"
         eyebrow={LABELS.presenceMap}
-        claim={headquarters.shortLabel}
+        claim={claim}
       />
     </Band>
   )
