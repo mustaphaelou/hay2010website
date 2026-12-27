@@ -87,11 +87,12 @@ function toClearedPhoto(
   if (!media || !mediaRightsCleared(media.rights)) return null
   const src = media.src?.trim()
   if (!src) return null
+  const caption = image.caption?.trim() || media.caption?.trim() || undefined
   return {
     id: media.id,
     src,
     alt: image.alt.trim() || media.alt,
-    ...(media.caption ? { caption: media.caption } : {}),
+    ...(caption ? { caption } : {}),
     ...(media.credit ? { credit: media.credit } : {}),
     width: media.width ?? DEFAULT_PHOTO_WIDTH,
     height: media.height ?? DEFAULT_PHOTO_HEIGHT,

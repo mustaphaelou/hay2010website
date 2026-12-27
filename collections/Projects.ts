@@ -432,7 +432,7 @@ export const Projects: CollectionConfig = {
                   "Objet GeoJSON valide (Point, LineString ou MultiLineString) aligné sur le type sélectionné.",
                 components: {
                   Field:
-                    "/components/admin/presence-map/trace-geometry-field#TraceGeometryField",
+                    "/components/admin/presence-map/trace-geometry-field-server#TraceGeometryFieldServer",
                 },
               },
             },

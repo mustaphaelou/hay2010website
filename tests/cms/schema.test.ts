@@ -664,9 +664,9 @@ describe("Carte de présence admin MapLibre editors (#231)", () => {
   const IMPORTER_PATH =
     "/components/admin/presence-map/map-items-importer#MapItemsImporter"
   const TRACE_PATH =
-    "/components/admin/presence-map/trace-geometry-field#TraceGeometryField"
+    "/components/admin/presence-map/trace-geometry-field-server#TraceGeometryFieldServer"
   const HQ_PATH =
-    "/components/admin/presence-map/hq-coordinates-field#HqCoordinatesField"
+    "/components/admin/presence-map/hq-coordinates-field-server#HqCoordinatesFieldServer"
 
   it("registers all four admin map components through the generated import map", () => {
     const projects = read("collections/Projects.ts")
@@ -693,20 +693,43 @@ describe("Carte de présence admin MapLibre editors (#231)", () => {
     )
 
     for (const file of [
+      "lib/map/maplibre-client.ts",
       "components/admin/presence-map/shared.ts",
       "components/admin/presence-map/anonymized-notice.tsx",
       "components/admin/presence-map/map-items-importer.tsx",
       "components/admin/presence-map/trace-geometry-field.tsx",
+      "components/admin/presence-map/trace-geometry-field-server.tsx",
       "components/admin/presence-map/hq-coordinates-field.tsx",
+      "components/admin/presence-map/hq-coordinates-field-server.tsx",
     ]) {
       expect(existsSync(path.join(ROOT, file)), `${file} must exist`).toBe(true)
     }
   })
 
-  it("keeps admin MapLibre editors SSR-safe and offline-safe with zero external requests", () => {
+  it("keeps admin MapLibre editors SSR-safe, Turbopack worker-safe, and PMTiles-capable with offline fallback", () => {
     const trace = read("components/admin/presence-map/trace-geometry-field.tsx")
+    const traceServer = read(
+      "components/admin/presence-map/trace-geometry-field-server.tsx"
+    )
     const hq = read("components/admin/presence-map/hq-coordinates-field.tsx")
+    const hqServer = read(
+      "components/admin/presence-map/hq-coordinates-field-server.tsx"
+    )
+    const clientHelper = read("lib/map/maplibre-client.ts")
     const scss = read("app/(payload)/custom.scss")
+
+    expect(
+      clientHelper,
+      "shared maplibre helper must dynamically import maplibre-gl"
+    ).toContain('import("maplibre-gl")')
+    expect(
+      clientHelper,
+      "shared maplibre helper must set the worker URL for Turbopack"
+    ).toContain("setWorkerUrl")
+    expect(
+      clientHelper,
+      "shared maplibre helper must support optional PMTiles protocol"
+    ).toContain('import("pmtiles")')
 
     for (const [name, source] of [
       ["trace-geometry-field.tsx", trace],
@@ -715,17 +738,30 @@ describe("Carte de présence admin MapLibre editors (#231)", () => {
       expect(source, `${name} must be a client component`).toContain(
         '"use client"'
       )
-      expect(source, `${name} must dynamically import maplibre-gl`).toContain(
-        'import("maplibre-gl")'
+      expect(source, `${name} must use loadMapLibreRuntime`).toContain(
+        "loadMapLibreRuntime(pmtilesUrl)"
       )
       expect(
         source,
-        `${name} must reuse buildPresenceMapStyle(null)`
-      ).toContain("buildPresenceMapStyle(null)")
+        `${name} must reuse buildPresenceMapStyle(pmtilesUrl)`
+      ).toContain("buildPresenceMapStyle(pmtilesUrl)")
       expect(
         source,
         `${name} must never import maplibre-gl as a runtime top-level import`
       ).not.toMatch(/^import\s+(?!type\b)[^;\n]*["']maplibre-gl["']/mu)
+    }
+
+    for (const [name, source] of [
+      ["trace-geometry-field-server.tsx", traceServer],
+      ["hq-coordinates-field-server.tsx", hqServer],
+    ] as const) {
+      expect(
+        source,
+        `${name} must read runtime config via inspectRuntimeConfig()`
+      ).toContain("inspectRuntimeConfig()")
+      expect(source, `${name} must never read process.env directly`).not.toMatch(
+        /\bprocess\.env\b/
+      )
     }
 
     expect(scss, "admin stylesheet must scope MapLibre rules").toContain(
@@ -744,6 +780,7 @@ describe("Carte de présence admin MapLibre editors (#231)", () => {
     expect(notice).toContain('"use client"')
     expect(notice).toContain("clientName")
     expect(notice).toContain("clientPermission")
+    expect(notice).toContain("clientPermissionRef")
     expect(notice).toContain('role="note"')
     expect(notice).toContain("ne bloque jamais")
   })

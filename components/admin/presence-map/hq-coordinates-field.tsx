@@ -13,6 +13,10 @@ import { useEffect, useRef, useState } from "react"
 import { useField, useTranslation } from "@payloadcms/ui"
 import type { Map as MapLibreMap, Marker } from "maplibre-gl"
 
+import {
+  isIgnorableMapTileError,
+  loadMapLibreRuntime,
+} from "../../../lib/map/maplibre-client"
 import { buildPresenceMapStyle } from "../../../lib/map/style"
 import { HQ_COORDINATES } from "../../../lib/site/company"
 import {
@@ -85,7 +89,11 @@ const COPY: Readonly<Record<AdminLanguage, HqCopy>> = {
   },
 }
 
-export function HqCoordinatesField() {
+export function HqCoordinatesField({
+  pmtilesUrl = null,
+}: {
+  readonly pmtilesUrl?: string | null
+}) {
   const { i18n } = useTranslation()
   const language = adminLanguage(i18n?.language)
   const copy = COPY[language]
@@ -145,12 +153,12 @@ export function HqCoordinatesField() {
 
     const init = async () => {
       try {
-        const maplibre = await import("maplibre-gl")
+        const maplibre = await loadMapLibreRuntime(pmtilesUrl)
         if (cancelled || !containerRef.current) return
 
         mapInstance = new maplibre.Map({
           container: containerRef.current,
-          style: buildPresenceMapStyle(null),
+          style: buildPresenceMapStyle(pmtilesUrl),
           center: [activeCoords.lng, activeCoords.lat],
           zoom: 14.5,
           attributionControl: false,
@@ -158,6 +166,12 @@ export function HqCoordinatesField() {
           pitchWithRotate: false,
         })
         mapRef.current = mapInstance
+
+        mapInstance.on("error", (event) => {
+          if (!isIgnorableMapTileError(event)) {
+            console.error("[hay-hq-editor] MapLibre error:", event)
+          }
+        })
 
         const pinEl = createVertexElement(copy.pinLabel, "hq")
         markerInstance = new maplibre.Marker({
@@ -327,7 +341,9 @@ export function HqCoordinatesField() {
           {copy.longitudeLabel} {formatCoord(activeCoords.lng)}
         </span>
         <span className="hay-map-editor__attribution">
-          © OpenStreetMap (fond local hors ligne)
+          {pmtilesUrl
+            ? "© OpenStreetMap"
+            : "© OpenStreetMap (fond local hors ligne)"}
         </span>
       </div>
     </section>

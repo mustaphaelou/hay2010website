@@ -276,7 +276,9 @@ function projectDescription(project: CaseStudyDocument): string {
     base = `${base} Études, travaux et mise en service.`
   }
   if (base.length < 100) {
-    base = `${base} Éclairage public et électrification au Maroc.`
+    base = isOngoingCaseStudy(project)
+      ? `${base} Chantier en cours suivi par HAY2010 au Maroc.`
+      : `${base} Réalisation livrée par HAY2010 au Maroc.`
   }
   if (base.length > 170) {
     return `${base.slice(0, 167).trimEnd()}…`

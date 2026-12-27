@@ -119,8 +119,18 @@
   cursor: pointer;
 }
 
-.hay-map-editor__btn:hover:not(:disabled) {
-  background: var(--theme-elevation-50);
+@media (hover: hover) and (pointer: fine) {
+  .hay-map-editor__btn:hover:not(:disabled) {
+    background: var(--theme-elevation-50);
+  }
+
+  .hay-map-editor__btn--primary:hover:not(:disabled) {
+    background: #3457b1;
+  }
+}
+
+.hay-map-editor__btn:active:not(:disabled) {
+  opacity: 0.82;
 }
 
 .hay-map-editor__btn:focus-visible {
@@ -146,10 +156,6 @@
   color: #ffffff;
 }
 
-.hay-map-editor__btn--primary:hover:not(:disabled) {
-  background: #3457b1;
-}
-
 .hay-map-editor__canvas {
   position: relative;
   width: 100%;
@@ -157,7 +163,7 @@
   border: 1px solid var(--theme-elevation-200);
   border-radius: 4px;
   background: #f4f4f4;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .hay-map-editor__canvas--draw .maplibregl-canvas-container.maplibregl-interactive {
@@ -166,7 +172,7 @@
 
 .hay-map-editor .maplibregl-map {
   position: relative;
-  overflow: hidden;
+  overflow: clip;
   font-family: inherit;
 }
 
@@ -188,14 +194,14 @@
 
 .hay-map-editor .maplibregl-canvas {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset-block-start: 0;
+  inset-inline-start: 0;
 }
 
 .hay-map-editor .maplibregl-marker {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   will-change: transform;
 }
 
@@ -255,10 +261,10 @@
 }
 
 .hay-map-editor__notice {
-  border-left: 3px solid var(--theme-elevation-300);
+  border-inline-start: 3px solid var(--theme-elevation-300);
   border-radius: 4px;
   padding: 12px 14px;
-  margin-bottom: 12px;
+  margin-block-end: 12px;
   font-size: 13px;
   line-height: 1.5;
   background: var(--theme-elevation-50);
@@ -266,28 +272,28 @@
 }
 
 .hay-map-editor__notice--warning {
-  border-left-color: #b45309;
+  border-inline-start-color: #b45309;
   background: rgba(180, 83, 9, 0.08);
 }
 
 .hay-map-editor__notice--info {
-  border-left-color: #3e6ae1;
+  border-inline-start-color: #3e6ae1;
   background: rgba(62, 106, 225, 0.08);
 }
 
 .hay-map-editor__notice--error {
-  border-left-color: #b91c1c;
+  border-inline-start-color: #b91c1c;
   background: rgba(185, 28, 28, 0.08);
 }
 
 .hay-map-editor__notice--success {
-  border-left-color: #15803d;
+  border-inline-start-color: #15803d;
   background: rgba(21, 128, 61, 0.08);
 }
 
 .hay-map-editor__notice-title {
   display: block;
-  margin-bottom: 4px;
+  margin-block-end: 4px;
   font-weight: 600;
 }
 
@@ -296,7 +302,7 @@
 }
 
 .hay-map-editor__notice-body + .hay-map-editor__notice-body {
-  margin-top: 4px;
+  margin-block-start: 4px;
 }
 
 .hay-map-editor__attribution {
@@ -309,8 +315,8 @@
 }
 
 .hay-map-editor__details--nested {
-  border-top: 1px solid var(--theme-elevation-150);
-  padding-top: 10px;
+  border-block-start: 1px solid var(--theme-elevation-150);
+  padding-block-start: 10px;
 }
 
 .hay-map-editor__summary {
@@ -333,7 +339,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 10px;
+  margin-block-start: 10px;
 }
 
 .hay-map-editor__help {

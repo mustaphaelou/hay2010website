@@ -34,12 +34,19 @@ export function AnonymizedMapNotice() {
   const formState = useFormFields(([fields]) => ({
     clientName: fields?.clientName?.value,
     clientPermission: fields?.clientPermission?.value,
+    clientPermissionRef: fields?.clientPermissionRef?.value,
   }))
 
   const clientName =
     typeof formState.clientName === "string" ? formState.clientName.trim() : ""
+  const clientPermissionRef =
+    typeof formState.clientPermissionRef === "string"
+      ? formState.clientPermissionRef.trim()
+      : ""
   const hasAuthorizedClient =
-    clientName.length > 0 && formState.clientPermission === true
+    clientName.length > 0 &&
+    formState.clientPermission === true &&
+    clientPermissionRef.length > 0
 
   if (hasAuthorizedClient) return null
 

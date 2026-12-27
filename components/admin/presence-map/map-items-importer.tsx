@@ -11,7 +11,7 @@
 import { useRef, useState, type ChangeEvent } from "react"
 import { useForm, useFormFields, useTranslation } from "@payloadcms/ui"
 
-import { parseMapImport } from "../../../lib/map/import"
+import { MAX_MAP_IMPORT_BYTES, parseMapImport } from "../../../lib/map/import"
 import { adminLanguage, panelStyle, type AdminLanguage } from "./shared"
 
 interface ImporterCopy {
@@ -26,6 +26,7 @@ interface ImporterCopy {
   readonly successSingle: string
   readonly successMultiple: (count: number) => string
   readonly readError: string
+  readonly fileTooLargeError: string
 }
 
 const COPY: Readonly<Record<AdminLanguage, ImporterCopy>> = {
@@ -44,6 +45,8 @@ const COPY: Readonly<Record<AdminLanguage, ImporterCopy>> = {
     successMultiple: (count) =>
       `${count} tracés ajoutés dans « Tracés d’intervention ».`,
     readError: "Impossible de lire le fichier sélectionné.",
+    fileTooLargeError:
+      "Fichier trop volumineux : la taille maximale autorisée est de 5 Mo.",
   },
   en: {
     title: "Import GeoJSON / KML",
@@ -60,6 +63,7 @@ const COPY: Readonly<Record<AdminLanguage, ImporterCopy>> = {
     successMultiple: (count) =>
       `${count} traces added to “Tracés d’intervention”.`,
     readError: "Could not read the selected file.",
+    fileTooLargeError: "File too large: the maximum allowed size is 5 MB.",
   },
 }
 
@@ -84,6 +88,11 @@ export function MapItemsImporter() {
     setError(null)
     setWarnings([])
     setSuccess(null)
+    if (file.size > MAX_MAP_IMPORT_BYTES) {
+      setError(copy.fileTooLargeError)
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      return
+    }
     try {
       const content = await file.text()
       setRawText(content)

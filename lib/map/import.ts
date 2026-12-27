@@ -39,11 +39,29 @@ export type MapImportResult =
       readonly error: string
     }
 
+export const MAX_MAP_IMPORT_BYTES = 5 * 1024 * 1024
+export const MAX_MAP_IMPORT_FEATURES = 500
+
 const SUPPORTED_GEOMETRY_TYPES = new Set([
   "Point",
   "LineString",
   "MultiLineString",
 ])
+
+function isInputTooLarge(input: string): boolean {
+  if (input.length > MAX_MAP_IMPORT_BYTES) return true
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(input).byteLength > MAX_MAP_IMPORT_BYTES
+  }
+  return Buffer.byteLength(input, "utf8") > MAX_MAP_IMPORT_BYTES
+}
+
+const INPUT_TOO_LARGE_ERROR =
+  "Fichier trop volumineux : la taille maximale autorisée est de 5 Mo."
+
+function tooManyFeaturesError(): string {
+  return `Trop d’entités : la limite maximale est de ${MAX_MAP_IMPORT_FEATURES} entités par import.`
+}
 
 function extractLabel(properties: unknown): string | undefined {
   if (!properties || typeof properties !== "object" || Array.isArray(properties)) {
@@ -85,6 +103,9 @@ function toImportedTrace(
  * bare `Point` / `LineString` / `MultiLineString` geometry).
  */
 export function parseGeoJsonImport(input: string): MapImportResult {
+  if (isInputTooLarge(input)) {
+    return { ok: false, error: INPUT_TOO_LARGE_ERROR }
+  }
   const trimmed = input.trim()
   if (!trimmed) {
     return { ok: false, error: "Le contenu GeoJSON est vide." }
@@ -177,6 +198,9 @@ export function parseGeoJsonImport(input: string): MapImportResult {
         error: "Le fichier GeoJSON ne contient aucune entité (features).",
       }
     }
+    if (root.features.length > MAX_MAP_IMPORT_FEATURES) {
+      return { ok: false, error: tooManyFeaturesError() }
+    }
     root.features.forEach((feature, idx) => {
       processFeatureOrGeometry(feature, `Entité ${idx + 1}`)
     })
@@ -240,11 +264,15 @@ function decodeXmlEntities(text: string): string {
         default: {
           if (entity.startsWith("#x")) {
             const code = Number.parseInt(entity.slice(2), 16)
-            return Number.isFinite(code) ? String.fromCodePoint(code) : match
+            return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+              ? String.fromCodePoint(code)
+              : match
           }
           if (entity.startsWith("#")) {
             const code = Number.parseInt(entity.slice(1), 10)
-            return Number.isFinite(code) ? String.fromCodePoint(code) : match
+            return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+              ? String.fromCodePoint(code)
+              : match
           }
           return match
         }
@@ -313,6 +341,54 @@ function findElements(xml: string, localTag: string): string[] {
   }
 
   return results
+}
+
+/**
+ * Remove top-level and nested elements matching a local tag name using the
+ * same tag-depth rules as `findElements`, avoiding flat-regex truncation on
+ * nested `<Placemark>` or `<MultiGeometry>` blocks.
+ */
+function stripElements(xml: string, localTag: string): string {
+  const openOrClose = /<\/?(?:[A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)(?:\s[^<>]*)?\/?>/g
+  let depth = 0
+  let cursor = 0
+  const kept: string[] = []
+  let match: RegExpExecArray | null
+
+  while ((match = openOrClose.exec(xml)) !== null) {
+    const token = match[0]
+    const name = match[1]
+    if (name !== localTag) continue
+
+    const isClose = token.startsWith("</")
+    const isSelfClosing = token.endsWith("/>")
+
+    if (isSelfClosing) {
+      if (depth === 0) {
+        kept.push(xml.slice(cursor, match.index))
+        cursor = openOrClose.lastIndex
+      }
+      continue
+    }
+
+    if (!isClose) {
+      if (depth === 0) {
+        kept.push(xml.slice(cursor, match.index))
+      }
+      depth += 1
+    } else if (depth > 0) {
+      depth -= 1
+      if (depth === 0) {
+        cursor = openOrClose.lastIndex
+      }
+    }
+  }
+
+  if (depth === 0 && cursor < xml.length) {
+    kept.push(xml.slice(cursor))
+  }
+
+  return kept.join("")
 }
 
 function firstTagText(xml: string, localTag: string): string | undefined {
@@ -427,10 +503,14 @@ function extractGeometriesFromKmlContainer(
 
       detectUnsupportedKmlGeometries(mgBody, contextLabel, warnings)
     }
-    return
   }
 
-  const pointBodies = findElements(fragment, "Point")
+  const remaining =
+    multiGeometries.length > 0
+      ? stripElements(fragment, "MultiGeometry")
+      : fragment
+
+  const pointBodies = findElements(remaining, "Point")
   for (const pBody of pointBodies) {
     const coordRaw = firstTagText(pBody, "coordinates")
     const coords = coordRaw ? parseKmlCoordinates(coordRaw) : null
@@ -446,7 +526,7 @@ function extractGeometriesFromKmlContainer(
     else items.push(validated.trace)
   }
 
-  const lineBodies = findElements(fragment, "LineString")
+  const lineBodies = findElements(remaining, "LineString")
   for (const lBody of lineBodies) {
     const coordRaw = firstTagText(lBody, "coordinates")
     const coords = coordRaw ? parseKmlCoordinates(coordRaw) : null
@@ -462,7 +542,7 @@ function extractGeometriesFromKmlContainer(
     else items.push(validated.trace)
   }
 
-  detectUnsupportedKmlGeometries(fragment, contextLabel, warnings)
+  detectUnsupportedKmlGeometries(remaining, contextLabel, warnings)
 }
 
 /**
@@ -471,6 +551,9 @@ function extractGeometriesFromKmlContainer(
  * Rejects DTD and ENTITY declarations explicitly for security.
  */
 export function parseKmlImport(input: string): MapImportResult {
+  if (isInputTooLarge(input)) {
+    return { ok: false, error: INPUT_TOO_LARGE_ERROR }
+  }
   const trimmed = input.trim()
   if (!trimmed) {
     return { ok: false, error: "Le contenu KML est vide." }
@@ -497,6 +580,9 @@ export function parseKmlImport(input: string): MapImportResult {
   const errors: string[] = []
 
   const placemarks = findElements(withoutComments, "Placemark")
+  if (placemarks.length > MAX_MAP_IMPORT_FEATURES) {
+    return { ok: false, error: tooManyFeaturesError() }
+  }
   if (placemarks.length > 0) {
     placemarks.forEach((placemark, index) => {
       const label = firstTagText(placemark, "name")
@@ -511,11 +597,8 @@ export function parseKmlImport(input: string): MapImportResult {
     })
   }
 
-  // Also check bare geometries outside any Placemark.
-  const withoutPlacemarks = withoutComments.replace(
-    /<(?:[A-Za-z_][\w.-]*:)?Placemark(?:\s[^<>]*)?>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?Placemark>/g,
-    ""
-  )
+  // Also check bare geometries outside any Placemark (depth-tracked strip).
+  const withoutPlacemarks = stripElements(withoutComments, "Placemark")
   extractGeometriesFromKmlContainer(
     withoutPlacemarks,
     undefined,
@@ -524,6 +607,10 @@ export function parseKmlImport(input: string): MapImportResult {
     warnings,
     errors
   )
+
+  if (items.length > MAX_MAP_IMPORT_FEATURES) {
+    return { ok: false, error: tooManyFeaturesError() }
+  }
 
   if (items.length === 0) {
     if (errors.length > 0) return { ok: false, error: errors[0] }
@@ -554,6 +641,9 @@ export function parseMapImport(
     readonly format?: "auto" | MapImportFormat
   }
 ): MapImportResult {
+  if (isInputTooLarge(input)) {
+    return { ok: false, error: INPUT_TOO_LARGE_ERROR }
+  }
   const explicit = options?.format
   if (explicit === "geojson") return parseGeoJsonImport(input)
   if (explicit === "kml") return parseKmlImport(input)

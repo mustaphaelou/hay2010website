@@ -18,15 +18,11 @@ import type {
   PresenceMapLocation,
   PresenceMapPhoto,
 } from "@/lib/map/types"
+import { formatLocationMeta, prefersReducedMotion } from "@/lib/map/utils"
 
 export type PresenceMapSelection =
   | { readonly kind: "headquarters" }
   | { readonly kind: "location"; readonly location: PresenceMapLocation }
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || !window.matchMedia) return false
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
-}
 
 /**
  * Zero-autoplay mini photo carousel inside the Réalisation map card (Spec #224
@@ -312,11 +308,7 @@ export function PresenceMapCard({
   }
 
   const { location } = selection
-  const metaParts = [
-    location.location,
-    String(location.year),
-    location.clientName ?? null,
-  ].filter(Boolean)
+  const metaLine = formatLocationMeta(location)
 
   return (
     <div
@@ -361,7 +353,7 @@ export function PresenceMapCard({
           <h3 id={titleId} className="text-heading text-ink">
             {location.title}
           </h3>
-          <p className="text-meta text-subtle">{metaParts.join(" · ")}</p>
+          <p className="text-meta text-subtle">{metaLine}</p>
           <p className="text-copy text-body">{location.scope}</p>
         </div>
 

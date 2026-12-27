@@ -399,4 +399,96 @@ describe("GeoJSON and KML map import parser (#231)", () => {
       if (!badExt.ok) expect(badExt.error).toMatch(/GeoJSON|KML/i)
     })
   })
+
+  describe("review fixes: entity bounds, siblings, nested stripping, and size/feature caps", () => {
+    it("leaves out-of-range numeric XML entities intact instead of throwing RangeError", () => {
+      const kml = `<kml><Placemark><name>Test &#x110000; &#999999999; &#x41; &#65;</name><Point><coordinates>-6.87,33.95</coordinates></Point></Placemark></kml>`
+      const result = parseKmlImport(kml)
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.items[0].label).toBe("Test &#x110000; &#999999999; A A")
+    })
+
+    it("processes direct Point and LineString siblings alongside MultiGeometry", () => {
+      const kml = `<kml>
+        <Placemark>
+          <name>Mixte</name>
+          <Point><coordinates>-6.87,33.95</coordinates></Point>
+          <MultiGeometry>
+            <LineString><coordinates>-6.88,33.95 -6.87,33.95</coordinates></LineString>
+            <LineString><coordinates>-6.87,33.96 -6.86,33.96</coordinates></LineString>
+          </MultiGeometry>
+          <LineString><coordinates>-6.85,33.94 -6.84,33.94</coordinates></LineString>
+        </Placemark>
+      </kml>`
+      const result = parseKmlImport(kml)
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.items.map((item) => item.geometry.type)).toEqual([
+        "MultiLineString",
+        "Point",
+        "LineString",
+      ])
+    })
+
+    it("strips nested Placemark elements with depth tracking without duplicating outer siblings", () => {
+      const kml = `<kml>
+        <Document>
+          <Placemark>
+            <name>Outer</name>
+            <Placemark>
+              <name>Inner</name>
+              <Point><coordinates>-6.87,33.95</coordinates></Point>
+            </Placemark>
+            <LineString><coordinates>-6.85,33.96 -6.84,33.96</coordinates></LineString>
+          </Placemark>
+        </Document>
+      </kml>`
+      const result = parseKmlImport(kml)
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.items).toHaveLength(2)
+      expect(result.items.map((item) => item.geometry.type)).toEqual([
+        "Point",
+        "LineString",
+      ])
+    })
+
+    it("rejects oversized inputs (> 5 MB) with a clear French error", () => {
+      const oversized = " ".repeat(5 * 1024 * 1024 + 10)
+      const geoRes = parseGeoJsonImport(oversized)
+      expect(geoRes.ok).toBe(false)
+      if (!geoRes.ok) expect(geoRes.error).toMatch(/volumineux|Mo/i)
+
+      const kmlRes = parseKmlImport(oversized)
+      expect(kmlRes.ok).toBe(false)
+      if (!kmlRes.ok) expect(kmlRes.error).toMatch(/volumineux|Mo/i)
+
+      const autoRes = parseMapImport(oversized)
+      expect(autoRes.ok).toBe(false)
+      if (!autoRes.ok) expect(autoRes.error).toMatch(/volumineux|Mo/i)
+    })
+
+    it("rejects GeoJSON FeatureCollections and KML files exceeding the max feature cap (500)", () => {
+      const features = Array.from({ length: 501 }, (_, i) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [-6.87 + i * 0.0001, 33.95] },
+        properties: { name: `P${i}` },
+      }))
+      const tooManyGeo = parseGeoJsonImport(
+        JSON.stringify({ type: "FeatureCollection", features })
+      )
+      expect(tooManyGeo.ok).toBe(false)
+      if (!tooManyGeo.ok) expect(tooManyGeo.error).toMatch(/500/)
+
+      const placemarks = Array.from(
+        { length: 501 },
+        (_, i) =>
+          `<Placemark><name>P${i}</name><Point><coordinates>-6.87,33.95</coordinates></Point></Placemark>`
+      ).join("")
+      const tooManyKml = parseKmlImport(`<kml>${placemarks}</kml>`)
+      expect(tooManyKml.ok).toBe(false)
+      if (!tooManyKml.ok) expect(tooManyKml.error).toMatch(/500/)
+    })
+  })
 })
