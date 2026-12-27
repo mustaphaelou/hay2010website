@@ -144,6 +144,16 @@ export const Contact: GlobalConfig = {
       },
       fields: [
         {
+          name: "hqCoordinatesPicker",
+          type: "ui",
+          admin: {
+            components: {
+              Field:
+                "/components/admin/presence-map/hq-coordinates-field#HqCoordinatesField",
+            },
+          },
+        },
+        {
           name: "lat",
           type: "number",
           label: "Latitude",

@@ -115,6 +115,10 @@ const CMS_IMPORT = /\bfrom\s+["'](?:payload|@payloadcms\/[^"']*)["']/
  *   and provisioning) and the back-office login/logout views. They serve
  *   `/api/auth/*`, `/api/client-auth/*` and `/admin/login` and never enter the
  *   public render tree.
+ * - `components/admin/presence-map/` holds the custom interactive MapLibre
+ *   authoring fields, GeoJSON/KML import helper, and anonymised-mode notice
+ *   for the Carte de présence (#231, ADR-0014). They run only inside the
+ *   Payload admin and never enter the public render tree.
  * No `app/(frontend)`, other component or other lib file may be added here.
  */
 const CMS_OWNED_PREFIXES = [
@@ -124,6 +128,7 @@ const CMS_OWNED_PREFIXES = [
   "app/(payload)/",
   "components/admin/client-logos/",
   "components/admin/auth/",
+  "components/admin/presence-map/",
 ]
 /** A direct import of a provider, which only the adapter may do. */
 const PROVIDER_IMPORT = /\bfrom\s+["']@\/lib\/content\/providers\//

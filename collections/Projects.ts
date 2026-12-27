@@ -377,6 +377,26 @@ export const Projects: CollectionConfig = {
           },
         },
         {
+          name: "mapAnonymizedNotice",
+          type: "ui",
+          admin: {
+            components: {
+              Field:
+                "/components/admin/presence-map/anonymized-notice#AnonymizedMapNotice",
+            },
+          },
+        },
+        {
+          name: "mapImportHelper",
+          type: "ui",
+          admin: {
+            components: {
+              Field:
+                "/components/admin/presence-map/map-items-importer#MapItemsImporter",
+            },
+          },
+        },
+        {
           name: "mapItems",
           type: "array",
           label: "Tracés d’intervention",
@@ -410,6 +430,10 @@ export const Projects: CollectionConfig = {
               admin: {
                 description:
                   "Objet GeoJSON valide (Point, LineString ou MultiLineString) aligné sur le type sélectionné.",
+                components: {
+                  Field:
+                    "/components/admin/presence-map/trace-geometry-field#TraceGeometryField",
+                },
               },
             },
             {
