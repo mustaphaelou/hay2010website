@@ -111,6 +111,7 @@ const RUNTIME_ENV_KEYS = [
   "S3_ACCESS_KEY_ID",
   "S3_SECRET_ACCESS_KEY",
   "S3_PUBLIC_URL",
+  "MAP_PMTILES_URL",
   "NEXT_PHASE",
   "NEXT_STANDALONE",
 ]
@@ -147,6 +148,7 @@ const RUNTIME_DEFAULTS = {
   S3_ACCESS_KEY_ID: "",
   S3_SECRET_ACCESS_KEY: "",
   S3_PUBLIC_URL: "",
+  MAP_PMTILES_URL: "off",
 }
 
 /** Base environment of every app command: production, no inherited runtime vars. */

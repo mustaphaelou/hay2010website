@@ -51,8 +51,53 @@ describe("fixture-mode defaults", () => {
         scenario: "p1",
       },
       storage: { enabled: false },
+      map: {
+        pmtilesUrl: "https://media.hay2010.eguidar.com/maps/morocco.pmtiles",
+      },
       hsts: { maxAge: 300, includeSubDomains: false },
     })
+  })
+
+  it("reads and validates MAP_PMTILES_URL (default, explicit URL, off, invalid)", () => {
+    expect(readRuntimeConfig({}).map).toEqual({
+      pmtilesUrl: "https://media.hay2010.eguidar.com/maps/morocco.pmtiles",
+    })
+    expect(readRuntimeConfig({ MAP_PMTILES_URL: "   " }).map).toEqual({
+      pmtilesUrl: "https://media.hay2010.eguidar.com/maps/morocco.pmtiles",
+    })
+    expect(
+      readRuntimeConfig({
+        MAP_PMTILES_URL:
+          "  https://media.hay2010.ma/maps/morocco-20261225.pmtiles  ",
+      }).map
+    ).toEqual({
+      pmtilesUrl: "https://media.hay2010.ma/maps/morocco-20261225.pmtiles",
+    })
+    expect(
+      readRuntimeConfig({ MAP_PMTILES_URL: "  OFF  " }).map
+    ).toEqual({
+      pmtilesUrl: null,
+    })
+
+    for (const invalid of [
+      "not-a-url",
+      "ftp://media.hay2010.eguidar.com/maps/morocco.pmtiles",
+      "javascript:alert(1)",
+      "https://user:pass@media.hay2010.eguidar.com/maps/morocco.pmtiles",
+    ]) {
+      const inspection = inspectRuntimeConfig({ MAP_PMTILES_URL: invalid })
+      expect(inspection.ok, `expected invalid MAP_PMTILES_URL: ${invalid}`).toBe(
+        false
+      )
+      expect(inspection.issues).toEqual([
+        {
+          variable: "MAP_PMTILES_URL",
+          code: "invalid_url",
+          message:
+            "MAP_PMTILES_URL must be a valid http:// or https:// URL without userinfo, or \"off\".",
+        },
+      ])
+    }
   })
 
   it("reads the HSTS ramp from the environment, failing safe on invalid input", () => {
