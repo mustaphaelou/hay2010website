@@ -76,6 +76,7 @@ lists every file, what question it answers and its status.
 | `docs/ops/runbook.md` | How does a second operator deploy, roll back, back up, restore and run the site? | current |
 | `docs/research/ci-cd-workflow-improvements.md` | What were the measured CI/CD weaknesses and improvement options for this repository? | record |
 | `docs/research/hay2010-company-activity-and-careers.md` | What does public research say about HAY2010's company activity and recruitment? | record |
+| `docs/research/open-source-company-location-maps.md` | Which open-source mapping libraries and tile stacks fit a company location map, and how do they compare with HAY2010's MapLibre + PMTiles stack? | record |
 | `docs/research/tesla-com-structure-type-and-design.md` | What are Tesla's structure, typography, palette and design traits, and what transfers? | record |
 | `docs/research/tesla-layout-blocks-and-minimal-ui.md` | What block vocabulary, card anatomy and minimal UI grammar did Tesla use? | record |
 | `docs/research/tesla-ui-ux-interaction-patterns-and-gap-audit.md` | What Tesla UI/UX interaction patterns exist in primary sources, and what gaps remain in HAY2010? | record |

@@ -394,8 +394,11 @@ the bundled Morocco GeoJSON fallback instead.
 
 ### 8.1 Reproducible `pmtiles extract` generation — **VERIFICATION GAP**
 
-- [ ] Install the official `pmtiles` CLI (`go-pmtiles`) and record its version.
-- [ ] Pick a dated daily build from `https://build.protomaps.com/`
+- [x] Install the official `pmtiles` CLI (`go-pmtiles`) and record its version.
+      Observed 2026-12-27 by the agent: `pmtiles 1.31.2`, commit
+      `a3e4951ea6a0477b784c27c1dcbfd9c130878c5a`, built `2026-07-22T18:59:03Z`
+      (`Darwin_arm64`, downloaded outside the repository).
+- [x] Pick a dated daily build from `https://build.protomaps.com/`
       (`YYYYMMDD.pmtiles`), extract Morocco (including the southern provinces,
       approx. `-17.2°W` to `-0.9°W`, `20.7°N` to `36.0°N`), inspect the archive
       header, and record the SHA-256 checksum, byte size and build date:
@@ -415,9 +418,18 @@ the bundled Morocco GeoJSON fallback instead.
       while keeping street-level geometry detailed enough for **Tracés
       d'intervention**. Do **not** commit `morocco.pmtiles` to the repository.
 
+      Observed 2026-12-27 by the agent: extracted `morocco-20261226.pmtiles`
+      from `https://build.protomaps.com/20261226.pmtiles` (zoom `0–15`,
+      bbox `-17.2,20.7,-0.9,36.0`, layers `boundaries`, `buildings`, `earth`,
+      `landcover`, `landuse`, `places`, `pois`, `roads`, `water`;
+      `859,638` tile entries, `690,357` unique tiles, `546,140,843` bytes /
+      `521 MiB`, SHA-256
+      `2d22cfdcf4b74e55567dc82b1bda790033e51d1ccda762409ca150627c2c096b`). Not
+      committed to Git.
+
 ### 8.2 Upload `morocco.pmtiles` to Cloudflare R2 — **VERIFICATION GAP**
 
-- [ ] Upload the archive into the existing `hay2010` R2 bucket under the
+- [x] Upload the archive into the existing `hay2010` R2 bucket under the
       `maps/` prefix (keeping the read-only basemap separate from
       Payload-managed editorial uploads governed by ADR-0004). Prefer a dated
       key (e.g. `maps/morocco-20261225.pmtiles`) for atomic updates and instant
@@ -435,10 +447,15 @@ the bundled Morocco GeoJSON fallback instead.
         --s3-content-type=application/vnd.pmtiles
       ```
 
-- [ ] Do **not** register the archive in Payload's `media` collection — it is a
+      Observed 2026-12-27 by the agent: uploaded via S3 multipart upload
+      (33 parts × 16 MiB) to `hay2010/maps/morocco-20261226.pmtiles` with
+      `content-type: application/vnd.pmtiles`; Cloudflare API confirmed size
+      `546,140,843` bytes and ETag `"5bc0bdd261a7eb3f68dd11a2d926aef5-33"`.
+
+- [x] Do **not** register the archive in Payload's `media` collection — it is a
       public OpenStreetMap basemap, not a photograph subject to **Droits sur
       l'image** or delete-on-revocation.
-- [ ] Verify HTTP Range delivery over HTTPS (expect `HTTP/2 206`,
+- [x] Verify HTTP Range delivery over HTTPS (expect `HTTP/2 206`,
       `content-type: application/vnd.pmtiles`, `accept-ranges: bytes`,
       `content-range: bytes 0-126/…`, and an `etag`):
 
@@ -447,6 +464,14 @@ the bundled Morocco GeoJSON fallback instead.
         https://media.hay2010.eguidar.com/maps/morocco.pmtiles
       ```
 
+      Observed 2026-12-27 by the agent on
+      `https://media.hay2010.eguidar.com/maps/morocco-20261226.pmtiles`:
+      `HTTP/2 206`, `content-type: application/vnd.pmtiles`,
+      `content-length: 127`, `content-range: bytes 0-126/546140843`,
+      `accept-ranges: bytes`,
+      `etag: "5bc0bdd261a7eb3f68dd11a2d926aef5-33"`,
+      `access-control-expose-headers: ETag,Content-Range,Accept-Ranges,Content-Length`.
+
 ### 8.3 Public-origin CORS configuration — **VERIFICATION GAP**
 
 MapLibre GL JS and the PMTiles client issue cross-origin `GET` and `HEAD`
@@ -454,7 +479,7 @@ requests with a `Range` header from the public website origin to the R2 media
 origin. Without CORS exposing `ETag`, `Content-Range` and `Accept-Ranges`, the
 browser blocks tile loading.
 
-- [ ] Apply a read-only CORS policy to the `hay2010` bucket (Cloudflare
+- [x] Apply a read-only CORS policy to the `hay2010` bucket (Cloudflare
       dashboard → **R2 → `hay2010` → Settings → CORS Policy**, or Wrangler):
 
       ```json
@@ -489,7 +514,14 @@ browser blocks tile loading.
       Add a local origin only temporarily if testing against live R2 from a
       workstation; never allow write methods (`PUT`/`POST`/`DELETE`) in this
       public-origin CORS rule.
-- [ ] Verify the CORS preflight response returns `access-control-allow-origin`,
+
+      Observed 2026-12-27 by the agent via Cloudflare API: applied rule
+      `hay2010-pmtiles-read` with origins `https://hay2010.eguidar.com` (live
+      Coolify host), `https://hay2010.ma`, and `https://staging.hay2010.ma`,
+      methods `GET`/`HEAD` only, allowed headers `Range`/`If-Match`, exposed
+      headers `ETag`/`Content-Range`/`Accept-Ranges`/`Content-Length`,
+      `maxAgeSeconds: 3600`.
+- [x] Verify the CORS preflight response returns `access-control-allow-origin`,
       `GET` in `access-control-allow-methods`, and `range` in
       `access-control-allow-headers`:
 
@@ -501,15 +533,24 @@ browser blocks tile loading.
         https://media.hay2010.eguidar.com/maps/morocco.pmtiles
       ```
 
-- [ ] If the object was previously fetched before the CORS policy existed,
+      Observed 2026-12-27 by the agent on `maps/morocco-20261226.pmtiles`:
+      `OPTIONS` preflight returned `HTTP/2 204`,
+      `access-control-allow-methods: GET, HEAD`,
+      `access-control-allow-headers: range`, and matching
+      `access-control-allow-origin` for both `https://hay2010.eguidar.com` and
+      `https://hay2010.ma`.
+- [x] If the object was previously fetched before the CORS policy existed,
       purge its URL in Cloudflare so stale responses without CORS headers are
-      not served from the edge.
+      not served from the edge. *(Not needed: the dated key
+      `maps/morocco-20261226.pmtiles` was uploaded after CORS was set.)*
 
 ### 8.4 Cache rule interaction with ADR-0004 — **VERIFICATION GAP**
 
 - [ ] Keep the §4 **Bypass cache** rule active for Payload-uploaded media on
       `media.hay2010.eguidar.com` so withdrawn photographs disappear
-      immediately (`rightsStatus: revoked`, ADR-0004).
+      immediately (`rightsStatus: revoked`, ADR-0004). *(Open: as of 2026-12-27,
+      the `eguidar.com` zone has no `http_request_cache_settings` entrypoint
+      ruleset yet — §4 Bypass cache rule remains pending.)*
 - [ ] The read-only `morocco.pmtiles` archive works with bypass cache, or — to
       cache immutable basemap byte-ranges at the edge **without** weakening
       ADR-0004 for photographs — add a separate cache rule scoped strictly to
@@ -521,13 +562,30 @@ browser blocks tile loading.
 
 ### 8.5 Runtime configuration (`MAP_PMTILES_URL`) — **VERIFICATION GAP**
 
-- [ ] Set `MAP_PMTILES_URL` in **Coolify → application → Environment Variables**
+- [x] Set `MAP_PMTILES_URL` in **Coolify → application → Environment Variables**
       to the exact HTTPS URL of the uploaded archive (for example
       `https://media.hay2010.eguidar.com/maps/morocco.pmtiles`). Never pass it
       as a Docker build arg.
-- [ ] Confirm the live response CSP allows that exact first-party R2 media
+
+      Observed 2026-12-27 by the agent: set runtime-only
+      (`is_runtime: true`, `is_buildtime: false`)
+      `MAP_PMTILES_URL=https://media.hay2010.eguidar.com/maps/morocco-20261226.pmtiles`
+      in Coolify (`hay2010website:main-lq2pkkzpg5uibs6vseonanud`) and restarted
+      (`ngqf9ihohawopzvzvsnpqcuz`, status `finished`); `/api/health` returned
+      `200` `status: "ok"`.
+- [x] Confirm the live response CSP allows that exact first-party R2 media
       origin in `connect-src` and `'self' blob:` in `worker-src`, with zero
       third-party tile hosts and `Permissions-Policy: geolocation=()`.
+
+      Observed 2026-12-27 by the agent on `https://hay2010.eguidar.com/` and
+      `/contact`: CSP report-only includes
+      `connect-src 'self' https://media.hay2010.eguidar.com; worker-src 'self' blob:`,
+      `permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`,
+      zero `set-cookie` headers, HTML references
+      `https://media.hay2010.eguidar.com/maps/morocco-20261226.pmtiles`, and
+      live browser inspection confirmed street-level vector tiles loading via
+      HTTP `206` with zero CORS/PMTiles errors and zero third-party map
+      requests.
 - [ ] When #15 switches the R2 custom domain to `https://media.hay2010.ma`,
       update the CORS origins if needed, update `MAP_PMTILES_URL` in Coolify,
       and restart (no image rebuild required). Record the archive build date,
