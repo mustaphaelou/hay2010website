@@ -59,6 +59,12 @@ describe("Carte de présence seam & offline style (#227, ADR-0014)", () => {
       "https://www.openstreetmap.org/copyright"
     )
     expect(JSON.stringify(hq)).not.toMatch(/tel:|\+212|horaires?|ouvert/i)
+
+    const overridden = getHeadquartersLocation({ lng: -6.8719, lat: 33.9562 })
+    expect(overridden.coordinates).toEqual({ lng: -6.8719, lat: 33.9562 })
+    expect(overridden.directionsUrl).toBe(
+      "https://www.openstreetmap.org/directions?to=33.9562%2C-6.8719#map=16/33.9562/-6.8719"
+    )
   })
 
   it("provides valid framing presets for Accueil and Contact", () => {

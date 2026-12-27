@@ -35,7 +35,7 @@ export default async function Page() {
     getPresenceMapLocations(),
   ])
   const runtime = readRuntimeConfig()
-  const headquarters = getHeadquartersLocation()
+  const headquarters = getHeadquartersLocation(page.hqCoordinates ?? null)
 
   return (
     <>

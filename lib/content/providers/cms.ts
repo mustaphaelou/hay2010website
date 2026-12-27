@@ -44,11 +44,20 @@ import {
   evaluatePayloadMediaRights,
   type PayloadMediaRightsRow,
 } from "@/lib/payload/media-eligibility"
+import { toCaseStudyStatus } from "@/lib/payload/project-eligibility"
+import {
+  isGeometryMatchingType,
+  isValidCoordinates,
+  validateMapGeometry,
+} from "@/lib/map/geometry"
 import type { Payload } from "payload"
 import type { Config } from "@/payload-types"
 import type {
   ActualiteSnapshot,
   CareersChannel,
+  CaseStudyDocument,
+  CaseStudyImage,
+  CaseStudyMapItem,
   ClientLogo,
   ContentBlock,
   ContentLink,
@@ -62,6 +71,7 @@ import type {
   OffreEmploiSnapshot,
   PageDocument,
   RealisationFamilySnapshot,
+  RealisationSnapshot,
   RubriqueSnapshot,
   RubriqueKey,
   SectionsBlock,
@@ -83,6 +93,16 @@ type PageGlobal = keyof Config["globals"]
 
 /** A job row of the Payload `jobs` collection. */
 type JobRow = Config["collections"]["jobs"]
+
+/** A project row of the Payload `projects` collection. */
+type ProjectRow = Config["collections"]["projects"]
+
+/** Populated or partial media document shape carried at depth 1 or depth 0. */
+type RawMediaLike = PayloadMediaRightsRow & {
+  id: number | string
+  alt?: string | null
+  caption?: string | null
+}
 
 const REGISTERED_RUBRIQUE_KEYS: ReadonlySet<RubriqueKey> = new Set(
   RUBRIQUE_REGISTRY.map((entry) => entry.key)
@@ -295,6 +315,7 @@ interface PageDraft {
   readonly title?: string
   readonly description?: string
   readonly metadataTitle?: string
+  readonly hqCoordinates?: { readonly lng: number; readonly lat: number }
   readonly blocks: ContentBlock[]
 }
 
@@ -474,7 +495,18 @@ function mapContact(
   const steps = mapSteps(doc.steps?.title, doc.steps?.items)
   if (steps) blocks.push(steps)
 
-  return { title: text(doc.title), description: text(doc.seo?.description), blocks }
+  const coords = doc.hqCoordinates
+  const hqCoordinates =
+    coords && isValidCoordinates({ lat: coords.lat, lng: coords.lng })
+      ? { lat: coords.lat as number, lng: coords.lng as number }
+      : undefined
+
+  return {
+    title: text(doc.title),
+    description: text(doc.seo?.description),
+    ...(hqCoordinates ? { hqCoordinates } : {}),
+    blocks,
+  }
 }
 
 /** carrieres → Carrières trame (hero + culture intro; jobs come from the collection). */
@@ -546,6 +578,7 @@ function mapPageGlobal(
     title: draft.title,
     description: draft.description,
     metadataTitle: text(seoTitle),
+    ...(draft.hqCoordinates ? { hqCoordinates: draft.hqCoordinates } : {}),
     blocks: draft.blocks,
   }
 }
@@ -619,6 +652,159 @@ function toJobOpeningDocument(job: JobRow): JobOpening {
     summary: job.summary,
     postedAt: text(job.postedAt)?.slice(0, 10),
     closingAt: text(job.closingAt)?.slice(0, 10),
+  }
+}
+
+/** Canonical case study order: featured first, then newest published. */
+function compareProjectRows(a: ProjectRow, b: ProjectRow): number {
+  if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1
+  return (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")
+}
+
+/** Resolve one project media relation to a rights-cleared `CaseStudyImage`. */
+async function resolveClearedProjectImage(
+  value: unknown,
+  caption: unknown,
+  lookupMedia: (id: string) => Promise<RawMediaLike | null>
+): Promise<CaseStudyImage | null> {
+  if (value === null || value === undefined || value === "") return null
+
+  let media: RawMediaLike | null = null
+  if (typeof value === "object") {
+    const candidate = value as Record<string, unknown>
+    if ("id" in candidate && typeof candidate.rightsStatus === "string") {
+      media = candidate as unknown as RawMediaLike
+    }
+  }
+  if (!media) {
+    const id = mediaId(value)
+    if (!id) return null
+    media = await lookupMedia(id)
+  }
+
+  if (!media) return null
+  if (!evaluatePayloadMediaRights(media).eligibility.eligible) return null
+
+  const resolvedCaption = text(caption) ?? text(media.caption)
+  return {
+    mediaId: String(media.id),
+    alt: text(media.alt) ?? "",
+    ...(resolvedCaption ? { caption: resolvedCaption } : {}),
+  }
+}
+
+/** Map one Payload `projects` row onto the seam `CaseStudyDocument`. */
+async function mapProject(
+  doc: ProjectRow,
+  domainLookup: ReadonlyMap<string, { readonly slug: DomainSlug; readonly title: string }>,
+  lookupMedia: (id: string) => Promise<RawMediaLike | null>
+): Promise<CaseStudyDocument> {
+  const domainSlugs: DomainSlug[] = []
+  let primaryServiceTitle: string | undefined
+
+  for (const service of doc.services ?? []) {
+    if (service && typeof service === "object" && "slug" in service) {
+      const slug = text((service as { slug?: unknown }).slug)
+      const title = text((service as { title?: unknown }).title)
+      if (slug) {
+        domainSlugs.push(slug)
+        if (!primaryServiceTitle && title) primaryServiceTitle = title
+      }
+      continue
+    }
+    const id = mediaId(service)
+    const resolved = id ? domainLookup.get(id) : undefined
+    if (resolved) {
+      domainSlugs.push(resolved.slug)
+      if (!primaryServiceTitle) primaryServiceTitle = resolved.title
+    }
+  }
+
+  const cover = await resolveClearedProjectImage(doc.cover, undefined, lookupMedia)
+
+  const gallery: CaseStudyImage[] = []
+  for (const entry of doc.gallery ?? []) {
+    const cleared = await resolveClearedProjectImage(
+      entry?.image,
+      entry?.caption,
+      lookupMedia
+    )
+    if (cleared) gallery.push(cleared)
+  }
+
+  const mapItems: CaseStudyMapItem[] = []
+  for (const trace of doc.mapItems ?? []) {
+    const kind = trace?.geometryType
+    if (kind !== "line" && kind !== "point") continue
+    const validation = validateMapGeometry(trace.geometry)
+    if (!validation.valid) continue
+    if (!isGeometryMatchingType(validation.geometry, kind)) continue
+
+    const photos: CaseStudyImage[] = []
+    for (const photo of trace.photos ?? []) {
+      const cleared = await resolveClearedProjectImage(
+        photo?.image,
+        photo?.caption,
+        lookupMedia
+      )
+      if (cleared) photos.push(cleared)
+    }
+
+    const traceId = text(trace.id)
+    const label = text(trace.label)
+    const precision =
+      trace.precision === "exact" || trace.precision === "zone"
+        ? trace.precision
+        : undefined
+
+    mapItems.push({
+      ...(traceId ? { id: traceId } : {}),
+      ...(label ? { label } : {}),
+      type: kind,
+      geometry: validation.geometry,
+      centroid: validation.centroid,
+      ...(precision ? { precision } : {}),
+      ...(photos.length > 0 ? { photos } : {}),
+    })
+  }
+
+  const challenge = richTextToPlainText(doc.challenge)
+  const solution = richTextToPlainText(doc.solution)
+  const results = richTextToPlainText(doc.results)
+  const hasBody = Boolean(challenge || solution || results)
+
+  const authorizedClient =
+    doc.clientPermission === true ? text(doc.clientName) : undefined
+  const publishedAt = text(doc.publishedAt)?.slice(0, 10)
+
+  return {
+    slug: doc.slug,
+    title: doc.title,
+    status: toCaseStudyStatus(doc.projectStatus),
+    ...(typeof doc.expectedCompletion === "number"
+      ? { expectedCompletion: doc.expectedCompletion }
+      : {}),
+    service: primaryServiceTitle ?? "",
+    ...(domainSlugs.length > 0 ? { domains: domainSlugs } : {}),
+    featured: Boolean(doc.featured),
+    location: text(doc.location) ?? "",
+    year: typeof doc.year === "number" ? doc.year : 0,
+    ...(authorizedClient ? { clientName: authorizedClient } : {}),
+    scope: text(doc.scope) ?? "",
+    ...(hasBody
+      ? {
+          body: {
+            ...(challenge ? { challenge } : {}),
+            ...(solution ? { solution } : {}),
+            ...(results ? { results } : {}),
+          },
+        }
+      : {}),
+    ...(cover ? { cover } : {}),
+    ...(gallery.length > 0 ? { gallery } : {}),
+    ...(publishedAt ? { publishedAt } : {}),
+    showOnMap: Boolean(doc.showOnMap),
+    ...(mapItems.length > 0 ? { mapItems } : {}),
   }
 }
 
@@ -748,11 +934,94 @@ export function createCmsContentSource(payload: Payload): ContentSource {
       })
     },
 
-    async readRealisationSnapshots(): Promise<RealisationFamilySnapshot> {
-      // Documented staging stub: no CMS project read exists yet, so there is
-      // no candidate and no published family member. The family fact is still
-      // carried on every read.
-      return { candidates: [], hasPublishedCaseStudy: false }
+    async readRealisationSnapshots(
+      slug?: string
+    ): Promise<RealisationFamilySnapshot> {
+      // One collection read over stored main rows (never `draft: true`).
+      // `depth: 1` populates `services`, `cover`, `gallery[].image`, and
+      // `mapItems[].photos[].image` in one round trip while keeping any
+      // unpopulated IDs safely resolved and rights-gated below.
+      const result = await payload.find({
+        collection: "projects",
+        depth: 1,
+        limit: 0,
+        pagination: false,
+        overrideAccess: true,
+      })
+
+      const sorted = [...result.docs].sort(compareProjectRows)
+      const hasPublishedCaseStudy = sorted.some(
+        (doc) => doc._status === "published"
+      )
+
+      if (slug !== undefined && slug.trim().length === 0) {
+        return { candidates: [], hasPublishedCaseStudy }
+      }
+
+      const targetRows =
+        slug === undefined
+          ? sorted
+          : sorted.filter((doc) => doc.slug === slug)
+
+      if (targetRows.length === 0) {
+        return { candidates: [], hasPublishedCaseStudy }
+      }
+
+      const needsDomainLookup = targetRows.some((doc) =>
+        (doc.services ?? []).some(
+          (service) => !(service && typeof service === "object" && "slug" in service)
+        )
+      )
+      const domainLookup = new Map<
+        string,
+        { readonly slug: DomainSlug; readonly title: string }
+      >()
+      if (needsDomainLookup) {
+        const domainResult = await payload.find({
+          collection: "domaines",
+          depth: 0,
+          limit: 0,
+          pagination: false,
+          overrideAccess: true,
+        })
+        for (const domain of domainResult.docs) {
+          domainLookup.set(String(domain.id), {
+            slug: String(domain.slug),
+            title: domain.title,
+          })
+        }
+      }
+
+      const mediaCache = new Map<string, Promise<RawMediaLike | null>>()
+      const lookupMedia = (id: string): Promise<RawMediaLike | null> => {
+        const cached = mediaCache.get(id)
+        if (cached) return cached
+        const numericId = Number(id)
+        const lookup =
+          Number.isInteger(numericId) && numericId > 0
+            ? payload
+                .findByID({
+                  collection: "media",
+                  id: numericId,
+                  depth: 0,
+                  disableErrors: true,
+                  overrideAccess: true,
+                })
+                .then((media) => (media ?? null) as RawMediaLike | null)
+            : Promise.resolve(null)
+        mediaCache.set(id, lookup)
+        return lookup
+      }
+
+      const candidates: RealisationSnapshot[] = await Promise.all(
+        targetRows.map(async (doc) => ({
+          slug: doc.slug,
+          hasPublishedRevision: doc._status === "published",
+          document: await mapProject(doc, domainLookup, lookupMedia),
+        }))
+      )
+
+      return { candidates, hasPublishedCaseStudy }
     },
 
     async readActualiteSnapshots(): Promise<readonly ActualiteSnapshot[]> {

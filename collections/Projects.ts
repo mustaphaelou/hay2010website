@@ -29,6 +29,7 @@ import {
   updateContent,
 } from "../access/roles"
 import { richTextField, seoField, textareaField, textField, uploadField } from "../lib/payload/fields"
+import { normalizeAndValidateMapItems } from "../lib/payload/map-fields"
 import {
   preventEditorPublish,
   publishedMediaRightsHook,
@@ -40,7 +41,10 @@ import {
 } from "../lib/payload/project-eligibility"
 import { CONTENT_TAGS, invalidateContent } from "../lib/payload/revalidate"
 
-/** Resolve every upload referenced by a project (cover + gallery images). */
+/**
+ * Resolve every upload referenced by a project (cover, gallery images, and
+ * street-specific map trace photos).
+ */
 async function referencedMediaIds(merged: Record<string, unknown>): Promise<unknown[]> {
   const values: unknown[] = []
   if (merged.cover !== undefined && merged.cover !== null && merged.cover !== "") {
@@ -51,7 +55,57 @@ async function referencedMediaIds(merged: Record<string, unknown>): Promise<unkn
     const image = (item as { image?: unknown } | null)?.image
     if (image !== undefined && image !== null && image !== "") values.push(image)
   }
+  const mapItems = Array.isArray(merged.mapItems) ? merged.mapItems : []
+  for (const trace of mapItems) {
+    const photos = (trace as { photos?: unknown } | null)?.photos
+    if (!Array.isArray(photos)) continue
+    for (const photo of photos) {
+      const image = (photo as { image?: unknown } | null)?.image
+      if (image !== undefined && image !== null && image !== "") values.push(image)
+    }
+  }
   return values
+}
+
+/**
+ * Validate `mapItems[]` geometry/type alignment and recompute deterministic
+ * `centroid` (`lat`/`lng`) coordinates on every save that supplies `mapItems`
+ * (or on publish, checking the merged record). Mode anonymisé coordinates
+ * remain non-blocking.
+ */
+export const normalizeProjectMapItems: CollectionBeforeValidateHook = ({
+  data,
+  originalDoc,
+}) => {
+  const incoming = data as Record<string, unknown> | undefined
+  const original = (originalDoc ?? {}) as Record<string, unknown>
+  const hasIncomingItems = Array.isArray(incoming?.mapItems)
+  const mergedStatus = incoming?._status ?? original._status
+
+  if (!hasIncomingItems && mergedStatus !== "published") return data
+
+  const sourceItems = hasIncomingItems
+    ? (incoming!.mapItems as readonly unknown[])
+    : Array.isArray(original.mapItems)
+      ? (original.mapItems as readonly unknown[])
+      : null
+
+  if (!sourceItems) return data
+
+  const { items, errors } = normalizeAndValidateMapItems(sourceItems)
+  if (errors.length) {
+    throw new ValidationError({
+      errors: errors.map((error) => ({
+        message: error.message,
+        path: error.path,
+      })),
+    })
+  }
+
+  if (hasIncomingItems && data) {
+    return { ...data, mapItems: items }
+  }
+  return data
 }
 
 /**
@@ -104,7 +158,11 @@ export const validateProjectPublish: CollectionBeforeValidateHook = async ({
 }
 
 /** The project upload fields checked by the media-rights publish gate. */
-const PROJECT_UPLOAD_FIELDS = ["cover", "gallery.*.image"] as const
+const PROJECT_UPLOAD_FIELDS = [
+  "cover",
+  "gallery.*.image",
+  "mapItems.*.photos.*.image",
+] as const
 
 export const Projects: CollectionConfig = {
   slug: "projects",
@@ -128,14 +186,15 @@ export const Projects: CollectionConfig = {
   },
   hooks: {
     beforeValidate: [
-      validateProjectPublish,
+      normalizeProjectMapItems,
       publishedMediaRightsHook([...PROJECT_UPLOAD_FIELDS, "seo.ogImage"]),
+      validateProjectPublish,
     ],
     beforeChange: [preventEditorPublish],
     afterChange: [
       async ({ doc }) => {
         invalidateContent({
-          paths: ["/realisations"],
+          paths: ["/realisations", "/", "/contact"],
           tags: [CONTENT_TAGS.projects],
         })
         return doc
@@ -297,6 +356,140 @@ export const Projects: CollectionConfig = {
       type: "date",
       label: "Date de publication",
       admin: { date: { pickerAppearance: "dayOnly" } },
+    },
+    {
+      type: "collapsible",
+      label: "Localisation sur la carte",
+      admin: {
+        initCollapsed: true,
+        description:
+          "Opt-in pour la Carte de présence (Accueil et Contact). Les chantiers « En cours » n’apparaissent jamais sur la carte. En mode anonymisé, évitez de pointer précisément un site client confidentiel (préférez la précision « Zone ») : ce rappel ne bloque jamais la publication.",
+      },
+      fields: [
+        {
+          name: "showOnMap",
+          type: "checkbox",
+          label: "Afficher sur la carte",
+          defaultValue: false,
+          admin: {
+            description:
+              "Désactivé par défaut. Active l’affichage des tracés d’intervention livrés sur la Carte de présence.",
+          },
+        },
+        {
+          name: "mapAnonymizedNotice",
+          type: "ui",
+          admin: {
+            components: {
+              Field:
+                "/components/admin/presence-map/anonymized-notice#AnonymizedMapNotice",
+            },
+          },
+        },
+        {
+          name: "mapImportHelper",
+          type: "ui",
+          admin: {
+            components: {
+              Field:
+                "/components/admin/presence-map/map-items-importer#MapItemsImporter",
+            },
+          },
+        },
+        {
+          name: "mapItems",
+          type: "array",
+          label: "Tracés d’intervention",
+          admin: {
+            initCollapsed: true,
+            description:
+              "Un ou plusieurs axes routiers (LineString / MultiLineString) ou sites ponctuels (Point) avec photographies spécifiques éventuelles soumises aux droits sur l’image.",
+          },
+          fields: [
+            textField(
+              "label",
+              "Rue, avenue ou site",
+              "Libellé court facultatif (ex. « Avenue Mohammed VI »)."
+            ),
+            {
+              name: "geometryType",
+              type: "select",
+              label: "Type de géométrie",
+              required: true,
+              defaultValue: "line",
+              options: [
+                { label: "Tracé linéaire (rue / axe)", value: "line" },
+                { label: "Point (site / poste)", value: "point" },
+              ],
+            },
+            {
+              name: "geometry",
+              type: "json",
+              label: "Géométrie GeoJSON",
+              required: true,
+              admin: {
+                description:
+                  "Objet GeoJSON valide (Point, LineString ou MultiLineString) aligné sur le type sélectionné.",
+                components: {
+                  Field:
+                    "/components/admin/presence-map/trace-geometry-field#TraceGeometryField",
+                },
+              },
+            },
+            {
+              name: "centroid",
+              type: "group",
+              label: "Centroïde calculé",
+              admin: {
+                readOnly: true,
+                description:
+                  "Calculé automatiquement à partir de la géométrie pour le cadrage et le clustering.",
+              },
+              fields: [
+                {
+                  name: "lat",
+                  type: "number",
+                  label: "Latitude",
+                  admin: { readOnly: true, step: 0.000001 },
+                },
+                {
+                  name: "lng",
+                  type: "number",
+                  label: "Longitude",
+                  admin: { readOnly: true, step: 0.000001 },
+                },
+              ],
+            },
+            {
+              name: "precision",
+              type: "select",
+              label: "Précision",
+              options: [
+                { label: "Exacte", value: "exact" },
+                { label: "Zone", value: "zone" },
+              ],
+              admin: {
+                description:
+                  "Indiquez « Zone » en mode anonymisé si l’emplacement exact pourrait identifier le client.",
+              },
+            },
+            {
+              name: "photos",
+              type: "array",
+              label: "Photographies du tracé",
+              admin: {
+                initCollapsed: true,
+                description:
+                  "Prioritaires sur la couverture et la galerie dans la carte. Toute image sans droits validés bloque la publication.",
+              },
+              fields: [
+                uploadField("image", "Image", "Droits validés requis."),
+                textField("caption", "Légende"),
+              ],
+            },
+          ],
+        },
+      ],
     },
     seoField(),
   ],

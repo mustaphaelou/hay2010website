@@ -270,6 +270,12 @@ export interface PageDocument {
    * Absent in the launch corpus.
    */
   readonly metadataTitle?: string
+  /**
+   * Optional Rabat Siège social coordinate override carried on the `contact`
+   * page document (ADR-0014, #230). Keeps `ContentSource` strictly at eight
+   * methods.
+   */
+  readonly hqCoordinates?: { readonly lng: number; readonly lat: number }
   /** Blocks in render order; the renderer omits anything absent. */
   readonly blocks: readonly ContentBlock[]
 }
