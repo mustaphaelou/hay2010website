@@ -175,9 +175,9 @@ export function formatBoundsAttribute(bounds: MapBounds | null): string | null {
 /**
  * Resolve the initial camera framing for Accueil and Contact.
  *
- * - Accueil auto-fits the Siège social + all mapped Réalisations, defaulting
- *   to the Rabat/Morocco view when zero Réalisations are mapped.
- * - Contact always opens zoomed onto Hay Er-Riad, Rabat.
+ * - Accueil auto-fits the Siège social + all mapped Réalisations, opening
+ *   zoomed onto the Rabat Siège social when zero Réalisations are mapped.
+ * - Contact always opens zoomed onto the Rabat Siège social.
  */
 export function resolveInitialMapView(
   surface: PresenceMapSurface,
@@ -199,7 +199,7 @@ export function resolveInitialMapView(
 
   return {
     kind: "view",
-    center: DEFAULT_ACCUEIL_VIEW.center,
+    center: [headquarters.coordinates.lng, headquarters.coordinates.lat],
     zoom: DEFAULT_ACCUEIL_VIEW.zoom,
   }
 }

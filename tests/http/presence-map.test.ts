@@ -120,9 +120,7 @@ describe(`Carte de présence over HTTP (${scenario.name})`, () => {
         expect(viewRealisationsBtn).toBeNull()
         expect(mapRoot!.getAttribute("data-mapped-count")).toBe("0")
         expect(mapRoot!.getAttribute("data-domain-count")).toBe("0")
-        expect(mapRoot!.getAttribute("data-framing-mode")).toBe(
-          route === "/contact" ? "hq-focus" : "default-morocco"
-        )
+        expect(mapRoot!.getAttribute("data-framing-mode")).toBe("hq-focus")
         expect(mapRoot!.getAttribute("data-framing-bounds")).toBeUndefined()
         expect(listItems).toHaveLength(1)
         expect(mapText).toContain("Siège social à Rabat")

@@ -52,9 +52,9 @@ describe("Carte de présence seam & offline style (#227, ADR-0014)", () => {
       shortLabel: "Siège social à Rabat",
       address: "Local N° 21, Hay El Manzeh, Hay Er-Riad, Rabat — Maroc",
       email: "contact@hay2010.ma",
-      coordinates: { lng: -6.87263, lat: 33.955946 },
+      coordinates: { lng: -6.8954046, lat: 33.9729412 },
       directionsUrl:
-        "https://www.openstreetmap.org/directions?to=33.955946%2C-6.87263#map=16/33.955946/-6.87263",
+        "https://www.openstreetmap.org/directions?to=33.9729412%2C-6.8954046#map=16/33.9729412/-6.8954046",
     })
     expect(OPENSTREETMAP_COPYRIGHT_URL).toBe(
       "https://www.openstreetmap.org/copyright"
@@ -70,7 +70,8 @@ describe("Carte de présence seam & offline style (#227, ADR-0014)", () => {
 
   it("provides valid framing presets for Accueil and Contact", () => {
     expect(DEFAULT_ACCUEIL_VIEW.zoom).toBeLessThan(DEFAULT_CONTACT_VIEW.zoom)
-    expect(DEFAULT_CONTACT_VIEW.center).toEqual([-6.87263, 33.955946])
+    expect(DEFAULT_ACCUEIL_VIEW.center).toEqual([-6.8954046, 33.9729412])
+    expect(DEFAULT_CONTACT_VIEW.center).toEqual([-6.8954046, 33.9729412])
     expect(DEFAULT_CONTACT_VIEW.zoom).toBeGreaterThanOrEqual(13)
   })
 
@@ -701,7 +702,13 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     expect(computePortfolioBounds(hq, [])).toBeNull()
     expect(resolveInitialMapView("accueil", hq, [])).toEqual({
       kind: "view",
-      center: DEFAULT_ACCUEIL_VIEW.center,
+      center: [hq.coordinates.lng, hq.coordinates.lat],
+      zoom: DEFAULT_ACCUEIL_VIEW.zoom,
+    })
+    const customHq = getHeadquartersLocation({ lng: -6.891, lat: 33.971 })
+    expect(resolveInitialMapView("accueil", customHq, [])).toEqual({
+      kind: "view",
+      center: [-6.891, 33.971],
       zoom: DEFAULT_ACCUEIL_VIEW.zoom,
     })
     expect(resolveInitialMapView("contact", hq, [])).toEqual({
@@ -946,8 +953,8 @@ describe("Carte de présence review fixes (#224)", () => {
     expect(() =>
       buildDirectionsUrl({ lat: 33.95, lng: Number.POSITIVE_INFINITY })
     ).toThrow(RangeError)
-    expect(buildDirectionsUrl({ lat: 33.955946, lng: -6.87263 })).toBe(
-      "https://www.openstreetmap.org/directions?to=33.955946%2C-6.87263#map=16/33.955946/-6.87263"
+    expect(buildDirectionsUrl({ lat: 33.9729412, lng: -6.8954046 })).toBe(
+      "https://www.openstreetmap.org/directions?to=33.9729412%2C-6.8954046#map=16/33.9729412/-6.8954046"
     )
   })
 })

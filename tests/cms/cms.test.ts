@@ -3602,9 +3602,9 @@ describe("Carte de présence CMS locations, rights hooks and projection parity (
       expect(cleared.status).toBe(200)
 
       const contactFallback = await waitForPage("/contact", (res) =>
-        res.html.includes("to=33.955946%2C-6.87263")
+        res.html.includes("to=33.9729412%2C-6.8954046")
       )
-      expect(contactFallback.html).toContain("to=33.955946%2C-6.87263")
+      expect(contactFallback.html).toContain("to=33.9729412%2C-6.8954046")
     } finally {
       await patchGlobal(developer, "contact", {
         hqCoordinates: {

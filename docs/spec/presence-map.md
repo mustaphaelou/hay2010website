@@ -10,7 +10,7 @@
 - The map appears on **Accueil** as a full-bleed band directly before the closing **Contact** call to action, in both zero-project and published-project states, and on **Contact** inside or directly below the « Siège social » band. The postal address and specification list stay intact and readable without the map.
 - It displays the single Rabat **Siège social** and the **Tracés d'intervention** of published completed **Réalisations** (`livre`) opted in by the **Administrateur**; it never displays **Chantiers en cours** (`en-cours`) or fabricated locations.
 - At launch with zero mapped **Réalisations**, the map still renders the headquarters with calm wording (« Siège social à Rabat ») and no placeholder project markers.
-- **Accueil** frames the headquarters and all mapped **Réalisations** (defaulting to Rabat/Morocco when none). **Contact** opens zoomed on Hay Er-Riad, Rabat and offers « Voir nos réalisations sur la carte » as soon as at least one **Réalisation** is mapped.
+- **Accueil** frames the headquarters and all mapped **Réalisations** (opening zoomed onto the Rabat **Siège social** when none). **Contact** opens zoomed on Hay Er-Riad, Rabat and offers « Voir nos réalisations sur la carte » as soon as at least one **Réalisation** is mapped.
 - A segmented filter (**Tous · Siège social · Réalisations**) is always available; **Domaine d'activité** filter pills appear only when mapped **Réalisations** span two or more domains. Zoom `+ / −` and « Recentrer » controls are provided. There is no search input.
 
 ## 2. Map geometry and authoring

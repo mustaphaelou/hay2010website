@@ -67,7 +67,7 @@ const GATED_CHANNEL_LINK =
 
 const AUTHORISED_MAP_LINKS = new Set([
   "https://www.openstreetmap.org/copyright",
-  "https://www.openstreetmap.org/directions?to=33.955946%2C-6.87263#map=16/33.955946/-6.87263",
+  "https://www.openstreetmap.org/directions?to=33.9729412%2C-6.8954046#map=16/33.9729412/-6.8954046",
 ])
 
 /** Match an OpenStreetMap link by parsed hostname, never by substring. */

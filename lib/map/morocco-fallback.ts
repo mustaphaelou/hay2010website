@@ -226,5 +226,34 @@ export const RABAT_FALLBACK_ROADS_GEOJSON: GeoJsonLineCollection = {
         ],
       },
     },
+    // Schematic axes around HAY2010 Siège social (33.9729, -6.8954)
+    {
+      type: "Feature",
+      properties: { kind: "secondary" },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [-6.912, 33.971],
+          [-6.902, 33.972],
+          [-6.8954, 33.9729],
+          [-6.886, 33.974],
+          [-6.876, 33.975],
+        ],
+      },
+    },
+    {
+      type: "Feature",
+      properties: { kind: "local" },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [-6.898, 33.984],
+          [-6.896, 33.978],
+          [-6.8954, 33.9729],
+          [-6.894, 33.966],
+          [-6.891, 33.96],
+        ],
+      },
+    },
   ],
 }
