@@ -171,13 +171,13 @@ function ContactEmailBand({ block }: { readonly block: ContactCtaBlock }) {
           </p>
         ) : null}
 
-        <div className="mbs-8 flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+        <div className="mbs-8 flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-full sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-4">
           <Button
             render={<a href={CONTACT_MAILTO} id={EMAIL_ANCHOR_ID} />}
             nativeButton={false}
             variant="primary"
             tone="inverse"
-            className="min-h-12 max-w-full break-all select-text sm:min-w-56"
+            className="min-h-12 max-w-full break-all select-text"
           >
             {COMPANY.email}
           </Button>
@@ -363,7 +363,7 @@ function ContactNotice() {
           {CONTACT_NOTICE.title}
         </h2>
 
-        <div className="mbs-6 flex max-w-[62ch] flex-col gap-4 text-copy text-body">
+        <div className="mbs-6 flex w-full max-w-[62ch] flex-col gap-4 text-copy text-body [overflow-wrap:anywhere]">
           <p>{CONTACT_NOTICE.processing}</p>
           <p>{CONTACT_NOTICE.noCollection}</p>
           {receipt ? (

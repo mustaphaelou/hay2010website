@@ -18,6 +18,7 @@ import path from "node:path"
 import sharp from "sharp"
 
 import { PROJECT_ROOT, DESKTOP_VIEWPORT, MOBILE_VIEWPORT } from "./harness.mjs"
+import { waitForMapReady } from "./presence-map.mjs"
 
 export const FIXED_TIME = "2026-01-15T12:00:00.000Z"
 
@@ -214,6 +215,90 @@ export const SNAPSHOTS = [
     viewport: mobile,
     selector: '[data-slot="domain-hero-stage"]',
   },
+  {
+    name: "carte-accueil-launch-desktop",
+    scenario: "p1",
+    route: "/",
+    viewport: desktop,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-accueil-launch-mobile",
+    scenario: "p1",
+    route: "/",
+    viewport: mobile,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-contact-launch-desktop",
+    scenario: "p1",
+    route: "/contact",
+    viewport: desktop,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-contact-launch-mobile",
+    scenario: "p1",
+    route: "/contact",
+    viewport: mobile,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-accueil-mapped-desktop",
+    scenario: "p1-presence-map",
+    route: "/",
+    viewport: desktop,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-accueil-mapped-mobile",
+    scenario: "p1-presence-map",
+    route: "/",
+    viewport: mobile,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-contact-mapped-desktop",
+    scenario: "p1-presence-map",
+    route: "/contact",
+    viewport: desktop,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-contact-mapped-mobile",
+    scenario: "p1-presence-map",
+    route: "/contact",
+    viewport: mobile,
+    selector: '[data-slot="presence-map"]',
+    waitForMap: true,
+  },
+  {
+    name: "carte-accueil-card-desktop",
+    scenario: "p1-presence-map",
+    route: "/",
+    viewport: desktop,
+    selector: ".presence-map__frame",
+    waitForMap: true,
+    openMapLocationId: "eclairage-public-rabat-sale-2024:ave-hassan-ii",
+    waitForImages: true,
+  },
+  {
+    name: "carte-accueil-card-mobile",
+    scenario: "p1-presence-map",
+    route: "/",
+    viewport: mobile,
+    selector: ".presence-map__frame",
+    waitForMap: true,
+    openMapLocationId: "eclairage-public-rabat-sale-2024:ave-hassan-ii",
+    waitForImages: true,
+  },
 ]
 
 export function snapshotsFor(scenario) {
@@ -252,6 +337,30 @@ export async function captureSnapshot(session, snapshot) {
   await page.clock.setFixedTime(new Date(FIXED_TIME))
   const locator = locatorFor(page, snapshot)
   await locator.waitFor({ state: "visible", timeout: 15_000 })
+  if (snapshot.waitForMap) {
+    await waitForMapReady(page)
+    if (snapshot.openMapLocationId) {
+      const trigger = page.locator(
+        `.presence-map__list-item[data-location-id="${snapshot.openMapLocationId}"] .presence-map__list-btn`
+      )
+      await trigger.scrollIntoViewIfNeeded()
+      await trigger.click()
+      await page
+        .locator('[data-slot="presence-map-card"][data-kind="location"]')
+        .waitFor({ state: "visible", timeout: 10_000 })
+      await page.waitForTimeout(600)
+    }
+    // Position the map cleanly below the sticky 56 px header before capture.
+    await page.evaluate((sel) => {
+      const el = document.querySelector(sel)
+      if (!el) return
+      const header = document.querySelector("header")
+      const offset = (header ? header.getBoundingClientRect().height : 56) + 8
+      const top = el.getBoundingClientRect().top + window.scrollY - offset
+      window.scrollTo({ top: Math.max(0, top), behavior: "instant" })
+    }, snapshot.selector)
+    await page.waitForTimeout(150)
+  }
   if (typeof snapshot.slide === "number" && snapshot.slide > 0) {
     const carousel = locator
     const dot = carousel.locator('[data-slot="card-carousel-dot"]').nth(snapshot.slide)
@@ -282,7 +391,9 @@ export async function captureSnapshot(session, snapshot) {
         : snapshot.selector
     )
   }
-  await locator.scrollIntoViewIfNeeded()
+  if (!snapshot.waitForMap) {
+    await locator.scrollIntoViewIfNeeded()
+  }
   await page.mouse.move(0, 0)
   await page.evaluate(async () => {
     if (document.activeElement instanceof HTMLElement) {

@@ -970,6 +970,16 @@ export function PresenceMap({
       ])
       if (cancelled || !mapContainerRef.current) return
 
+      // Next.js Turbopack does not preserve `import.meta.url` inside the
+      // bundled MapLibre chunk, so MapLibre v6 would otherwise compute an
+      // empty worker URL (`new Worker("")` -> fetches the HTML page itself).
+      maplibre.setWorkerUrl(
+        new URL(
+          "maplibre-gl/dist/maplibre-gl-worker.mjs",
+          import.meta.url
+        ).toString()
+      )
+
       if (pmtiles && !pmtilesProtocolRegistered) {
         const protocol = new pmtiles.Protocol()
         maplibre.addProtocol("pmtiles", protocol.tile)
@@ -1018,15 +1028,18 @@ export function PresenceMap({
       )
       hqMarkerButtonRef.current = hqButton
 
-      hqMarkerInstance = new maplibre.Marker({
-        element: hqButton,
-        anchor: "center",
-      })
-        .setLngLat([headquarters.coordinates.lng, headquarters.coordinates.lat])
-        .addTo(mapInstance)
-
       mapInstance.on("load", () => {
         if (cancelled || !mapInstance) return
+
+        hqMarkerInstance = new maplibre.Marker({
+          element: hqButton,
+          anchor: "center",
+        })
+          .setLngLat([
+            headquarters.coordinates.lng,
+            headquarters.coordinates.lat,
+          ])
+          .addTo(mapInstance)
 
         if (locations.length > 0) {
           mapInstance.addSource(TRACE_CLUSTER_SOURCE_ID, {
@@ -1035,6 +1048,21 @@ export function PresenceMap({
             cluster: true,
             clusterMaxZoom: CLUSTER_MAX_ZOOM,
             clusterRadius: CLUSTER_RADIUS,
+          })
+
+          // MapLibre GL JS only tiles/clusters a source and exposes it to
+          // `querySourceFeatures()` when at least one style layer references
+          // it. This invisible driver layer lets our accessible DOM markers
+          // render the live cluster counts and project pins with zero remote
+          // font glyphs.
+          mapInstance.addLayer({
+            id: `${TRACE_CLUSTER_SOURCE_ID}-driver`,
+            type: "circle",
+            source: TRACE_CLUSTER_SOURCE_ID,
+            paint: {
+              "circle-radius": 1,
+              "circle-opacity": 0,
+            },
           })
 
           mapInstance.addSource(TRACE_LINES_SOURCE_ID, {
@@ -1238,6 +1266,7 @@ export function PresenceMap({
           mapInstance.on("sourcedata", onMapUpdate)
           mapInstance.on("moveend", onMapUpdate)
           mapInstance.on("zoomend", onMapUpdate)
+          mapInstance.on("idle", onMapUpdate)
           onMapUpdate()
 
           if (surface === "accueil" && portfolioBoundsRef.current) {
