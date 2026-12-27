@@ -38,7 +38,8 @@ export const dynamic = "force-dynamic"
  * - `lang` is `fr` on the document below; `robots`, `formatDetection` and the
  *   viewport export are the decided baseline.
  *
- * Icons are gated by #4 (logo ownership): no placeholder icon is added here.
+ * - Icons are supplied by the root App Router metadata files
+ *   (`app/favicon.ico`, `app/icon.svg`, `app/apple-icon.png`).
  */
 const homepage = PAGE_SEO["/"]
 const homepageTitle = `HAY2010 — ${homepage.phrase}`
