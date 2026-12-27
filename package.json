@@ -24,6 +24,7 @@
     "auth:create-client-contact": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/create-client-contact.ts",
     "lint": "eslint",
     "og:generate": "node scripts/generate-og-card.mjs",
+    "favicons:generate": "node scripts/generate-favicons.mjs",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "test": "node scripts/test-http.mjs",
     "test:browser": "node scripts/test-browser.mjs",
