@@ -53,7 +53,7 @@ Body never drops below 15 px. Labels are never the sole carrier of meaning. The 
 
 **Drawer** — native `<dialog>`, full-screen white panel, 44 px controls, sentence-case two-line-safe links, published utilities and cleared mailto, close on Escape/button, focus returns to trigger, CSS scroll lock, safe-area padding, 240 ms enter / 160 ms exit under `no-preference` with the 35 ms link stagger, no-JS fallback at `@container (width < 64rem)`.
 
-**Footer** — compact white meta-row: 44 px badge, registered address, public mailbox (one mailto), one wrapping row of all published navigation + utilities, legal line, cleared base/experience line. No extra internal link, no phone/social/newsletter, no gated address.
+**Footer** — borderless white Tesla-style footer on `--color-surface` with zero borders or internal dividers, declared as an inline-size container (`@container`). Above the navigation sits a quiet 12 px fine-print identity strip (44 px badge, registered address, cleared experience line, un-underlined public mailbox `contact@hay2010.ma`). Below it, a semantic `<nav aria-label="Pied de page">` wraps a `<ul>` starting with the legal copyright line (plain text) followed by all published navigation + utilities at 12 px weight 500, switching at `@container (min-width: 37.5rem)` (600 px) from a centered vertical column on phones to one centered horizontal row on desktop. Every interactive link keeps a 44 px minimum touch target with `row-gap: 0` on `<nav>`, no fixed bottom sticky bar, no extra internal link, no phone/social/newsletter and no gated address.
 
 ## 4. Components and templates
 

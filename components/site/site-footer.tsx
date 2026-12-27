@@ -8,16 +8,18 @@ import {
 } from "@/lib/site/rubriques"
 
 /**
- * Compact meta-row footer — Tesla's legal strip adapted to HAY2010's duties
- * (ADR-0009 §6).
+ * Borderless Tesla-style two-layer footer adapted to HAY2010's duties
+ * (ADR-0009 §5).
  *
- * The old four-column navy footer disappears. This one is a quiet white band
- * with the badge, the registered address and the public mailbox, then one
- * wrapping row of the published rubriques and utility pages, then a small
- * legal line. It still carries every obligation the old footer did: all
- * published navigation and utility links come from the same seam, the address
- * and mailbox come from the facts register, and no phone, social icon,
- * newsletter or gated address is added.
+ * A pure white band with zero borders or internal dividers, using whitespace
+ * and 12 px typography alone: a quiet fine-print identity strip (44 px badge,
+ * registered address, cleared experience line, un-underlined public mailbox),
+ * above a semantic `<nav aria-label="Pied de page">` → `<ul>` starting with
+ * the legal line followed by every published rubrique and utility link. Below
+ * 37.5 rem (600 px) on its own inline-size container, the link list stacks
+ * into a centered vertical column; from 37.5 rem up it sits on a centered
+ * horizontal row. No fixed bottom bar, phone, social icon, newsletter or gated
+ * address is added.
  */
 export async function SiteFooter() {
   const navigation = await getPublishedNavigation()
@@ -25,48 +27,43 @@ export async function SiteFooter() {
   const allLinks = [...navigation, ...utilities]
 
   return (
-    <footer className="border-bs border-line bg-surface text-body">
-      <div className="mx-auto max-w-page px-gutter py-12">
-        <div className="flex flex-col items-center gap-8 text-center">
-          <div className="flex flex-col items-center gap-3">
-            <SiteLogo size="sm" />
-            <div className="flex flex-col items-center gap-1 text-sm">
-              <p className="font-medium text-ink">{COMPANY.brand}</p>
-              <address className="max-w-[48ch] not-italic text-subtle">
-                {COMPANY.registeredAddress.replace(" — ", "\u00A0—\u00A0")}
-              </address>
-              <a
-                href={CONTACT_MAILTO}
-                className="mbs-1 inline-flex min-h-11 w-fit items-center font-medium text-ink underline decoration-1 decoration-line-strong underline-offset-4 transition-[color,text-decoration-color,opacity] duration-150 ease-out hover:decoration-ink hover:decoration-2 active:opacity-70"
-              >
-                {COMPANY.email}
-              </a>
-            </div>
-          </div>
-
-          <nav
-            aria-label="Pied de page"
-            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm"
+    <footer className="@container bg-surface text-subtle">
+      <div className="mx-auto flex max-w-page flex-col items-center px-gutter pbs-10 pbe-4 text-center text-meta @min-[37.5rem]:pbs-12 @min-[37.5rem]:pbe-5">
+        <div className="flex flex-col items-center gap-y-2 @min-[37.5rem]:flex-row @min-[37.5rem]:flex-wrap @min-[37.5rem]:justify-center @min-[37.5rem]:gap-x-5 @min-[37.5rem]:gap-y-0">
+          <SiteLogo size="sm" />
+          <address className="not-italic text-subtle">
+            {COMPANY.registeredAddress.replace(" — ", "\u00A0—\u00A0")}
+          </address>
+          <p className="text-subtle">{COMPANY.experienceLine}</p>
+          <a
+            href={CONTACT_MAILTO}
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] font-medium text-subtle transition-[color,opacity] duration-150 ease-out hover:text-ink focus-visible:outline-electric active:opacity-70"
           >
-            {allLinks.map((item) => (
+            {COMPANY.email}
+          </a>
+        </div>
+      </div>
+
+      <nav
+        aria-label="Pied de page"
+        className="mx-auto flex w-full max-w-[87rem] justify-center gap-y-0 px-gutter pbs-2 pbe-10 @min-[37.5rem]:pbs-0 @min-[37.5rem]:pbe-8"
+      >
+        <ul className="m-0 flex list-none flex-col items-center gap-x-3.5 gap-y-0 p-0 text-meta @min-[37.5rem]:flex-row @min-[37.5rem]:flex-wrap @min-[37.5rem]:justify-center">
+          <li className="inline-flex min-h-11 items-center text-center font-medium text-subtle">
+            {COMPANY.legalLine}
+          </li>
+          {allLinks.map((item) => (
+            <li key={item.key}>
               <Link
-                key={item.key}
                 href={item.href}
-                className="inline-flex min-h-11 items-center font-medium text-subtle transition-[color,opacity] duration-150 ease-out hover:text-ink active:opacity-70"
+                className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] text-center font-medium text-subtle transition-[color,opacity] duration-150 ease-out hover:text-ink focus-visible:outline-electric active:opacity-70"
               >
                 {item.label}
               </Link>
-            ))}
-          </nav>
-        </div>
-
-        <div className="mbs-8 flex flex-col items-center gap-2 border-bs border-line pbs-6 text-center text-xs text-subtle sm:flex-row sm:justify-between sm:text-start">
-          <p>{COMPANY.legalLine}</p>
-          <p>
-            {COMPANY.base} · {COMPANY.experienceLine}
-          </p>
-        </div>
-      </div>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </footer>
   )
 }

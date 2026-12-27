@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   assertCanonicalDocument,
+  containerBlocks,
   elementStateDeclarations,
   fetchPage,
   fetchStylesheets,
@@ -796,6 +797,116 @@ describe(`mobile drawer motion and touch ergonomics (${scenario.name})`, () => {
           ).toBeGreaterThanOrEqual(44)
         }
       }
+    }
+  })
+
+  it("renders the borderless Tesla-like footer architecture with a container-switched link list", async () => {
+    const page = await fetchPage("/")
+    const { footer } = assertCanonicalDocument(page)
+    const css = (await fetchStylesheets(page))
+      .map((stylesheet) => stylesheet.text)
+      .join("\n")
+    const restCss = withoutEnvironmentBlocks(css)
+
+    const footerDeclarations = elementStateDeclarations(restCss, footer, "")
+    expect(
+      footerDeclarations.get("container-type"),
+      "footer must be its own inline-size container"
+    ).toBe("inline-size")
+    expect(
+      footerDeclarations.get("background-color"),
+      "footer must sit on pure --color-surface"
+    ).toBe("var(--color-surface)")
+    expect(
+      footerDeclarations.get("border-block-start-width"),
+      "footer must carry no top border"
+    ).toBeUndefined()
+
+    for (const descendant of footer.querySelectorAll("*")) {
+      const declarations = elementStateDeclarations(restCss, descendant, "")
+      expect(
+        declarations.get("border-block-start-width"),
+        `footer descendant <${descendant.tagName.toLowerCase()}> must carry no hairline divider`
+      ).toBeUndefined()
+    }
+
+    const footerNav = footer.querySelector('nav[aria-label="Pied de page"]')
+    expect(footerNav, "footer must render its navigation").not.toBeNull()
+    const list = footerNav!.querySelector("ul")
+    expect(list, "footer nav must render a semantic <ul>").not.toBeNull()
+
+    const expectedLinks = [...scenario.navigation, ...scenario.utilities]
+    const items = list!.querySelectorAll(":scope > li")
+    expect(
+      items,
+      "footer <ul> must contain the legal line plus every published nav and utility link"
+    ).toHaveLength(1 + expectedLinks.length)
+
+    expect(textOf(items[0])).toBe(
+      "© 2026 SOCIETE HAY 2010 — Tous droits réservés"
+    )
+    expect(
+      items[0].querySelectorAll("a"),
+      "footer legal line <li> must stay plain text without a link"
+    ).toHaveLength(0)
+
+    for (const [index, expected] of expectedLinks.entries()) {
+      const link = items[index + 1].querySelector("a")
+      expect(link, `footer item ${expected.label} must contain an <a>`).not.toBeNull()
+      expect(link!.getAttribute("href")).toBe(expected.href)
+      expect(textOf(link!)).toBe(expected.label)
+    }
+
+    const listRest = elementStateDeclarations(restCss, list!, "")
+    expect(
+      resolveLengthPx(css, listRest.get("font-size"), listRest),
+      "footer <ul> must set font-size to 12 px (0.75rem)"
+    ).toBe(12)
+    expect(
+      listRest.get("flex-direction"),
+      "footer <ul> must stack vertically at rest (below 37.5 rem)"
+    ).toBe("column")
+
+    const rowContainerBlocks = containerBlocks(css).filter((block) => {
+      const normalized = block.condition.replace(/\s+/gu, "")
+      return (
+        normalized === "(min-width:37.5rem)" || normalized === "(width>=37.5rem)"
+      )
+    })
+    expect(
+      rowContainerBlocks.length,
+      "stylesheet must serve a @container block at 37.5rem"
+    ).toBeGreaterThan(0)
+    expect(
+      rowContainerBlocks.map((block) =>
+        elementStateDeclarations(block.body, list!, "").get("flex-direction")
+      ),
+      "footer <ul> must switch to flex-direction: row inside @container 37.5rem"
+    ).toContain("row")
+
+    const mediaAt37_5 = mediaBlocks(css).filter((block) =>
+      block.condition.replace(/\s+/gu, "").includes("37.5rem")
+    )
+    expect(
+      mediaAt37_5
+        .map((block) =>
+          elementStateDeclarations(block.body, list!, "").get("flex-direction")
+        )
+        .filter(Boolean),
+      "no @media rule at 37.5rem may control footer <ul> flex-direction"
+    ).toEqual([])
+
+    const footerLinks = [
+      ...footer.querySelectorAll('a[href^="mailto:"]'),
+      ...footerNav!.querySelectorAll("a"),
+    ]
+    expect(footerLinks.length).toBeGreaterThan(0)
+    for (const link of footerLinks) {
+      const linkRest = elementStateDeclarations(restCss, link, "")
+      expect(
+        linkRest.get("text-decoration-line"),
+        `footer link ${textOf(link)} must not be underlined at rest`
+      ).not.toBe("underline")
     }
   })
 })
