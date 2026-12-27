@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   assertCanonicalDocument,
+  baseUrl,
   fetchPage,
   isFrench,
   SITEMAP_ORIGIN,
@@ -15,6 +16,7 @@ import {
   NOT_FOUND_TITLE,
   OG_LOCALE,
   P1_PAGE_SEO,
+  pngDimensions,
 } from "./seo-expectations"
 import { scenario, UNKNOWN_ROUTE } from "./scenarios"
 
@@ -295,6 +297,95 @@ describe(`SEO metadata (${scenario.name})`, () => {
         GATED_METADATA_PATTERNS.some((pattern) => pattern.test(head)),
         `${route} head must not carry a gated claim`
       ).toBe(false)
+    }
+  })
+
+  it("declares the HAY2010 favicon, SVG icon, and Apple touch icon on every published page", async () => {
+    const emittedIconUrls = new Set<string>()
+
+    for (const route of scenario.openRoutes) {
+      const { page } = await fetchSeo(route)
+      const iconLinks = page.document.querySelectorAll('head link[rel="icon"]')
+      const appleLinks = page.document.querySelectorAll(
+        'head link[rel="apple-touch-icon"]'
+      )
+
+      const svgIcon = iconLinks.find(
+        (link) =>
+          new URL(link.getAttribute("href") ?? "", baseUrl).pathname ===
+          "/icon.svg"
+      )
+      expect(svgIcon, `${route} must declare /icon.svg`).toBeDefined()
+      expect(svgIcon?.getAttribute("type")).toBe("image/svg+xml")
+
+      const icoIcon = iconLinks.find(
+        (link) =>
+          new URL(link.getAttribute("href") ?? "", baseUrl).pathname ===
+          "/favicon.ico"
+      )
+      expect(icoIcon, `${route} must declare /favicon.ico`).toBeDefined()
+
+      const appleIcon = appleLinks.find(
+        (link) =>
+          new URL(link.getAttribute("href") ?? "", baseUrl).pathname ===
+          "/apple-icon.png"
+      )
+      expect(appleIcon, `${route} must declare /apple-icon.png`).toBeDefined()
+      expect(appleIcon?.getAttribute("sizes")).toBe("180x180")
+
+      for (const link of [svgIcon, icoIcon, appleIcon]) {
+        const href = link?.getAttribute("href")
+        if (href) emittedIconUrls.add(href)
+      }
+    }
+
+    const targets = new Set([
+      ...emittedIconUrls,
+      "/favicon.ico",
+      "/icon.svg",
+      "/apple-icon.png",
+    ])
+
+    for (const target of targets) {
+      const response = await fetch(new URL(target, baseUrl), {
+        redirect: "manual",
+      })
+      expect(response.status, `${target} must return 200`).toBe(200)
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      const contentType = response.headers.get("content-type") ?? ""
+      const pathname = new URL(target, baseUrl).pathname
+
+      if (pathname === "/favicon.ico") {
+        expect(bytes.length, "must not be the legacy 25931-byte Next.js default").not.toBe(
+          25931
+        )
+        expect(
+          Buffer.from(bytes.subarray(0, 4)).toString("hex"),
+          `${target} must carry a valid ICO signature`
+        ).toBe("00000100")
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        expect(
+          view.getUint16(4, true),
+          `${target} must embed at least 3 icon sizes`
+        ).toBeGreaterThanOrEqual(3)
+      } else if (pathname === "/icon.svg") {
+        expect(contentType, `${target} content-type`).toMatch(/image\/svg\+xml/)
+        const svg = new TextDecoder().decode(bytes)
+        expect(svg).toContain("HAY2010")
+        expect(svg).toContain("#3E4D9C")
+        expect(svg).toContain("#E97425")
+        expect(svg).toContain("#DE212E")
+      } else if (pathname === "/apple-icon.png") {
+        expect(contentType, `${target} content-type`).toMatch(/^image\/png/)
+        expect(
+          Buffer.from(bytes.subarray(0, 8)).toString("hex"),
+          `${target} must carry a valid PNG signature`
+        ).toBe("89504e470d0a1a0a")
+        expect(pngDimensions(bytes), `${target} dimensions`).toEqual({
+          width: 180,
+          height: 180,
+        })
+      }
     }
   })
 })

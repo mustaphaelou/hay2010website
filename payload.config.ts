@@ -100,6 +100,18 @@ export default buildConfig({
     meta: {
       titleSuffix: "— HAY2010",
       description: "Back-office du site HAY2010.",
+      icons: [
+        {
+          type: "image/svg+xml",
+          rel: "icon",
+          url: "/icon.svg",
+        },
+        {
+          type: "image/x-icon",
+          rel: "icon",
+          url: "/favicon.ico",
+        },
+      ],
     },
     components: {
       /**
