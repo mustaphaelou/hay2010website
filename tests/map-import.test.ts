@@ -377,6 +377,36 @@ describe("GeoJSON and KML map import parser (#231)", () => {
       expect(polygonOnlyResult.ok).toBe(false)
       if (!polygonOnlyResult.ok) expect(polygonOnlyResult.error).toMatch(/Polygon/i)
     })
+
+    it("strips KML comments completely, including reconstructed or unclosed markers", () => {
+      const commented = `<kml>
+        <!-- <Placemark><name>Hidden</name><Point><coordinates>-6.87,33.95</coordinates></Point></Placemark> -->
+        <Placemark><name>Visible</name><Point><coordinates>-6.87,33.95</coordinates></Point></Placemark>
+      </kml>`
+      const commentedResult = parseKmlImport(commented)
+      expect(commentedResult.ok).toBe(true)
+      if (!commentedResult.ok) return
+      expect(commentedResult.items).toHaveLength(1)
+      expect(commentedResult.items[0].label).toBe("Visible")
+
+      // Removing the inner comment splices "<!-" and "-" into "<!--"; the
+      // stripped document must not leave a partial comment marker behind.
+      const spliced = `<kml>
+        <Placemark><name>Visible</name><Point><coordinates>-6.87,33.95</coordinates></Point></Placemark>
+        <!-<!---->-<Placemark><name>Caché</name><Point><coordinates>-6.88,33.95</coordinates></Point></Placemark>
+      </kml>`
+      const splicedResult = parseKmlImport(spliced)
+      expect(splicedResult.ok).toBe(true)
+      if (!splicedResult.ok) return
+      expect(splicedResult.items).toHaveLength(1)
+      expect(splicedResult.items[0].label).toBe("Visible")
+
+      // An unclosed comment consumes the remaining document instead of
+      // exposing hidden geometry.
+      const unclosed = `<kml><!-- <Placemark><name>Caché</name><Point><coordinates>-6.87,33.95</coordinates></Point></Placemark>`
+      const unclosedResult = parseKmlImport(unclosed)
+      expect(unclosedResult.ok).toBe(false)
+    })
   })
 
   describe("auto-detection via parseMapImport", () => {

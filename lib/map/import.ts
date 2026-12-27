@@ -300,7 +300,28 @@ function readXmlText(fragment: string): string {
 }
 
 function stripXmlComments(xml: string): string {
-  return xml.replace(/<!--[\s\S]*?-->/g, "")
+  // Scan comments instead of stripping them with a single regex: removing a
+  // comment can splice surrounding fragments into a fresh `<!--` marker, so
+  // repeat until no opener remains. An unclosed comment consumes the rest of
+  // the document, matching XML comment semantics and never leaking its body.
+  let remaining = xml
+  while (remaining.includes("<!--")) {
+    let result = ""
+    let cursor = 0
+    while (cursor < remaining.length) {
+      const start = remaining.indexOf("<!--", cursor)
+      if (start === -1) {
+        result += remaining.slice(cursor)
+        break
+      }
+      result += remaining.slice(cursor, start)
+      const end = remaining.indexOf("-->", start + 4)
+      if (end === -1) break
+      cursor = end + 3
+    }
+    remaining = result
+  }
+  return remaining
 }
 
 /**

@@ -70,6 +70,20 @@ const AUTHORISED_MAP_LINKS = new Set([
   "https://www.openstreetmap.org/directions?to=33.955946%2C-6.87263#map=16/33.955946/-6.87263",
 ])
 
+/** Match an OpenStreetMap link by parsed hostname, never by substring. */
+function isOpenStreetMapHref(href: string): boolean {
+  try {
+    const url = new URL(href)
+    return (
+      url.protocol === "https:" &&
+      (url.hostname === "openstreetmap.org" ||
+        url.hostname === "www.openstreetmap.org")
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Fetch /contact and assert the shared shell; returns the observable parts. */
 async function fetchContact(): Promise<CanonicalDocument> {
   const page = await fetchPage("/contact")
@@ -180,7 +194,7 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     // or embeds, only the two declared outbound OpenStreetMap links.
     expect(canonical.main.querySelectorAll("iframe")).toHaveLength(0)
     expect(hrefs.filter((href) => GATED_CHANNEL_LINK.test(href))).toEqual([])
-    const osmHrefs = hrefs.filter((href) => href.includes("openstreetmap.org"))
+    const osmHrefs = hrefs.filter(isOpenStreetMapHref)
     expect(osmHrefs.length).toBeGreaterThanOrEqual(2)
     for (const href of osmHrefs) {
       expect(AUTHORISED_MAP_LINKS.has(href), `undeclared OSM link: ${href}`).toBe(
