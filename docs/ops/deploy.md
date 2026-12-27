@@ -197,11 +197,11 @@ For a Coolify **Docker Compose** application deployed from `main`, the root
 [`docker-compose.yml`](../../docker-compose.yml) is the single stack definition.
 It builds the unmodified `Dockerfile`: `web` uses the `runner` target (internal
 port 3000 only, no host port, Dockerfile healthcheck inherited, waits for a
-healthy database), `hay2010-postgres` pins `postgres:17-alpine` by digest with
-the sole named volume `postgres_data`, and `migrator` uses the `migrator` target
-behind an opt-in `migrate` profile with `restart: "no"`. No service sets
-`container_name`, so rolling deploys and co-located staging/production stacks do
-not collide.
+healthy database and a completed `migrator`), `hay2010-postgres` pins
+`postgres:17-alpine` by digest with the sole named volume `postgres_data`, and
+`migrator` uses the `migrator` target as a one-shot service with `restart: "no"`
+that runs automatically before `web` starts. No service sets `container_name`,
+so rolling deploys and co-located staging/production stacks do not collide.
 
 This is the Compose deployment path added by #76; it does not change the GHCR
 image pipeline above for image-based Coolify applications. A Compose application
@@ -243,29 +243,24 @@ resource caps) are dashboard evidence for the quarterly checklist, not settings
 this repository enforces; the read-only root filesystem is adopted only after it
 has been tested on staging (#104).
 
-An ordinary deploy never runs migrations. After a backup, run them explicitly:
+On Compose deploys, `migrator` runs automatically once before `web` starts
+(`depends_on: migrator: { condition: service_completed_successfully }`,
+`restart: "no"`): when no new migration is pending it exits `0` immediately as a
+no-op. `COMPOSE_PROFILES=migrate` is no longer required on Coolify Compose
+deploys; leave `COMPOSE_PROFILES` unset. Take a database backup before releasing
+an incompatible or destructive migration. Check migration state with:
 
 ```bash
-docker compose --profile migrate run --rm migrator
 npm run migrate:status   # with the deployment's DATABASE_URL
 ```
 
-On the Coolify application (no one-off exec endpoint), the equivalent is one
-deploy with `COMPOSE_PROFILES=migrate` in the application environment: the
-one-shot `migrator` service starts beside `web`, applies the migrations and
-exits, then clear `COMPOSE_PROFILES` so later deploys never run it implicitly.
-Verified 2026-12-02 on the empty production database: the deploy finished, the
-migrator exited after applying both committed migrations, and
-`/api/users/init` returned 200 (`initialized: false`) before the first admin
-account was created.
-
-**The stack now enforces that order.** `web` is unhealthy until the database is
-migrated: `/api/health` answers 503 with `checks.schema: "missing"` while
-`checks.database` stays `"ok"`. Docker reports the container `unhealthy`, the
-`public` proxy keeps it out of rotation, and Coolify keeps the previous release
-running — instead of a green deployment that answers 404 on every page (the
-content seam fails closed on a missing table, so the failure used to be silent).
-Run the migrator and the same container turns healthy without a restart.
+**The stack also enforces schema readiness at `/api/health`.** `web` reports
+503 with `checks.schema: "missing"` on an empty database and
+`checks.schema: "pending"` when any committed migration in
+`EXPECTED_MIGRATION_NAMES` has not been applied yet (while `checks.database`
+stays `"ok"`). Docker reports the container `unhealthy`, the `public` proxy
+keeps it out of rotation, and Coolify keeps the previous release running instead
+of serving 404 or 500 behind a green health check.
 
 ### Deploying the Compose stack without Coolify (bare VPS)
 
@@ -274,8 +269,7 @@ it needs the opt-in `public` profile, which adds a Caddy reverse proxy
 ([`deploy/Caddyfile`](../../deploy/Caddyfile)):
 
 ```bash
-docker compose up -d hay2010-postgres                 # wait for healthy
-docker compose --profile migrate run --rm migrator    # after the backup
+# Take a backup before a migration-bearing release.
 SITE_DOMAIN=hay2010.ma docker compose --profile public up -d
 ```
 

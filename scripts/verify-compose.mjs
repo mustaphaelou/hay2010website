@@ -5,16 +5,18 @@
  * Default mode needs only the Compose CLI (no daemon): it proves that
  * `docker compose config` rejects every missing core secret, resolves the
  * derived and overridden DATABASE_URL, propagates SOURCE_COMMIT into
- * APP_VERSION, keeps the migrator and the public proxy behind their profiles,
- * and resolves the expected ports, links, restart policies and volumes.
+ * APP_VERSION, runs the one-shot migrator before web in the default stack,
+ * keeps the public proxy behind its profile, and resolves the expected ports,
+ * links, restart policies and volumes.
  *
  * `--live` additionally builds both Dockerfile targets, boots an ephemeral
- * stack under an isolated project name, proves that an unmigrated database is
- * reported unhealthy (the half-ready guard), applies migrations once via the
- * opt-in profile, waits for web readiness, validates the public proxy
- * configuration, checks /api/health and /admin/login from inside the web
- * container, then removes containers AND the volume. It needs a running Docker
- * daemon (GitHub's ARM64 runner has one).
+ * stack under an isolated project name, proves that an empty database
+ * (`schema: "missing"`) and a behind-schema database (`schema: "pending"`) are
+ * both reported unhealthy, then runs `docker compose up -d` to prove `migrator`
+ * runs automatically before `web`, validates the public proxy configuration,
+ * checks /api/health and /admin/login from inside the web container, then
+ * removes containers AND the volume. It needs a running Docker daemon (GitHub's
+ * ARM64 runner has one).
  *
  * Every Compose invocation uses `--env-file`, not inline shell variables, so
  * the same command works from WSL with the Windows Docker Desktop CLI and in
@@ -244,33 +246,11 @@ const HEALTH_PROBE =
 function verifyConfig() {
   const complete = envFile("complete")
   const resolved = config(complete)
-  const all = JSON.parse(
-    mustPass(
-      complete,
-      ["--profile", "migrate", "config", "--format", "json"],
-      "resolve profiled Compose config"
-    )
-  )
   const publicProfiled = JSON.parse(
     mustPass(
       complete,
       ["--profile", "public", "config", "--format", "json"],
       "resolve public-profile Compose config"
-    )
-  )
-  const everything = JSON.parse(
-    mustPass(
-      complete,
-      [
-        "--profile",
-        "migrate",
-        "--profile",
-        "public",
-        "config",
-        "--format",
-        "json",
-      ],
-      "resolve the bare-VPS profile set"
     )
   )
 
@@ -283,28 +263,28 @@ function verifyConfig() {
     )
   }
 
-  const services = all.services ?? {}
+  const services = resolved.services ?? {}
   check(
-    Object.keys(resolved.services ?? {})
+    Object.keys(services)
       .sort()
-      .join(",") === "hay2010-postgres,web",
-    "the default config excludes the profiled migrator and proxy"
-  )
-  check(
-    Object.keys(services).sort().join(",") === "hay2010-postgres,migrator,web",
-    "--profile migrate includes the one-shot migrator"
+      .join(",") === "hay2010-postgres,migrator,web",
+    "the default config includes the one-shot migrator and excludes the profiled proxy"
   )
   check(
     Object.keys(publicProfiled.services ?? {})
       .sort()
-      .join(",") === "hay2010-postgres,proxy,web",
-    "--profile public adds only the Caddy proxy"
+      .join(",") === "hay2010-postgres,migrator,proxy,web",
+    "--profile public resolves the complete bare-VPS stack"
   )
   check(
-    Object.keys(everything.services ?? {})
-      .sort()
-      .join(",") === "hay2010-postgres,migrator,proxy,web",
-    "migrate+public resolves the complete bare-VPS stack"
+    services.migrator.profiles === undefined &&
+      services.migrator.restart === "no",
+    "migrator runs in the default stack, one-shot and non-restarting"
+  )
+  check(
+    services.web.depends_on?.migrator?.condition ===
+      "service_completed_successfully",
+    "web waits for migrator to complete successfully"
   )
 
   check(
@@ -361,13 +341,6 @@ function verifyConfig() {
     ODOO_API_KEY: "verify-only-odoo-key",
   })
   const portal = config(portalEnv)
-  const portalWithMigrator = JSON.parse(
-    mustPass(
-      portalEnv,
-      ["--profile", "migrate", "config", "--format", "json"],
-      "resolve the Espace client environment on the migrator"
-    )
-  )
   check(
     portal.services.web.environment.CLIENT_PORTAL_SOURCE === "odoo" &&
       portal.services.web.environment.CLIENT_AUTH_SECRET ===
@@ -379,7 +352,7 @@ function verifyConfig() {
     "CLIENT_PORTAL_SOURCE=odoo and its Odoo connection pass through to web"
   )
   check(
-    JSON.stringify(portalWithMigrator.services.migrator.environment) ===
+    JSON.stringify(portal.services.migrator.environment) ===
       JSON.stringify(portal.services.web.environment),
     "the migrator receives the same Espace client environment as web"
   )
@@ -497,7 +470,7 @@ function verifyLive(env) {
   const foreground = { stdio: "inherit" }
   mustPass(
     env,
-    ["--profile", "migrate", "build", "web", "migrator"],
+    ["build", "web", "migrator"],
     "build both Dockerfile targets",
     foreground
   )
@@ -516,7 +489,7 @@ function verifyLive(env) {
     // unhealthy instead of letting a healthy container serve 404s.
     mustPass(
       env,
-      ["up", "-d", "web"],
+      ["up", "-d", "--no-deps", "web"],
       "start web before migrations",
       foreground
     )
@@ -530,16 +503,77 @@ function verifyLive(env) {
       "an unmigrated database is reported unhealthy, not silently ready"
     )
 
-    mustPass(
-      env,
-      ["--profile", "migrate", "run", "--rm", "migrator"],
-      "apply migrations once",
-      foreground
+    // Seed all but the last committed migration to prove a behind-schema DB
+    // fails closed with `checks.schema: "pending"` rather than false 200.
+    const indexSource = fs.readFileSync(
+      path.join(root, "migrations", "index.ts"),
+      "utf8"
     )
-    ok("migrations applied once through the opt-in profile")
+    const allMigrations = [
+      ...indexSource.matchAll(/\bname:\s*['"]([^'"]+)['"]/g),
+    ].map((match) => match[1])
+    const pendingSql = [
+      "CREATE TABLE public.payload_migrations (id serial PRIMARY KEY, name varchar, batch numeric, updated_at timestamptz DEFAULT now() NOT NULL, created_at timestamptz DEFAULT now() NOT NULL);",
+      "CREATE TABLE public.users (id serial PRIMARY KEY);",
+      ...allMigrations
+        .slice(0, -1)
+        .map(
+          (name) =>
+            `INSERT INTO public.payload_migrations (name, batch) VALUES ('${name}', 1);`
+        ),
+    ].join("\n")
+    const seedResult = compose(
+      env,
+      [
+        "exec",
+        "-T",
+        "hay2010-postgres",
+        "psql",
+        "-U",
+        "hay2010",
+        "-d",
+        "hay2010",
+        "-v",
+        "ON_ERROR_STOP=1",
+      ],
+      { input: `${pendingSql}\n` }
+    )
+    if (seedResult.status !== 0) {
+      fail(`seed pending schema failed:\n${seedResult.stderr || seedResult.stdout}`)
+    }
+    const pending = JSON.parse(
+      probeWebEventually(env, HEALTH_PROBE, "behind-schema stack")
+    )
+    check(
+      pending.status === "error" &&
+        pending.checks?.database === "ok" &&
+        pending.checks?.schema === "pending",
+      "a behind-schema database is reported unhealthy with checks.schema=pending"
+    )
 
-    // It was started before the migrator on purpose, so it may already have
-    // been marked unhealthy; keep waiting instead of aborting.
+    const resetResult = compose(env, [
+      "exec",
+      "-T",
+      "hay2010-postgres",
+      "psql",
+      "-U",
+      "hay2010",
+      "-d",
+      "hay2010",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "DROP TABLE public.users, public.payload_migrations;",
+    ])
+    if (resetResult.status !== 0) {
+      fail(`reset temp schema failed:\n${resetResult.stderr || resetResult.stdout}`)
+    }
+    mustPass(env, ["rm", "-sf", "web"], "stop pre-migration web", foreground)
+
+    // Normal `docker compose up -d` must run `migrator` before starting `web`.
+    mustPass(env, ["up", "-d"], "boot default stack with automatic migrator", foreground)
+    ok("migrations applied automatically before web started")
+
     waitHealthy("web", { tolerateUnhealthy: true })
 
     // #112: prove the daemon applied the hardening to the booted container, not
@@ -603,8 +637,6 @@ function verifyLive(env) {
     mustPass(
       path.join(tmp, "live.env"),
       [
-        "--profile",
-        "migrate",
         "run",
         "--rm",
         "--no-deps",
