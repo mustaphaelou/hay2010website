@@ -140,11 +140,11 @@ the HTTP suite is unrelated.
 
 | Scenario | Routes in the browser gate |
 | --- | --- |
-| `p1-chantiers-mixte` | `/`, `/domaines-activite`, `/realisations`, `/domaines-activite/eclairage-public`, `/realisations/eclairage-public-rabat-sale-2024` |
-| `p1-realisations-same-domaine` | related band on `/domaines-activite/eclairage-public`, the single-card related band on `/realisations/eclairage-public-rabat-sale-2024` |
+| `p1-chantiers-mixte` | `/`, `/domaines-activite`, `/realisations`, `/domaines-activite/eclairage`, `/realisations/eclairage-public-rabat-sale-2024` |
+| `p1-realisations-same-domaine` | related band on `/domaines-activite/eclairage`, the single-card related band on `/realisations/eclairage-public-rabat-sale-2024` |
 | `p3` | `/`, `/domaines-activite`, `/realisations` plus the site-wide sitemap crawl on every published page at 1440 and 390 px |
 | `p1-realisations-media` | `/realisations`, `/realisations/cfo-cfa-casablanca-2024` (cleared cover + gallery), `/realisations/postes-transformation-kenitra-2023` (pending-right fallback) |
-| `p1-realisations-filter` | `/realisations` (three cards, tabs), `?domaine=eclairage-public` (two cards), `?domaine=installations-electriques` (single card), `/domaines-activite/eclairage-public` (two-card related band) |
+| `p1-realisations-filter` | `/realisations` (three cards, tabs), `?domaine=eclairage` (two cards), `?domaine=electricite-reseaux` (single card), `/domaines-activite/eclairage` (two-card related band) |
 
 `p1-realisations-filter` is a browser-only fixture scenario: three existing
 sample Réalisations are published so one filtered tab keeps two cards, letting
@@ -199,7 +199,7 @@ corpus.
   original vector art with no `<img>`, and the pending fiche renders no cover
   or gallery. No console errors, 404s or external requests.
 - **Filter reset:** on `/realisations` scroll the three-card rail to slide 3,
-  click the real Éclairage public tab, assert the filtered two-card rail starts
+  click the real Éclairage tab, assert the filtered two-card rail starts
   at card 1 (active dot 0, offset 0); switch to the single-card tab (no
   controls), return to Tous and filter again — every result starts at card 1.
 - **Multi-carousel isolation:** the homepage's four rails share unique ids and
@@ -303,16 +303,16 @@ silently.
 | Scenario | Public shape | What it proves |
 | --- | --- | --- |
 | `p1` | 5 rubriques, 3 domains, Carrières and the legal utility pages published | launch state: open routes 200, gated routes/domains 404, sitemap = published set; Carrières empty state, F-113 closed (questions to `contact@`, no CV invitation). The legal pages are P1 pages (#28) so the contact and careers notices can link the privacy policy |
-| `p2` | 5 rubriques, 5 domains | the scenario policy opens Moyens + Références and all five Domaine gates, but the two P2 rubriques have no page document in the fixture corpus: the Publication decision keeps them out of nav/footer/sitemap and their routes answer 404; the two newly opened domains make all five domain routes 200; owner-published openings render while F-113 stays closed |
+| `p2` | 5 rubriques, 6 domains | the scenario policy opens Moyens + Références, but the two P2 rubriques have no page document in the fixture corpus: the Publication decision keeps them out of nav/footer/sitemap and their routes answer 404; all six domain routes answer 200; owner-published openings render while F-113 stays closed |
 | `p3` | 5 rubriques, 5 domains | the scenario policy also opens Actualités, but it has no page document either: the Publication decision keeps it out of nav/footer/sitemap and `/actualites` answers 404; all five Domaine routes stay 200, Carrières keeps the p2 openings and F-113 stays closed |
-| `p1-gates-closed` | P1 minus À propos and Éclairage public | closing a gate removes it from every surface and makes its existing route 404; Carrières stays open with its empty state |
+| `p1-gates-closed` | P1 minus À propos and Éclairage | closing a gate removes it from every surface and makes its existing route 404; Carrières stays open with its empty state |
 | `p1-recrutement` | P1 plus the F-113 channel live | the careers mailbox is published, CVs are invited by e-mail and the approved notice renders with a (fictitious) CNDP reference; never a production corpus |
 | `p1-hero-image` | P1 launch state plus a cleared hero photograph in the corpus | the homepage image path (#23): the hero renders the supplied documentary image with explicit dimensions and alt, while `p1` proves the typographic fallback because no licensed photograph exists at launch |
 | `p1-portfolio` | P1 plus three published sample Réalisations in three Domaines | homepage state B (#157) and the Réalisations index/fiche Trame (#158): hairline tile grid, the tab switch at three Domaines, typographic tiles without a cleared cover, metadata and sitemap |
 | `p1-realisations-one` | P1 plus one published Réalisation | one-Domaine state: no filter tab; the fiche is complete without a cover, gallery or related fiches |
 | `p1-realisations-same-domaine` | P1 plus two published Réalisations in the same Domaine | the tab switch keys on two Domaines, not two records: no tab; each fiche has one related published fiche |
 | `p1-realisations-media` | P1 plus two published Réalisations in two Domaines, one cleared cover with a two-image gallery and one pending-right cover | rights gating: only cleared media renders on the tile and fiche; captions and credits, 2-up gallery; the pending cover stays unseen |
-| `p1-realisations-filter` | P1 plus three published sample Réalisations in two Domaines (two in Éclairage public) | browser filter-reset state: `?domaine=eclairage-public` keeps two cards to scroll before the tab switch; adds no route, copy or photograph |
+| `p1-realisations-filter` | P1 plus three published sample Réalisations in two Domaines (two in Éclairage) | browser filter-reset state: `?domaine=eclairage` keeps two cards to scroll before the tab switch; adds no route, copy or photograph |
 | `p1-chantiers-en-cours` | P1 plus one synthetic ongoing Chantier en cours and no completed Réalisation | #156/#162: homepage stays state A with the conditional « Chantiers en cours » band after the fallback; index shows the band above the fallback; the ongoing fiche says « En cours » and omits Résultats; no tab; sitemap keeps the published ongoing fiche; `/realisations/en-cours` is 404 |
 | `p1-chantiers-mixte` | P1 plus two completed Réalisations in two Domaines and three synthetic ongoing Chantiers en cours in three Domaines | #156/#162: homepage state B keeps completed tiles first and caps the newest-first ongoing band at two; the index shows all three above the completed grid; tabs and `?domaine=` key on completed Réalisations only and never filter the ongoing band; related fiches exclude ongoing records; no percentage, progress bar, unverified date, result or testimonial renders |
 
@@ -441,7 +441,7 @@ browser measurements and the red run on the old code.
   the CDC photo block stays absent, not a placeholder;
 - no ONEE agrément wording on any published page while the certificate gate is
   closed, and no Solaire vocabulary while the P2 domains are gated;
-- the index and the three domain pages each carry a unique title, description
+- the index and the six domain pages each carry a unique title, description
   and canonical apex URL without a trailing slash.
 
 `tests/http/en-reserved.test.ts` (#21)

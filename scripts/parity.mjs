@@ -43,9 +43,12 @@ const PUBLISHED_ROUTES = [
   "/",
   "/a-propos",
   "/domaines-activite",
-  "/domaines-activite/eclairage-public",
-  "/domaines-activite/installations-electriques",
-  "/domaines-activite/infrastructures-reseaux-electriques",
+  "/domaines-activite/electricite-reseaux",
+  "/domaines-activite/eclairage",
+  "/domaines-activite/energies-renouvelables",
+  "/domaines-activite/fourniture-integration-solutions-techniques",
+  "/domaines-activite/froid-climatisation",
+  "/domaines-activite/maintenance-renovation",
   "/realisations",
   "/contact",
   "/carrieres",
@@ -55,8 +58,6 @@ const PUBLISHED_ROUTES = [
 
 /** Gated routes of the P1 launch state (must answer 404 in both providers). */
 const GATED_ROUTES = [
-  "/domaines-activite/energies-renouvelables",
-  "/domaines-activite/fourniture-equipements",
   "/moyens-et-competences",
   "/references-et-partenaires",
   "/actualites",

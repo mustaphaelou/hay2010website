@@ -108,10 +108,12 @@ describe(`structured data (${scenario.name})`, () => {
     expect(identifiers, "only the cleared RC and ICE identifiers").toHaveLength(2)
 
     expect(organization.knowsAbout).toEqual([
-      "Éclairage public",
-      "Réseaux HTA/MT & MT/BT",
-      "Postes de transformation",
-      "CFO/CFA",
+      "Électricité & réseaux",
+      "Éclairage",
+      "Énergies renouvelables",
+      "Fourniture & intégration de solutions techniques",
+      "Froid & climatisation",
+      "Maintenance & rénovation",
     ])
   })
 

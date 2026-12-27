@@ -742,32 +742,10 @@ export function scenarioActualitePublicationPolicy(
  * admin-facing wording may change without changing a code.
  */
 export const DOMAINE_BLOCKER_CODES = {
-  gateClosed: "domaine.gate-closed",
   scenarioClosed: "domaine.scenario-closed",
   publishedRevisionMissing: "domaine.published-revision-missing",
   pageDocumentMissing: "domaine.page-document-missing",
 } as const
-
-/**
- * The code-owned Domaine gate: the two domains whose real scope, catalogue or
- * authorisations are not confirmed stay closed whatever the CMS publishes.
- * The value is the admin-facing reason; it is never rendered publicly. The
- * admin staff view derives its rows from the policy below; there is no second
- * gate map or compatibility view to keep in sync.
- */
-export const DOMAINE_GATE_REASONS: Readonly<Record<string, string>> = {
-  "energies-renouvelables":
-    "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3). Barrière code-owned : le palier solaire ne s’ouvre pas depuis l’admin.",
-  "fourniture-equipements":
-    "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5). Barrière code-owned : ne s’ouvre pas depuis l’admin.",
-}
-
-const DOMAINE_GATE_FALLBACK =
-  "Domaine fermé (barrière code-owned) : l’admin ne peut pas ouvrir cette page."
-
-function domaineGateClosedMessage(subject: PublicationSubject): string {
-  return DOMAINE_GATE_REASONS[domaineSlugOf(subject)] ?? DOMAINE_GATE_FALLBACK
-}
 
 function domaineRevisionMissingMessage(subject: PublicationSubject): string {
   const label = domaineEntry(domaineSlugOf(subject)).label
@@ -780,13 +758,6 @@ function domaineRevisionMissingMessage(subject: PublicationSubject): string {
 function domaineDocumentMissingMessage(subject: PublicationSubject): string {
   const label = domaineEntry(domaineSlugOf(subject)).label
   return `Le document de page requis pour le domaine « ${label} » est absent : cette page ne peut pas être publique.`
-}
-
-const DOMAINE_GATE_CONDITION: PublicationCondition = {
-  code: DOMAINE_BLOCKER_CODES.gateClosed,
-  kind: "code",
-  message: domaineGateClosedMessage,
-  isMet: (subject) => DOMAINE_GATE_REASONS[domaineSlugOf(subject)] === undefined,
 }
 
 const DOMAINE_PUBLISHED_REVISION_CONDITION: PublicationCondition = {
@@ -810,13 +781,14 @@ const DOMAINE_STATE_CONDITIONS: readonly PublicationCondition[] = [
 ]
 
 /**
- * The production Domaine policy — the fixed default. The code-owned gate is
- * evaluated first, then the Published revision and the required page document.
- * No production consumer can pass another policy.
+ * The production Domaine policy — the fixed default. All six Domaines
+ * d’activité are open (owner decision of 2026-12-27); a domain is public when
+ * it has its stored Published revision and its required page document. No
+ * production consumer can pass another policy.
  */
 export const PRODUCTION_DOMAINE_PUBLICATION_POLICY: PublicationPolicy = {
   family: "domaine",
-  conditions: [DOMAINE_GATE_CONDITION, ...DOMAINE_STATE_CONDITIONS],
+  conditions: [...DOMAINE_STATE_CONDITIONS],
 }
 
 /** A scenario's gate for one Domaine: may the test corpus show it at all? */

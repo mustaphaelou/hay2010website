@@ -29,22 +29,22 @@ import type { FixtureCorpus } from "@/lib/content/model"
 export default {
   pages: {
     accueil: {
-      title: "Éclairage public et électrification à Rabat",
+      title: "Éclairage, énergie & électrotechnique",
       description:
-        "Entreprise d’éclairage public et d’électrification HTA/MT, MT/BT, postes de transformation et CFO/CFA à Rabat. Plus de 10 ans d’expérience. Études et travaux.",
+        "HAY2010, entreprise d’éclairage, d’énergie et d’électrotechnique à Rabat. Plus de 10 ans d’expérience au service des infrastructures et du développement.",
       blocks: [
         {
           kind: "hero",
-          headline: "Éclairage public et électrification à Rabat",
+          headline: "Éclairage, énergie & électrotechnique",
           tagline:
-            "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification.",
+            "Des solutions techniques au service des infrastructures et du développement.",
           links: [
             {
-              label: "Nos réalisations",
+              label: "Découvrir nos réalisations",
               href: "/realisations",
             },
             {
-              label: "Nous contacter",
+              label: "Contacter notre équipe",
               href: "/contact",
             },
             {
@@ -61,13 +61,13 @@ export default {
         {
           kind: "intro",
           paragraphs: [
-            "HAY2010 est une entreprise d’électricité et d’éclairage public à Rabat. Nous réalisons des études et des travaux pour les collectivités et les entreprises.",
-            "De l’étude à la réception, nous suivons le même fil : comprendre le besoin, dimensionner juste, exécuter proprement et rendre compte.",
+            "Entreprise marocaine, HAY2010 intervient dans les domaines de l’électricité, de l’éclairage, de l’énergie et des équipements techniques. Forte de plus de dix ans d’expérience, elle accompagne ses clients dans la réalisation de projets publics, industriels et privés, avec une approche fondée sur la qualité d’exécution, la fiabilité des solutions et le respect des engagements.",
+            "De l’étude à la réalisation, l’entreprise mobilise ses compétences techniques et ses moyens opérationnels pour apporter des solutions adaptées aux exigences de chaque projet.",
           ],
         },
         {
           kind: "domaines",
-          title: "Nos domaines d’activité",
+          title: "Nos expertises",
         },
         {
           kind: "reperes",
@@ -112,67 +112,45 @@ export default {
           kind: "engagements",
           items: [
             {
+              title: "Fiabilité",
+              body: "Des solutions adaptées et un suivi sérieux des engagements.",
+            },
+            {
               title: "Qualité",
-              body: "Des ouvrages conformes aux prescriptions du marché, contrôlés et essayés avant mise en service. Les écarts sont traités et documentés avant réception.",
+              body: "Une attention portée à la conformité et à la qualité d’exécution.",
+            },
+            {
+              title: "Engagement",
+              body: "Une relation de proximité avec les clients et partenaires.",
             },
             {
               title: "Sécurité",
-              body: "Chaque intervention est préparée : analyse des risques, consignations et coordination avec les autres intervenants présents sur le site.",
-            },
-            {
-              title: "Délais",
-              body: "Le planning arrêté avec le donneur d’ordre est suivi jusqu’à la livraison, et les écarts sont expliqués.",
+              body: "La prévention des risques et le respect des exigences de chantier.",
             },
           ],
         },
         {
           kind: "contact-cta",
-          title: "Un projet d’éclairage public ou d’électrification ?",
-          body: "Décrivez-nous votre besoin : nous vous répondrons sur le périmètre, la méthode et les délais.",
+          title: "Un projet d’électricité, d’éclairage ou d’énergie ?",
+          body: "L’équipe HAY2010 est à votre écoute pour étudier votre demande et vous orienter vers l’interlocuteur approprié.",
           link: {
-            label: "Nous contacter",
+            label: "Contacter notre équipe",
             href: "/contact",
           },
         },
       ],
     },
     "a-propos": {
-      title: "À propos",
+      title: "Une expérience construite sur le terrain",
       description:
-        "HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience au service des collectivités et des entreprises. Études et travaux.",
+        "HAY2010, entreprise marocaine d’électricité, d’éclairage, d’énergie et d’équipements techniques. Plus de 10 ans d’expérience pour les projets publics et privés.",
       blocks: [
         {
           kind: "intro",
           paragraphs: [
-            "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification.",
-            "HAY2010 est une entreprise d’électricité et d’éclairage public. Nous réalisons des études et des travaux pour les collectivités et les entreprises, sur des ouvrages qui doivent tenir dans le temps.",
-            "Notre siège est à Rabat : c’est de là que sont conduits nos études et nos chantiers. De l’étude à la réception, nous suivons le même fil : comprendre le besoin, dimensionner juste, exécuter proprement et rendre compte.",
-          ],
-        },
-        {
-          kind: "sections",
-          title: "Activité et périmètre",
-          items: [
-            {
-              title: "Périmètre d’intervention",
-              body: "Notre activité couvre quatre familles de travaux : l’éclairage public, les réseaux HTA/MT et MT/BT, les postes de transformation et le CFO/CFA. Nous les conduisons de l’étude à la réception, depuis notre siège de Rabat, pour les collectivités et les entreprises.",
-            },
-            {
-              title: "Éclairage public",
-              body: "Études et travaux d’éclairage public, jusqu’à la mise en service des installations.",
-            },
-            {
-              title: "Réseaux HTA/MT et MT/BT",
-              body: "Études et travaux sur les réseaux de distribution : tracés, câblage, raccordements et mise en service.",
-            },
-            {
-              title: "Postes de transformation",
-              body: "Études et travaux de postes de transformation, de la préparation du site aux essais de mise en service.",
-            },
-            {
-              title: "CFO/CFA",
-              body: "Courants forts et courants faibles : tableaux, distribution et protection, câblage et mise en service.",
-            },
+            "HAY2010 est une entreprise marocaine spécialisée dans les travaux d’électricité, l’éclairage, l’énergie et les équipements techniques. Au fil de son développement, l’entreprise a élargi ses domaines d’intervention et consolidé son savoir-faire au service de projets publics, industriels et privés.",
+            "Grâce à son expérience et à la diversité de ses compétences, HAY2010 accompagne ses clients à différentes étapes de leurs projets, depuis l’étude et la préparation technique jusqu’à la réalisation, la mise en service, la maintenance et la rénovation des installations, selon la nature des prestations confiées.",
+            "HAY2010 met son expérience, ses compétences techniques et ses moyens opérationnels au service des projets d’électricité, d’éclairage et d’équipements énergétiques. En accompagnant ses clients de la préparation technique à la réalisation des installations, l’entreprise vise à apporter des réponses adaptées aux contraintes de chaque projet et à construire des relations professionnelles durables.",
           ],
         },
         {
@@ -181,42 +159,44 @@ export default {
           items: [
             {
               title: "Notre mission",
-              body: "Réaliser des ouvrages électriques fiables et sûrs pour les collectivités et les entreprises qui en dépendent au quotidien. Éclairer une rue, alimenter un bâtiment, raccorder un réseau : chaque ouvrage a un usage, et cet usage commande notre exigence.",
+              body: "Concevoir et mettre en œuvre des solutions électriques, d’éclairage et énergétiques adaptées aux besoins de nos clients, en recherchant le juste équilibre entre performance technique, qualité d’exécution, sécurité et maîtrise des coûts.",
             },
             {
               title: "Notre vision",
-              body: "Faire de HAY2010 une entreprise jugée sur ses ouvrages et sur la tenue de ses engagements, chantier après chantier. Nous préférons un périmètre tenu à une promesse large.",
+              body: "Poursuivre le développement de HAY2010 en renforçant ses compétences, ses moyens et ses partenariats, afin d’accompagner des projets d’infrastructures et d’équipements techniques toujours plus diversifiés.",
             },
             {
               title: "Nos valeurs",
-              body: "La qualité d’exécution, la sécurité des intervenants et des tiers, le respect des délais et la conformité aux prescriptions. Elles se traduisent par des études détaillées, des approvisionnements contrôlés, des interventions préparées et des comptes rendus écrits.",
+              body: "Fiabilité : des solutions adaptées et un suivi sérieux des engagements. Qualité : une attention portée à la conformité et à la qualité d’exécution. Engagement : une relation de proximité avec les clients et partenaires. Sécurité : la prévention des risques et le respect des exigences de chantier.",
             },
           ],
         },
         {
           kind: "sections",
-          title: "Qualité, sécurité et conformité",
+          title: "Notre approche",
           items: [
             {
-              title: "Qualité",
-              body: "Un périmètre technique écrit avant travaux, des matériaux conformes aux prescriptions du marché, des contrôles et des essais avant mise en service. Les écarts sont traités et documentés avant réception, et le planning arrêté avec le donneur d’ordre est suivi jusqu’à la livraison.",
+              title: "Préparation et coordination",
+              body: "Chaque projet est abordé en tenant compte de son contexte, de ses contraintes techniques et des attentes du maître d’ouvrage. HAY2010 privilégie une préparation rigoureuse, une coordination adaptée des intervenants et un suivi des travaux jusqu’à leur achèvement.",
             },
+          ],
+        },
+        {
+          kind: "sections",
+          title: "Organisation et équipe",
+          items: [
             {
-              title: "Sécurité",
-              body: "Chaque intervention est préparée : analyse des risques, consignations, équipements de protection individuelle et collective, coordination avec les autres intervenants présents sur le site.",
-            },
-            {
-              title: "Conformité",
-              body: "Des travaux conduits selon les règles de l’art et les prescriptions du marché. Chaque ouvrage est livré avec ses documents de traçabilité : plans, fiches techniques, procès-verbaux d’essais et de réception.",
+              title: "Compétences mobilisées",
+              body: "Les projets mobilisent, selon leur nature, des compétences en ingénierie et études, gestion de projet, conduite de travaux, métrés, dessin technique, interventions spécialisées et encadrement administratif.",
             },
           ],
         },
         {
           kind: "contact-cta",
-          title: "Un projet d’éclairage public ou d’électrification ?",
-          body: "Décrivez-nous votre besoin : nous vous répondrons sur le périmètre, la méthode et les délais.",
+          title: "Un projet d’électricité, d’éclairage ou d’énergie ?",
+          body: "L’équipe HAY2010 est à votre écoute pour étudier votre demande et vous orienter vers l’interlocuteur approprié.",
           link: {
-            label: "Nous contacter",
+            label: "Contacter notre équipe",
             href: "/contact",
           },
         },
@@ -225,13 +205,13 @@ export default {
     "domaines-activite": {
       title: "Nos domaines d’activité",
       description:
-        "Les domaines d’activité de HAY2010 à Rabat : éclairage public, installations électriques CFO/CFA et réseaux HTA/MT et MT/BT avec postes de transformation.",
+        "Les six expertises de HAY2010 : électricité & réseaux, éclairage, énergies renouvelables, fourniture, froid & climatisation et maintenance.",
       blocks: [
         {
           kind: "intro",
           paragraphs: [
-            "HAY2010 est une entreprise d’éclairage public et d’électrification basée à Rabat. Nos domaines d’activité couvrent les travaux d’éclairage public, les installations électriques et les infrastructures de réseaux électriques.",
-            "Chaque domaine dispose de sa propre page : prestations confirmées, méthode de travail, moyens et compétences, puis un contact direct pour votre projet.",
+            "HAY2010 intervient dans les domaines de l’électricité, de l’éclairage, de l’énergie et des équipements techniques. L’entreprise accompagne les acteurs publics et privés dans leurs projets, de l’étude à la réalisation.",
+            "Chaque domaine dispose de sa propre page : présentation, prestations, méthode d’intervention et contact.",
           ],
         },
         {
@@ -240,9 +220,9 @@ export default {
       ],
     },
     realisations: {
-      title: "Réalisations",
+      title: "Nos réalisations",
       description:
-        "Références de HAY2010 en éclairage public et électrification : méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience.",
+        "Les réalisations de HAY2010 en électricité, éclairage et solutions énergétiques : des projets documentés, leur contexte et les interventions de l’entreprise.",
       blocks: [
         {
           kind: "hero",
@@ -261,7 +241,7 @@ export default {
         {
           kind: "intro",
           paragraphs: [
-            "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification.",
+            "À travers ses projets, HAY2010 met en œuvre ses compétences dans les domaines de l’électricité, de l’éclairage et des solutions énergétiques. Chaque réalisation mobilise des ressources et des savoir-faire adaptés à son contexte, avec une attention particulière portée à la qualité d’exécution, à la coordination des interventions et au respect des exigences du projet.",
             "Nos références sont transmises sur demande, après accord des maîtres d’ouvrage.",
           ],
           link: {
@@ -280,22 +260,23 @@ export default {
           body: "Nos références sont transmises sur demande, après accord des maîtres d’ouvrage.",
           items: [
             {
-              label: "Objet et service",
+              label: "Objet et domaine",
               description:
                 "L’objet des travaux réalisés et le domaine d’activité concerné.",
             },
             {
-              label: "Lieu et année",
-              description: "La région et l’année de réalisation ou de contrat.",
+              label: "Localisation et année",
+              description: "La localisation et l’année de réalisation ou de contrat.",
             },
             {
-              label: "Périmètre",
-              description: "Le périmètre des travaux, en une ligne.",
-            },
-            {
-              label: "Pièces du dossier",
+              label: "Contexte et interventions",
               description:
-                "Chaque référence transmise s’appuie sur les pièces du dossier : contrat ou procès-verbal de réception.",
+                "Le contexte du projet et les prestations exécutées par HAY2010.",
+            },
+            {
+              label: "Résultat et données publiables",
+              description:
+                "Le résultat obtenu et les données techniques autorisées à la publication.",
             },
           ],
           link: {
@@ -326,33 +307,11 @@ export default {
           ],
         },
         {
-          kind: "steps",
-          title: "De l’étude à la réception",
-          items: [
-            {
-              title: "Étude et dimensionnement",
-              body: "Études techniques et photométriques, plans d’exécution.",
-            },
-            {
-              title: "Chiffrage et approvisionnement",
-              body: "Chiffrage, achats et logistique du matériel.",
-            },
-            {
-              title: "Exécution et coordination",
-              body: "Travaux, coordination de chantier et contrôle de conformité.",
-            },
-            {
-              title: "Réception et mise en service",
-              body: "Essais, réception et mise en service.",
-            },
-          ],
-        },
-        {
           kind: "contact-cta",
-          title: "Un projet d’éclairage public ou d’électrification ?",
+          title: "Un projet d’électricité, d’éclairage ou d’énergie ?",
           body: "Écrivez-nous pour présenter votre projet ou demander nos références.",
           link: {
-            label: "Nous contacter",
+            label: "Contacter notre équipe",
             href: "/contact",
           },
         },
@@ -361,13 +320,13 @@ export default {
     contact: {
       title: "Contact",
       description:
-        "Contactez HAY2010 à Rabat : Local N° 21, Hay El Manzeh, Hay Er-Riad. Écrivez-nous pour vos projets d’éclairage public. Devis sur demande.",
+        "Contactez HAY2010 à Rabat : électricité, éclairage, énergies renouvelables, froid & climatisation et maintenance. Écrivez-nous par e-mail.",
       blocks: [
         {
           kind: "intro",
           paragraphs: [
-            "Un projet d’éclairage public, de réseaux HTA/BT ou de CFO/CFA ? Décrivez votre besoin ; nous vous répondrons par e-mail.",
-            "Le site ne comporte pas de formulaire. Votre message part de votre logiciel de messagerie vers contact@hay2010.ma : il n’est pas enregistré par le site.",
+            "Vous avez un projet ou souhaitez obtenir des informations sur nos prestations ? L’équipe HAY2010 est à votre écoute pour étudier votre demande et vous orienter vers l’interlocuteur approprié.",
+            "Décrivez votre besoin par e-mail : notre équipe pourra revenir vers vous sur la base des informations communiquées. Le site ne comporte pas de formulaire ; votre message part de votre logiciel de messagerie vers contact@hay2010.ma et n’est pas enregistré par le site.",
           ],
         },
         {
@@ -380,20 +339,20 @@ export default {
           title: "Ce que votre e-mail doit contenir",
           items: [
             {
-              title: "Votre demande",
-              body: "Indiquez s’il s’agit d’une demande de renseignement ou d’une demande de devis, et exposez votre besoin en quelques phrases.",
+              title: "Vos coordonnées",
+              body: "Nom et prénom, société ou organisme, fonction, adresse e-mail et numéro de téléphone.",
             },
             {
-              title: "Le lieu et les travaux",
-              body: "Précisez la commune ou le site concerné, et la nature des travaux : éclairage public, réseaux HTA/MT et MT/BT, postes de transformation, CFO/CFA.",
+              title: "Objet et domaine",
+              body: "Objet de la demande et domaine d’activité concerné.",
+            },
+            {
+              title: "Localisation et besoin",
+              body: "Localisation du projet et description du besoin.",
             },
             {
               title: "Les documents utiles",
-              body: "Joignez les plans, photos ou documents dont vous disposez. N’envoyez ni pièce d’identité ni donnée sensible : elles ne sont pas nécessaires à l’étude de votre demande.",
-            },
-            {
-              title: "Vos coordonnées",
-              body: "Un nom, une société si vous écrivez pour une organisation, et une adresse e-mail pour la réponse.",
+              body: "Pièce jointe facultative : cahier des charges, plans ou document technique. N’envoyez ni pièce d’identité ni donnée sensible.",
             },
           ],
         },
@@ -430,14 +389,14 @@ export default {
           kind: "hero",
           headline: "Carrières",
           tagline:
-            "Les métiers de l’éclairage public et de l’électrification à Rabat.",
+            "Les métiers de l’électricité, de l’éclairage et de l’énergie.",
           links: [],
         },
         {
           kind: "intro",
           paragraphs: [
-            "HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification. Plus de 10 ans d’expérience, des équipes de terrain et des chantiers suivis de l’étude à la réception.",
-            "Nos équipes interviennent sur les réseaux HTA/MT et MT/BT, les postes de transformation et les installations CFO/CFA, dans le respect des règles de sécurité et de la qualité d’exécution.",
+            "Forte de plus de 10 ans d’expérience, HAY2010 intervient dans les domaines de l’électricité, de l’éclairage, de l’énergie et des équipements techniques, auprès des acteurs publics et privés.",
+            "Les projets mobilisent, selon leur nature, des compétences en ingénierie et études, gestion de projet, conduite de travaux, métrés, dessin technique, interventions spécialisées et encadrement administratif.",
           ],
         },
       ],
@@ -445,82 +404,12 @@ export default {
   },
   domains: [
     {
-      slug: "eclairage-public",
-      title: "Éclairage public",
+      slug: "electricite-reseaux",
+      title: "Électricité & réseaux",
       summary:
-        "Les travaux d’éclairage public, de l’étude d’exécution à la mise en service des installations.",
+        "Études et réalisation d’infrastructures électriques HTA/BT, postes de transformation et installations CFO/CFA.",
       description:
-        "HAY2010 réalise les travaux d’éclairage public à Rabat : études, installation et mise en service des ouvrages, pour les collectivités et les entreprises.",
-      blocks: [
-        {
-          kind: "presentation",
-          title: "Présentation et besoins",
-          paragraphs: [
-            "L’éclairage public organise la vie nocturne d’un territoire : il éclaire les voies, sécurise les déplacements et accompagne l’image des espaces publics. Ces installations sont aussi des ouvrages électriques, qui demandent une conception rigoureuse et une exécution soignée.",
-            "HAY2010 réalise les travaux d’éclairage public : études d’exécution, réalisation des installations et mise en service, en coordination avec le maître d’ouvrage et les intervenants du chantier.",
-          ],
-        },
-        {
-          kind: "prestations",
-          title: "Prestations confirmées",
-          items: [
-            {
-              label: "Études d’exécution",
-              description:
-                "Études techniques et photométriques, dimensionnement et plans d’exécution des installations d’éclairage public.",
-            },
-            {
-              label: "Travaux d’éclairage public",
-              description:
-                "Réalisation des installations d’éclairage public : alimentation, câblage, raccordement et pose des ouvrages.",
-            },
-            {
-              label: "Essais et mise en service",
-              description:
-                "Essais, réception et mise en service des installations réalisées.",
-            },
-          ],
-        },
-        {
-          kind: "methods",
-          title: "Méthode, moyens et compétences",
-          items: [
-            {
-              title: "Étude et implantation",
-              body: "Études techniques et photométriques, dimensionnement et implantation des installations en fonction des usages et du site.",
-            },
-            {
-              title: "Travaux et coordination",
-              body: "Réalisation des travaux, coordination de chantier et contrôle de la conformité des ouvrages.",
-            },
-            {
-              title: "Essais et mise en service",
-              body: "Essais, réception et mise en service des installations d’éclairage public.",
-            },
-            {
-              title: "Moyens d’étude et de suivi",
-              body: "Études, chiffrage et suivi de chantier assurés en interne, de l’étude à la réception.",
-            },
-          ],
-        },
-        {
-          kind: "contact-cta",
-          title: "Un projet d’éclairage public ?",
-          body: "Décrivez votre besoin d’éclairage public ; nous vous répondrons par e-mail.",
-          link: {
-            label: "Nous contacter",
-            href: "/contact",
-          },
-        },
-      ],
-    },
-    {
-      slug: "installations-electriques",
-      title: "Installations électriques",
-      summary:
-        "Les installations électriques CFO/CFA : tableaux, distribution, protection, câblage et mise en service.",
-      description:
-        "HAY2010 réalise les installations électriques CFO/CFA : tableaux, distribution, protection, câblage et mise en service, pour collectivités et entreprises.",
+        "HAY2010 étudie et réalise les infrastructures électriques HTA/BT, les réseaux de distribution, les postes de transformation et les installations CFO/CFA.",
       blocks: [
         {
           // Raw fixture link to an always-non-public rubrique: the Publication
@@ -528,7 +417,7 @@ export default {
           // renderer does not render a hero block and the CMS seed does not map
           // this block, so the visible HTML and CMS parity stay unchanged.
           kind: "hero",
-          headline: "Installations électriques",
+          headline: "Électricité & réseaux",
           links: [
             { label: "Nous contacter", href: "/contact" },
             {
@@ -539,145 +428,289 @@ export default {
         },
         {
           kind: "presentation",
-          title: "Présentation et besoins",
+          title: "Présentation",
           paragraphs: [
-            "Les installations électriques d’un bâtiment ou d’un site d’activité doivent distribuer l’énergie de façon sûre et lisible. Tableaux, circuits de distribution, protections et câblage forment un ensemble qui se conçoit dès l’étude et se vérifie à la mise en service.",
-            "HAY2010 réalise les installations électriques en courants forts et courants faibles (CFO/CFA) : études d’exécution, réalisation, câblage et mise en service, en coordination avec les autres intervenants du chantier.",
+            "HAY2010 intervient dans l’étude et la réalisation d’infrastructures électriques HTA/BT destinées aux projets publics, industriels et privés. Ses interventions peuvent couvrir les réseaux de distribution, les lignes électriques, les postes de transformation ainsi que les installations de courants forts et de courants faibles, selon le périmètre des marchés confiés.",
           ],
         },
         {
           kind: "prestations",
-          title: "Prestations confirmées",
+          title: "Prestations",
           items: [
-            {
-              label: "Courants forts et courants faibles (CFO/CFA)",
-              description:
-                "Installations CFO/CFA : distribution, protection et câblage des courants forts et des courants faibles.",
-            },
-            {
-              label: "Tableaux et distribution",
-              description:
-                "Tableaux électriques, circuits de distribution et protections.",
-            },
-            {
-              label: "Câblage et mise en service",
-              description:
-                "Câblage des installations, essais et mise en service.",
-            },
+            { label: "Réseaux HTA et BT" },
+            { label: "Postes de transformation" },
+            { label: "Réseaux de distribution et raccordements" },
+            { label: "Installations CFO/CFA" },
           ],
         },
         {
           kind: "methods",
-          title: "Méthode, moyens et compétences",
+          title: "Méthode d’intervention",
           items: [
             {
-              title: "Études d’exécution",
-              body: "Plans d’exécution, schémas de distribution et coordination de chantier.",
+              title: "Étude et réalisation",
+              body: "Études et réalisation d’infrastructures électriques HTA/BT, selon le périmètre des marchés confiés.",
             },
             {
-              title: "Réalisation des installations",
-              body: "Pose des tableaux, distribution, protection et câblage des installations.",
+              title: "Réseaux et postes",
+              body: "Réseaux de distribution, lignes électriques et postes de transformation.",
             },
             {
-              title: "Contrôles et essais",
-              body: "Contrôles et essais des circuits, vérification du fonctionnement avant mise en service.",
-            },
-            {
-              title: "Moyens d’étude et de suivi",
-              body: "Études, chiffrage et suivi de chantier assurés en interne, jusqu’à la réception.",
+              title: "Courants forts et courants faibles",
+              body: "Installations CFO/CFA intégrées aux projets.",
             },
           ],
         },
         {
           kind: "contact-cta",
-          title: "Une installation électrique à réaliser ?",
-          body: "Décrivez votre installation ; nous vous répondrons par e-mail.",
-          link: {
-            label: "Nous contacter",
-            href: "/contact",
-          },
+          title: "Un projet d’électricité ou de réseaux ?",
+          body: "Décrivez votre besoin ; nous vous répondrons par e-mail.",
+          link: { label: "Nous contacter", href: "/contact" },
         },
       ],
     },
     {
-      slug: "infrastructures-reseaux-electriques",
-      title: "Infrastructures et réseaux électriques",
+      slug: "eclairage",
+      title: "Éclairage",
       summary:
-        "Les réseaux HTA/MT et MT/BT et les postes de transformation, de l’étude à la réception.",
+        "Éclairage public, urbain, architectural et sportif : études, installation, rénovation et maintenance.",
       description:
-        "HAY2010 réalise les infrastructures et réseaux électriques HTA/MT et MT/BT, y compris les postes de transformation, pour les collectivités et les entreprises.",
+        "HAY2010 met en œuvre des solutions d’éclairage public, urbain, architectural et sportif, des études photométriques à l’installation et à la maintenance.",
       blocks: [
         {
           kind: "presentation",
-          title: "Présentation et besoins",
+          title: "Présentation",
           paragraphs: [
-            "Les réseaux électriques HTA/MT et MT/BT constituent l’ossature d’un territoire ou d’un site : ils transportent l’énergie jusqu’aux postes de transformation, puis la distribuent aux installations. Leur réalisation demande des études précises, une exécution coordonnée et des essais avant la mise en service.",
-            "HAY2010 réalise les infrastructures et réseaux électriques, ainsi que les postes de transformation : études, travaux, essais et réception, en coordination avec le maître d’ouvrage et les intervenants du chantier.",
+            "HAY2010 développe et met en œuvre des solutions d’éclairage adaptées aux usages et aux environnements. Son domaine d’intervention couvre l’éclairage public, urbain, architectural et sportif, depuis les études photométriques jusqu’à l’installation, la rénovation et la maintenance des équipements.",
           ],
         },
         {
           kind: "prestations",
-          title: "Prestations confirmées",
+          title: "Prestations",
           items: [
-            {
-              label: "Réseaux HTA/MT",
-              description:
-                "Électrification des réseaux HTA/MT : travaux et mise en service.",
-            },
-            {
-              label: "Réseaux MT/BT",
-              description:
-                "Électrification des réseaux MT/BT : travaux et mise en service.",
-            },
-            {
-              label: "Postes de transformation",
-              description:
-                "Réalisation et mise en service des postes de transformation.",
-            },
+            { label: "Éclairage public et voirie" },
+            { label: "Éclairage urbain et architectural" },
+            { label: "Éclairage sportif" },
+            { label: "Études photométriques, installation et rénovation" },
           ],
         },
         {
           kind: "methods",
-          title: "Méthode, moyens et compétences",
+          title: "Méthode d’intervention",
           items: [
             {
-              title: "Études et préparation",
-              body: "Études techniques, plans d’exécution et préparation des travaux de réseaux et de postes.",
+              title: "Études photométriques",
+              body: "Des études adaptées aux usages et aux environnements concernés.",
             },
             {
-              title: "Travaux de réseaux",
-              body: "Exécution des travaux HTA/MT et MT/BT, coordination de chantier et contrôle de la conformité des ouvrages.",
+              title: "Installation",
+              body: "Mise en œuvre des équipements d’éclairage.",
             },
             {
-              title: "Postes de transformation",
-              body: "Réalisation et mise en service des postes de transformation, essais et réception compris.",
-            },
-            {
-              title: "Moyens d’étude et de suivi",
-              body: "Études, chiffrage et suivi de chantier assurés en interne, pour l’ensemble des ouvrages.",
+              title: "Rénovation et maintenance",
+              body: "Rénovation et maintenance des installations d’éclairage.",
             },
           ],
         },
         {
           kind: "contact-cta",
-          title: "Un réseau ou un poste de transformation à réaliser ?",
-          body: "Décrivez votre projet de réseau ou de poste ; nous vous répondrons par e-mail.",
-          link: {
-            label: "Nous contacter",
-            href: "/contact",
-          },
+          title: "Un projet d’éclairage ?",
+          body: "Décrivez votre besoin ; nous vous répondrons par e-mail.",
+          link: { label: "Nous contacter", href: "/contact" },
         },
       ],
     },
     {
       slug: "energies-renouvelables",
-      title: "Énergies renouvelables et solaire",
-      blocks: [],
+      title: "Énergies renouvelables",
+      summary:
+        "Installations photovoltaïques, lampadaires solaires, chauffe-eau solaires et solutions d’efficacité énergétique.",
+      description:
+        "HAY2010 propose des installations photovoltaïques, des lampadaires et chauffe-eau solaires et des solutions d’efficacité énergétique adaptées au site.",
+      blocks: [
+        {
+          kind: "presentation",
+          title: "Présentation",
+          paragraphs: [
+            "HAY2010 propose des solutions énergétiques intégrant notamment les installations photovoltaïques, les lampadaires solaires et les équipements contribuant à l’efficacité énergétique. Les solutions sont étudiées en fonction des besoins du site, des contraintes d’exploitation et des objectifs de performance.",
+          ],
+        },
+        {
+          kind: "prestations",
+          title: "Prestations",
+          items: [
+            { label: "Installations photovoltaïques" },
+            { label: "Lampadaires solaires" },
+            { label: "Chauffe-eau solaires" },
+            { label: "Solutions d’efficacité énergétique" },
+          ],
+        },
+        {
+          kind: "methods",
+          title: "Méthode d’intervention",
+          items: [
+            {
+              title: "Étude selon le site",
+              body: "Les solutions sont étudiées en fonction des besoins du site, des contraintes d’exploitation et des objectifs de performance.",
+            },
+            {
+              title: "Intégration des équipements",
+              body: "Installations photovoltaïques, lampadaires solaires et équipements d’efficacité énergétique.",
+            },
+          ],
+        },
+        {
+          kind: "contact-cta",
+          title: "Un projet d’énergie renouvelable ?",
+          body: "Décrivez votre besoin ; nous vous répondrons par e-mail.",
+          link: { label: "Nous contacter", href: "/contact" },
+        },
+      ],
     },
     {
-      slug: "fourniture-equipements",
-      title: "Fourniture d’équipements et de matériel",
-      blocks: [],
+      slug: "fourniture-integration-solutions-techniques",
+      title: "Fourniture & intégration de solutions techniques",
+      summary:
+        "Sélection, fourniture et intégration de luminaires, d’équipements électriques et de solutions techniques.",
+      description:
+        "HAY2010 accompagne le choix et l’intégration d’équipements techniques : luminaires, matériel électrique, équipements solaires et conseil technique.",
+      blocks: [
+        {
+          kind: "presentation",
+          title: "Présentation",
+          paragraphs: [
+            "HAY2010 accompagne ses clients dans le choix et l’intégration d’équipements techniques adaptés aux exigences de leurs projets. L’offre peut inclure des luminaires, du matériel électrique, des équipements photovoltaïques, des chauffe-eau solaires et des produits associés, avec un accompagnement technique au choix des solutions.",
+          ],
+        },
+        {
+          kind: "prestations",
+          title: "Prestations",
+          items: [
+            { label: "Luminaires et équipements d’éclairage" },
+            { label: "Matériel électrique et appareillage" },
+            { label: "Équipements photovoltaïques et solaires" },
+            { label: "Conseil technique et intégration" },
+          ],
+        },
+        {
+          kind: "methods",
+          title: "Méthode d’intervention",
+          items: [
+            {
+              title: "Sélection et conseil technique",
+              body: "Accompagnement technique au choix des solutions adaptées aux exigences du projet.",
+            },
+            {
+              title: "Fourniture et intégration",
+              body: "Fourniture et intégration de luminaires, de matériel électrique et d’équipements solaires.",
+            },
+          ],
+        },
+        {
+          kind: "contact-cta",
+          title: "Un besoin en équipements techniques ?",
+          body: "Décrivez votre besoin ; nous vous répondrons par e-mail.",
+          link: { label: "Nous contacter", href: "/contact" },
+        },
+      ],
+    },
+    {
+      slug: "froid-climatisation",
+      title: "Froid & climatisation",
+      summary:
+        "Solutions de climatisation tertiaire et industrielle et froid commercial : étude, mise en œuvre, mise en service et suivi.",
+      description:
+        "HAY2010 intervient en climatisation tertiaire et industrielle et en froid commercial : étude, mise en œuvre, mise en service et suivi des installations.",
+      blocks: [
+        {
+          kind: "presentation",
+          title: "Présentation",
+          paragraphs: [
+            "HAY2010 intervient dans les solutions de climatisation pour les environnements tertiaires et industriels ainsi que dans le froid commercial. Les prestations peuvent comprendre l’étude, la mise en œuvre, la mise en service et le suivi des installations, en fonction des compétences et qualifications mobilisées pour chaque projet.",
+          ],
+        },
+        {
+          kind: "prestations",
+          title: "Prestations",
+          items: [
+            { label: "Climatisation tertiaire" },
+            { label: "Climatisation industrielle" },
+            { label: "Froid commercial" },
+            { label: "Mise en service et suivi des installations" },
+          ],
+        },
+        {
+          kind: "methods",
+          title: "Méthode d’intervention",
+          items: [
+            {
+              title: "Étude et mise en œuvre",
+              body: "Étude et mise en œuvre des solutions de climatisation et de froid commercial.",
+            },
+            {
+              title: "Mise en service et suivi",
+              body: "Mise en service et suivi des installations, selon les compétences et qualifications mobilisées pour chaque projet.",
+            },
+          ],
+        },
+        {
+          kind: "contact-cta",
+          title: "Un projet de climatisation ou de froid ?",
+          body: "Décrivez votre besoin ; nous vous répondrons par e-mail.",
+          link: { label: "Nous contacter", href: "/contact" },
+        },
+      ],
+    },
+    {
+      slug: "maintenance-renovation",
+      title: "Maintenance & rénovation",
+      summary:
+        "Maintenance préventive et curative, rénovation, modernisation et mise en conformité des installations.",
+      description:
+        "HAY2010 assure la maintenance préventive et curative, la rénovation, la modernisation et la mise en conformité des installations électriques et techniques.",
+      blocks: [
+        {
+          kind: "presentation",
+          title: "Présentation",
+          paragraphs: [
+            "HAY2010 accompagne ses clients dans la continuité et l’amélioration de leurs installations. Les interventions de maintenance préventive et curative, de rénovation, de modernisation et de mise en conformité visent à préserver la sécurité, la disponibilité et la durabilité des équipements.",
+          ],
+        },
+        {
+          kind: "prestations",
+          title: "Prestations",
+          items: [
+            { label: "Maintenance préventive et curative" },
+            { label: "Rénovation et modernisation" },
+            { label: "Mise en conformité" },
+            { label: "Amélioration de la performance des installations" },
+          ],
+        },
+        {
+          kind: "methods",
+          title: "Méthode d’intervention",
+          items: [
+            {
+              title: "Maintenance préventive et curative",
+              body: "Des interventions visant à préserver la sécurité, la disponibilité et la durabilité des équipements.",
+            },
+            {
+              title: "Rénovation et modernisation",
+              body: "Rénovation, modernisation et mise en conformité des installations.",
+            },
+            {
+              title: "Performance des installations",
+              body: "Amélioration de la performance des installations.",
+            },
+          ],
+        },
+        {
+          kind: "contact-cta",
+          title: "Un besoin de maintenance ou de rénovation ?",
+          body: "Décrivez votre besoin ; nous vous répondrons par e-mail.",
+          link: { label: "Nous contacter", href: "/contact" },
+        },
+      ],
     },
   ],
   actualites: [],
@@ -726,7 +759,7 @@ export default {
       slug: "eclairage-public-rabat-sale-2024",
       title: "Rénovation de l’éclairage public",
       service: "Éclairage public",
-      domains: ["eclairage-public"],
+      domains: ["eclairage"],
       location: "Rabat-Salé-Kénitra",
       year: 2024,
       clientName: "Maître d’ouvrage public",
@@ -747,7 +780,7 @@ export default {
       slug: "postes-transformation-kenitra-2023",
       title: "Deux postes de transformation à Kénitra",
       service: "Postes de transformation",
-      domains: ["infrastructures-reseaux-electriques"],
+      domains: ["electricite-reseaux"],
       location: "Kénitra",
       year: 2023,
       clientName: "Collectivité locale",
@@ -768,7 +801,7 @@ export default {
       slug: "cfo-cfa-casablanca-2024",
       title: "Distribution CFO/CFA d’un bâtiment tertiaire",
       service: "CFO/CFA",
-      domains: ["installations-electriques"],
+      domains: ["electricite-reseaux"],
       location: "Casablanca",
       year: 2024,
       clientName: "Client privé",
@@ -789,7 +822,7 @@ export default {
       slug: "eclairage-public-temara-2022",
       title: "Rénovation de l’éclairage public à Témara",
       service: "Éclairage public",
-      domains: ["eclairage-public"],
+      domains: ["eclairage"],
       location: "Témara",
       year: 2022,
       clientName: "Collectivité locale",
@@ -818,7 +851,7 @@ export default {
       title: "Rénovation de l’éclairage public — chantier en cours",
       status: "ongoing",
       service: "Éclairage public",
-      domains: ["eclairage-public"],
+      domains: ["eclairage"],
       location: "Rabat-Salé-Kénitra",
       year: 2026,
       scope:
@@ -838,7 +871,7 @@ export default {
       title: "Distribution électrique d’un bâtiment tertiaire — chantier en cours",
       status: "ongoing",
       service: "CFO/CFA",
-      domains: ["installations-electriques"],
+      domains: ["electricite-reseaux"],
       location: "Casablanca",
       year: 2026,
       scope:
@@ -857,7 +890,7 @@ export default {
       title: "Renforcement d’un réseau HTA — chantier en cours",
       status: "ongoing",
       service: "Réseaux HTA/MT",
-      domains: ["infrastructures-reseaux-electriques"],
+      domains: ["electricite-reseaux"],
       location: "Kénitra",
       year: 2025,
       scope:

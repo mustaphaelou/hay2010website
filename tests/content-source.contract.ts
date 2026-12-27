@@ -240,9 +240,9 @@ export function runContentSourceContract(
       for (const slug of [
         "domaine-inconnu",
         "",
-        " eclairage-public ",
-        "eclairage-public/",
-        "eclairage-public?x=1",
+        " eclairage ",
+        "eclairage/",
+        "eclairage?x=1",
       ]) {
         expect(
           await source.readDomaineSnapshots(slug),

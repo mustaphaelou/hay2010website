@@ -69,7 +69,7 @@ const FAMILIES: readonly PublicationFamily[] = [
 
 const SUBJECTS: Readonly<Record<PublicationFamily, PublicationSubjectRef>> = {
   rubrique: { family: "rubrique", key: "a-propos" },
-  domaine: { family: "domaine", slug: "eclairage-public" },
+  domaine: { family: "domaine", slug: "eclairage" },
   realisation: { family: "realisation", slug: "projet-a" },
   actualite: { family: "actualite", slug: "actualite-a" },
   "offre-emploi": { family: "offre-emploi", slug: "offre-a" },
@@ -77,7 +77,7 @@ const SUBJECTS: Readonly<Record<PublicationFamily, PublicationSubjectRef>> = {
 
 const ROUTES: Readonly<Record<PublicationFamily, string>> = {
   rubrique: "/a-propos",
-  domaine: "/domaines-activite/eclairage-public",
+  domaine: "/domaines-activite/eclairage",
   realisation: "/realisations/projet-a",
   actualite: "/actualites",
   "offre-emploi": "/carrieres",
@@ -90,7 +90,7 @@ const PAGE: PageDocument = {
   blocks: [],
 }
 const DOMAIN: DomainDocument = {
-  slug: "eclairage-public",
+  slug: "eclairage",
   title: "Éclairage public",
   summary: "Description factice du domaine pour le test de lecture en échec.",
   blocks: [],
@@ -144,7 +144,7 @@ function createSource(options: SourceOptions = {}) {
       guard("domaine")
       return [
         {
-          slug: "eclairage-public",
+          slug: "eclairage",
           hasPublishedRevision: true,
           document: options.domainDocument ?? DOMAIN,
         },
@@ -286,7 +286,7 @@ describe("publication state read failure through the injectable reader", () => {
 
   it("propagates a rubrique snapshot failure raised while filtering a public domain link", async () => {
     const domainWithClosedLink: DomainDocument = {
-      slug: "eclairage-public",
+      slug: "eclairage",
       title: "Éclairage public",
       blocks: [
         {
@@ -308,7 +308,7 @@ describe("publication state read failure through the injectable reader", () => {
     let caught: unknown
     try {
       await reader.read(
-        { family: "domaine", slug: "eclairage-public" },
+        { family: "domaine", slug: "eclairage" },
         { asOf: AS_OF }
       )
     } catch (error) {

@@ -227,7 +227,7 @@ describe("conditioned-element registry", () => {
     expect(onee.wording).toBe(ONEE_WORDING)
     expect(onee.pages).toEqual([
       { kind: "rubrique", key: "realisations" },
-      { kind: "domaine", slug: "infrastructures-reseaux-electriques" },
+      { kind: "domaine", slug: "electricite-reseaux" },
     ])
   })
 
@@ -347,7 +347,7 @@ describe("conditioned-element page selection", () => {
   it("returns nothing for a page the declaration does not name", () => {
     expect(
       eligibleForPage(
-        { kind: "domaine", slug: "infrastructures-reseaux-electriques" },
+        { kind: "domaine", slug: "electricite-reseaux" },
         "2026-12-11"
       ),
       "the ONEE element has no recorded Preuve at Phase 1"
@@ -358,7 +358,7 @@ describe("conditioned-element page selection", () => {
     ).toEqual([])
     expect(
       eligibleForPage(
-        { kind: "domaine", slug: "eclairage-public" },
+        { kind: "domaine", slug: "eclairage" },
         "2026-12-11"
       ),
       "an unnamed domain page gets no element"

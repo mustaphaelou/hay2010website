@@ -86,13 +86,13 @@ function createMemoryDeps(options: {
 describe("createCaseStudyCardReader — featured cards", () => {
   it("assembles completed Réalisation cards in seam order, excludes ongoing records, and applies the limit", async () => {
     const domains = [
-      domain("eclairage-public", "Éclairage public"),
-      domain("installations-electriques", "Installations électriques"),
+      domain("eclairage", "Éclairage public"),
+      domain("electricite-reseaux", "Installations électriques"),
     ]
     const projects = [
       caseStudy("first", {
         title: "Rénovation éclairage avenue",
-        domains: ["closed-domain", "eclairage-public"],
+        domains: ["closed-domain", "eclairage"],
         clientName: "Commune test",
         location: "Salé",
         year: 2024,
@@ -102,7 +102,7 @@ describe("createCaseStudyCardReader — featured cards", () => {
       caseStudy("ongoing-skip", {
         status: "ongoing",
         publishedAt: "2026-06-01",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         cover: { mediaId: "m-ongoing", alt: "Chantier" },
       }),
       caseStudy("second", {
@@ -111,10 +111,10 @@ describe("createCaseStudyCardReader — featured cards", () => {
         cover: { mediaId: "m-2", alt: "   " },
       }),
       caseStudy("third", {
-        domains: ["installations-electriques"],
+        domains: ["electricite-reseaux"],
       }),
       caseStudy("fourth", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
     ]
     const { deps, mediaCalls } = createMemoryDeps({
@@ -182,26 +182,26 @@ describe("createCaseStudyCardReader — featured cards", () => {
     expect(cards[2]?.eyebrow).toBe("Installations électriques · Rabat · 2025")
     expect(cards[2]?.visual).toEqual({
       kind: "domain-illustration",
-      domainSlug: "installations-electriques",
+      domainSlug: "electricite-reseaux",
     })
   })
 })
 
 describe("createCaseStudyCardReader — ongoing cards (ADR-0012 §6)", () => {
   it("orders ongoing Chantiers en cours newest first, enforces ADR-0012 §6 wording, and excludes completed results, expectedCompletion, percentages, and progress copy", async () => {
-    const domains = [domain("eclairage-public", "Éclairage public")]
+    const domains = [domain("eclairage", "Éclairage public")]
     const projects = [
       caseStudy("completed-ignored", {
         status: "completed",
         publishedAt: "2026-12-31",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
       caseStudy("older", {
         status: "ongoing",
         title: "Extension réseau nord",
         publishedAt: "2026-01-10",
         expectedCompletion: 2028,
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         scope: "Pose de fourreaux et tirage de câbles.",
         body: {
           challenge: "Contexte de chantier.",
@@ -214,7 +214,7 @@ describe("createCaseStudyCardReader — ongoing cards (ADR-0012 §6)", () => {
         title: "Mise à niveau poste électrique",
         publishedAt: "2026-09-01",
         expectedCompletion: 2027,
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         scope: "Modernisation des cellules HTA.",
         body: {
           results: "Résultat confidentiel interdit",
@@ -264,23 +264,23 @@ describe("createCaseStudyCardReader — ongoing cards (ADR-0012 §6)", () => {
 describe("createCaseStudyCardReader — /realisations index cards", () => {
   it("exposes tabs only when at least two published Domaines carry completed Réalisations", async () => {
     const domains = [
-      domain("eclairage-public", "Éclairage public"),
-      domain("installations-electriques", "Installations électriques"),
+      domain("eclairage", "Éclairage public"),
+      domain("electricite-reseaux", "Installations électriques"),
     ]
     const projects = [
-      caseStudy("comp-1", { domains: ["eclairage-public"] }),
-      caseStudy("comp-2", { domains: ["eclairage-public"] }),
+      caseStudy("comp-1", { domains: ["eclairage"] }),
+      caseStudy("comp-2", { domains: ["eclairage"] }),
       caseStudy("ongoing-other", {
         status: "ongoing",
         publishedAt: "2026-04-01",
-        domains: ["installations-electriques"],
+        domains: ["electricite-reseaux"],
       }),
     ]
     const reader = createCaseStudyCardReader(
       createMemoryDeps({ projects, domains }).deps
     )
 
-    const result = await reader.getRealisationsIndexCards("eclairage-public")
+    const result = await reader.getRealisationsIndexCards("eclairage")
     expect(result.tabs).toEqual([])
     expect(result.activeDomain).toBeNull()
     expect(result.completed.map((card) => card.slug)).toEqual(["comp-1", "comp-2"])
@@ -289,17 +289,17 @@ describe("createCaseStudyCardReader — /realisations index cards", () => {
 
   it("keeps tabs stable under an active filter, trims valid requests, ignores invalid ones, keeps ongoing unfiltered, and dedupes covers across completed and ongoing", async () => {
     const domains = [
-      domain("eclairage-public", "Éclairage public"),
-      domain("installations-electriques", "Installations électriques"),
+      domain("eclairage", "Éclairage public"),
+      domain("electricite-reseaux", "Installations électriques"),
       domain("genie-climatique", "Génie climatique"),
     ]
     const projects = [
       caseStudy("comp-a", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         cover: { mediaId: "shared-cover", alt: "Couverture A" },
       }),
       caseStudy("comp-b", {
-        domains: ["installations-electriques"],
+        domains: ["electricite-reseaux"],
         cover: { mediaId: "only-b", alt: "Couverture B" },
       }),
       caseStudy("ongoing-c", {
@@ -311,7 +311,7 @@ describe("createCaseStudyCardReader — /realisations index cards", () => {
       caseStudy("ongoing-d", {
         status: "ongoing",
         publishedAt: "2026-09-01",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
     ]
     const { deps, mediaCalls } = createMemoryDeps({
@@ -324,12 +324,12 @@ describe("createCaseStudyCardReader — /realisations index cards", () => {
     })
     const reader = createCaseStudyCardReader(deps)
 
-    const filtered = await reader.getRealisationsIndexCards("  eclairage-public  ")
+    const filtered = await reader.getRealisationsIndexCards("  eclairage  ")
     expect(filtered.tabs.map((tab) => tab.slug)).toEqual([
-      "eclairage-public",
-      "installations-electriques",
+      "eclairage",
+      "electricite-reseaux",
     ])
-    expect(filtered.activeDomain).toBe("eclairage-public")
+    expect(filtered.activeDomain).toBe("eclairage")
     expect(filtered.completed.map((card) => card.slug)).toEqual(["comp-a"])
     expect(filtered.ongoing.map((card) => card.slug)).toEqual([
       "ongoing-d",
@@ -348,8 +348,8 @@ describe("createCaseStudyCardReader — /realisations index cards", () => {
     const invalid = await reader.getRealisationsIndexCards("genie-climatique")
     expect(invalid.activeDomain).toBeNull()
     expect(invalid.tabs.map((tab) => tab.slug)).toEqual([
-      "eclairage-public",
-      "installations-electriques",
+      "eclairage",
+      "electricite-reseaux",
     ])
     expect(invalid.completed.map((card) => card.slug)).toEqual(["comp-a", "comp-b"])
     expect(invalid.ongoing.map((card) => card.slug)).toEqual([
@@ -370,26 +370,26 @@ describe("createCaseStudyCardReader — /realisations index cards", () => {
 describe("createCaseStudyCardReader — related cards", () => {
   it("returns [] for unknown, non-public, or non-positive-limit domain requests, and uses full published domains for eyebrows", async () => {
     const domains = [
-      domain("eclairage-public", "Éclairage public"),
-      domain("installations-electriques", "Installations électriques"),
+      domain("eclairage", "Éclairage public"),
+      domain("electricite-reseaux", "Installations électriques"),
     ]
     const projects = [
       caseStudy("ongoing-match", {
         status: "ongoing",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         cover: { mediaId: "m-ongoing", alt: "Chantier" },
       }),
       caseStudy("rel-1", {
-        domains: ["installations-electriques", "eclairage-public"],
+        domains: ["electricite-reseaux", "eclairage"],
       }),
       caseStudy("rel-2", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
       caseStudy("rel-3", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
       caseStudy("rel-4", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
     ]
     const { deps, mediaCalls } = createMemoryDeps({ projects, domains })
@@ -398,11 +398,11 @@ describe("createCaseStudyCardReader — related cards", () => {
     expect(await reader.getRelatedCaseStudyCardsForDomain("closed-domain")).toEqual([])
     expect(await reader.getRelatedCaseStudyCardsForDomain("unknown")).toEqual([])
     expect(
-      await reader.getRelatedCaseStudyCardsForDomain("eclairage-public", 0)
+      await reader.getRelatedCaseStudyCardsForDomain("eclairage", 0)
     ).toEqual([])
     expect(mediaCalls).toEqual([])
 
-    const cards = await reader.getRelatedCaseStudyCardsForDomain("eclairage-public")
+    const cards = await reader.getRelatedCaseStudyCardsForDomain("eclairage")
     expect(cards.map((card) => card.slug)).toEqual(["rel-1", "rel-2", "rel-3"])
     expect(cards[0]?.eyebrow).toBe("Installations électriques · Rabat · 2025")
     expect(cards[1]?.eyebrow).toBe("Éclairage public · Rabat · 2025")
@@ -410,36 +410,36 @@ describe("createCaseStudyCardReader — related cards", () => {
 
   it("selects at most three other completed Réalisations sharing a Domaine for a fiche, using full published domains for eyebrows", async () => {
     const domains = [
-      domain("eclairage-public", "Éclairage public"),
-      domain("installations-electriques", "Installations électriques"),
+      domain("eclairage", "Éclairage public"),
+      domain("electricite-reseaux", "Installations électriques"),
     ]
     const current = caseStudy("current", {
-      domains: ["eclairage-public", "closed-domain"],
+      domains: ["eclairage", "closed-domain"],
     })
     const projects = [
       current,
       caseStudy("ongoing-same", {
         status: "ongoing",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
       caseStudy("other-1", {
-        domains: ["installations-electriques", "eclairage-public"],
+        domains: ["electricite-reseaux", "eclairage"],
       }),
       caseStudy("other-2", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
       caseStudy("other-3", {
         domains: ["closed-domain"],
         service: "Travaux spécialisés",
       }),
       caseStudy("other-4", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
       caseStudy("other-5", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
       }),
       caseStudy("unrelated", {
-        domains: ["installations-electriques"],
+        domains: ["electricite-reseaux"],
       }),
     ]
     const { deps, mediaCalls } = createMemoryDeps({ projects, domains })
@@ -470,10 +470,10 @@ describe("createCaseStudyCardReader — related cards", () => {
 
 describe("createCaseStudyCardReader — cover media resolution", () => {
   it("fetches only cover.mediaId (never gallery IDs), deduplicates repeated IDs per batch, and fails closed to domain illustrations", async () => {
-    const domains = [domain("eclairage-public", "Éclairage public")]
+    const domains = [domain("eclairage", "Éclairage public")]
     const projects = [
       caseStudy("dup-1", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         cover: { mediaId: "cover-shared", alt: "Couverture 1" },
         gallery: [
           { mediaId: "gallery-1", alt: "Galerie 1" },
@@ -481,12 +481,12 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
         ],
       }),
       caseStudy("dup-2", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         cover: { mediaId: "cover-shared", alt: "Couverture 2" },
         gallery: [{ mediaId: "gallery-3", alt: "Galerie 3" }],
       }),
       caseStudy("pending-cover", {
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         cover: { mediaId: "cover-null", alt: "En attente" },
       }),
       caseStudy("blank-src", {
@@ -531,7 +531,7 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
     })
     expect(cards[2]?.visual).toEqual({
       kind: "domain-illustration",
-      domainSlug: "eclairage-public",
+      domainSlug: "eclairage",
     })
     expect(cards[3]?.visual).toEqual({
       kind: "domain-illustration",
@@ -551,22 +551,22 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
   it("propagates thrown getMedia errors unhandled across all five queries instead of falling back", async () => {
     const boom = new Error("media store unavailable")
     const current = caseStudy("current", {
-      domains: ["eclairage-public"],
+      domains: ["eclairage"],
     })
     const { deps } = createMemoryDeps({
       projects: [
         caseStudy("failing-completed", {
-          domains: ["eclairage-public"],
+          domains: ["eclairage"],
           cover: { mediaId: "cover-boom-completed", alt: "Couverture" },
         }),
         current,
         caseStudy("failing-ongoing", {
           status: "ongoing",
-          domains: ["eclairage-public"],
+          domains: ["eclairage"],
           cover: { mediaId: "cover-boom-ongoing", alt: "Chantier" },
         }),
       ],
-      domains: [domain("eclairage-public", "Éclairage public")],
+      domains: [domain("eclairage", "Éclairage public")],
       getMediaImpl: async () => {
         throw boom
       },
@@ -577,7 +577,7 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
     await expect(reader.getOngoingCaseStudyCards(1)).rejects.toBe(boom)
     await expect(reader.getRealisationsIndexCards()).rejects.toBe(boom)
     await expect(
-      reader.getRelatedCaseStudyCardsForDomain("eclairage-public")
+      reader.getRelatedCaseStudyCardsForDomain("eclairage")
     ).rejects.toBe(boom)
     await expect(
       reader.getRelatedCaseStudyCardsForProject(current)
@@ -591,7 +591,7 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
           cover: { mediaId: "never-called", alt: "Couverture" },
         }),
       ],
-      domains: [domain("eclairage-public", "Éclairage public")],
+      domains: [domain("eclairage", "Éclairage public")],
     })
     const reader = createCaseStudyCardReader(deps)
 
@@ -600,4 +600,3 @@ describe("createCaseStudyCardReader — cover media resolution", () => {
     expect(mediaCalls).toEqual([])
   })
 })
-

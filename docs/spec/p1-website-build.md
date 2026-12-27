@@ -85,7 +85,7 @@ Provisional routes and labels (from the grilling Round 3 proposal, pending confi
 
 - Accueil — nav `Accueil` — `/`
 - À propos — nav `À propos` — `/a-propos`
-- Nos domaines d'activité — nav `Domaines d'activité` — `/domaines-activite`; children `/domaines-activite/eclairage-public`, `/domaines-activite/installations-electriques`, `/domaines-activite/infrastructures-reseaux-electriques`; gated `/domaines-activite/energies-renouvelables`, `/domaines-activite/fourniture-equipements`
+- Nos domaines d'activité — nav `Domaines d'activité` — `/domaines-activite`; children `/domaines-activite/electricite-reseaux`, `/domaines-activite/eclairage`, `/domaines-activite/energies-renouvelables`, `/domaines-activite/fourniture-integration-solutions-techniques`, `/domaines-activite/froid-climatisation`, `/domaines-activite/maintenance-renovation` (tous publiés par décision du propriétaire du 2026-12-27)
 - Nos réalisations — nav `Réalisations` — `/realisations`; fiche `/realisations/{slug}` gated off
 - Nos moyens et compétences — nav `Moyens` — `/moyens-et-competences` (P2)
 - Références et partenaires — nav `Références` — `/references-et-partenaires` (P2)

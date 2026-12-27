@@ -132,7 +132,7 @@ export const CONDITIONED_ELEMENTS: readonly ConditionedElement[] = [
       "EE HTA-BT\u00a0: études des électrifications HTA-BT souterraines, BT aériennes et souterraines et bâtiment (02/10/2023 – 30/09/2028)\u00a0; HTA-BT3\u00a0: construction des réseaux HTA-BT (sans plafond) (25/03/2026 – 31/03/2029)",
     pages: [
       { kind: "rubrique", key: "realisations" },
-      { kind: "domaine", slug: "infrastructures-reseaux-electriques" },
+      { kind: "domaine", slug: "electricite-reseaux" },
     ],
     requirements: [
       {

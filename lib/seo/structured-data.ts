@@ -53,10 +53,12 @@ function organizationNode(
       { "@type": "PropertyValue", name: "ICE", value: "001459327000056" },
     ],
     knowsAbout: [
-      "Éclairage public",
-      "Réseaux HTA/MT & MT/BT",
-      "Postes de transformation",
-      "CFO/CFA",
+      "Électricité & réseaux",
+      "Éclairage",
+      "Énergies renouvelables",
+      "Fourniture & intégration de solutions techniques",
+      "Froid & climatisation",
+      "Maintenance & rénovation",
     ],
   }
 }
