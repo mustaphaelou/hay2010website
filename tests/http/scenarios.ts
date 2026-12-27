@@ -31,6 +31,7 @@ export type ScenarioName =
   | "p1-realisations-filter"
   | "p1-chantiers-en-cours"
   | "p1-chantiers-mixte"
+  | "p1-presence-map"
 
 export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1",
@@ -46,6 +47,7 @@ export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1-realisations-filter",
   "p1-chantiers-en-cours",
   "p1-chantiers-mixte",
+  "p1-presence-map",
 ]
 
 export const SCENARIO: ScenarioName = (() => {
@@ -943,6 +945,50 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
         published: MIXTE_REALISATIONS,
         ongoing: MIXTE_ONGOING,
         tabs: [...MIXTE_TABS],
+      },
+    },
+
+    /*
+     * #228 Carte de présence state: mapped completed Réalisations across three
+     * Domaines (with cleared/pending per-street photos, LineString + Point
+     * traces, and one Mode anonymisé entry), plus an un-opted-in completed
+     * Réalisation and a published Chantier en cours that MUST stay excluded
+     * from the map and Liste des implantations.
+     */
+    "p1-presence-map": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-presence-map",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_POSTES),
+        fichePath(REALISATION_CFO_CFA),
+        fichePath(REALISATION_TEMARA),
+        fichePath(ONGOING_ECLAIRAGE),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_POSTES),
+        fichePath(REALISATION_CFO_CFA),
+        fichePath(REALISATION_TEMARA),
+        fichePath(ONGOING_ECLAIRAGE),
+      ],
+      hasPublishedRealisations: true,
+      realisations: {
+        published: [
+          { ...REALISATION_ECLAIRAGE, media: true, gallery: 1 },
+          {
+            ...REALISATION_POSTES,
+            maitreOuvrage: "",
+            media: false,
+            gallery: 0,
+          },
+          { ...REALISATION_CFO_CFA, media: true, gallery: 1 },
+          REALISATION_TEMARA,
+        ],
+        ongoing: [ONGOING_ECLAIRAGE],
+        tabs: [...PORTFOLIO_TABS],
       },
     },
   }

@@ -16,6 +16,7 @@ import type {
   ActualiteDocument,
   CareersChannel,
   CaseStudyDocument,
+  CaseStudyMapItem,
   ContentBlock,
   DomainDocument,
   JobOpening,
@@ -149,4 +150,19 @@ export interface FixtureScenario {
   >
   /** Test-only media records supplied by the scenario; the rights gate decides. */
   readonly media?: readonly MediaRecord[]
+  /**
+   * Test-only Carte de présence variant (#228): attaches `showOnMap`,
+   * `mapItems[]`, and optional anonymisation (`omitClientName`) to a project
+   * record without mutating the shared launch corpus.
+   */
+  readonly projectMap?: Readonly<
+    Record<
+      string,
+      {
+        readonly showOnMap: boolean
+        readonly mapItems?: readonly CaseStudyMapItem[]
+        readonly omitClientName?: boolean
+      }
+    >
+  >
 }

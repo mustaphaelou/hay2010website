@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button"
 import { eligibleCndpReceipt } from "@/lib/content/conditioned"
 import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
 import { CONTACT_CNDP_REFERENCE, CONTACT_NOTICE } from "@/lib/site/contact"
-import type { HeadquartersLocation } from "@/lib/site/presence-map"
+import type {
+  HeadquartersLocation,
+  PresenceMapLocation,
+} from "@/lib/site/presence-map"
 import { getRubrique } from "@/lib/site/rubriques"
 import type {
   ContactCtaBlock,
@@ -57,10 +60,12 @@ const EMAIL_ANCHOR_ID = "contact-email-address"
 export function ContactPage({
   page,
   headquarters,
+  mapLocations = [],
   pmtilesUrl,
 }: {
   readonly page: PageDocument
   readonly headquarters: HeadquartersLocation
+  readonly mapLocations?: readonly PresenceMapLocation[]
   readonly pmtilesUrl: string | null
 }) {
   const intro = page.blocks.find(
@@ -91,7 +96,11 @@ export function ContactPage({
         }
       })}
 
-      <ContactAddress headquarters={headquarters} pmtilesUrl={pmtilesUrl} />
+      <ContactAddress
+        headquarters={headquarters}
+        mapLocations={mapLocations}
+        pmtilesUrl={pmtilesUrl}
+      />
       <ContactNotice />
     </article>
   )
@@ -289,9 +298,11 @@ function ContactSteps({
  */
 function ContactAddress({
   headquarters,
+  mapLocations,
   pmtilesUrl,
 }: {
   readonly headquarters: HeadquartersLocation
+  readonly mapLocations: readonly PresenceMapLocation[]
   readonly pmtilesUrl: string | null
 }) {
   return (
@@ -324,6 +335,7 @@ function ContactAddress({
         <PresenceMap
           surface="contact"
           headquarters={headquarters}
+          locations={mapLocations}
           pmtilesUrl={pmtilesUrl}
           className="mbs-10"
         />

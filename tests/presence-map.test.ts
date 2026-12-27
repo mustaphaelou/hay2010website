@@ -1,18 +1,33 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildMapClusterPointsGeoJSON,
+  buildMapTraceLinesGeoJSON,
   buildPresenceMapStyle,
   DEFAULT_ACCUEIL_VIEW,
   DEFAULT_CONTACT_VIEW,
 } from "../lib/map/style"
 import {
+  computeBounds,
+  computeCentroid,
+  isGeometryMatchingType,
+  isValidCoordinates,
+  validateMapGeometry,
+} from "../lib/map/geometry"
+import {
   MOROCCO_FALLBACK_GEOJSON,
   RABAT_FALLBACK_ROADS_GEOJSON,
 } from "../lib/map/morocco-fallback"
 import {
+  buildPresenceMapLocations,
   getHeadquartersLocation,
   OPENSTREETMAP_COPYRIGHT_URL,
 } from "../lib/site/presence-map"
+import type {
+  CaseStudyDocument,
+  DomainDocument,
+  MediaRecord,
+} from "../lib/content/types"
 
 describe("Carte de présence seam & offline style (#227, ADR-0014)", () => {
   it("exposes the code-seeded Hay Er-Riad, Rabat Siège social with verified details only", () => {
@@ -106,6 +121,438 @@ describe("Carte de présence seam & offline style (#227, ADR-0014)", () => {
     )
     expect(JSON.stringify(style)).not.toMatch(
       /google|mapbox|openfreemap|carto|maptiler/i
+    )
+  })
+})
+
+describe("Carte de présence pure geometry module (#228)", () => {
+  it("validates Point, LineString, and MultiLineString GeoJSON geometries with deterministic centroids and bounds", () => {
+    const point = validateMapGeometry({
+      type: "Point",
+      coordinates: [-6.5890123, 34.2610123],
+    })
+    expect(point.valid).toBe(true)
+    if (point.valid) {
+      expect(point.geometry).toEqual({
+        type: "Point",
+        coordinates: [-6.5890123, 34.2610123],
+      })
+      expect(point.centroid).toEqual({ lng: -6.589012, lat: 34.261012 })
+      expect(point.bounds).toEqual([
+        [-6.5890123, 34.2610123],
+        [-6.5890123, 34.2610123],
+      ])
+      expect(isGeometryMatchingType(point.geometry, "point")).toBe(true)
+      expect(isGeometryMatchingType(point.geometry, "line")).toBe(false)
+    }
+
+    // Uneven vertex spacing along a straight line: length-weighted centroid
+    // must still sit at the true geometric midpoint (-6.85, 34.0), NOT skewed
+    // toward the cluster of vertices near -6.9.
+    const line = validateMapGeometry({
+      type: "LineString",
+      coordinates: [
+        [-6.9, 34.0],
+        [-6.89, 34.0],
+        [-6.88, 34.0],
+        [-6.8, 34.0],
+      ],
+    })
+    expect(line.valid).toBe(true)
+    if (line.valid) {
+      expect(line.centroid).toEqual({ lng: -6.85, lat: 34 })
+      expect(line.bounds).toEqual([
+        [-6.9, 34.0],
+        [-6.8, 34.0],
+      ])
+      expect(isGeometryMatchingType(line.geometry, "line")).toBe(true)
+      expect(isGeometryMatchingType(line.geometry, "point")).toBe(false)
+    }
+
+    const multi = validateMapGeometry({
+      type: "MultiLineString",
+      coordinates: [
+        [
+          [-6.9, 34.0],
+          [-6.8, 34.0],
+        ],
+        [
+          [-6.9, 34.1],
+          [-6.8, 34.1],
+        ],
+      ],
+    })
+    expect(multi.valid).toBe(true)
+    if (multi.valid) {
+      expect(multi.centroid).toEqual({ lng: -6.85, lat: 34.05 })
+      expect(multi.bounds).toEqual([
+        [-6.9, 34.0],
+        [-6.8, 34.1],
+      ])
+      expect(isGeometryMatchingType(multi.geometry, "line")).toBe(true)
+    }
+  })
+
+  it("computes identical centroids for zero-length degenerate lines and supports combined bounds", () => {
+    const degenerate = {
+      type: "LineString" as const,
+      coordinates: [
+        [-6.87, 33.96] as const,
+        [-6.87, 33.96] as const,
+      ],
+    }
+    expect(computeCentroid(degenerate)).toEqual({ lng: -6.87, lat: 33.96 })
+
+    expect(
+      computeBounds([
+        { type: "Point", coordinates: [-7.5898, 33.5731] },
+        {
+          type: "LineString",
+          coordinates: [
+            [-6.85, 33.95],
+            [-6.58, 34.26],
+          ],
+        },
+      ])
+    ).toEqual([
+      [-7.5898, 33.5731],
+      [-6.58, 34.26],
+    ])
+    expect(computeBounds([])).toBeNull()
+  })
+
+  it("rejects unsupported geometry types, malformed coords, and out-of-range lat/lng", () => {
+    expect(validateMapGeometry(null).valid).toBe(false)
+    expect(validateMapGeometry({ type: "Polygon", coordinates: [] }).valid).toBe(
+      false
+    )
+    expect(
+      validateMapGeometry({ type: "Point", coordinates: [181, 34] }).valid
+    ).toBe(false)
+    expect(
+      validateMapGeometry({ type: "Point", coordinates: [-6.8, -91] }).valid
+    ).toBe(false)
+    expect(
+      validateMapGeometry({ type: "Point", coordinates: [Number.NaN, 34] }).valid
+    ).toBe(false)
+    expect(
+      validateMapGeometry({ type: "LineString", coordinates: [[-6.8, 34]] })
+        .valid
+    ).toBe(false)
+    expect(
+      validateMapGeometry({ type: "MultiLineString", coordinates: [] }).valid
+    ).toBe(false)
+    expect(
+      validateMapGeometry({
+        type: "MultiLineString",
+        coordinates: [[[-6.8, 34]]],
+      }).valid
+    ).toBe(false)
+
+    expect(isValidCoordinates({ lng: -6.87, lat: 33.96 })).toBe(true)
+    expect(isValidCoordinates({ lng: -181, lat: 33.96 })).toBe(false)
+    expect(isValidCoordinates({ lng: -6.87, lat: Number.POSITIVE_INFINITY })).toBe(
+      false
+    )
+    expect(isValidCoordinates(null)).toBe(false)
+  })
+})
+
+describe("Carte de présence projection layer (#228)", () => {
+  const domains: readonly DomainDocument[] = [
+    {
+      slug: "eclairage-public",
+      title: "Éclairage public",
+      description: "Éclairage public LED.",
+      blocks: [],
+    },
+    {
+      slug: "infrastructures-reseaux-electriques",
+      title: "Infrastructures et réseaux électriques",
+      description: "Réseaux HTA/MT.",
+      blocks: [],
+    },
+  ]
+
+  const mediaRecords: Readonly<Record<string, MediaRecord>> = {
+    "street-cleared": {
+      id: "street-cleared",
+      src: "/media/street-cleared.jpg",
+      alt: "Avenue Mohammed VI éclairée.",
+      caption: "Avenue Mohammed VI — LED.",
+      credit: "Photo HAY2010",
+      width: 1200,
+      height: 800,
+      rights: {
+        status: "cleared",
+        basis: "company-owned",
+        permissionReference: "TEST-REF-STREET-CLEARED",
+        peoplePresent: false,
+        releaseStatus: "not-required",
+        clientMarks: false,
+      },
+    },
+    "street-pending": {
+      id: "street-pending",
+      src: "/media/street-pending.jpg",
+      alt: "Photo en attente de droits.",
+      width: 1200,
+      height: 800,
+      rights: {
+        status: "pending",
+        basis: "company-owned",
+        peoplePresent: false,
+        releaseStatus: "not-required",
+        clientMarks: false,
+      },
+    },
+    "project-cover": {
+      id: "project-cover",
+      src: "/media/project-cover.jpg",
+      alt: "Couverture du projet.",
+      caption: "Vue générale.",
+      width: 1600,
+      height: 1067,
+      rights: {
+        status: "cleared",
+        basis: "licensed",
+        permissionReference: "TEST-REF-LICENSED",
+        peoplePresent: false,
+        releaseStatus: "not-required",
+        clientMarks: false,
+      },
+    },
+    "project-gallery-1": {
+      id: "project-gallery-1",
+      src: "/media/project-gallery-1.jpg",
+      alt: "Galerie 1.",
+      caption: "Armoires de commande.",
+      width: 1600,
+      height: 1067,
+      rights: {
+        status: "cleared",
+        basis: "licensed",
+        permissionReference: "TEST-REF-LICENSED",
+        peoplePresent: false,
+        releaseStatus: "not-required",
+        clientMarks: false,
+      },
+    },
+    "people-unreleased": {
+      id: "people-unreleased",
+      src: "/media/people-unreleased.jpg",
+      alt: "Personne identifiable sans autorisation.",
+      width: 1200,
+      height: 800,
+      rights: {
+        status: "cleared",
+        basis: "company-owned",
+        peoplePresent: true,
+        releaseStatus: "pending",
+        clientMarks: false,
+      },
+    },
+  }
+
+  // Intentionally return raw records (including pending/unreleased) to verify
+  // that buildPresenceMapLocations also enforces mediaRightsCleared itself.
+  const rawGetMedia = async (id: string) => mediaRecords[id] ?? null
+
+  it("excludes Chantiers en cours, un-opted-in Réalisations, and invalid geometries", async () => {
+    const projects: readonly CaseStudyDocument[] = [
+      {
+        slug: "ongoing-opted-in",
+        title: "Chantier en cours",
+        status: "ongoing",
+        service: "Éclairage public",
+        domains: ["eclairage-public"],
+        location: "Rabat",
+        year: 2026,
+        scope: "Travaux en cours.",
+        showOnMap: true,
+        mapItems: [
+          {
+            id: "t-ongoing",
+            type: "point",
+            geometry: { type: "Point", coordinates: [-6.84, 34.02] },
+          },
+        ],
+      },
+      {
+        slug: "completed-not-opted-in",
+        title: "Réalisation non affichée",
+        status: "completed",
+        service: "Éclairage public",
+        domains: ["eclairage-public"],
+        location: "Témara",
+        year: 2022,
+        scope: "Travaux livrés.",
+        showOnMap: false,
+        mapItems: [
+          {
+            id: "t-hidden",
+            type: "point",
+            geometry: { type: "Point", coordinates: [-6.91, 33.92] },
+          },
+        ],
+      },
+      {
+        slug: "completed-valid-and-invalid",
+        title: "Rénovation éclairage public",
+        service: "Éclairage public",
+        domains: ["eclairage-public"],
+        location: "Rabat",
+        year: 2024,
+        clientName: "Maître d’ouvrage public",
+        scope: "320 luminaires LED.",
+        showOnMap: true,
+        mapItems: [
+          {
+            id: "mismatch",
+            type: "line",
+            geometry: { type: "Point", coordinates: [-6.84, 34.0] },
+          },
+          {
+            id: "valid-point",
+            label: "Place des Nations",
+            type: "point",
+            precision: "exact",
+            geometry: { type: "Point", coordinates: [-6.835, 34.015] },
+          },
+        ],
+      },
+    ]
+
+    const locations = await buildPresenceMapLocations(
+      projects,
+      domains,
+      rawGetMedia
+    )
+    expect(locations).toHaveLength(1)
+    expect(locations[0]).toMatchObject({
+      id: "completed-valid-and-invalid:valid-point",
+      slug: "completed-valid-and-invalid",
+      href: "/realisations/completed-valid-and-invalid",
+      traceLabel: "Place des Nations",
+      domainSlug: "eclairage-public",
+      domainLabel: "Éclairage public",
+      clientName: "Maître d’ouvrage public",
+      type: "point",
+      precision: "exact",
+      centroid: { lng: -6.835, lat: 34.015 },
+      photos: [],
+    })
+  })
+
+  it("prioritises cleared street photos, falls back to cleared project cover/gallery, and strips pending/unreleased media", async () => {
+    const projects: readonly CaseStudyDocument[] = [
+      {
+        slug: "rabat-corridors",
+        title: "Avenues éclairées à Rabat",
+        service: "Éclairage public",
+        domains: ["eclairage-public"],
+        location: "Rabat",
+        year: 2024,
+        scope: "Remplacement LED.",
+        showOnMap: true,
+        cover: { mediaId: "project-cover", alt: "Couverture du projet." },
+        gallery: [
+          { mediaId: "project-cover", alt: "Couverture en doublon." },
+          { mediaId: "project-gallery-1", alt: "Galerie 1." },
+          { mediaId: "people-unreleased", alt: "Non autorisé." },
+        ],
+        mapItems: [
+          {
+            id: "ave-mohammed-vi",
+            label: "Avenue Mohammed VI",
+            type: "line",
+            geometry: {
+              type: "LineString",
+              coordinates: [
+                [-6.86, 33.97],
+                [-6.82, 34.01],
+              ],
+            },
+            photos: [
+              { mediaId: "street-pending", alt: "En attente." },
+              { mediaId: "street-cleared", alt: "Avenue Mohammed VI éclairée." },
+              { mediaId: "people-unreleased", alt: "Non autorisé." },
+            ],
+          },
+          {
+            id: "ave-hassan-ii",
+            label: "Avenue Hassan II",
+            type: "line",
+            geometry: {
+              type: "LineString",
+              coordinates: [
+                [-6.85, 34.01],
+                [-6.81, 34.03],
+              ],
+            },
+            // Only pending street photo -> must fall back to project cover + gallery.
+            photos: [{ mediaId: "street-pending", alt: "En attente." }],
+          },
+        ],
+      },
+      {
+        slug: "kenitra-anonymise",
+        title: "Postes à Kénitra",
+        service: "Postes de transformation",
+        domains: ["infrastructures-reseaux-electriques"],
+        location: "Kénitra",
+        year: 2023,
+        scope: "Deux postes MT/BT.",
+        showOnMap: true,
+        cover: { mediaId: "street-pending", alt: "Droits en attente." },
+        mapItems: [
+          {
+            id: "poste-1",
+            type: "point",
+            precision: "zone",
+            geometry: { type: "Point", coordinates: [-6.589, 34.261] },
+          },
+        ],
+      },
+    ]
+
+    const locations = await buildPresenceMapLocations(
+      projects,
+      domains,
+      rawGetMedia
+    )
+    expect(locations).toHaveLength(3)
+
+    // Street 1: keeps only cleared street photo (never pending or unreleased).
+    expect(locations[0].photos.map((p) => p.id)).toEqual(["street-cleared"])
+    expect(locations[0].photos[0].caption).toBe("Avenue Mohammed VI — LED.")
+
+    // Street 2: zero cleared street photos -> falls back to deduplicated cleared project cover + gallery.
+    expect(locations[1].photos.map((p) => p.id)).toEqual([
+      "project-cover",
+      "project-gallery-1",
+    ])
+
+    // Anonymised site with only pending cover -> zero photos (UI renders DomainVisual) and no clientName.
+    expect(locations[2].photos).toEqual([])
+    expect(locations[2].clientName).toBeUndefined()
+    expect(locations[2].precision).toBe("zone")
+
+    // GeoJSON builders feed MapLibre clustering (all centroids) and line corridors (lines only).
+    const clusterFC = buildMapClusterPointsGeoJSON(locations)
+    expect(clusterFC.type).toBe("FeatureCollection")
+    expect(clusterFC.features).toHaveLength(3)
+    expect(clusterFC.features[0].geometry).toEqual({
+      type: "Point",
+      coordinates: [locations[0].centroid.lng, locations[0].centroid.lat],
+    })
+    expect(clusterFC.features[0].properties.locationId).toBe(locations[0].id)
+
+    const linesFC = buildMapTraceLinesGeoJSON(locations)
+    expect(linesFC.type).toBe("FeatureCollection")
+    expect(linesFC.features).toHaveLength(2)
+    expect(linesFC.features.every((f) => f.geometry.type === "LineString")).toBe(
+      true
     )
   })
 })

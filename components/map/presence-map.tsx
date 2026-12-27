@@ -5,40 +5,63 @@ import Image from "next/image"
 import Link from "next/link"
 import {
   ArrowUpRight01Icon,
-  Cancel01Icon,
   MinusSignIcon,
   PlusSignIcon,
   Target02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import type { Map as MapLibreMap, Marker as MapLibreMarker } from "maplibre-gl"
+import type {
+  GeoJSONSource,
+  Map as MapLibreMap,
+  MapLayerMouseEvent,
+  Marker as MapLibreMarker,
+} from "maplibre-gl"
 
-import { SiteLogo } from "@/components/site/site-logo"
-import { Button } from "@/components/ui/button"
+import {
+  PresenceMapCard,
+  type PresenceMapSelection,
+} from "@/components/map/presence-map-card"
+import { PresenceMapPreview } from "@/components/map/presence-map-preview"
+import { computeBounds } from "@/lib/map/geometry"
 import { MOROCCO_FALLBACK_GEOJSON } from "@/lib/map/morocco-fallback"
 import {
+  buildMapClusterPointsGeoJSON,
+  buildMapTraceLinesGeoJSON,
   buildPresenceMapStyle,
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_RADIUS,
   DEFAULT_ACCUEIL_VIEW,
   DEFAULT_CONTACT_VIEW,
+  MAP_PALETTE,
+  TRACE_CLUSTER_SOURCE_ID,
+  TRACE_LINES_CORE_LAYER_ID,
+  TRACE_LINES_GLOW_LAYER_ID,
+  TRACE_LINES_HIT_LAYER_ID,
+  TRACE_LINES_SOURCE_ID,
 } from "@/lib/map/style"
 import {
   type HeadquartersLocation,
   OPENSTREETMAP_COPYRIGHT_URL,
-} from "@/lib/site/presence-map"
+  type PresenceMapLocation,
+} from "@/lib/map/types"
 import { cn } from "@/lib/utils"
 
 /**
- * First-party Carte de présence (ADR-0014, Spec #224 / #227).
+ * First-party Carte de présence (ADR-0014, Spec #224 / #227 / #228).
  *
  * - Powered by MapLibre GL JS reading HAY2010's self-hosted OpenStreetMap
  *   PMTiles archive (`pmtilesUrl`) from the R2 media origin when configured,
  *   always layered over the bundled offline Morocco GeoJSON fallback.
+ * - Siège social sits on its own unclustered dark ink layer so no project
+ *   cluster can ever swallow it.
+ * - Zoomed out, mapped completed Réalisations group into electric-blue
+ *   numbered clusters rendered as accessible DOM markers (zero remote glyphs).
+ * - Zoomed in, street corridors render as glowing electric-blue line traces
+ *   alongside crisp electric-blue point markers for single-site works.
+ * - Hover previews exist strictly behind `(hover: hover) and (pointer: fine)`
+ *   in both JS and CSS; touch devices never see stuck hover tooltips.
  * - Strictly zero cookies, zero consent banners, zero geolocation API calls,
- *   zero third-party embeds, zero external glyphs/sprites/tiles.
- * - Renders a clean monochrome non-WebGL / SSR fallback and the semantic
- *   « Liste des implantations » directly in the HTML so keyboard, screen-reader
- *   and no-JS visitors can reach the Siège social details and outbound
- *   « Itinéraire » link without the canvas.
+ *   zero third-party embeds, zero `<form>/<input>/<textarea>/<select>`.
  */
 
 export type PresenceMapSurface = "accueil" | "contact"
@@ -46,8 +69,15 @@ export type PresenceMapSurface = "accueil" | "contact"
 export interface PresenceMapProps {
   readonly surface: PresenceMapSurface
   readonly headquarters: HeadquartersLocation
+  readonly locations?: readonly PresenceMapLocation[]
   readonly pmtilesUrl: string | null
   readonly className?: string
+}
+
+interface HoveredState {
+  readonly location: PresenceMapLocation
+  readonly x: number
+  readonly y: number
 }
 
 let pmtilesProtocolRegistered = false
@@ -70,18 +100,43 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
+function supportsFineHover(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches
+}
+
+function formatStatusLabel(
+  headquarters: HeadquartersLocation,
+  locations: readonly PresenceMapLocation[]
+): string {
+  if (locations.length === 0) return headquarters.shortLabel
+  const projectCount = new Set(locations.map((loc) => loc.slug)).size
+  const projectLabel =
+    projectCount > 1
+      ? `${projectCount} réalisations`
+      : `${projectCount} réalisation`
+  if (locations.length === projectCount) return `Siège social · ${projectLabel}`
+  const traceLabel =
+    locations.length > 1
+      ? `${locations.length} tracés`
+      : `${locations.length} tracé`
+  return `Siège social · ${projectLabel} · ${traceLabel}`
+}
+
 /**
- * Compact static SVG projection of the bundled Morocco GeoJSON polygon for
- * SSR and non-WebGL browsers (zero external requests, zero fake shapes).
+ * Compact static SVG projection of the bundled Morocco GeoJSON polygon plus
+ * mapped traces/points for SSR and non-WebGL browsers (zero external requests).
  */
 function OfflineMoroccoSilhouette({
   headquarters,
+  locations,
   surface,
 }: {
   readonly headquarters: HeadquartersLocation
+  readonly locations: readonly PresenceMapLocation[]
   readonly surface: PresenceMapSurface
 }) {
-  const { pathD, pinX, pinY } = useMemo(() => {
+  const { pathD, pinX, pinY, tracePaths, pointCoords } = useMemo(() => {
     const minLng = -17.5
     const maxLng = -0.6
     const minLat = 20.4
@@ -110,12 +165,44 @@ function OfflineMoroccoSilhouette({
       headquarters.coordinates.lng,
       headquarters.coordinates.lat
     )
+
+    const paths: string[] = []
+    const points: [number, number][] = []
+
+    for (const loc of locations) {
+      if (loc.geometry.type === "Point") {
+        points.push(
+          project(loc.geometry.coordinates[0], loc.geometry.coordinates[1])
+        )
+      } else if (loc.geometry.type === "LineString") {
+        const lineD = loc.geometry.coordinates
+          .map(([lng, lat], idx) => {
+            const [x, y] = project(lng, lat)
+            return `${idx === 0 ? "M" : "L"}${x} ${y}`
+          })
+          .join(" ")
+        if (lineD) paths.push(lineD)
+      } else {
+        for (const seg of loc.geometry.coordinates) {
+          const lineD = seg
+            .map(([lng, lat], idx) => {
+              const [x, y] = project(lng, lat)
+              return `${idx === 0 ? "M" : "L"}${x} ${y}`
+            })
+            .join(" ")
+          if (lineD) paths.push(lineD)
+        }
+      }
+    }
+
     return {
       pathD: d ? `${d} Z` : "",
       pinX: (px / width) * 100,
       pinY: (py / height) * 100,
+      tracePaths: paths,
+      pointCoords: points,
     }
-  }, [headquarters.coordinates.lat, headquarters.coordinates.lng])
+  }, [headquarters.coordinates.lat, headquarters.coordinates.lng, locations])
 
   if (surface === "contact") {
     return (
@@ -175,6 +262,27 @@ function OfflineMoroccoSilhouette({
             strokeLinejoin="round"
           />
         ) : null}
+        {tracePaths.map((d, index) => (
+          <path
+            key={`trace-${index}`}
+            d={d}
+            stroke="var(--color-electric)"
+            strokeWidth="4"
+            strokeLinecap="round"
+            fill="none"
+          />
+        ))}
+        {pointCoords.map(([cx, cy], index) => (
+          <circle
+            key={`pt-${index}`}
+            cx={cx}
+            cy={cy}
+            r="6"
+            fill="var(--color-electric)"
+            stroke="var(--color-surface)"
+            strokeWidth="2"
+          />
+        ))}
         <circle
           cx={(pinX / 100) * 800}
           cy={(pinY / 100) * 520}
@@ -214,26 +322,135 @@ function createHeadquartersMarkerElement(
   return button
 }
 
+function createClusterMarkerElement(
+  count: number,
+  onActivate: () => void
+): HTMLButtonElement {
+  const button = document.createElement("button")
+  button.type = "button"
+  button.className = "presence-map__cluster-marker"
+  button.setAttribute("data-slot", "presence-map-cluster")
+  button.setAttribute(
+    "aria-label",
+    `Groupe de ${count} réalisations — zoomer pour afficher`
+  )
+  const span = document.createElement("span")
+  span.className = "presence-map__cluster-count"
+  span.textContent = String(count)
+  button.appendChild(span)
+  button.addEventListener("click", (event) => {
+    event.stopPropagation()
+    onActivate()
+  })
+  return button
+}
+
+function createPointMarkerElement(
+  location: PresenceMapLocation,
+  isSelected: boolean,
+  onActivate: (button: HTMLButtonElement) => void,
+  onHoverChange: (
+    hovering: boolean,
+    button: HTMLButtonElement | null
+  ) => void
+): HTMLButtonElement {
+  const button = document.createElement("button")
+  button.type = "button"
+  button.className = cn(
+    "presence-map__project-marker",
+    isSelected && "presence-map__project-marker--active"
+  )
+  button.setAttribute("data-slot", "presence-map-project-marker")
+  button.setAttribute("data-location-id", location.id)
+  button.setAttribute(
+    "aria-label",
+    `Ouvrir la fiche : ${location.traceLabel ? `${location.traceLabel} — ` : ""}${location.title}`
+  )
+  button.setAttribute("aria-expanded", isSelected ? "true" : "false")
+
+  const dot = document.createElement("span")
+  dot.className = "presence-map__project-marker-dot"
+  dot.setAttribute("aria-hidden", "true")
+  button.appendChild(dot)
+
+  button.addEventListener("click", (event) => {
+    event.stopPropagation()
+    onActivate(button)
+  })
+  button.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse") onHoverChange(true, button)
+  })
+  button.addEventListener("pointerleave", () => {
+    onHoverChange(false, null)
+  })
+  return button
+}
+
 export function PresenceMap({
   surface,
   headquarters,
+  locations = [],
   pmtilesUrl,
   className,
 }: PresenceMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
+  const frameRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
-  const markerButtonRef = useRef<HTMLButtonElement | null>(null)
+  const hqMarkerButtonRef = useRef<HTMLButtonElement | null>(null)
   const fallbackMarkerButtonRef = useRef<HTMLButtonElement | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const lastTriggerRef = useRef<HTMLElement | null>(null)
+  const dynamicMarkersRef = useRef<Map<string, MapLibreMarker>>(new Map())
+  const hoveredLineFeatureIdRef = useRef<string | number | null>(null)
+  const selectedLineFeatureIdRef = useRef<string | number | null>(null)
+  const selectedRef = useRef<PresenceMapSelection | null>(null)
 
   const [mapReady, setMapReady] = useState(false)
   const [webglUnavailable, setWebglUnavailable] = useState(false)
-  const [isCardOpen, setIsCardOpen] = useState(false)
+  const [selection, setSelection] = useState<PresenceMapSelection | null>(null)
+  const [hovered, setHovered] = useState<HoveredState | null>(null)
+  const [canHover, setCanHover] = useState(false)
 
   const cardId = useId()
   const cardTitleId = useId()
   const listTitleId = useId()
+
+  const locationsById = useMemo(
+    () => new Map(locations.map((loc) => [loc.id, loc])),
+    [locations]
+  )
+
+  const lineFeatureIdByLocationId = useMemo(() => {
+    const map = new Map<string, number>()
+    locations.forEach((loc, index) => {
+      if (loc.geometry.type !== "Point") map.set(loc.id, index + 1)
+    })
+    return map
+  }, [locations])
+
+  const clusterGeoJSON = useMemo(
+    () => buildMapClusterPointsGeoJSON(locations),
+    [locations]
+  )
+
+  const traceLinesGeoJSON = useMemo(
+    () => buildMapTraceLinesGeoJSON(locations),
+    [locations]
+  )
+
+  const combinedAccueilBounds = useMemo(() => {
+    if (locations.length === 0) return null
+    return computeBounds([
+      {
+        type: "Point",
+        coordinates: [
+          headquarters.coordinates.lng,
+          headquarters.coordinates.lat,
+        ],
+      },
+      ...locations.map((loc) => loc.geometry),
+    ])
+  }, [headquarters.coordinates.lat, headquarters.coordinates.lng, locations])
 
   const initialView = useMemo(
     () =>
@@ -249,7 +466,25 @@ export function PresenceMap({
     [headquarters.coordinates.lat, headquarters.coordinates.lng, surface]
   )
 
-  const focusHeadquarters = useCallback(() => {
+  useEffect(() => {
+    selectedRef.current = selection
+  }, [selection])
+
+  // Track fine-pointer hover capability dynamically (never hover on touch).
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)")
+    const sync = () => {
+      const fine = mq.matches
+      setCanHover(fine)
+      if (!fine) setHovered(null)
+    }
+    sync()
+    mq.addEventListener("change", sync)
+    return () => mq.removeEventListener("change", sync)
+  }, [])
+
+  const frameHeadquarters = useCallback(() => {
     const map = mapRef.current
     if (!map) return
     map.easeTo({
@@ -259,37 +494,119 @@ export function PresenceMap({
     })
   }, [headquarters.coordinates.lat, headquarters.coordinates.lng])
 
+  const frameLocation = useCallback((location: PresenceMapLocation) => {
+    const map = mapRef.current
+    if (!map) return
+    const duration = prefersReducedMotion() ? 0 : 500
+    if (location.geometry.type === "Point") {
+      map.easeTo({
+        center: [location.centroid.lng, location.centroid.lat],
+        zoom: Math.max(map.getZoom(), 14),
+        duration,
+      })
+      return
+    }
+    map.fitBounds(
+      [
+        [location.bounds[0][0], location.bounds[0][1]],
+        [location.bounds[1][0], location.bounds[1][1]],
+      ],
+      {
+        padding: { top: 80, right: 80, bottom: 80, left: 80 },
+        maxZoom: 15.5,
+        duration,
+      }
+    )
+  }, [])
+
   const openHeadquartersCard = useCallback(
     (trigger: HTMLElement | null) => {
       if (trigger) lastTriggerRef.current = trigger
-      setIsCardOpen(true)
-      focusHeadquarters()
+      setHovered(null)
+      setSelection({ kind: "headquarters" })
+      frameHeadquarters()
     },
-    [focusHeadquarters]
+    [frameHeadquarters]
+  )
+
+  const openLocationCard = useCallback(
+    (location: PresenceMapLocation, trigger: HTMLElement | null) => {
+      if (trigger) lastTriggerRef.current = trigger
+      setHovered(null)
+      setSelection({ kind: "location", location })
+      frameLocation(location)
+    },
+    [frameLocation]
   )
 
   const closeCard = useCallback(() => {
-    setIsCardOpen(false)
+    setSelection(null)
     const trigger = lastTriggerRef.current
     if (trigger && typeof trigger.focus === "function") {
       requestAnimationFrame(() => trigger.focus())
     }
   }, [])
 
-  // Keep aria-expanded synchronised on the imperative MapLibre marker button.
-  useEffect(() => {
-    if (markerButtonRef.current) {
-      markerButtonRef.current.setAttribute(
-        "aria-expanded",
-        isCardOpen ? "true" : "false"
+  const recenterMap = useCallback(() => {
+    const map = mapRef.current
+    if (!map) return
+    const duration = prefersReducedMotion() ? 0 : 450
+    if (surface === "accueil" && combinedAccueilBounds) {
+      map.fitBounds(
+        [
+          [combinedAccueilBounds[0][0], combinedAccueilBounds[0][1]],
+          [combinedAccueilBounds[1][0], combinedAccueilBounds[1][1]],
+        ],
+        { padding: 72, maxZoom: 14, duration }
       )
-      markerButtonRef.current.setAttribute("aria-controls", cardId)
+      return
     }
-  }, [cardId, isCardOpen])
+    map.easeTo({
+      center: initialView.center,
+      zoom: initialView.zoom,
+      duration,
+    })
+  }, [combinedAccueilBounds, initialView.center, initialView.zoom, surface])
+
+  // Keep selected feature-state in sync on MapLibre street line corridors.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !map.getSource(TRACE_LINES_SOURCE_ID)) return
+    const prev = selectedLineFeatureIdRef.current
+    if (prev !== null) {
+      map.setFeatureState(
+        { source: TRACE_LINES_SOURCE_ID, id: prev },
+        { selected: false }
+      )
+    }
+    const nextId =
+      selection?.kind === "location"
+        ? (lineFeatureIdByLocationId.get(selection.location.id) ?? null)
+        : null
+    if (nextId !== null) {
+      map.setFeatureState(
+        { source: TRACE_LINES_SOURCE_ID, id: nextId },
+        { selected: true }
+      )
+    }
+    selectedLineFeatureIdRef.current = nextId
+  }, [lineFeatureIdByLocationId, mapReady, selection])
+
+  // Keep aria-expanded synchronised on the imperative MapLibre HQ marker button.
+  useEffect(() => {
+    if (hqMarkerButtonRef.current) {
+      const open = selection?.kind === "headquarters"
+      hqMarkerButtonRef.current.setAttribute(
+        "aria-expanded",
+        open ? "true" : "false"
+      )
+      hqMarkerButtonRef.current.setAttribute("aria-controls", cardId)
+    }
+  }, [cardId, selection])
 
   // Move focus into the opened card and handle Escape dismissal.
   useEffect(() => {
-    if (!isCardOpen) return
+    if (!selection) return
     const focusTimer = requestAnimationFrame(() => {
       closeButtonRef.current?.focus()
     })
@@ -304,7 +621,133 @@ export function PresenceMap({
       cancelAnimationFrame(focusTimer)
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [closeCard, isCardOpen])
+  }, [closeCard, selection])
+
+  // Keep DOM cluster/point markers in sync with MapLibre's clustered source.
+  const syncDynamicMarkers = useCallback(
+    (
+      mapInstance: MapLibreMap,
+      MarkerCtor: typeof MapLibreMarker
+    ) => {
+      if (!mapInstance.getSource(TRACE_CLUSTER_SOURCE_ID)) return
+      const source = mapInstance.getSource(
+        TRACE_CLUSTER_SOURCE_ID
+      ) as GeoJSONSource
+      const zoom = mapInstance.getZoom()
+      const currentMarkers = dynamicMarkersRef.current
+      const seenKeys = new Set<string>()
+      const features = mapInstance.querySourceFeatures(TRACE_CLUSTER_SOURCE_ID)
+      const activeSelectionId =
+        selectedRef.current?.kind === "location"
+          ? selectedRef.current.location.id
+          : null
+
+      for (const feature of features) {
+        if (feature.geometry.type !== "Point") continue
+        const coords = feature.geometry.coordinates as [number, number]
+        const props = feature.properties ?? {}
+        const isCluster = Boolean(props.cluster)
+
+        if (isCluster) {
+          const clusterId = Number(props.cluster_id)
+          const count = Number(props.point_count)
+          if (!Number.isFinite(clusterId) || !Number.isFinite(count)) continue
+          const key = `cluster:${clusterId}`
+          if (seenKeys.has(key)) continue
+          seenKeys.add(key)
+
+          if (!currentMarkers.has(key)) {
+            const el = createClusterMarkerElement(count, () => {
+              void source
+                .getClusterExpansionZoom(clusterId)
+                .then((expansionZoom) => {
+                  mapInstance.easeTo({
+                    center: coords,
+                    zoom: Math.min(expansionZoom + 0.5, 16),
+                    duration: prefersReducedMotion() ? 0 : 450,
+                  })
+                })
+                .catch(() => {
+                  mapInstance.easeTo({
+                    center: coords,
+                    zoom: Math.min(mapInstance.getZoom() + 2, 16),
+                    duration: prefersReducedMotion() ? 0 : 450,
+                  })
+                })
+            })
+            const marker = new MarkerCtor({ element: el, anchor: "center" })
+              .setLngLat(coords)
+              .addTo(mapInstance)
+            currentMarkers.set(key, marker)
+          }
+          continue
+        }
+
+        const locationId = String(props.locationId ?? "")
+        const location = locationsById.get(locationId)
+        if (!location) continue
+
+        // Zoomed in past cluster threshold, line corridors render as glowing
+        // MapLibre vector lines — omit duplicate centroid pin so the street
+        // trace shines cleanly along the road.
+        if (location.type === "line" && zoom >= CLUSTER_MAX_ZOOM) {
+          continue
+        }
+
+        const key = `loc:${locationId}`
+        if (seenKeys.has(key)) continue
+        seenKeys.add(key)
+
+        const isSelected = activeSelectionId === locationId
+        const existing = currentMarkers.get(key)
+        if (existing) {
+          const el = existing.getElement()
+          el.classList.toggle(
+            "presence-map__project-marker--active",
+            isSelected
+          )
+          el.setAttribute("aria-expanded", isSelected ? "true" : "false")
+          continue
+        }
+
+        const el = createPointMarkerElement(
+          location,
+          isSelected,
+          (button) => openLocationCard(location, button),
+          (hovering, button) => {
+            if (!supportsFineHover()) return
+            if (!hovering || !button || !frameRef.current) {
+              setHovered(null)
+              return
+            }
+            if (selectedRef.current?.kind === "location" && selectedRef.current.location.id === location.id) {
+              setHovered(null)
+              return
+            }
+            const frameRect = frameRef.current.getBoundingClientRect()
+            const btnRect = button.getBoundingClientRect()
+            setHovered({
+              location,
+              x: btnRect.left - frameRect.left + btnRect.width / 2,
+              y: btnRect.top - frameRect.top,
+            })
+          }
+        )
+        const marker = new MarkerCtor({ element: el, anchor: "center" })
+          .setLngLat(coords)
+          .addTo(mapInstance)
+        currentMarkers.set(key, marker)
+      }
+
+      for (const [key, marker] of currentMarkers.entries()) {
+        if (!seenKeys.has(key)) {
+          marker.remove()
+          currentMarkers.delete(key)
+        }
+      }
+    },
+    [locationsById, openLocationCard]
+  )
 
   // Lazy-mount MapLibre GL JS strictly on the client.
   useEffect(() => {
@@ -313,7 +756,8 @@ export function PresenceMap({
 
     let cancelled = false
     let mapInstance: MapLibreMap | null = null
-    let markerInstance: MapLibreMarker | null = null
+    let hqMarkerInstance: MapLibreMarker | null = null
+    const markersMap = dynamicMarkersRef.current
 
     async function mount() {
       if (!supportsWebGL()) {
@@ -362,22 +806,247 @@ export function PresenceMap({
         // Intentional silent degradation to bundled offline GeoJSON layers.
       })
 
-      const markerButton = createHeadquartersMarkerElement(
+      const hqButton = createHeadquartersMarkerElement(
         `Ouvrir la fiche du ${headquarters.title}`,
         (button) => openHeadquartersCard(button)
       )
-      markerButton.setAttribute("aria-controls", cardId)
-      markerButtonRef.current = markerButton
+      hqButton.setAttribute("aria-controls", cardId)
+      hqMarkerButtonRef.current = hqButton
 
-      markerInstance = new maplibre.Marker({
-        element: markerButton,
+      hqMarkerInstance = new maplibre.Marker({
+        element: hqButton,
         anchor: "center",
       })
         .setLngLat([headquarters.coordinates.lng, headquarters.coordinates.lat])
         .addTo(mapInstance)
 
       mapInstance.on("load", () => {
-        if (!cancelled) setMapReady(true)
+        if (cancelled || !mapInstance) return
+
+        if (locations.length > 0) {
+          mapInstance.addSource(TRACE_CLUSTER_SOURCE_ID, {
+            type: "geojson",
+            data: clusterGeoJSON as unknown as GeoJSON.GeoJSON,
+            cluster: true,
+            clusterMaxZoom: CLUSTER_MAX_ZOOM,
+            clusterRadius: CLUSTER_RADIUS,
+          })
+
+          mapInstance.addSource(TRACE_LINES_SOURCE_ID, {
+            type: "geojson",
+            data: traceLinesGeoJSON as unknown as GeoJSON.GeoJSON,
+          })
+
+          // Glowing outer halo behind electric-blue street corridors.
+          mapInstance.addLayer({
+            id: TRACE_LINES_GLOW_LAYER_ID,
+            type: "line",
+            source: TRACE_LINES_SOURCE_ID,
+            minzoom: CLUSTER_MAX_ZOOM - 1,
+            layout: {
+              "line-join": "round",
+              "line-cap": "round",
+            },
+            paint: {
+              "line-color": MAP_PALETTE.electric,
+              "line-opacity": [
+                "case",
+                [
+                  "any",
+                  ["boolean", ["feature-state", "hover"], false],
+                  ["boolean", ["feature-state", "selected"], false],
+                ],
+                0.42,
+                0.22,
+              ],
+              "line-width": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                10,
+                [
+                  "case",
+                  [
+                    "any",
+                    ["boolean", ["feature-state", "hover"], false],
+                    ["boolean", ["feature-state", "selected"], false],
+                  ],
+                  14,
+                  8,
+                ],
+                16,
+                [
+                  "case",
+                  [
+                    "any",
+                    ["boolean", ["feature-state", "hover"], false],
+                    ["boolean", ["feature-state", "selected"], false],
+                  ],
+                  24,
+                  15,
+                ],
+              ],
+            },
+          })
+
+          // Crisp glowing electric-blue core along lit streets / corridors.
+          mapInstance.addLayer({
+            id: TRACE_LINES_CORE_LAYER_ID,
+            type: "line",
+            source: TRACE_LINES_SOURCE_ID,
+            minzoom: CLUSTER_MAX_ZOOM - 1,
+            layout: {
+              "line-join": "round",
+              "line-cap": "round",
+            },
+            paint: {
+              "line-color": MAP_PALETTE.electric,
+              "line-width": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                10,
+                [
+                  "case",
+                  [
+                    "any",
+                    ["boolean", ["feature-state", "hover"], false],
+                    ["boolean", ["feature-state", "selected"], false],
+                  ],
+                  5.5,
+                  3.5,
+                ],
+                16,
+                [
+                  "case",
+                  [
+                    "any",
+                    ["boolean", ["feature-state", "hover"], false],
+                    ["boolean", ["feature-state", "selected"], false],
+                  ],
+                  9,
+                  6,
+                ],
+              ],
+            },
+          })
+
+          // Invisible wide hit-target layer for effortless hover & tap.
+          mapInstance.addLayer({
+            id: TRACE_LINES_HIT_LAYER_ID,
+            type: "line",
+            source: TRACE_LINES_SOURCE_ID,
+            minzoom: CLUSTER_MAX_ZOOM - 1,
+            layout: {
+              "line-join": "round",
+              "line-cap": "round",
+            },
+            paint: {
+              "line-color": MAP_PALETTE.electric,
+              "line-opacity": 0,
+              "line-width": 24,
+            },
+          })
+
+          const clearLineHover = () => {
+            if (!mapInstance) return
+            if (hoveredLineFeatureIdRef.current !== null) {
+              mapInstance.setFeatureState(
+                {
+                  source: TRACE_LINES_SOURCE_ID,
+                  id: hoveredLineFeatureIdRef.current,
+                },
+                { hover: false }
+              )
+              hoveredLineFeatureIdRef.current = null
+            }
+            mapInstance.getCanvas().style.cursor = ""
+            setHovered(null)
+          }
+
+          mapInstance.on(
+            "mousemove",
+            TRACE_LINES_HIT_LAYER_ID,
+            (event: MapLayerMouseEvent) => {
+              if (!mapInstance || !supportsFineHover()) return
+              const feature = event.features?.[0]
+              if (!feature || feature.id === undefined) return
+              const locationId = String(feature.properties?.locationId ?? "")
+              const location = locationsById.get(locationId)
+              if (!location) return
+
+              if (
+                hoveredLineFeatureIdRef.current !== null &&
+                hoveredLineFeatureIdRef.current !== feature.id
+              ) {
+                mapInstance.setFeatureState(
+                  {
+                    source: TRACE_LINES_SOURCE_ID,
+                    id: hoveredLineFeatureIdRef.current,
+                  },
+                  { hover: false }
+                )
+              }
+              hoveredLineFeatureIdRef.current = feature.id
+              mapInstance.setFeatureState(
+                { source: TRACE_LINES_SOURCE_ID, id: feature.id },
+                { hover: true }
+              )
+              mapInstance.getCanvas().style.cursor = "pointer"
+
+              if (
+                selectedRef.current?.kind === "location" &&
+                selectedRef.current.location.id === location.id
+              ) {
+                setHovered(null)
+                return
+              }
+              setHovered({
+                location,
+                x: event.point.x,
+                y: event.point.y,
+              })
+            }
+          )
+
+          mapInstance.on("mouseleave", TRACE_LINES_HIT_LAYER_ID, clearLineHover)
+
+          mapInstance.on(
+            "click",
+            TRACE_LINES_HIT_LAYER_ID,
+            (event: MapLayerMouseEvent) => {
+              const feature = event.features?.[0]
+              if (!feature) return
+              const locationId = String(feature.properties?.locationId ?? "")
+              const location = locationsById.get(locationId)
+              if (!location) return
+              openLocationCard(location, null)
+            }
+          )
+
+          const onMapUpdate = () => {
+            if (!cancelled && mapInstance) {
+              syncDynamicMarkers(mapInstance, maplibre.Marker)
+            }
+          }
+
+          mapInstance.on("sourcedata", onMapUpdate)
+          mapInstance.on("moveend", onMapUpdate)
+          mapInstance.on("zoomend", onMapUpdate)
+          onMapUpdate()
+
+          if (surface === "accueil" && combinedAccueilBounds) {
+            mapInstance.fitBounds(
+              [
+                [combinedAccueilBounds[0][0], combinedAccueilBounds[0][1]],
+                [combinedAccueilBounds[1][0], combinedAccueilBounds[1][1]],
+              ],
+              { padding: 72, maxZoom: 14, duration: 0 }
+            )
+          }
+        }
+
+        setMapReady(true)
       })
     }
 
@@ -385,21 +1054,34 @@ export function PresenceMap({
 
     return () => {
       cancelled = true
-      markerInstance?.remove()
-      markerButtonRef.current = null
+      for (const marker of markersMap.values()) marker.remove()
+      markersMap.clear()
+      hqMarkerInstance?.remove()
+      hqMarkerButtonRef.current = null
+      hoveredLineFeatureIdRef.current = null
+      selectedLineFeatureIdRef.current = null
       mapInstance?.remove()
       mapRef.current = null
       setMapReady(false)
+      setHovered(null)
     }
   }, [
     cardId,
+    clusterGeoJSON,
+    combinedAccueilBounds,
     headquarters.coordinates.lat,
     headquarters.coordinates.lng,
     headquarters.title,
     initialView.center,
     initialView.zoom,
+    locations.length,
+    locationsById,
     openHeadquartersCard,
+    openLocationCard,
     pmtilesUrl,
+    surface,
+    syncDynamicMarkers,
+    traceLinesGeoJSON,
   ])
 
   function handleZoomIn() {
@@ -414,17 +1096,8 @@ export function PresenceMap({
     map.zoomOut({ duration: prefersReducedMotion() ? 0 : 250 })
   }
 
-  function handleRecenter() {
-    const map = mapRef.current
-    if (!map) return
-    map.easeTo({
-      center: initialView.center,
-      zoom: initialView.zoom,
-      duration: prefersReducedMotion() ? 0 : 450,
-    })
-  }
-
   const showFallback = webglUnavailable || !mapReady
+  const statusLabel = formatStatusLabel(headquarters, locations)
 
   return (
     <div
@@ -433,6 +1106,7 @@ export function PresenceMap({
       className={cn("presence-map", className)}
     >
       <div
+        ref={frameRef}
         className="presence-map__frame"
         role="region"
         aria-label="Carte de présence HAY2010"
@@ -440,10 +1114,7 @@ export function PresenceMap({
         {/* MapLibre mounts into this container when WebGL is available. */}
         <div
           ref={mapContainerRef}
-          className={cn(
-            "presence-map__canvas",
-            webglUnavailable && "hidden"
-          )}
+          className={cn("presence-map__canvas", webglUnavailable && "hidden")}
         />
 
         {/* Bundled offline / non-WebGL / SSR monochrome fallback */}
@@ -451,6 +1122,7 @@ export function PresenceMap({
           <div className="presence-map__fallback-layer">
             <OfflineMoroccoSilhouette
               headquarters={headquarters}
+              locations={locations}
               surface={surface}
             />
             {!mapReady ? (
@@ -459,7 +1131,7 @@ export function PresenceMap({
                 type="button"
                 data-slot="presence-map-hq-marker-fallback"
                 aria-label={`Ouvrir la fiche du ${headquarters.title}`}
-                aria-expanded={isCardOpen}
+                aria-expanded={selection?.kind === "headquarters"}
                 aria-controls={cardId}
                 onClick={() =>
                   openHeadquartersCard(fallbackMarkerButtonRef.current)
@@ -521,7 +1193,7 @@ export function PresenceMap({
             className="presence-map__control-btn presence-map__control-btn--recenter"
             aria-label="Recentrer la carte"
             disabled={!mapReady}
-            onClick={handleRecenter}
+            onClick={recenterMap}
           >
             <HugeiconsIcon
               icon={Target02Icon}
@@ -532,10 +1204,10 @@ export function PresenceMap({
           </button>
         </div>
 
-        {/* Calm status badge when zero Réalisations are mapped */}
+        {/* Calm status badge */}
         <div className="presence-map__badge" aria-live="polite">
           <span className="presence-map__badge-dot" aria-hidden="true" />
-          <span>{headquarters.shortLabel}</span>
+          <span>{statusLabel}</span>
         </div>
 
         {/* Required OpenStreetMap attribution link */}
@@ -548,86 +1220,25 @@ export function PresenceMap({
           © OpenStreetMap
         </a>
 
-        {/* Siège social detail card (left overlay desktop, bottom sheet mobile) */}
-        {isCardOpen ? (
-          <div
+        {/* Desktop fine-pointer hover preview (never rendered on touch) */}
+        {canHover && hovered ? (
+          <PresenceMapPreview
+            location={hovered.location}
+            position={{ x: hovered.x, y: hovered.y }}
+          />
+        ) : null}
+
+        {/* Locked detail card (left overlay desktop, bottom sheet mobile) */}
+        {selection ? (
+          <PresenceMapCard
             id={cardId}
-            role="dialog"
-            aria-modal="false"
-            aria-labelledby={cardTitleId}
-            data-slot="presence-map-card"
-            className="presence-map__card"
-          >
-            <div className="presence-map__card-header">
-              <SiteLogo size="sm" />
-              <button
-                ref={closeButtonRef}
-                type="button"
-                className="presence-map__card-close"
-                aria-label="Fermer la fiche"
-                onClick={closeCard}
-              >
-                <HugeiconsIcon
-                  icon={Cancel01Icon}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-
-            <div className="presence-map__card-body">
-              <h3 id={cardTitleId} className="text-heading text-ink">
-                {headquarters.title}
-              </h3>
-              <p className="text-copy text-body">{headquarters.address}</p>
-              <p className="text-meta font-medium text-ink">
-                {headquarters.email}
-              </p>
-            </div>
-
-            <div className="presence-map__card-actions">
-              {surface === "accueil" ? (
-                <Button
-                  render={<Link href="/contact" />}
-                  nativeButton={false}
-                  variant="primary"
-                  className="min-h-11"
-                >
-                  Nous contacter
-                </Button>
-              ) : (
-                <Button
-                  render={<a href={`mailto:${headquarters.email}`} />}
-                  nativeButton={false}
-                  variant="primary"
-                  className="min-h-11"
-                >
-                  Nous contacter
-                </Button>
-              )}
-
-              <Button
-                render={
-                  <a
-                    href={headquarters.directionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  />
-                }
-                nativeButton={false}
-                variant="secondary"
-                className="min-h-11"
-              >
-                Itinéraire
-                <HugeiconsIcon
-                  icon={ArrowUpRight01Icon}
-                  strokeWidth={1.6}
-                  aria-hidden="true"
-                  data-icon="inline-end"
-                />
-              </Button>
-            </div>
-          </div>
+            titleId={cardTitleId}
+            surface={surface}
+            selection={selection}
+            headquarters={headquarters}
+            closeButtonRef={closeButtonRef}
+            onClose={closeCard}
+          />
         ) : null}
       </div>
 
@@ -653,7 +1264,7 @@ export function PresenceMap({
                 type="button"
                 className="presence-map__list-btn"
                 aria-controls={cardId}
-                aria-expanded={isCardOpen}
+                aria-expanded={selection?.kind === "headquarters"}
                 onClick={(event) => openHeadquartersCard(event.currentTarget)}
               >
                 Voir sur la carte
@@ -673,6 +1284,60 @@ export function PresenceMap({
               </a>
             </div>
           </li>
+
+          {locations.map((location) => {
+            const isActive =
+              selection?.kind === "location" &&
+              selection.location.id === location.id
+            const metaParts = [
+              location.location,
+              String(location.year),
+              location.clientName ?? null,
+            ].filter(Boolean)
+
+            return (
+              <li
+                key={location.id}
+                data-location-id={location.id}
+                className="presence-map__list-item"
+              >
+                <div className="presence-map__list-copy">
+                  <p className="text-meta font-medium text-electric-deep">
+                    {location.domainLabel}
+                    {location.traceLabel ? ` · ${location.traceLabel}` : ""}
+                  </p>
+                  <p className="text-heading text-ink">{location.title}</p>
+                  <p className="text-meta text-subtle">
+                    {metaParts.join(" · ")}
+                  </p>
+                </div>
+                <div className="presence-map__list-actions">
+                  <button
+                    type="button"
+                    className="presence-map__list-btn"
+                    aria-controls={cardId}
+                    aria-expanded={isActive}
+                    onClick={(event) =>
+                      openLocationCard(location, event.currentTarget)
+                    }
+                  >
+                    Voir sur la carte
+                  </button>
+                  <Link
+                    href={location.href}
+                    className="presence-map__list-link"
+                  >
+                    Voir la réalisation
+                    <HugeiconsIcon
+                      icon={ArrowUpRight01Icon}
+                      strokeWidth={1.6}
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
+              </li>
+            )
+          })}
         </ul>
       </div>
     </div>
