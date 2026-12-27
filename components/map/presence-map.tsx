@@ -22,7 +22,17 @@ import {
   type PresenceMapSelection,
 } from "@/components/map/presence-map-card"
 import { PresenceMapPreview } from "@/components/map/presence-map-preview"
-import { computeBounds } from "@/lib/map/geometry"
+import {
+  computePortfolioBounds,
+  filterPresenceMap,
+  formatBoundsAttribute,
+  isPresenceMapSelectionVisible,
+  type PresenceMapFilterSegment,
+  type PresenceMapFilterState,
+  resolveFitBoundsOptions,
+  resolveInitialMapView,
+  shouldShowViewRealisationsAction,
+} from "@/lib/map/filtering"
 import { MOROCCO_FALLBACK_GEOJSON } from "@/lib/map/morocco-fallback"
 import {
   buildMapClusterPointsGeoJSON,
@@ -107,14 +117,27 @@ function supportsFineHover(): boolean {
 
 function formatStatusLabel(
   headquarters: HeadquartersLocation,
-  locations: readonly PresenceMapLocation[]
+  locations: readonly PresenceMapLocation[],
+  showHeadquarters: boolean
 ): string {
-  if (locations.length === 0) return headquarters.shortLabel
+  if (locations.length === 0) {
+    return showHeadquarters
+      ? headquarters.shortLabel
+      : "Aucune réalisation cartographiée"
+  }
   const projectCount = new Set(locations.map((loc) => loc.slug)).size
   const projectLabel =
     projectCount > 1
       ? `${projectCount} réalisations`
       : `${projectCount} réalisation`
+  if (!showHeadquarters) {
+    if (locations.length === projectCount) return projectLabel
+    const traceLabel =
+      locations.length > 1
+        ? `${locations.length} tracés`
+        : `${locations.length} tracé`
+    return `${projectLabel} · ${traceLabel}`
+  }
   if (locations.length === projectCount) return `Siège social · ${projectLabel}`
   const traceLabel =
     locations.length > 1
@@ -123,6 +146,15 @@ function formatStatusLabel(
   return `Siège social · ${projectLabel} · ${traceLabel}`
 }
 
+const SEGMENT_FILTER_OPTIONS: readonly {
+  readonly id: PresenceMapFilterSegment
+  readonly label: string
+}[] = [
+  { id: "all", label: "Tous" },
+  { id: "headquarters", label: "Siège social" },
+  { id: "realisations", label: "Réalisations" },
+]
+
 /**
  * Compact static SVG projection of the bundled Morocco GeoJSON polygon plus
  * mapped traces/points for SSR and non-WebGL browsers (zero external requests).
@@ -130,10 +162,12 @@ function formatStatusLabel(
 function OfflineMoroccoSilhouette({
   headquarters,
   locations,
+  showHeadquarters,
   surface,
 }: {
   readonly headquarters: HeadquartersLocation
   readonly locations: readonly PresenceMapLocation[]
+  readonly showHeadquarters: boolean
   readonly surface: PresenceMapSurface
 }) {
   const { pathD, pinX, pinY, tracePaths, pointCoords } = useMemo(() => {
@@ -283,13 +317,15 @@ function OfflineMoroccoSilhouette({
             strokeWidth="2"
           />
         ))}
-        <circle
-          cx={(pinX / 100) * 800}
-          cy={(pinY / 100) * 520}
-          r="5"
-          fill="var(--color-ink)"
-          fillOpacity="0.18"
-        />
+        {showHeadquarters ? (
+          <circle
+            cx={(pinX / 100) * 800}
+            cy={(pinY / 100) * 520}
+            r="5"
+            fill="var(--color-ink)"
+            fillOpacity="0.18"
+          />
+        ) : null}
       </svg>
     </div>
   )
@@ -396,6 +432,7 @@ export function PresenceMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const frameRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
+  const markerCtorRef = useRef<typeof MapLibreMarker | null>(null)
   const hqMarkerButtonRef = useRef<HTMLButtonElement | null>(null)
   const fallbackMarkerButtonRef = useRef<HTMLButtonElement | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -410,16 +447,32 @@ export function PresenceMap({
   const [selection, setSelection] = useState<PresenceMapSelection | null>(null)
   const [hovered, setHovered] = useState<HoveredState | null>(null)
   const [canHover, setCanHover] = useState(false)
+  const [filterState, setFilterState] = useState<PresenceMapFilterState>({
+    segment: "all",
+    domainSlug: null,
+  })
 
   const cardId = useId()
   const cardTitleId = useId()
   const listTitleId = useId()
 
-  const locationsById = useMemo(
-    () => new Map(locations.map((loc) => [loc.id, loc])),
-    [locations]
+  const filtered = useMemo(
+    () => filterPresenceMap(locations, filterState),
+    [filterState, locations]
   )
 
+  const visibleLocations = filtered.locations
+  const visibleLocationsRef = useRef<readonly PresenceMapLocation[]>(visibleLocations)
+  const showHeadquartersRef = useRef<boolean>(filtered.showHeadquarters)
+
+  const locationsById = useMemo(
+    () => new Map(visibleLocations.map((loc) => [loc.id, loc])),
+    [visibleLocations]
+  )
+  const locationsByIdRef = useRef(locationsById)
+
+  // Stable numeric feature IDs across the full corpus so MapLibre feature-state
+  // never drifts when filters add or remove street corridors.
   const lineFeatureIdByLocationId = useMemo(() => {
     const map = new Map<string, number>()
     locations.forEach((loc, index) => {
@@ -429,28 +482,27 @@ export function PresenceMap({
   }, [locations])
 
   const clusterGeoJSON = useMemo(
-    () => buildMapClusterPointsGeoJSON(locations),
-    [locations]
+    () => buildMapClusterPointsGeoJSON(visibleLocations),
+    [visibleLocations]
   )
+  const clusterGeoJSONRef = useRef(clusterGeoJSON)
 
   const traceLinesGeoJSON = useMemo(
-    () => buildMapTraceLinesGeoJSON(locations),
-    [locations]
+    () => buildMapTraceLinesGeoJSON(visibleLocations, lineFeatureIdByLocationId),
+    [lineFeatureIdByLocationId, visibleLocations]
   )
+  const traceLinesGeoJSONRef = useRef(traceLinesGeoJSON)
 
-  const combinedAccueilBounds = useMemo(() => {
-    if (locations.length === 0) return null
-    return computeBounds([
-      {
-        type: "Point",
-        coordinates: [
-          headquarters.coordinates.lng,
-          headquarters.coordinates.lat,
-        ],
-      },
-      ...locations.map((loc) => loc.geometry),
-    ])
-  }, [headquarters.coordinates.lat, headquarters.coordinates.lng, locations])
+  const portfolioBounds = useMemo(
+    () => computePortfolioBounds(headquarters, locations),
+    [headquarters, locations]
+  )
+  const portfolioBoundsRef = useRef(portfolioBounds)
+
+  const initialCamera = useMemo(
+    () => resolveInitialMapView(surface, headquarters, locations),
+    [headquarters, locations, surface]
+  )
 
   const initialView = useMemo(
     () =>
@@ -466,9 +518,37 @@ export function PresenceMap({
     [headquarters.coordinates.lat, headquarters.coordinates.lng, surface]
   )
 
+  const showViewRealisations = shouldShowViewRealisationsAction(
+    surface,
+    locations
+  )
+  const framingMode =
+    surface === "contact"
+      ? "hq-focus"
+      : portfolioBounds
+        ? "auto-fit"
+        : "default-morocco"
+  const framingBoundsAttr = formatBoundsAttribute(portfolioBounds)
+
   useEffect(() => {
     selectedRef.current = selection
   }, [selection])
+
+  useEffect(() => {
+    visibleLocationsRef.current = visibleLocations
+    showHeadquartersRef.current = filtered.showHeadquarters
+    locationsByIdRef.current = locationsById
+    clusterGeoJSONRef.current = clusterGeoJSON
+    traceLinesGeoJSONRef.current = traceLinesGeoJSON
+    portfolioBoundsRef.current = portfolioBounds
+  }, [
+    clusterGeoJSON,
+    filtered.showHeadquarters,
+    locationsById,
+    portfolioBounds,
+    traceLinesGeoJSON,
+    visibleLocations,
+  ])
 
   // Track fine-pointer hover capability dynamically (never hover on touch).
   useEffect(() => {
@@ -519,6 +599,19 @@ export function PresenceMap({
     )
   }, [])
 
+  const framePortfolio = useCallback(() => {
+    const map = mapRef.current
+    const bounds = portfolioBoundsRef.current
+    if (!map || !bounds) return
+    map.fitBounds(
+      [
+        [bounds[0][0], bounds[0][1]],
+        [bounds[1][0], bounds[1][1]],
+      ],
+      resolveFitBoundsOptions(prefersReducedMotion())
+    )
+  }, [])
+
   const openHeadquartersCard = useCallback(
     (trigger: HTMLElement | null) => {
       if (trigger) lastTriggerRef.current = trigger
@@ -551,22 +644,77 @@ export function PresenceMap({
     const map = mapRef.current
     if (!map) return
     const duration = prefersReducedMotion() ? 0 : 450
-    if (surface === "accueil" && combinedAccueilBounds) {
+    if (initialCamera.kind === "bounds") {
       map.fitBounds(
         [
-          [combinedAccueilBounds[0][0], combinedAccueilBounds[0][1]],
-          [combinedAccueilBounds[1][0], combinedAccueilBounds[1][1]],
+          [initialCamera.bounds[0][0], initialCamera.bounds[0][1]],
+          [initialCamera.bounds[1][0], initialCamera.bounds[1][1]],
         ],
-        { padding: 72, maxZoom: 14, duration }
+        resolveFitBoundsOptions(prefersReducedMotion())
       )
       return
     }
     map.easeTo({
-      center: initialView.center,
-      zoom: initialView.zoom,
+      center: [initialCamera.center[0], initialCamera.center[1]],
+      zoom: initialCamera.zoom,
       duration,
     })
-  }, [combinedAccueilBounds, initialView.center, initialView.zoom, surface])
+  }, [initialCamera])
+
+  const applyNextFilter = useCallback(
+    (next: PresenceMapFilterState) => {
+      const nextFiltered = filterPresenceMap(locations, next)
+      setFilterState(next)
+      setHovered((current) =>
+        current &&
+        nextFiltered.locations.some((loc) => loc.id === current.location.id)
+          ? current
+          : null
+      )
+      setSelection((current) => {
+        if (!current) return null
+        const id =
+          current.kind === "headquarters"
+            ? "headquarters"
+            : current.location.id
+        return isPresenceMapSelectionVisible(id, nextFiltered) ? current : null
+      })
+    },
+    [locations]
+  )
+
+  const handleSegmentChange = useCallback(
+    (segment: PresenceMapFilterSegment) => {
+      applyNextFilter({
+        segment,
+        domainSlug: segment === "headquarters" ? null : filterState.domainSlug,
+      })
+    },
+    [applyNextFilter, filterState.domainSlug]
+  )
+
+  const handleDomainChange = useCallback(
+    (domainSlug: string | null) => {
+      const nextDomain =
+        domainSlug !== null && filtered.activeDomainSlug === domainSlug
+          ? null
+          : domainSlug
+      const nextSegment: PresenceMapFilterSegment =
+        nextDomain !== null && filterState.segment === "headquarters"
+          ? "realisations"
+          : filterState.segment
+      applyNextFilter({
+        segment: nextSegment,
+        domainSlug: nextDomain,
+      })
+    },
+    [applyNextFilter, filterState.segment, filtered.activeDomainSlug]
+  )
+
+  const handleViewRealisations = useCallback(() => {
+    applyNextFilter({ segment: "all", domainSlug: null })
+    framePortfolio()
+  }, [applyNextFilter, framePortfolio])
 
   // Keep selected feature-state in sync on MapLibre street line corridors.
   useEffect(() => {
@@ -580,7 +728,8 @@ export function PresenceMap({
       )
     }
     const nextId =
-      selection?.kind === "location"
+      selection?.kind === "location" &&
+      locationsById.has(selection.location.id)
         ? (lineFeatureIdByLocationId.get(selection.location.id) ?? null)
         : null
     if (nextId !== null) {
@@ -590,7 +739,7 @@ export function PresenceMap({
       )
     }
     selectedLineFeatureIdRef.current = nextId
-  }, [lineFeatureIdByLocationId, mapReady, selection])
+  }, [lineFeatureIdByLocationId, locationsById, mapReady, selection])
 
   // Keep aria-expanded synchronised on the imperative MapLibre HQ marker button.
   useEffect(() => {
@@ -684,7 +833,7 @@ export function PresenceMap({
         }
 
         const locationId = String(props.locationId ?? "")
-        const location = locationsById.get(locationId)
+        const location = locationsByIdRef.current.get(locationId)
         if (!location) continue
 
         // Zoomed in past cluster threshold, line corridors render as glowing
@@ -746,8 +895,58 @@ export function PresenceMap({
         }
       }
     },
-    [locationsById, openLocationCard]
+    [openLocationCard]
   )
+
+  // Synchronise active filters into the live MapLibre instance without tearing
+  // down or re-mounting the map.
+  useEffect(() => {
+    const hqButton = hqMarkerButtonRef.current
+    if (hqButton) {
+      hqButton.hidden = !filtered.showHeadquarters
+      hqButton.classList.toggle(
+        "presence-map__hq-marker--hidden",
+        !filtered.showHeadquarters
+      )
+    }
+
+    const map = mapRef.current
+    if (!map || !mapReady) return
+
+    const clusterSource = map.getSource(TRACE_CLUSTER_SOURCE_ID) as
+      | GeoJSONSource
+      | undefined
+    if (clusterSource) {
+      clusterSource.setData(clusterGeoJSON as unknown as GeoJSON.GeoJSON)
+    }
+
+    const linesSource = map.getSource(TRACE_LINES_SOURCE_ID) as
+      | GeoJSONSource
+      | undefined
+    if (linesSource) {
+      if (hoveredLineFeatureIdRef.current !== null) {
+        map.setFeatureState(
+          {
+            source: TRACE_LINES_SOURCE_ID,
+            id: hoveredLineFeatureIdRef.current,
+          },
+          { hover: false }
+        )
+        hoveredLineFeatureIdRef.current = null
+      }
+      linesSource.setData(traceLinesGeoJSON as unknown as GeoJSON.GeoJSON)
+    }
+
+    if (markerCtorRef.current) {
+      syncDynamicMarkers(map, markerCtorRef.current)
+    }
+  }, [
+    clusterGeoJSON,
+    filtered.showHeadquarters,
+    mapReady,
+    syncDynamicMarkers,
+    traceLinesGeoJSON,
+  ])
 
   // Lazy-mount MapLibre GL JS strictly on the client.
   useEffect(() => {
@@ -800,6 +999,7 @@ export function PresenceMap({
       }
 
       mapRef.current = mapInstance
+      markerCtorRef.current = maplibre.Marker
 
       // Keep the bundled GeoJSON fallback cleanly visible if R2 is unreachable.
       mapInstance.on("error", () => {
@@ -811,6 +1011,11 @@ export function PresenceMap({
         (button) => openHeadquartersCard(button)
       )
       hqButton.setAttribute("aria-controls", cardId)
+      hqButton.hidden = !showHeadquartersRef.current
+      hqButton.classList.toggle(
+        "presence-map__hq-marker--hidden",
+        !showHeadquartersRef.current
+      )
       hqMarkerButtonRef.current = hqButton
 
       hqMarkerInstance = new maplibre.Marker({
@@ -826,7 +1031,7 @@ export function PresenceMap({
         if (locations.length > 0) {
           mapInstance.addSource(TRACE_CLUSTER_SOURCE_ID, {
             type: "geojson",
-            data: clusterGeoJSON as unknown as GeoJSON.GeoJSON,
+            data: clusterGeoJSONRef.current as unknown as GeoJSON.GeoJSON,
             cluster: true,
             clusterMaxZoom: CLUSTER_MAX_ZOOM,
             clusterRadius: CLUSTER_RADIUS,
@@ -834,7 +1039,7 @@ export function PresenceMap({
 
           mapInstance.addSource(TRACE_LINES_SOURCE_ID, {
             type: "geojson",
-            data: traceLinesGeoJSON as unknown as GeoJSON.GeoJSON,
+            data: traceLinesGeoJSONRef.current as unknown as GeoJSON.GeoJSON,
           })
 
           // Glowing outer halo behind electric-blue street corridors.
@@ -972,7 +1177,7 @@ export function PresenceMap({
               const feature = event.features?.[0]
               if (!feature || feature.id === undefined) return
               const locationId = String(feature.properties?.locationId ?? "")
-              const location = locationsById.get(locationId)
+              const location = locationsByIdRef.current.get(locationId)
               if (!location) return
 
               if (
@@ -1018,7 +1223,7 @@ export function PresenceMap({
               const feature = event.features?.[0]
               if (!feature) return
               const locationId = String(feature.properties?.locationId ?? "")
-              const location = locationsById.get(locationId)
+              const location = locationsByIdRef.current.get(locationId)
               if (!location) return
               openLocationCard(location, null)
             }
@@ -1035,13 +1240,14 @@ export function PresenceMap({
           mapInstance.on("zoomend", onMapUpdate)
           onMapUpdate()
 
-          if (surface === "accueil" && combinedAccueilBounds) {
+          if (surface === "accueil" && portfolioBoundsRef.current) {
+            const bounds = portfolioBoundsRef.current
             mapInstance.fitBounds(
               [
-                [combinedAccueilBounds[0][0], combinedAccueilBounds[0][1]],
-                [combinedAccueilBounds[1][0], combinedAccueilBounds[1][1]],
+                [bounds[0][0], bounds[0][1]],
+                [bounds[1][0], bounds[1][1]],
               ],
-              { padding: 72, maxZoom: 14, duration: 0 }
+              resolveFitBoundsOptions(true)
             )
           }
         }
@@ -1058,6 +1264,7 @@ export function PresenceMap({
       markersMap.clear()
       hqMarkerInstance?.remove()
       hqMarkerButtonRef.current = null
+      markerCtorRef.current = null
       hoveredLineFeatureIdRef.current = null
       selectedLineFeatureIdRef.current = null
       mapInstance?.remove()
@@ -1067,21 +1274,17 @@ export function PresenceMap({
     }
   }, [
     cardId,
-    clusterGeoJSON,
-    combinedAccueilBounds,
     headquarters.coordinates.lat,
     headquarters.coordinates.lng,
     headquarters.title,
     initialView.center,
     initialView.zoom,
     locations.length,
-    locationsById,
     openHeadquartersCard,
     openLocationCard,
     pmtilesUrl,
     surface,
     syncDynamicMarkers,
-    traceLinesGeoJSON,
   ])
 
   function handleZoomIn() {
@@ -1097,14 +1300,92 @@ export function PresenceMap({
   }
 
   const showFallback = webglUnavailable || !mapReady
-  const statusLabel = formatStatusLabel(headquarters, locations)
+  const statusLabel = formatStatusLabel(
+    headquarters,
+    visibleLocations,
+    filtered.showHeadquarters
+  )
+  const hasVisibleListEntries =
+    filtered.showHeadquarters || visibleLocations.length > 0
 
   return (
     <div
       data-slot="presence-map"
       data-surface={surface}
+      data-framing-mode={framingMode}
+      data-framing-bounds={framingBoundsAttr ?? undefined}
+      data-mapped-count={String(locations.length)}
+      data-domain-count={String(filtered.availableDomains.length)}
+      data-active-segment={filterState.segment}
+      data-active-domain={filtered.activeDomainSlug ?? undefined}
       className={cn("presence-map", className)}
     >
+      {/* Compact filter bar (TabSwitch grammar, <button aria-pressed>, no form/search) */}
+      <div className="presence-map__toolbar">
+        <div
+          className="presence-map__segment-group"
+          role="group"
+          aria-label="Filtrer la carte"
+          data-slot="presence-map-segment-filter"
+        >
+          {SEGMENT_FILTER_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={filterState.segment === option.id}
+              data-segment={option.id}
+              onClick={() => handleSegmentChange(option.id)}
+              className="presence-map__segment-btn"
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {showViewRealisations ? (
+          <button
+            type="button"
+            data-slot="presence-map-view-realisations"
+            disabled={!mapReady}
+            onClick={handleViewRealisations}
+            className="presence-map__frame-action"
+          >
+            Voir nos réalisations sur la carte
+          </button>
+        ) : null}
+
+        {filtered.showDomainFilters ? (
+          <div
+            className="presence-map__domain-group"
+            role="group"
+            aria-label="Filtrer par domaine"
+            data-slot="presence-map-domain-filters"
+          >
+            <button
+              type="button"
+              aria-pressed={filtered.activeDomainSlug === null}
+              data-domain="all"
+              onClick={() => handleDomainChange(null)}
+              className="presence-map__domain-btn"
+            >
+              Tous les domaines
+            </button>
+            {filtered.availableDomains.map((domain) => (
+              <button
+                key={domain.slug}
+                type="button"
+                aria-pressed={filtered.activeDomainSlug === domain.slug}
+                data-domain={domain.slug}
+                onClick={() => handleDomainChange(domain.slug)}
+                className="presence-map__domain-btn"
+              >
+                {domain.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
       <div
         ref={frameRef}
         className="presence-map__frame"
@@ -1122,10 +1403,11 @@ export function PresenceMap({
           <div className="presence-map__fallback-layer">
             <OfflineMoroccoSilhouette
               headquarters={headquarters}
-              locations={locations}
+              locations={visibleLocations}
+              showHeadquarters={filtered.showHeadquarters}
               surface={surface}
             />
-            {!mapReady ? (
+            {!mapReady && filtered.showHeadquarters ? (
               <button
                 ref={fallbackMarkerButtonRef}
                 type="button"
@@ -1252,93 +1534,107 @@ export function PresenceMap({
             Liste des implantations
           </h3>
         </div>
-        <ul className="presence-map__list">
-          <li className="presence-map__list-item">
-            <div className="presence-map__list-copy">
-              <p className="text-heading text-ink">{headquarters.title}</p>
-              <p className="text-copy text-body">{headquarters.address}</p>
-              <p className="text-meta text-subtle">{headquarters.email}</p>
-            </div>
-            <div className="presence-map__list-actions">
-              <button
-                type="button"
-                className="presence-map__list-btn"
-                aria-controls={cardId}
-                aria-expanded={selection?.kind === "headquarters"}
-                onClick={(event) => openHeadquartersCard(event.currentTarget)}
-              >
-                Voir sur la carte
-              </button>
-              <a
-                href={headquarters.directionsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="presence-map__list-link"
-              >
-                Itinéraire
-                <HugeiconsIcon
-                  icon={ArrowUpRight01Icon}
-                  strokeWidth={1.6}
-                  aria-hidden="true"
-                />
-              </a>
-            </div>
-          </li>
-
-          {locations.map((location) => {
-            const isActive =
-              selection?.kind === "location" &&
-              selection.location.id === location.id
-            const metaParts = [
-              location.location,
-              String(location.year),
-              location.clientName ?? null,
-            ].filter(Boolean)
-
-            return (
+        {hasVisibleListEntries ? (
+          <ul className="presence-map__list">
+            {filtered.showHeadquarters ? (
               <li
-                key={location.id}
-                data-location-id={location.id}
+                data-location-kind="headquarters"
                 className="presence-map__list-item"
               >
                 <div className="presence-map__list-copy">
-                  <p className="text-meta font-medium text-electric-deep">
-                    {location.domainLabel}
-                    {location.traceLabel ? ` · ${location.traceLabel}` : ""}
-                  </p>
-                  <p className="text-heading text-ink">{location.title}</p>
-                  <p className="text-meta text-subtle">
-                    {metaParts.join(" · ")}
-                  </p>
+                  <p className="text-heading text-ink">{headquarters.title}</p>
+                  <p className="text-copy text-body">{headquarters.address}</p>
+                  <p className="text-meta text-subtle">{headquarters.email}</p>
                 </div>
                 <div className="presence-map__list-actions">
                   <button
                     type="button"
                     className="presence-map__list-btn"
                     aria-controls={cardId}
-                    aria-expanded={isActive}
+                    aria-expanded={selection?.kind === "headquarters"}
                     onClick={(event) =>
-                      openLocationCard(location, event.currentTarget)
+                      openHeadquartersCard(event.currentTarget)
                     }
                   >
                     Voir sur la carte
                   </button>
-                  <Link
-                    href={location.href}
+                  <a
+                    href={headquarters.directionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="presence-map__list-link"
                   >
-                    Voir la réalisation
+                    Itinéraire
                     <HugeiconsIcon
                       icon={ArrowUpRight01Icon}
                       strokeWidth={1.6}
                       aria-hidden="true"
                     />
-                  </Link>
+                  </a>
                 </div>
               </li>
-            )
-          })}
-        </ul>
+            ) : null}
+
+            {visibleLocations.map((location) => {
+              const isActive =
+                selection?.kind === "location" &&
+                selection.location.id === location.id
+              const metaParts = [
+                location.location,
+                String(location.year),
+                location.clientName ?? null,
+              ].filter(Boolean)
+
+              return (
+                <li
+                  key={location.id}
+                  data-location-id={location.id}
+                  data-domain-slug={location.domainSlug}
+                  className="presence-map__list-item"
+                >
+                  <div className="presence-map__list-copy">
+                    <p className="text-meta font-medium text-electric-deep">
+                      {location.domainLabel}
+                      {location.traceLabel ? ` · ${location.traceLabel}` : ""}
+                    </p>
+                    <p className="text-heading text-ink">{location.title}</p>
+                    <p className="text-meta text-subtle">
+                      {metaParts.join(" · ")}
+                    </p>
+                  </div>
+                  <div className="presence-map__list-actions">
+                    <button
+                      type="button"
+                      className="presence-map__list-btn"
+                      aria-controls={cardId}
+                      aria-expanded={isActive}
+                      onClick={(event) =>
+                        openLocationCard(location, event.currentTarget)
+                      }
+                    >
+                      Voir sur la carte
+                    </button>
+                    <Link
+                      href={location.href}
+                      className="presence-map__list-link"
+                    >
+                      Voir la réalisation
+                      <HugeiconsIcon
+                        icon={ArrowUpRight01Icon}
+                        strokeWidth={1.6}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p className="presence-map__list-empty text-copy text-subtle">
+            Aucune réalisation cartographiée pour ce filtre.
+          </p>
+        )}
       </div>
     </div>
   )

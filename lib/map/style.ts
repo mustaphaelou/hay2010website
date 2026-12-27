@@ -81,7 +81,8 @@ export function buildMapClusterPointsGeoJSON(
  * brighten the hovered or selected corridor cleanly without React re-renders.
  */
 export function buildMapTraceLinesGeoJSON(
-  locations: readonly MapGeoJSONInput[]
+  locations: readonly MapGeoJSONInput[],
+  idByLocationId?: ReadonlyMap<string, number>
 ): GeoJSON.FeatureCollection<
   GeoJSON.LineString | GeoJSON.MultiLineString,
   {
@@ -119,7 +120,7 @@ export function buildMapTraceLinesGeoJSON(
 
     features.push({
       type: "Feature",
-      id: index + 1,
+      id: idByLocationId?.get(loc.id) ?? index + 1,
       properties: {
         locationId: loc.id,
         slug: loc.slug,

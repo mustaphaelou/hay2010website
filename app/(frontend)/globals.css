@@ -1204,6 +1204,157 @@ dialog.site-drawer .site-drawer-logo:active {
   inline-size: 100%;
 }
 
+.presence-map__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  inline-size: 100%;
+  max-inline-size: var(--container-page);
+  margin-inline: auto;
+  padding-inline: var(--spacing-gutter);
+  padding-block-end: 1rem;
+}
+
+.presence-map[data-surface="contact"] .presence-map__toolbar {
+  padding-inline: 0;
+}
+
+.presence-map__segment-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  inline-size: 100%;
+  padding: 0.25rem;
+  border-radius: var(--radius-control);
+  background-color: var(--color-paper);
+}
+
+@media (min-width: 40rem) {
+  .presence-map__segment-group {
+    inline-size: fit-content;
+  }
+}
+
+.presence-map__segment-btn {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background-color: transparent;
+  color: var(--color-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 40rem) {
+  .presence-map__segment-btn {
+    flex: 0 0 auto;
+  }
+}
+
+.presence-map__segment-btn[aria-pressed="true"] {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+
+.presence-map__segment-btn:focus-visible {
+  outline: 2px solid var(--color-electric);
+  outline-offset: 2px;
+}
+
+.presence-map__segment-btn:active {
+  opacity: 0.75;
+}
+
+.presence-map__domain-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  inline-size: 100%;
+}
+
+.presence-map__domain-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface);
+  color: var(--color-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.presence-map__domain-btn[aria-pressed="true"] {
+  border-color: var(--color-ink);
+  background-color: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.presence-map__domain-btn:focus-visible {
+  outline: 2px solid var(--color-electric);
+  outline-offset: 2px;
+}
+
+.presence-map__domain-btn:active {
+  opacity: 0.75;
+}
+
+.presence-map__frame-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--color-electric);
+  border-radius: var(--radius-control);
+  background-color: var(--color-electric);
+  color: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.presence-map__frame-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.presence-map__frame-action:focus-visible {
+  outline: 2px solid var(--color-electric-deep);
+  outline-offset: 2px;
+}
+
+.presence-map__frame-action:active:not(:disabled) {
+  opacity: 0.82;
+}
+
+.presence-map__hq-marker--hidden {
+  display: none;
+}
+
+.presence-map__list-empty {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background-color: var(--color-paper);
+}
+
 .presence-map__frame {
   position: relative;
   inline-size: 100%;
@@ -1880,6 +2031,20 @@ dialog.site-drawer .site-drawer-logo:active {
     background-color: var(--color-electric);
   }
 
+  .presence-map__segment-btn:hover:not([aria-pressed="true"]) {
+    color: var(--color-ink);
+  }
+
+  .presence-map__domain-btn:hover:not([aria-pressed="true"]) {
+    border-color: var(--color-line-strong);
+    color: var(--color-ink);
+  }
+
+  .presence-map__frame-action:hover:not(:disabled) {
+    border-color: var(--color-electric-hover);
+    background-color: var(--color-electric-hover);
+  }
+
   .presence-map__cluster-marker:hover {
     background-color: var(--color-electric-hover);
   }
@@ -1954,9 +2119,13 @@ dialog.site-drawer .site-drawer-logo:active {
 
   .presence-map__card-close,
   .presence-map__list-btn,
-  .presence-map__list-link {
+  .presence-map__list-link,
+  .presence-map__segment-btn,
+  .presence-map__domain-btn,
+  .presence-map__frame-action {
     transition:
       background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
       color 150ms var(--ease-out),
       opacity 150ms var(--ease-out);
   }

@@ -343,7 +343,10 @@ describe(`accueil — composition (${scenario.name})`, () => {
     const mapBand = sectionByEyebrow(main, "Carte de présence")
     const mapText = textOf(mapBand)
 
-    if (scenario.name === "p1-presence-map") {
+    if (
+      scenario.name === "p1-presence-map" ||
+      scenario.name === "p1-presence-map-single-domain"
+    ) {
       expect(mapText).toContain("Siège social et réalisations")
     } else {
       expect(mapText).toContain("Siège social à Rabat")
