@@ -645,3 +645,119 @@ describe("Logo client admin form (#72)", () => {
     ).toContain("hay-logo-preview__mark--hover")
   })
 })
+
+/**
+ * Static guards for the back-office Carte de présence MapLibre editors (#231):
+ * - all four custom components are registered on `projects` / `contact` and
+ *   resolved through the generated import map;
+ * - each editor lazy-loads `maplibre-gl` dynamically (SSR-safe), reuses the
+ *   offline `buildPresenceMapStyle(null)` style (zero external requests), and
+ *   keeps `lib/map/import.ts` free of `DOMParser` and third-party XML deps;
+ * - the anonymised-mode confidentiality reminder stays non-blocking and
+ *   reads `clientName` / `clientPermission` from Payload form state;
+ * - the Contact headquarters picker seeds from `HQ_COORDINATES` and allows
+ *   resetting to default.
+ */
+describe("Carte de présence admin MapLibre editors (#231)", () => {
+  const NOTICE_PATH =
+    "/components/admin/presence-map/anonymized-notice#AnonymizedMapNotice"
+  const IMPORTER_PATH =
+    "/components/admin/presence-map/map-items-importer#MapItemsImporter"
+  const TRACE_PATH =
+    "/components/admin/presence-map/trace-geometry-field#TraceGeometryField"
+  const HQ_PATH =
+    "/components/admin/presence-map/hq-coordinates-field#HqCoordinatesField"
+
+  it("registers all four admin map components through the generated import map", () => {
+    const projects = read("collections/Projects.ts")
+    const contact = read("globals/Contact.ts")
+    const importMap = read("app/(payload)/admin/importMap.js")
+
+    for (const componentPath of [NOTICE_PATH, IMPORTER_PATH, TRACE_PATH]) {
+      expect(
+        projects,
+        `collections/Projects.ts must reference ${componentPath}`
+      ).toContain(componentPath)
+      expect(
+        importMap,
+        `importMap.js must resolve ${componentPath}`
+      ).toContain(`"${componentPath}"`)
+    }
+
+    expect(
+      contact,
+      `globals/Contact.ts must reference ${HQ_PATH}`
+    ).toContain(HQ_PATH)
+    expect(importMap, `importMap.js must resolve ${HQ_PATH}`).toContain(
+      `"${HQ_PATH}"`
+    )
+
+    for (const file of [
+      "components/admin/presence-map/shared.ts",
+      "components/admin/presence-map/anonymized-notice.tsx",
+      "components/admin/presence-map/map-items-importer.tsx",
+      "components/admin/presence-map/trace-geometry-field.tsx",
+      "components/admin/presence-map/hq-coordinates-field.tsx",
+    ]) {
+      expect(existsSync(path.join(ROOT, file)), `${file} must exist`).toBe(true)
+    }
+  })
+
+  it("keeps admin MapLibre editors SSR-safe and offline-safe with zero external requests", () => {
+    const trace = read("components/admin/presence-map/trace-geometry-field.tsx")
+    const hq = read("components/admin/presence-map/hq-coordinates-field.tsx")
+    const scss = read("app/(payload)/custom.scss")
+
+    for (const [name, source] of [
+      ["trace-geometry-field.tsx", trace],
+      ["hq-coordinates-field.tsx", hq],
+    ] as const) {
+      expect(source, `${name} must be a client component`).toContain(
+        '"use client"'
+      )
+      expect(source, `${name} must dynamically import maplibre-gl`).toContain(
+        'import("maplibre-gl")'
+      )
+      expect(
+        source,
+        `${name} must reuse buildPresenceMapStyle(null)`
+      ).toContain("buildPresenceMapStyle(null)")
+      expect(
+        source,
+        `${name} must never import maplibre-gl as a runtime top-level import`
+      ).not.toMatch(/^import\s+(?!type\b)[^;\n]*["']maplibre-gl["']/mu)
+    }
+
+    expect(scss, "admin stylesheet must scope MapLibre rules").toContain(
+      ".hay-map-editor .maplibregl-map"
+    )
+    expect(hq, "HQ picker must seed from HQ_COORDINATES").toContain(
+      "HQ_COORDINATES"
+    )
+    expect(hq, "HQ picker must offer reset to default").toContain(
+      "Réinitialiser par défaut"
+    )
+  })
+
+  it("keeps the anonymised-mode confidentiality reminder non-blocking and form-driven", () => {
+    const notice = read("components/admin/presence-map/anonymized-notice.tsx")
+    expect(notice).toContain('"use client"')
+    expect(notice).toContain("clientName")
+    expect(notice).toContain("clientPermission")
+    expect(notice).toContain('role="note"')
+    expect(notice).toContain("ne bloque jamais")
+  })
+
+  it("keeps GeoJSON/KML import free of DOMParser and third-party XML packages", () => {
+    const parser = read("lib/map/import.ts")
+    const importer = read("components/admin/presence-map/map-items-importer.tsx")
+    const parserCode = parser
+      .replace(/\/\*[\s\S]*?\*\//gu, "")
+      .replace(/^\s*\/\/.*$/gmu, "")
+    expect(parserCode).not.toMatch(/\bDOMParser\b/)
+    expect(parser).toContain("DOCTYPE")
+    expect(parser).toContain("validateMapGeometry")
+    expect(importer).toContain("parseMapImport")
+    expect(importer).toContain("Importer GeoJSON / KML")
+  })
+})
