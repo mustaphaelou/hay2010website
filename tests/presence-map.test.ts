@@ -19,9 +19,20 @@ import {
   RABAT_FALLBACK_ROADS_GEOJSON,
 } from "../lib/map/morocco-fallback"
 import {
+  computePortfolioBounds,
+  filterPresenceMap,
+  formatBoundsAttribute,
+  getAvailableMapDomains,
+  isPresenceMapSelectionVisible,
+  resolveFitBoundsOptions,
+  resolveInitialMapView,
+  shouldShowViewRealisationsAction,
+} from "../lib/map/filtering"
+import {
   buildPresenceMapLocations,
   getHeadquartersLocation,
   OPENSTREETMAP_COPYRIGHT_URL,
+  type PresenceMapLocation,
 } from "../lib/site/presence-map"
 import type {
   CaseStudyDocument,
@@ -554,5 +565,267 @@ describe("Carte de présence projection layer (#228)", () => {
     expect(linesFC.features.every((f) => f.geometry.type === "LineString")).toBe(
       true
     )
+
+    // Stable numeric feature IDs survive filtering when idByLocationId is supplied.
+    const stableIds = new Map<string, number>([
+      [locations[0].id, 10],
+      [locations[1].id, 20],
+    ])
+    const filteredLinesFC = buildMapTraceLinesGeoJSON(
+      [locations[1]],
+      stableIds
+    )
+    expect(filteredLinesFC.features).toHaveLength(1)
+    expect(filteredLinesFC.features[0].id).toBe(20)
+  })
+})
+
+describe("Carte de présence filtering and cross-page framing (#229)", () => {
+  const hq = getHeadquartersLocation()
+
+  const eclairageLine: PresenceMapLocation = {
+    id: "rabat-led:ave-m6",
+    slug: "rabat-led",
+    href: "/realisations/rabat-led",
+    title: "Éclairage avenue Mohammed VI",
+    traceLabel: "Avenue Mohammed VI",
+    domainSlug: "eclairage-public",
+    domainLabel: "Éclairage public",
+    location: "Rabat",
+    year: 2024,
+    scope: "Remplacement LED.",
+    type: "line",
+    geometry: {
+      type: "LineString",
+      coordinates: [
+        [-6.86, 33.97],
+        [-6.83, 34.0],
+      ],
+    },
+    centroid: { lng: -6.845, lat: 33.985 },
+    bounds: [
+      [-6.86, 33.97],
+      [-6.83, 34.0],
+    ],
+    photos: [],
+  }
+
+  const eclairageTemara: PresenceMapLocation = {
+    id: "temara-led:zone-1",
+    slug: "temara-led",
+    href: "/realisations/temara-led",
+    title: "Éclairage Témara",
+    domainSlug: "eclairage-public",
+    domainLabel: "Éclairage public",
+    location: "Témara",
+    year: 2022,
+    scope: "180 luminaires LED.",
+    type: "point",
+    geometry: { type: "Point", coordinates: [-6.912, 33.926] },
+    centroid: { lng: -6.912, lat: 33.926 },
+    bounds: [
+      [-6.912, 33.926],
+      [-6.912, 33.926],
+    ],
+    photos: [],
+  }
+
+  const reseauxKenitra: PresenceMapLocation = {
+    id: "kenitra-postes:poste-1",
+    slug: "kenitra-postes",
+    href: "/realisations/kenitra-postes",
+    title: "Postes MT/BT à Kénitra",
+    domainSlug: "infrastructures-reseaux-electriques",
+    domainLabel: "Infrastructures et réseaux électriques",
+    location: "Kénitra",
+    year: 2023,
+    scope: "Deux postes MT/BT.",
+    type: "point",
+    geometry: { type: "Point", coordinates: [-6.589, 34.261] },
+    centroid: { lng: -6.589, lat: 34.261 },
+    bounds: [
+      [-6.589, 34.261],
+      [-6.589, 34.261],
+    ],
+    photos: [],
+  }
+
+  const installationsCasa: PresenceMapLocation = {
+    id: "casa-cfo:site-1",
+    slug: "casa-cfo",
+    href: "/realisations/casa-cfo",
+    title: "CFO/CFA Casablanca",
+    domainSlug: "installations-electriques",
+    domainLabel: "Installations électriques",
+    location: "Casablanca",
+    year: 2024,
+    scope: "Distribution CFO/CFA.",
+    type: "point",
+    geometry: { type: "Point", coordinates: [-7.619, 33.588] },
+    centroid: { lng: -7.619, lat: 33.588 },
+    bounds: [
+      [-7.619, 33.588],
+      [-7.619, 33.588],
+    ],
+    photos: [],
+  }
+
+  it("handles 0 mapped Réalisations (0 domains): hides domain pills and Contact CTA, defaults Accueil to Morocco", () => {
+    expect(getAvailableMapDomains([])).toEqual([])
+
+    const all = filterPresenceMap([], { segment: "all", domainSlug: null })
+    expect(all.showHeadquarters).toBe(true)
+    expect(all.locations).toEqual([])
+    expect(all.showDomainFilters).toBe(false)
+    expect(all.availableDomains).toEqual([])
+    expect(all.activeDomainSlug).toBeNull()
+
+    const realisationsOnly = filterPresenceMap([], {
+      segment: "realisations",
+      domainSlug: null,
+    })
+    expect(realisationsOnly.showHeadquarters).toBe(false)
+    expect(realisationsOnly.locations).toEqual([])
+    expect(
+      isPresenceMapSelectionVisible("headquarters", realisationsOnly)
+    ).toBe(false)
+    expect(isPresenceMapSelectionVisible("headquarters", all)).toBe(true)
+
+    expect(computePortfolioBounds(hq, [])).toBeNull()
+    expect(resolveInitialMapView("accueil", hq, [])).toEqual({
+      kind: "view",
+      center: DEFAULT_ACCUEIL_VIEW.center,
+      zoom: DEFAULT_ACCUEIL_VIEW.zoom,
+    })
+    expect(resolveInitialMapView("contact", hq, [])).toEqual({
+      kind: "view",
+      center: [hq.coordinates.lng, hq.coordinates.lat],
+      zoom: DEFAULT_CONTACT_VIEW.zoom,
+    })
+    expect(shouldShowViewRealisationsAction("contact", [])).toBe(false)
+    expect(shouldShowViewRealisationsAction("accueil", [])).toBe(false)
+  })
+
+  it("handles multiple traces in 1 domain: keeps domain pills hidden, auto-fits Accueil, enables Contact CTA", () => {
+    const singleDomain = [eclairageLine, eclairageTemara]
+
+    expect(getAvailableMapDomains(singleDomain)).toEqual([
+      { slug: "eclairage-public", label: "Éclairage public", count: 2 },
+    ])
+
+    // Even a stale domainSlug must be ignored when fewer than 2 domains exist.
+    const filtered = filterPresenceMap(singleDomain, {
+      segment: "all",
+      domainSlug: "installations-electriques",
+    })
+    expect(filtered.showDomainFilters).toBe(false)
+    expect(filtered.activeDomainSlug).toBeNull()
+    expect(filtered.showHeadquarters).toBe(true)
+    expect(filtered.locations).toHaveLength(2)
+
+    const hqOnly = filterPresenceMap(singleDomain, {
+      segment: "headquarters",
+      domainSlug: "eclairage-public",
+    })
+    expect(hqOnly.showHeadquarters).toBe(true)
+    expect(hqOnly.locations).toEqual([])
+    expect(hqOnly.activeDomainSlug).toBeNull()
+    expect(
+      isPresenceMapSelectionVisible(eclairageLine.id, hqOnly)
+    ).toBe(false)
+
+    const bounds = computePortfolioBounds(hq, singleDomain)
+    expect(bounds).toEqual([
+      [-6.912, 33.926],
+      [-6.83, 34.0],
+    ])
+    expect(formatBoundsAttribute(bounds)).toBe(
+      "-6.912,33.926,-6.83,34"
+    )
+    expect(resolveInitialMapView("accueil", hq, singleDomain)).toEqual({
+      kind: "bounds",
+      bounds,
+    })
+    expect(resolveInitialMapView("contact", hq, singleDomain)).toEqual({
+      kind: "view",
+      center: [hq.coordinates.lng, hq.coordinates.lat],
+      zoom: DEFAULT_CONTACT_VIEW.zoom,
+    })
+    expect(shouldShowViewRealisationsAction("contact", singleDomain)).toBe(true)
+    expect(shouldShowViewRealisationsAction("accueil", singleDomain)).toBe(
+      false
+    )
+  })
+
+  it("handles >= 2 domains: shows domain pills, filters map & list in sync, dismisses filtered-out selections", () => {
+    const multiDomain = [
+      eclairageLine,
+      eclairageTemara,
+      reseauxKenitra,
+      installationsCasa,
+    ]
+
+    expect(getAvailableMapDomains(multiDomain)).toEqual([
+      { slug: "eclairage-public", label: "Éclairage public", count: 2 },
+      {
+        slug: "infrastructures-reseaux-electriques",
+        label: "Infrastructures et réseaux électriques",
+        count: 1,
+      },
+      {
+        slug: "installations-electriques",
+        label: "Installations électriques",
+        count: 1,
+      },
+    ])
+
+    const byDomainWithAll = filterPresenceMap(multiDomain, {
+      segment: "all",
+      domainSlug: "infrastructures-reseaux-electriques",
+    })
+    expect(byDomainWithAll.showDomainFilters).toBe(true)
+    expect(byDomainWithAll.showHeadquarters).toBe(true)
+    expect(byDomainWithAll.activeDomainSlug).toBe(
+      "infrastructures-reseaux-electriques"
+    )
+    expect(byDomainWithAll.locations.map((loc) => loc.id)).toEqual([
+      reseauxKenitra.id,
+    ])
+    expect(
+      isPresenceMapSelectionVisible(reseauxKenitra.id, byDomainWithAll)
+    ).toBe(true)
+    expect(
+      isPresenceMapSelectionVisible(eclairageLine.id, byDomainWithAll)
+    ).toBe(false)
+
+    const byDomainRealisationsOnly = filterPresenceMap(multiDomain, {
+      segment: "realisations",
+      domainSlug: "eclairage-public",
+    })
+    expect(byDomainRealisationsOnly.showHeadquarters).toBe(false)
+    expect(byDomainRealisationsOnly.locations.map((loc) => loc.id)).toEqual([
+      eclairageLine.id,
+      eclairageTemara.id,
+    ])
+    expect(
+      isPresenceMapSelectionVisible("headquarters", byDomainRealisationsOnly)
+    ).toBe(false)
+
+    const unknownDomain = filterPresenceMap(multiDomain, {
+      segment: "all",
+      domainSlug: "inconnu",
+    })
+    expect(unknownDomain.activeDomainSlug).toBeNull()
+    expect(unknownDomain.locations).toHaveLength(4)
+
+    // Combined bounds include HQ + all mapped Réalisations across Morocco.
+    const portfolioBounds = computePortfolioBounds(hq, multiDomain)
+    expect(portfolioBounds).toEqual([
+      [-7.619, 33.588],
+      [-6.589, 34.261],
+    ])
+    expect(resolveFitBoundsOptions(true).duration).toBe(0)
+    expect(resolveFitBoundsOptions(false).duration).toBeGreaterThan(0)
+    expect(resolveFitBoundsOptions(false).maxZoom).toBeLessThanOrEqual(14)
   })
 })

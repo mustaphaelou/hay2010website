@@ -31,6 +31,7 @@ import p1RealisationsFilterScenario from "@/content/fixtures/scenarios/p1-realis
 import p1ChantiersEnCoursScenario from "@/content/fixtures/scenarios/p1-chantiers-en-cours"
 import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-mixte"
 import p1PresenceMapScenario from "@/content/fixtures/scenarios/p1-presence-map"
+import p1PresenceMapSingleDomainScenario from "@/content/fixtures/scenarios/p1-presence-map-single-domain"
 
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
@@ -111,6 +112,10 @@ const SCENARIOS: Readonly<Record<string, FixtureScenario>> = {
   // Domaines (LineString + Point, cleared/pending per-street photos, nominatif
   // vs anonymisé), plus excluded un-opted-in Réalisation and Chantier en cours.
   "p1-presence-map": p1PresenceMapScenario,
+  // #229 Carte de présence single-domain state: two mapped completed
+  // Réalisations (three traces) inside a single Domaine d'activité to verify
+  // domain filter pills stay hidden while framing & Contact CTA activate.
+  "p1-presence-map-single-domain": p1PresenceMapSingleDomainScenario,
 }
 
 /** The shared corpus: checked against `FixtureCorpus` by the module itself. */

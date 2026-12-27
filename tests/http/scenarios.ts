@@ -32,6 +32,7 @@ export type ScenarioName =
   | "p1-chantiers-en-cours"
   | "p1-chantiers-mixte"
   | "p1-presence-map"
+  | "p1-presence-map-single-domain"
 
 export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1",
@@ -48,6 +49,7 @@ export const SCENARIO_NAMES: readonly ScenarioName[] = [
   "p1-chantiers-en-cours",
   "p1-chantiers-mixte",
   "p1-presence-map",
+  "p1-presence-map-single-domain",
 ]
 
 export const SCENARIO: ScenarioName = (() => {
@@ -989,6 +991,33 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
         ],
         ongoing: [ONGOING_ECLAIRAGE],
         tabs: [...PORTFOLIO_TABS],
+      },
+    },
+
+    /*
+     * #229 Carte de présence single-domain state: two mapped completed
+     * Réalisations (three traces) strictly inside Éclairage public so domain
+     * filter pills remain hidden while Accueil auto-fit and Contact's
+     * « Voir nos réalisations sur la carte » button activate.
+     */
+    "p1-presence-map-single-domain": {
+      ...BASE_EXPECTATIONS.p1,
+      name: "p1-presence-map-single-domain",
+      openRoutes: [
+        ...BASE_EXPECTATIONS.p1.openRoutes,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_TEMARA),
+      ],
+      sitemapPaths: [
+        ...BASE_EXPECTATIONS.p1.sitemapPaths,
+        fichePath(REALISATION_ECLAIRAGE),
+        fichePath(REALISATION_TEMARA),
+      ],
+      hasPublishedRealisations: true,
+      realisations: {
+        published: [REALISATION_ECLAIRAGE, REALISATION_TEMARA],
+        ongoing: [],
+        tabs: [],
       },
     },
   }
