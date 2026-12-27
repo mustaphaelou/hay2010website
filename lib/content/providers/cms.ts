@@ -774,7 +774,11 @@ async function mapProject(
   const hasBody = Boolean(challenge || solution || results)
 
   const authorizedClient =
-    doc.clientPermission === true ? text(doc.clientName) : undefined
+    doc.clientPermission === true &&
+    typeof doc.clientPermissionRef === "string" &&
+    doc.clientPermissionRef.trim().length > 0
+      ? text(doc.clientName)
+      : undefined
   const publishedAt = text(doc.publishedAt)?.slice(0, 10)
 
   return {

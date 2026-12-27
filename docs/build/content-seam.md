@@ -246,18 +246,19 @@ as its own seam record rather than a `MediaRecord`.
 
 Identity and navigation constants never become CMS-editable (content model §3).
 
-**Contact channels (#26).** The primary mailbox (`contact@hay2010.ma`) and the
-registered address are code-owned (`lib/site/company.ts`). The channels the
-facts register has **not** cleared — phone, opening hours, map, social profiles
-— are absent from the content model: no block kind carries them, and the #30
-contact global declares only the content fields `intro`, `contactCta`,
-`sections` and `steps`, plus the global's `title`/`seo` group — it has no
-channel fields at all, so there was never a mapping to a channel block (an
-earlier version of this paragraph claimed one). The contact page renders
-nothing for them: no empty shell, no placeholder. Clearing a channel today is
-a code-owned change; re-adding a content block for it would be a deliberate
-model change — a new kind in `ContentBlock`, its `CONTENT_BLOCK_KINDS` entry
-and a renderer — not a content-data edit.
+**Contact channels (#26, updated by ADR-0014).** The primary mailbox
+(`contact@hay2010.ma`), the registered address, and the default Hay Er-Riad,
+Rabat Siège social coordinates are code-owned (`lib/site/company.ts`). The
+first-party Carte de présence (`ADR-0014`) is now cleared to display the Rabat
+Siège social pin (with an optional CMS `hqCoordinates` override on the
+`contact` global) and opted-in completed Réalisations. The remaining channels
+the facts register has **not** cleared — phone, opening hours, and social
+profiles — stay absent from the content model: no block kind carries them, and
+the contact page renders nothing for them (no empty shell, no placeholder).
+Clearing one of those channels today is a code-owned change; re-adding a
+content block for it would be a deliberate model change — a new kind in
+`ContentBlock`, its `CONTENT_BLOCK_KINDS` entry and a renderer — not a
+content-data edit.
 
 **Legal exception (#28).** The mentions légales and the politique de
 confidentialité are code-owned in `lib/legal/`: the identity block (facts

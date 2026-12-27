@@ -6,6 +6,8 @@
  * Payload CMS publish hooks (#230), and the back-office drawing editors (#231).
  */
 
+import { roundCoord } from "./utils"
+
 /** Plain WGS84 coordinate pair `[lng, lat]`. */
 export type LngLat = readonly [number, number]
 
@@ -51,13 +53,6 @@ export type MapGeometryValidationResult =
       readonly valid: false
       readonly reason: string
     }
-
-const COORD_PRECISION = 1_000_000
-
-function roundCoord(value: number): number {
-  const rounded = Math.round(value * COORD_PRECISION) / COORD_PRECISION
-  return rounded === 0 ? 0 : rounded
-}
 
 function isFiniteLng(value: unknown): value is number {
   return (

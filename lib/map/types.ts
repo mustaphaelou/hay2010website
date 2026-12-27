@@ -95,5 +95,17 @@ export interface PresenceMapLocation {
  */
 export function buildDirectionsUrl(coordinates: MapCoordinates): string {
   const { lat, lng } = coordinates
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    throw new RangeError(
+      "Invalid WGS84 coordinates for OpenStreetMap directions URL."
+    )
+  }
   return `https://www.openstreetmap.org/directions?to=${lat}%2C${lng}#map=16/${lat}/${lng}`
 }

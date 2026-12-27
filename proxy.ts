@@ -162,11 +162,23 @@ function withBaselineHeaders(
   const hsts = inspection.ok
     ? inspection.config.hsts
     : { maxAge: 300, includeSubDomains: false }
+  const extraConnectOrigins: string[] = []
+  if (inspection.ok && inspection.config.map.pmtilesUrl) {
+    try {
+      extraConnectOrigins.push(new URL(inspection.config.map.pmtilesUrl).origin)
+    } catch {
+      // Ignore malformed runtime URLs; never add arbitrary strings to CSP.
+    }
+  }
   applyDocumentSecurityHeaders(
     response.headers,
     `max-age=${hsts.maxAge}${hsts.includeSubDomains ? "; includeSubDomains" : ""}`
   )
-  applyReportOnlyContentSecurityPolicy(response.headers, nonce)
+  applyReportOnlyContentSecurityPolicy(
+    response.headers,
+    nonce,
+    extraConnectOrigins
+  )
   if (staging) response.headers.set("X-Robots-Tag", STAGING_ROBOTS_TAG)
   return response
 }

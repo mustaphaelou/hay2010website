@@ -1,6 +1,7 @@
 "use client"
 
 import type { PresenceMapLocation } from "@/lib/map/types"
+import { formatLocationMeta } from "@/lib/map/utils"
 
 /**
  * Compact desktop fine-pointer hover preview for a Tracé d'intervention
@@ -18,7 +19,10 @@ export function PresenceMapPreview({
   readonly position: { readonly x: number; readonly y: number }
 }) {
   const firstPhoto = location.photos[0] ?? null
-  const metaParts = [location.location, String(location.year)]
+  const metaLine = formatLocationMeta({
+    location: location.location,
+    year: location.year,
+  })
 
   return (
     <div
@@ -49,7 +53,7 @@ export function PresenceMapPreview({
           {location.traceLabel ? `${location.traceLabel} — ` : ""}
           {location.title}
         </p>
-        <p className="presence-map__preview-meta">{metaParts.join(" · ")}</p>
+        <p className="presence-map__preview-meta">{metaLine}</p>
       </div>
     </div>
   )

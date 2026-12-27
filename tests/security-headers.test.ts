@@ -58,4 +58,21 @@ describe("Carte de présence CSP and permissions (#227, ADR-0014)", () => {
       ].join("; ")
     )
   })
+
+  it("appends valid deduplicated runtime connect-src origins without losing 'self' or the media origin", () => {
+    const csp = reportOnlyContentSecurityPolicy("test-nonce-value", [
+      "https://tiles.example.com",
+      "https://tiles.example.com",
+      "https://media.hay2010.eguidar.com",
+      "",
+      "  ",
+    ])
+    expect(csp).toContain(
+      "connect-src 'self' https://media.hay2010.eguidar.com https://tiles.example.com"
+    )
+    expect(
+      csp.match(/https:\/\/media\.hay2010\.eguidar\.com/g)?.length
+    ).toBe(2) // once in img-src, once in connect-src
+    expect(csp.match(/https:\/\/tiles\.example\.com/g)?.length).toBe(1)
+  })
 })

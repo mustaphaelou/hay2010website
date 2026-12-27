@@ -30,6 +30,7 @@ import {
 } from "../lib/map/filtering"
 import {
   buildPresenceMapLocations,
+  buildDirectionsUrl,
   getHeadquartersLocation,
   OPENSTREETMAP_COPYRIGHT_URL,
   type PresenceMapLocation,
@@ -833,5 +834,128 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     expect(resolveFitBoundsOptions(true).duration).toBe(0)
     expect(resolveFitBoundsOptions(false).duration).toBeGreaterThan(0)
     expect(resolveFitBoundsOptions(false).maxZoom).toBeLessThanOrEqual(14)
+  })
+})
+
+describe("Carte de présence review fixes (#224)", () => {
+  it("preserves per-street and per-gallery image.caption before falling back to media.caption", async () => {
+    const domains: DomainDocument[] = [
+      {
+        slug: "eclairage-public",
+        title: "Éclairage public",
+        description: "Desc",
+        blocks: [],
+      },
+    ]
+    const clearedRights = {
+      status: "cleared" as const,
+      basis: "company-owned" as const,
+      permissionReference: "TEST-REF-OWNED",
+      peoplePresent: false,
+      releaseStatus: "not-required" as const,
+      clientMarks: false,
+    }
+    const mediaMap: Record<string, MediaRecord> = {
+      m1: {
+        id: "m1",
+        src: "/media/street-1.jpg",
+        alt: "Alt média 1",
+        caption: "Légende média par défaut 1",
+        credit: "Crédit HAY2010",
+        width: 1200,
+        height: 800,
+        rights: clearedRights,
+      },
+      m2: {
+        id: "m2",
+        src: "/media/street-2.jpg",
+        alt: "Alt média 2",
+        caption: "Légende média par défaut 2",
+        width: 1200,
+        height: 800,
+        rights: clearedRights,
+      },
+      m3: {
+        id: "m3",
+        src: "/media/gallery-1.jpg",
+        alt: "Alt galerie",
+        caption: "Légende galerie média",
+        width: 1200,
+        height: 800,
+        rights: clearedRights,
+      },
+    }
+    const projects: CaseStudyDocument[] = [
+      {
+        slug: "rabat-street",
+        title: "Éclairage Avenue Mohammed VI",
+        service: "Éclairage public",
+        domains: ["eclairage-public"],
+        featured: true,
+        location: "Rabat",
+        year: 2024,
+        scope: "Travaux LED",
+        showOnMap: true,
+        mapItems: [
+          {
+            id: "ave-m6",
+            label: "Avenue Mohammed VI",
+            type: "point",
+            geometry: { type: "Point", coordinates: [-6.85, 33.99] },
+            photos: [
+              {
+                mediaId: "m1",
+                alt: "Candélabres LED",
+                caption: "Légende spécifique de la rue",
+              },
+              {
+                mediaId: "m2",
+                alt: "Vue nocturne",
+                caption: "   ",
+              },
+            ],
+          },
+          {
+            id: "gallery-fallback",
+            label: "Secteur sud",
+            type: "point",
+            geometry: { type: "Point", coordinates: [-6.86, 33.98] },
+          },
+        ],
+        gallery: [
+          {
+            mediaId: "m3",
+            alt: "Poste",
+            caption: "Légende spécifique galerie",
+          },
+        ],
+      },
+    ]
+
+    const locations = await buildPresenceMapLocations(
+      projects,
+      domains,
+      async (id) => mediaMap[id] ?? null
+    )
+    expect(locations).toHaveLength(2)
+    expect(locations[0].photos[0].caption).toBe("Légende spécifique de la rue")
+    expect(locations[0].photos[1].caption).toBe("Légende média par défaut 2")
+    expect(locations[1].photos[0].caption).toBe("Légende spécifique galerie")
+  })
+
+  it("validates finite WGS84 bounds in buildDirectionsUrl", () => {
+    expect(() => buildDirectionsUrl({ lat: Number.NaN, lng: -6.87 })).toThrow(
+      RangeError
+    )
+    expect(() => buildDirectionsUrl({ lat: 91, lng: -6.87 })).toThrow(RangeError)
+    expect(() => buildDirectionsUrl({ lat: -91, lng: -6.87 })).toThrow(RangeError)
+    expect(() => buildDirectionsUrl({ lat: 33.95, lng: 181 })).toThrow(RangeError)
+    expect(() => buildDirectionsUrl({ lat: 33.95, lng: -181 })).toThrow(RangeError)
+    expect(() =>
+      buildDirectionsUrl({ lat: 33.95, lng: Number.POSITIVE_INFINITY })
+    ).toThrow(RangeError)
+    expect(buildDirectionsUrl({ lat: 33.955946, lng: -6.87263 })).toBe(
+      "https://www.openstreetmap.org/directions?to=33.955946%2C-6.87263#map=16/33.955946/-6.87263"
+    )
   })
 })

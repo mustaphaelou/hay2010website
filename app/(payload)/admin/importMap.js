@@ -25,8 +25,8 @@ import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { AnonymizedMapNotice as AnonymizedMapNotice_c082759f517b314167d2e20a937ba7aa } from '../../../components/admin/presence-map/anonymized-notice'
 import { MapItemsImporter as MapItemsImporter_fcca1d4e799e048fc58b0bd282c97721 } from '../../../components/admin/presence-map/map-items-importer'
-import { TraceGeometryField as TraceGeometryField_d3b3cd0d91c0aab9210227d31aedb3ca } from '../../../components/admin/presence-map/trace-geometry-field'
-import { HqCoordinatesField as HqCoordinatesField_103dc9bdab632597d9c55f25df38d4b9 } from '../../../components/admin/presence-map/hq-coordinates-field'
+import { TraceGeometryFieldServer as TraceGeometryFieldServer_082aaaf81b40da72bac9c17d54e22fe9 } from '../../../components/admin/presence-map/trace-geometry-field-server'
+import { HqCoordinatesFieldServer as HqCoordinatesFieldServer_39e5a9a49eb778249e36db4081ea7d30 } from '../../../components/admin/presence-map/hq-coordinates-field-server'
 import { LogoutButton as LogoutButton_00eb442a9a9cda32109114859f0b183b } from '../../../components/admin/auth/logout-button'
 import { DashboardPanels as DashboardPanels_a9639e9d941b20dc84ec1d46aca6a5e6 } from '../../../components/admin/dashboard-panels'
 import { AdminLoginView as AdminLoginView_3640e0f8bf271a382449dc1e292fc098 } from '../../../components/admin/auth/login-view'
@@ -62,8 +62,8 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "/components/admin/presence-map/anonymized-notice#AnonymizedMapNotice": AnonymizedMapNotice_c082759f517b314167d2e20a937ba7aa,
   "/components/admin/presence-map/map-items-importer#MapItemsImporter": MapItemsImporter_fcca1d4e799e048fc58b0bd282c97721,
-  "/components/admin/presence-map/trace-geometry-field#TraceGeometryField": TraceGeometryField_d3b3cd0d91c0aab9210227d31aedb3ca,
-  "/components/admin/presence-map/hq-coordinates-field#HqCoordinatesField": HqCoordinatesField_103dc9bdab632597d9c55f25df38d4b9,
+  "/components/admin/presence-map/trace-geometry-field-server#TraceGeometryFieldServer": TraceGeometryFieldServer_082aaaf81b40da72bac9c17d54e22fe9,
+  "/components/admin/presence-map/hq-coordinates-field-server#HqCoordinatesFieldServer": HqCoordinatesFieldServer_39e5a9a49eb778249e36db4081ea7d30,
   "/components/admin/auth/logout-button#LogoutButton": LogoutButton_00eb442a9a9cda32109114859f0b183b,
   "/components/admin/dashboard-panels#DashboardPanels": DashboardPanels_a9639e9d941b20dc84ec1d46aca6a5e6,
   "/components/admin/auth/login-view#AdminLoginView": AdminLoginView_3640e0f8bf271a382449dc1e292fc098,

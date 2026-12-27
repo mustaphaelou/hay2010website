@@ -1737,7 +1737,7 @@ dialog.site-drawer .site-drawer-logo:active {
   inline-size: 2.75rem;
   block-size: 2.75rem;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--radius-control);
   background-color: color-mix(in oklch, var(--color-surface) 90%, transparent);
   color: var(--color-ink);
   box-shadow: 0 2px 8px color-mix(in oklch, var(--color-ink) 20%, transparent);
@@ -1833,10 +1833,10 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .presence-map__card-eyebrow {
   margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--color-electric-deep);
 }
 
@@ -2026,10 +2026,10 @@ dialog.site-drawer .site-drawer-logo:active {
 
   .presence-map__preview-eyebrow {
     margin: 0;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--color-electric-deep);
   }
 

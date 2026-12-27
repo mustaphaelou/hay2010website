@@ -149,7 +149,7 @@ export const Contact: GlobalConfig = {
           admin: {
             components: {
               Field:
-                "/components/admin/presence-map/hq-coordinates-field#HqCoordinatesField",
+                "/components/admin/presence-map/hq-coordinates-field-server#HqCoordinatesFieldServer",
             },
           },
         },

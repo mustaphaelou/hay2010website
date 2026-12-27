@@ -14,19 +14,19 @@ import {
   type MapCoordinates,
   type MapTraceGeometry,
 } from "../../../lib/map/geometry"
+import {
+  MAP_COORD_PRECISION,
+  roundCoord,
+  supportsWebGL,
+} from "../../../lib/map/utils"
 import { HQ_COORDINATES } from "../../../lib/site/company"
+
+export { MAP_COORD_PRECISION, roundCoord, supportsWebGL }
 
 export type AdminLanguage = "fr" | "en"
 
 export function adminLanguage(language: string | undefined): AdminLanguage {
   return language === "en" ? "en" : "fr"
-}
-
-export const MAP_COORD_PRECISION = 1_000_000
-
-export function roundCoord(value: number): number {
-  const rounded = Math.round(value * MAP_COORD_PRECISION) / MAP_COORD_PRECISION
-  return rounded === 0 ? 0 : rounded
 }
 
 export function formatCoord(value: number | null | undefined): string {
@@ -42,20 +42,6 @@ export function deriveSiblingPath(path: string, siblingName: string): string {
   const lastDot = path.lastIndexOf(".")
   if (lastDot === -1) return siblingName
   return `${path.slice(0, lastDot + 1)}${siblingName}`
-}
-
-export function supportsWebGL(): boolean {
-  if (typeof document === "undefined") return false
-  try {
-    const canvas = document.createElement("canvas")
-    return Boolean(
-      canvas.getContext("webgl2") ||
-        canvas.getContext("webgl") ||
-        canvas.getContext("experimental-webgl")
-    )
-  } catch {
-    return false
-  }
 }
 
 export function defaultCenter(): [number, number] {
@@ -135,7 +121,7 @@ export const panelStyle: CSSProperties = {
   borderRadius: "4px",
   background: "var(--theme-elevation-0)",
   padding: "16px",
-  marginBottom: "16px",
+  marginBlockEnd: "16px",
 }
 
 export const metaRowStyle: CSSProperties = {
@@ -144,7 +130,7 @@ export const metaRowStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "space-between",
   gap: "8px 12px",
-  marginTop: "10px",
+  marginBlockStart: "10px",
   fontSize: "13px",
 }
 

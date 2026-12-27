@@ -27,6 +27,10 @@ import {
   type MapTraceGeometry,
   type MapTraceKind,
 } from "../../../lib/map/geometry"
+import {
+  isIgnorableMapTileError,
+  loadMapLibreRuntime,
+} from "../../../lib/map/maplibre-client"
 import { buildPresenceMapStyle, MAP_PALETTE } from "../../../lib/map/style"
 import { HQ_COORDINATES } from "../../../lib/site/company"
 import {
@@ -150,6 +154,7 @@ const COPY: Readonly<Record<AdminLanguage, TraceCopy>> = {
 interface TraceGeometryFieldProps {
   readonly path: string
   readonly readOnly?: boolean
+  readonly pmtilesUrl?: string | null
   readonly field?: {
     readonly label?: unknown
     readonly required?: boolean
@@ -204,6 +209,7 @@ function countVertices(geometry: MapTraceGeometry | null): number {
 export function TraceGeometryField({
   path,
   readOnly: readOnlyProp,
+  pmtilesUrl = null,
 }: TraceGeometryFieldProps) {
   const { i18n } = useTranslation()
   const language = adminLanguage(i18n?.language)
@@ -349,14 +355,14 @@ export function TraceGeometryField({
 
     const init = async () => {
       try {
-        const maplibre = await import("maplibre-gl")
+        const maplibre = await loadMapLibreRuntime(pmtilesUrl)
         if (cancelled || !containerRef.current) return
 
         markerCtorRef.current = maplibre.Marker
 
         mapInstance = new maplibre.Map({
           container: containerRef.current,
-          style: buildPresenceMapStyle(null),
+          style: buildPresenceMapStyle(pmtilesUrl),
           center: defaultCenter(),
           zoom: 13.5,
           attributionControl: false,
@@ -364,6 +370,12 @@ export function TraceGeometryField({
           pitchWithRotate: false,
         })
         mapRef.current = mapInstance
+
+        mapInstance.on("error", (event) => {
+          if (!isIgnorableMapTileError(event)) {
+            console.error("[hay-trace-editor] MapLibre error:", event)
+          }
+        })
 
         const hqEl = createVertexElement(copy.hqRefLabel, "hq")
         hqEl.tabIndex = -1
@@ -835,7 +847,9 @@ export function TraceGeometryField({
           {formatCoord(centroidLng)}
         </span>
         <span className="hay-map-editor__attribution">
-          © OpenStreetMap (fond local hors ligne)
+          {pmtilesUrl
+            ? "© OpenStreetMap"
+            : "© OpenStreetMap (fond local hors ligne)"}
         </span>
       </div>
 
