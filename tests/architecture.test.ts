@@ -25,6 +25,7 @@ import p1RecrutementScenario from "../content/fixtures/scenarios/p1-recrutement"
 import p1HeroImageScenario from "../content/fixtures/scenarios/p1-hero-image"
 import p1PortfolioScenario from "../content/fixtures/scenarios/p1-portfolio"
 import { CONTENT_BLOCK_KINDS } from "../lib/content/model"
+import { EXPECTED_MIGRATION_NAMES } from "../lib/ops/schema-readiness"
 import { RUBRIQUE_LABELS, RUBRIQUE_TIERS } from "../lib/payload/content-map"
 import {
   MEDIA_PUBLIC_HOST,
@@ -1979,14 +1980,60 @@ describe("production Compose stack (#76)", () => {
     expect(JSON.stringify(proxy)).toContain("SITE_DOMAIN is required with --profile public")
   })
 
-  it("keeps migrations opt-in, one-shot and non-restarting", () => {
+  it("runs migrations automatically before web, one-shot and non-restarting", () => {
     const { migrator, web, "hay2010-postgres": postgres } = compose().services
-    expect(migrator.profiles).toEqual(["migrate"])
+    expect(migrator.profiles).toBeUndefined()
     expect(migrator.restart).toBe("no")
+    expect(web.depends_on?.migrator?.condition).toBe(
+      "service_completed_successfully"
+    )
     expect(web.profiles).toBeUndefined()
     expect(postgres.profiles).toBeUndefined()
     expect(web.restart).toBe("unless-stopped")
     expect(postgres.restart).toBe("unless-stopped")
+  })
+
+  it("keeps the /api/health migration manifest in lockstep with migrations/ and Payload-free", () => {
+    const diskMigrations = readdirSync(path.join(ROOT, "migrations"))
+      .filter((file) => file.endsWith(".ts") && file !== "index.ts")
+      .map((file) => file.slice(0, -3))
+      .sort()
+
+    const indexSource = readFileSync(
+      path.join(ROOT, "migrations", "index.ts"),
+      "utf8"
+    )
+    const registeredMigrations = [
+      ...indexSource.matchAll(/\bname:\s*['"]([^'"]+)['"]/g),
+    ]
+      .map((match) => match[1])
+      .sort()
+
+    const expected = [...EXPECTED_MIGRATION_NAMES]
+    expect(new Set(expected).size, "EXPECTED_MIGRATION_NAMES must not duplicate entries").toBe(
+      expected.length
+    )
+    expect([...expected].sort()).toEqual(diskMigrations)
+    expect([...expected].sort()).toEqual(registeredMigrations)
+
+    const readinessSource = readFileSync(
+      path.join(ROOT, "lib", "ops", "schema-readiness.ts"),
+      "utf8"
+    )
+    expect(
+      readinessSource,
+      "lib/ops/schema-readiness.ts must not import Payload, Next, React, or migrations/"
+    ).not.toMatch(
+      /\b(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](?:payload(?:\/[^"']*)?|@payloadcms\/[^"']*|next(?:\/[^"']*)?|react(?:\/[^"']*)?|(?:\.\.?\/)+migrations(?:\/[^"']*)?)["']/
+    )
+
+    const healthSource = readFileSync(
+      path.join(ROOT, "app", "api", "health", "route.ts"),
+      "utf8"
+    )
+    expect(healthSource, "/api/health must delegate to probeDatabaseSchema").toMatch(
+      /\bprobeDatabaseSchema\(/
+    )
   })
 
   /**

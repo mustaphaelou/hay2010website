@@ -430,12 +430,13 @@ does not undo a migration; incompatible migrations require the pre-migration
 dump. Details: `docs/ops/deploy.md` §4.
 
 **A half-ready stack cannot look healthy.** Since the migration guard,
-`/api/health` also proves the database carries the application schema
-(`checks.schema`). On a database with no migration applied it answers **503**
-with `"database":"ok","schema":"missing"`, the container shows `unhealthy`, and
-nothing routes to it. Symptom to recognise: a deployment that is "healthy" but
-404s every page means the schema was never migrated — run the migrator, no
-restart needed.
+`/api/health` also proves the database carries every committed migration
+(`checks.schema`). On an empty database it answers **503** with
+`"database":"ok","schema":"missing"`; when any committed migration is not yet
+applied it answers **503** with `"database":"ok","schema":"pending"`. The
+container shows `unhealthy`, and nothing routes to it. On the Compose stack,
+`migrator` runs automatically once before `web` starts (`restart: "no"`,
+`condition: service_completed_successfully`).
 
 ### Bare VPS (this stack without Coolify)
 
@@ -443,8 +444,7 @@ Coolify routes with Traefik over the Compose network; a plain host needs the
 opt-in proxy, which is the only service allowed to bind a host port:
 
 ```bash
-docker compose up -d hay2010-postgres                 # wait for healthy
-docker compose --profile migrate run --rm migrator    # after the backup
+# Take a backup before a migration-bearing release.
 SITE_DOMAIN=<domain> docker compose --profile public up -d
 ```
 

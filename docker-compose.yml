@@ -1,9 +1,9 @@
 # HAY2010 — production Coolify Compose stack (ticket #76).
 #
 # Deployed from the main branch. The existing multi-stage Dockerfile is used
-# untouched: `web` builds the `runner` stage, the opt-in `migrator` builds the
-# `migrator` stage. Traefik (Coolify) attaches to the internal port 3000; in the
-# default stack no service publishes a host port and no container name is
+# untouched: `web` builds the `runner` stage, and the one-shot `migrator` builds
+# the `migrator` stage. Traefik (Coolify) attaches to the internal port 3000; in
+# the default stack no service publishes a host port and no container name is
 # hardcoded, so rolling deploys and co-located staging/production stacks cannot
 # collide. The single exception is the opt-in `public` profile (`--profile
 # public`), which adds a Caddy reverse proxy on 80/443 for hosts that deploy
@@ -14,9 +14,11 @@
 # Environment Variables UI detects it, while a local Compose invocation still
 # reads a local `.env`. See .env.example for names and safe placeholders.
 #
-# Migrations NEVER run on `docker compose up`: start the stack normally, then
-# run `docker compose --profile migrate run --rm migrator` as an explicit,
-# post-backup operator step. See scripts/verify-compose.mjs.
+# `migrator` runs automatically once before `web` starts (`depends_on:
+# service_completed_successfully`) and exits 0 (a fast no-op when no migration
+# is pending). `/api/health` also fails closed (503, `checks.schema: "missing"`
+# or `"pending"`) if `web` ever runs against an unmigrated or behind-schema
+# database. See scripts/verify-compose.mjs.
 
 # Single source of truth for the runtime environment of both long-running `web`
 # and the one-shot `migrator`. An explicit DATABASE_URL wins; otherwise it is
@@ -83,6 +85,8 @@ services:
     depends_on:
       hay2010-postgres:
         condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
     restart: unless-stopped
     # Hardening (#112): the runner stage already runs as the non-root `nextjs`
     # user, and Compose removes every remaining Linux capability as well as the
@@ -134,8 +138,6 @@ services:
       target: migrator
       # No build args: the migrator is built from the `deps` stage and must not
       # depend on release metadata or the site origin (#80).
-    profiles:
-      - migrate
     environment: *app-environment
     depends_on:
       hay2010-postgres:
