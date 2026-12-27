@@ -35,39 +35,39 @@ export type WebPageType = "WebPage" | "AboutPage" | "ContactPage" | "CollectionP
 /** The P1 launch routes: title phrase, description and WebPage subtype. */
 export const PAGE_SEO: Readonly<Record<string, PageSeoDefault>> = {
   "/": {
-    phrase: "Éclairage public et électrification à Rabat",
+    phrase: "Éclairage, énergie & électrotechnique",
     description:
-      "Entreprise d’éclairage public et d’électrification HTA/MT, MT/BT, postes de transformation et CFO/CFA à Rabat. Plus de 10 ans d’expérience. Études et travaux.",
+      "HAY2010, entreprise d’éclairage, d’énergie et d’électrotechnique à Rabat. Plus de 10 ans d’expérience au service des infrastructures et du développement.",
     webPageType: "WebPage",
   },
   "/a-propos": {
-    phrase: "L’Entreprise, électricité et éclairage public",
+    phrase: "Une expérience construite sur le terrain",
     description:
-      "HAY2010, société d’électricité et d’éclairage public à Rabat\u00a0: plus de 10 ans d’expérience au service des collectivités et des entreprises. Études et travaux.",
+      "HAY2010, entreprise marocaine d’électricité, d’éclairage, d’énergie et d’équipements techniques. Plus de 10 ans d’expérience pour les projets publics et privés.",
     webPageType: "AboutPage",
   },
   "/domaines-activite": {
-    phrase: "Éclairage public, réseaux HTA/MT et CFO/CFA",
+    phrase: "Électricité, éclairage et énergies renouvelables",
     description:
-      "Les domaines d’activité de HAY2010 à Rabat\u00a0: éclairage public, installations électriques CFO/CFA et réseaux HTA/MT et MT/BT avec postes de transformation.",
+      "Les six expertises de HAY2010 : électricité & réseaux, éclairage, énergies renouvelables, fourniture, froid & climatisation et maintenance.",
     webPageType: "WebPage",
   },
   "/realisations": {
     phrase: "Réalisations et références",
     description:
-      "Références de HAY2010 en éclairage public et électrification\u00a0: méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience.",
+      "Les réalisations de HAY2010 en électricité, éclairage et solutions énergétiques : des projets documentés, leur contexte et les interventions de l’entreprise.",
     webPageType: "CollectionPage",
   },
   "/contact": {
     phrase: "Contact à Rabat",
     description:
-      "Contactez HAY2010 à Rabat\u00a0: Local N° 21, Hay El Manzeh, Hay Er-Riad. Écrivez-nous pour vos projets d’éclairage public. Devis sur demande.",
+      "Contactez HAY2010 à Rabat : électricité, éclairage, énergies renouvelables, froid & climatisation et maintenance. Écrivez-nous par e-mail.",
     webPageType: "ContactPage",
   },
   "/carrieres": {
     phrase: "Carrières et offres d’emploi",
     description:
-      "Les offres d’emploi de HAY2010, entreprise d’éclairage public et d’électrification à Rabat, et la façon de nous contacter.",
+      "Découvrez les offres d’emploi de HAY2010, entreprise d’électricité, d’éclairage et d’énergies renouvelables à Rabat, et comment nous contacter.",
     webPageType: "WebPage",
   },
   "/mentions-legales": {

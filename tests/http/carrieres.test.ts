@@ -89,8 +89,9 @@ describe(`carrieres (${scenario.name})`, () => {
     const mainText = textOf(main)
 
     expect(mainText).toContain("HAY2010")
-    expect(mainText).toContain("éclairage public")
-    expect(mainText).toContain("Plus de 10 ans d’expérience")
+    expect(mainText).toContain("électricité")
+    expect(mainText).toContain("éclairage")
+    expect(mainText).toContain("plus de 10 ans d’expérience")
 
     // Facts register §3: no founding year, no generic "entreprise agréée".
     expect(page.html).not.toMatch(
@@ -839,7 +840,7 @@ describe(`carrieres — Bloc Trame (#160) (${scenario.name})`, () => {
     const proof = band.querySelector('[data-slot="section-band-proof"]')
     expect(proof, "the header band carries its one proof line").not.toBeNull()
     expect(textOf(proof as HTMLElement)).toContain(
-      "Les métiers de l’éclairage public"
+      "Les métiers de l’électricité, de l’éclairage et de l’énergie."
     )
 
     expect(

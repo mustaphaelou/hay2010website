@@ -145,22 +145,22 @@ describe("domaine related Réalisations — selection seam", () => {
 
   it("keeps only the records of this Domaine, in seam order, capped at three", () => {
     const projects = [
-      caseStudy("a", ["eclairage-public"]),
-      caseStudy("b", ["installations-electriques"]),
-      caseStudy("c", ["eclairage-public"]),
-      caseStudy("d", ["eclairage-public", "installations-electriques"]),
-      caseStudy("e", ["eclairage-public"]),
+      caseStudy("a", ["eclairage"]),
+      caseStudy("b", ["electricite-reseaux"]),
+      caseStudy("c", ["eclairage"]),
+      caseStudy("d", ["eclairage", "electricite-reseaux"]),
+      caseStudy("e", ["eclairage"]),
       caseStudy("f"),
     ]
 
     expect(
-      selectRelatedCaseStudies(projects, "eclairage-public").map(
+      selectRelatedCaseStudies(projects, "eclairage").map(
         (project) => project.slug
       ),
       "the first three matches of the Domaine, in seam order — no more"
     ).toEqual(["a", "c", "d"])
     expect(
-      selectRelatedCaseStudies(projects, "installations-electriques").map(
+      selectRelatedCaseStudies(projects, "electricite-reseaux").map(
         (project) => project.slug
       )
     ).toEqual(["b", "d"])
@@ -174,20 +174,20 @@ describe("domaine related Réalisations — selection seam", () => {
     // Only a completed Réalisation is related proof; an en-cours record of the
     // same Domaine never enters the band, and never displaces a completed one.
     const projects = [
-      caseStudy("completed-a", ["eclairage-public"]),
-      caseStudy("ongoing-b", ["eclairage-public"], "ongoing"),
-      caseStudy("completed-c", ["eclairage-public"], "completed"),
-      caseStudy("ongoing-d", ["installations-electriques"], "ongoing"),
+      caseStudy("completed-a", ["eclairage"]),
+      caseStudy("ongoing-b", ["eclairage"], "ongoing"),
+      caseStudy("completed-c", ["eclairage"], "completed"),
+      caseStudy("ongoing-d", ["electricite-reseaux"], "ongoing"),
     ]
 
     expect(
-      selectRelatedCaseStudies(projects, "eclairage-public").map(
+      selectRelatedCaseStudies(projects, "eclairage").map(
         (project) => project.slug
       ),
       "ongoing records are filtered before the at-most-three cap"
     ).toEqual(["completed-a", "completed-c"])
     expect(
-      selectRelatedCaseStudies(projects, "installations-electriques"),
+      selectRelatedCaseStudies(projects, "electricite-reseaux"),
       "an ongoing-only Domaine has no related Réalisation"
     ).toEqual([])
   })

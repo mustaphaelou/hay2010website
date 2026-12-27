@@ -561,7 +561,7 @@ describe("public listing — Actualités", () => {
       contactLink,
       { label: "E-mail", href: "mailto:contact@hay2010.ma" },
       { label: "Externe", href: "https://example.com/references-et-partenaires" },
-      { label: "Domaine", href: "/domaines-activite/eclairage-public" },
+      { label: "Domaine", href: "/domaines-activite/eclairage" },
     ]
     const rawIntroLink: ContentLink = {
       label: "Références intro",
@@ -621,7 +621,7 @@ describe("public listing — Actualités", () => {
             },
             {
               label: "Domaine",
-              href: "/domaines-activite/eclairage-public",
+              href: "/domaines-activite/eclairage",
             },
           ],
         },

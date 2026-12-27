@@ -44,7 +44,7 @@ const baseUrl = argValue("--base-url", "http://127.0.0.1:3100").replace(
 const scenario = argValue("--scenario", process.env.CONTENT_SCENARIO ?? "p1")
 const routes = argValue(
   "--routes",
-  "/,/domaines-activite,/realisations,/domaines-activite/eclairage-public,/realisations/eclairage-public-rabat-sale-2024"
+  "/,/domaines-activite,/realisations,/domaines-activite/eclairage,/realisations/eclairage-public-rabat-sale-2024"
 )
   .split(",")
   .map((route) => route.trim())

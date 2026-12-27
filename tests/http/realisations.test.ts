@@ -60,7 +60,7 @@ const ALL_PROJECT_SLUGS = [
 /** Fixed page metadata (docs/seo/seo-metadata.md §3.3). */
 const TITLE = "Réalisations et références — HAY2010"
 const DESCRIPTION =
-  "Références de HAY2010 en éclairage public et électrification\u00a0: méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience."
+  "Les réalisations de HAY2010 en électricité, éclairage et solutions énergétiques : des projets documentés, leur contexte et les interventions de l’entreprise."
 
 /** Approved reference wording (facts register §2.2, strategy §2.1). */
 const REFERENCES_STATEMENT = "Références sur demande."
@@ -72,16 +72,19 @@ const REFERENCES_MAILTO =
   "mailto:contact@hay2010.ma?subject=Demande%20de%20r%C3%A9f%C3%A9rences"
 
 /** The closing band's approved claim; whitespace is collapsed by `textOf`. */
-const CLOSING_TITLE = "Un projet d’éclairage public ou d’électrification ?"
+const CLOSING_TITLE = "Un projet d’électricité, d’éclairage ou d’énergie ?"
 
 const BODY_LABELS = ["Contexte", "Solution", "Résultats"] as const
 
 /** Full Domaine titles of the P1 registry (IA §Domaines d’activité). */
 const DOMAIN_TITLES: Readonly<Record<string, string>> = {
-  "eclairage-public": "Éclairage public",
-  "installations-electriques": "Installations électriques",
-  "infrastructures-reseaux-electriques":
-    "Infrastructures et réseaux électriques",
+  "electricite-reseaux": "Électricité & réseaux",
+  "eclairage": "Éclairage",
+  "energies-renouvelables": "Énergies renouvelables",
+  "fourniture-integration-solutions-techniques":
+    "Fourniture & intégration de solutions techniques",
+  "froid-climatisation": "Froid & climatisation",
+  "maintenance-renovation": "Maintenance & rénovation",
 }
 
 /** Gated claim wording that may never render while the gate is closed. */
@@ -288,7 +291,7 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
     expect(canonical.main.querySelectorAll("h1")).toHaveLength(1)
     const heading = canonical.main.querySelector("h1")
     expect(heading, "the page must carry a heading").not.toBeNull()
-    expect(textOf(heading as HTMLElement)).toBe("Réalisations")
+    expect(textOf(heading as HTMLElement)).toBe("Nos réalisations")
     expect(
       textOf(canonical.main).length,
       "the page must carry substantive copy"
@@ -311,11 +314,13 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
 
     const claim = band!.querySelector('[data-slot="section-band-claim"]')
     expect(claim?.tagName).toBe("H1")
-    expect(textOf(claim as HTMLElement)).toBe("Réalisations")
+    expect(textOf(claim as HTMLElement)).toBe("Nos réalisations")
 
     const proof = band!.querySelector('[data-slot="section-band-proof"]')
     expect(proof, "the header band carries one proof line").not.toBeNull()
-    expect(textOf(proof as HTMLElement)).toContain("Depuis plus de 10 ans")
+    expect(textOf(proof as HTMLElement)).toContain(
+      "À travers ses projets, HAY2010 met en œuvre ses compétences"
+    )
 
     expect(
       band!.querySelectorAll('[data-slot="section-band-action"]')
@@ -379,7 +384,7 @@ describe(`réalisations index — composition (${scenario.name})`, () => {
 
     // The closing band links only the published contact page.
     expect(hrefsIn(closing)).toEqual(["/contact"])
-    expect(textOf(closing)).toContain("Nous contacter")
+    expect(textOf(closing)).toContain("Contacter notre équipe")
   })
 
   it("stays form-free and uses buttons only for the shared carousel controls", async () => {
@@ -478,15 +483,15 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
       const specs = fallback.querySelector('[data-slot="spec-list"]')
       expect(specs, "the fallback renders its approved items").not.toBeNull()
       for (const label of [
-        "Objet et service",
-        "Lieu et année",
-        "Périmètre",
-        "Pièces du dossier",
+        "Objet et domaine",
+        "Localisation et année",
+        "Contexte et interventions",
+        "Résultat et données publiables",
       ]) {
         expect(textOf(specs as HTMLElement)).toContain(label)
       }
       expect(textOf(specs as HTMLElement)).toContain(
-        "contrat ou procès-verbal de réception"
+        "données techniques autorisées à la publication"
       )
 
       const mailtos = hrefsIn(fallback).filter((href) =>
@@ -739,7 +744,7 @@ describe(`réalisations index — tab switch rules (${scenario.name})`, () => {
       )
 
       // `?domaine=` is not a filter while the tab switch does not exist.
-      const slug = PUBLISHED[0]?.domaine ?? "eclairage-public"
+      const slug = PUBLISHED[0]?.domaine ?? "eclairage"
       const queried = await fetchPage(`${REALISATIONS}?domaine=${slug}`)
       expect(queried.status).toBe(200)
       const queriedMain = assertCanonicalDocument(queried).main
@@ -1180,8 +1185,18 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
         } else {
           expect(cover, "no cleared cover → no cover band").toBeNull()
         }
+        // A related fiche of the same Domaine may legitimately carry its own
+        // cleared cover inside the related band; this assertion scopes the
+        // media gate to the fiche's own surface.
+        const relatedBand = main.querySelector(
+          'section[aria-labelledby="fiche-liees"]'
+        )
+        const relatedImages = new Set(relatedBand?.querySelectorAll("img") ?? [])
+        const ownImages = [...main.querySelectorAll("img")].filter(
+          (image) => !relatedImages.has(image)
+        )
         expect(
-          main.querySelectorAll("img").length,
+          ownImages.length,
           "no image renders except a cleared cover and the cleared gallery"
         ).toBe((expected.media ? 1 : 0) + expected.gallery)
       }
@@ -1192,7 +1207,16 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
         const pending = assertCanonicalDocument(
           await fetchPage(`${REALISATIONS}/postes-transformation-kenitra-2023`)
         )
-        expect(pending.main.querySelectorAll("img")).toHaveLength(0)
+        const pendingRelatedBand = pending.main.querySelector(
+          'section[aria-labelledby="fiche-liees"]'
+        )
+        const pendingRelatedImages = new Set(
+          pendingRelatedBand?.querySelectorAll("img") ?? []
+        )
+        const pendingOwnImages = [
+          ...pending.main.querySelectorAll("img"),
+        ].filter((image) => !pendingRelatedImages.has(image))
+        expect(pendingOwnImages).toHaveLength(0)
         for (const forbidden of [
           "chantier-droits-en-attente-test",
           "Deux postes de transformation installés sur un chantier.",

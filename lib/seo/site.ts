@@ -32,13 +32,13 @@ const SITE_IDENTITY = {
   language: "fr",
   /** Approved positioning line (facts register §2.2; SEO §5.2 description). */
   description:
-    "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification.",
+    "HAY2010, entreprise marocaine d’électricité, d’éclairage, d’énergie et d’équipements techniques. Plus de 10 ans d’expérience pour les projets publics et privés.",
   /** The one typographic 1200×630 card; no badge or photo until rights (§4.1). */
   ogImage: {
     width: 1200,
     height: 630,
     type: "image/png",
-    alt: "HAY2010 — éclairage public et électrification à Rabat",
+    alt: "HAY2010 — éclairage, énergie & électrotechnique",
   },
 } as const
 

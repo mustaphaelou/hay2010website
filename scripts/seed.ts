@@ -62,6 +62,14 @@ import type { Media } from "../payload-types"
 /** Payload instance as returned by `getPayload` (the seed's only client). */
 type PayloadClient = Awaited<ReturnType<typeof getPayload>>
 
+/**
+ * When true, existing globals/collections are updated from the fixture corpus
+ * instead of being skipped. Use to sync the deployed CMS with the latest
+ * fixture/demo data (e.g. `SEED_UPDATE=1 npm run seed`).
+ */
+const FORCE_UPDATE =
+  process.env.SEED_UPDATE === "1" || process.argv.includes("--update")
+
 /* ------------------------------------------------------------------------- *
  * Fixture corpus (content/fixtures/site.ts + scenarios/p1.ts)
  * ------------------------------------------------------------------------- */
@@ -306,7 +314,7 @@ async function seedGlobal(
     depth: 0,
     overrideAccess: true,
   })
-  if (globalHasContent(existing)) {
+  if (globalHasContent(existing) && !FORCE_UPDATE) {
     console.log(`seed: global ${slug} déjà présent (${status})`)
     return
   }
@@ -316,7 +324,9 @@ async function seedGlobal(
     draft: status === "draft",
     overrideAccess: true,
   })
-  console.log(`seed: global ${slug} créé (${status})`)
+  console.log(
+    `seed: global ${slug} ${globalHasContent(existing) ? "mis à jour" : "créé"} (${status})`
+  )
 }
 
 /** homepage ← fixture page `accueil` (ticket #23 trame). */
@@ -642,12 +652,23 @@ async function seedDomains(
       draft: true,
       overrideAccess: true,
     })
-    if (existing.docs[0]) {
-      console.log(`seed: domaine ${domain.slug} déjà présent`)
-      continue
-    }
     const status =
       scenario.domains[domain.slug]?.published === true ? "published" : "draft"
+    if (existing.docs[0]) {
+      if (!FORCE_UPDATE) {
+        console.log(`seed: domaine ${domain.slug} déjà présent`)
+        continue
+      }
+      await payload.update({
+        collection: "domaines",
+        id: existing.docs[0].id,
+        data: { ...domainData(domain), _status: status } as never,
+        draft: status === "draft",
+        overrideAccess: true,
+      })
+      console.log(`seed: domaine ${domain.slug} mis à jour (${status})`)
+      continue
+    }
     await payload.create({
       collection: "domaines",
       data: { ...domainData(domain), _status: status } as never,
@@ -691,12 +712,23 @@ async function seedJobs(
       draft: true,
       overrideAccess: true,
     })
-    if (existing.docs[0]) {
-      console.log(`seed: offre ${job.slug} déjà présente`)
-      continue
-    }
     const status =
       scenario.jobs?.[job.slug]?.published === true ? "published" : "draft"
+    if (existing.docs[0]) {
+      if (!FORCE_UPDATE) {
+        console.log(`seed: offre ${job.slug} déjà présente`)
+        continue
+      }
+      await payload.update({
+        collection: "jobs",
+        id: existing.docs[0].id,
+        data: { ...jobData(job), _status: status } as never,
+        draft: status === "draft",
+        overrideAccess: true,
+      })
+      console.log(`seed: offre ${job.slug} mise à jour (${status})`)
+      continue
+    }
     await payload.create({
       collection: "jobs",
       data: { ...jobData(job), _status: status } as never,

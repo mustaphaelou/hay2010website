@@ -42,51 +42,69 @@ export interface PageSeoExpectation {
  */
 export const P1_PAGE_SEO: Readonly<Record<string, PageSeoExpectation>> = {
   "/": {
-    title: "HAY2010 — Éclairage public et électrification à Rabat",
+    title: "HAY2010 — Éclairage, énergie & électrotechnique",
     description:
-      "Entreprise d’éclairage public et d’électrification HTA/MT, MT/BT, postes de transformation et CFO/CFA à Rabat. Plus de 10 ans d’expérience. Études et travaux.",
+      "HAY2010, entreprise d’éclairage, d’énergie et d’électrotechnique à Rabat. Plus de 10 ans d’expérience au service des infrastructures et du développement.",
     webPageType: "WebPage",
   },
   "/a-propos": {
-    title: "L’Entreprise, électricité et éclairage public — HAY2010",
+    title: "Une expérience construite sur le terrain — HAY2010",
     description:
-      "HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience au service des collectivités et des entreprises. Études et travaux.",
+      "HAY2010, entreprise marocaine d’électricité, d’éclairage, d’énergie et d’équipements techniques. Plus de 10 ans d’expérience pour les projets publics et privés.",
     webPageType: "AboutPage",
   },
   "/domaines-activite": {
-    title: "Éclairage public, réseaux HTA/MT et CFO/CFA — HAY2010",
+    title: "Électricité, éclairage et énergies renouvelables — HAY2010",
     description:
-      "Les domaines d’activité de HAY2010 à Rabat : éclairage public, installations électriques CFO/CFA et réseaux HTA/MT et MT/BT avec postes de transformation.",
+      "Les six expertises de HAY2010 : électricité & réseaux, éclairage, énergies renouvelables, fourniture, froid & climatisation et maintenance.",
     webPageType: "WebPage",
   },
-  "/domaines-activite/eclairage-public": {
-    title: "Éclairage public — HAY2010",
+  "/domaines-activite/eclairage": {
+    title: "Éclairage — HAY2010",
     description:
-      "HAY2010 réalise les travaux d’éclairage public à Rabat : études, installation et mise en service des ouvrages, pour les collectivités et les entreprises.",
+      "HAY2010 met en œuvre des solutions d’éclairage public, urbain, architectural et sportif, des études photométriques à l’installation et à la maintenance.",
     webPageType: "WebPage",
   },
-  "/domaines-activite/installations-electriques": {
-    title: "Installations électriques — HAY2010",
+  "/domaines-activite/electricite-reseaux": {
+    title: "Électricité & réseaux — HAY2010",
     description:
-      "HAY2010 réalise les installations électriques CFO/CFA : tableaux, distribution, protection, câblage et mise en service, pour collectivités et entreprises.",
+      "HAY2010 étudie et réalise les infrastructures électriques HTA/BT, les réseaux de distribution, les postes de transformation et les installations CFO/CFA.",
     webPageType: "WebPage",
   },
-  "/domaines-activite/infrastructures-reseaux-electriques": {
-    title: "Infrastructures et réseaux électriques — HAY2010",
+  "/domaines-activite/energies-renouvelables": {
+    title: "Énergies renouvelables — HAY2010",
     description:
-      "HAY2010 réalise les infrastructures et réseaux électriques HTA/MT et MT/BT, y compris les postes de transformation, pour les collectivités et les entreprises.",
+      "HAY2010 propose des installations photovoltaïques, des lampadaires et chauffe-eau solaires et des solutions d’efficacité énergétique adaptées au site.",
+    webPageType: "WebPage",
+  },
+  "/domaines-activite/fourniture-integration-solutions-techniques": {
+    title: "Fourniture & intégration de solutions techniques — HAY2010",
+    description:
+      "HAY2010 accompagne le choix et l’intégration d’équipements techniques : luminaires, matériel électrique, équipements solaires et conseil technique.",
+    webPageType: "WebPage",
+  },
+  "/domaines-activite/froid-climatisation": {
+    title: "Froid & climatisation — HAY2010",
+    description:
+      "HAY2010 intervient en climatisation tertiaire et industrielle et en froid commercial : étude, mise en œuvre, mise en service et suivi des installations.",
+    webPageType: "WebPage",
+  },
+  "/domaines-activite/maintenance-renovation": {
+    title: "Maintenance & rénovation — HAY2010",
+    description:
+      "HAY2010 assure la maintenance préventive et curative, la rénovation, la modernisation et la mise en conformité des installations électriques et techniques.",
     webPageType: "WebPage",
   },
   "/realisations": {
     title: "Réalisations et références — HAY2010",
     description:
-      "Références de HAY2010 en éclairage public et électrification : méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience.",
+      "Les réalisations de HAY2010 en électricité, éclairage et solutions énergétiques : des projets documentés, leur contexte et les interventions de l’entreprise.",
     webPageType: "CollectionPage",
   },
   "/contact": {
     title: "Contact à Rabat — HAY2010",
     description:
-      "Contactez HAY2010 à Rabat : Local N° 21, Hay El Manzeh, Hay Er-Riad. Écrivez-nous pour vos projets d’éclairage public. Devis sur demande.",
+      "Contactez HAY2010 à Rabat : électricité, éclairage, énergies renouvelables, froid & climatisation et maintenance. Écrivez-nous par e-mail.",
     webPageType: "ContactPage",
   },
   "/mentions-legales": {
@@ -132,8 +150,6 @@ export const GATED_METADATA_PATTERNS: readonly RegExp[] = [
   /500\s*000/,
   /IF\s*6580342/,
   /HTA-BT0/i,
-  /solaire/i,
-  /photovoltaïque/i,
   /\+212/,
   /05\s*37\s*281\s*111/,
   /téléphone/i,

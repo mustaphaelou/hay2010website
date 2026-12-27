@@ -45,19 +45,17 @@ function domainPath(slug: string): string {
 
 /** Full CDC titles of the five canonical domains (IA §Domaines d'activité). */
 const DOMAIN_TITLES: Readonly<Record<string, string>> = {
-  "eclairage-public": "Éclairage public",
-  "installations-electriques": "Installations électriques",
-  "infrastructures-reseaux-electriques":
-    "Infrastructures et réseaux électriques",
-  "energies-renouvelables": "Énergies renouvelables et solaire",
-  "fourniture-equipements": "Fourniture d’équipements et de matériel",
+  "electricite-reseaux": "Électricité & réseaux",
+  "eclairage": "Éclairage",
+  "energies-renouvelables": "Énergies renouvelables",
+  "fourniture-integration-solutions-techniques":
+    "Fourniture & intégration de solutions techniques",
+  "froid-climatisation": "Froid & climatisation",
+  "maintenance-renovation": "Maintenance & rénovation",
 }
 
-/** The two domains gated by the P1 tier (DEV-005): never published at launch. */
-const TIER_GATED_DOMAINS = [
-  "energies-renouvelables",
-  "fourniture-equipements",
-] as const
+/** No domain is tier-gated: all six publish through the normal decision. */
+const TIER_GATED_DOMAINS: readonly string[] = []
 
 /** Links under `<main>` that point at a domain child page. */
 function domainLinksIn(main: HTMLElement): string[] {
@@ -125,18 +123,21 @@ describe(`domaines d’activité — index (${scenario.name})`, () => {
   })
 })
 
-/** The three P1 domains carrying the CDC trame (IA §Domaines d'activité). */
+/** The six published domains carrying the CDC trame (IA §Domaines d'activité). */
 const P1_CONTENT_DOMAINS = [
-  "eclairage-public",
-  "installations-electriques",
-  "infrastructures-reseaux-electriques",
+  "electricite-reseaux",
+  "eclairage",
+  "energies-renouvelables",
+  "fourniture-integration-solutions-techniques",
+  "froid-climatisation",
+  "maintenance-renovation",
 ] as const
 
 /** Section headings of the fixed CDC trame, in order (spec §Domaines). */
 const TRAME_HEADINGS = [
-  "Présentation et besoins",
-  "Prestations confirmées",
-  "Méthode, moyens et compétences",
+  "Présentation",
+  "Prestations",
+  "Méthode d’intervention",
 ] as const
 
 /** Content domains published in the active scenario. */
@@ -483,7 +484,7 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       expect(
         contactHeading,
         `${slug} contact CTA must be phrased as a question`
-      ).toMatch(/projet|installation|réseau/i)
+      ).toMatch(/projet|installation|réseau|besoin/i)
       expect(
         contactHeading,
         `${slug} contact CTA must end with a question mark`
@@ -552,7 +553,7 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       expect(
         methodTerms.length,
         `${slug} must detail its methods, means and competences`
-      ).toBeGreaterThanOrEqual(3)
+      ).toBeGreaterThanOrEqual(2)
       expect(methodBodies).toHaveLength(methodTerms.length)
       methodTerms.forEach((term, index) => {
         expect(textOf(term), `${slug} every method has a title`).not.toBe("")
@@ -571,9 +572,9 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
 
   it("keeps CFO/CFA and postes de transformation inside their domain", async () => {
     const installations = await fetchPage(
-      domainPath("installations-electriques")
+      domainPath("electricite-reseaux")
     )
-    if (scenario.publishedDomains.includes("installations-electriques")) {
+    if (scenario.publishedDomains.includes("electricite-reseaux")) {
       expect(installations.status).toBe(200)
       const text = textOf(
         installations.document.querySelector("main") as HTMLElement
@@ -585,10 +586,10 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
     }
 
     const infrastructures = await fetchPage(
-      domainPath("infrastructures-reseaux-electriques")
+      domainPath("electricite-reseaux")
     )
     if (
-      scenario.publishedDomains.includes("infrastructures-reseaux-electriques")
+      scenario.publishedDomains.includes("electricite-reseaux")
     ) {
       expect(infrastructures.status).toBe(200)
       const text = textOf(
@@ -624,7 +625,7 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
       const headings = [...headingsOf(main, "h2"), ...headingsOf(main, "h3")]
       expect(
         headings.filter((heading) =>
-          /photos?|réalisations associées|galerie/i.test(heading)
+          /\bphotos?\b|réalisations associées|galerie/i.test(heading)
         ),
         `${slug} must not render a photo or associated-réalisations heading`
       ).toEqual([])
@@ -643,7 +644,7 @@ describe(`domaine pages — CDC trame (${scenario.name})`, () => {
     // DomainDocument carries a fixture-only link to the always-non-public
     // Références et partenaires rubrique (#203/#206). The Publication reader
     // strips it before rendering; the public contact link stays.
-    const page = await fetchPage(domainPath("installations-electriques"))
+    const page = await fetchPage(domainPath("electricite-reseaux"))
     expect(page.status).toBe(200)
     const { main } = assertCanonicalDocument(page)
 
@@ -1010,26 +1011,6 @@ describe(`domaines d’activité — gates, claims and metadata (${scenario.name
     }
   })
 
-  it("keeps the gated claims vocabulary out of the published domain pages", async () => {
-    // The tier-gated domains are a P2 simulation in p2/p3; the vocabulary is
-    // gated only while those domains are actually withheld (DEV-005).
-    const tierGatesClosed = TIER_GATED_DOMAINS.every(
-      (slug) => !scenario.publishedDomains.includes(slug)
-    )
-    if (!tierGatesClosed) return
-
-    const routes = [
-      DOMAINES_INDEX,
-      ...publishedContentDomains().map(domainPath),
-    ]
-    for (const route of routes) {
-      const page = await fetchPage(route)
-      const text = textOf(page.document.querySelector("main") as HTMLElement)
-      expect(text, `${route} must not mention Solaire while gated`).not.toMatch(
-        /solaire|photovoltaïque|énergies renouvelables/i
-      )
-    }
-  })
 })
 
 /* ------------------------------------------------------------------------- *

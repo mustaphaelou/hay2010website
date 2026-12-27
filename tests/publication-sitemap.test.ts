@@ -75,10 +75,10 @@ const DOMAINES: ReadonlyArray<{
   readonly document: DomainDocument
 }> = [
   {
-    slug: "eclairage-public",
+    slug: "eclairage",
     published: true,
     document: {
-      slug: "eclairage-public",
+      slug: "eclairage",
       title: "Éclairage public",
       blocks: [
         {
@@ -89,7 +89,7 @@ const DOMAINES: ReadonlyArray<{
       ],
     },
   },
-  // The code-owned Domaine gate keeps this one closed even when published.
+  // Published with its document: now public (no code-owned Domaine gate).
   {
     slug: "energies-renouvelables",
     published: true,
@@ -101,10 +101,10 @@ const DOMAINES: ReadonlyArray<{
   },
   // Published revision missing: a candidate with a document is not public.
   {
-    slug: "installations-electriques",
+    slug: "electricite-reseaux",
     published: false,
     document: {
-      slug: "installations-electriques",
+      slug: "electricite-reseaux",
       title: "Installations électriques",
       blocks: [],
     },
@@ -211,14 +211,14 @@ const ORIGIN = "https://hay2010.ma"
 const HEALTHY_URLS = [
   `${ORIGIN}/a-propos`,
   `${ORIGIN}/contact`,
-  `${ORIGIN}/domaines-activite/eclairage-public`,
+  `${ORIGIN}/domaines-activite/eclairage`,
+  `${ORIGIN}/domaines-activite/energies-renouvelables`,
   `${ORIGIN}/realisations/r1`,
 ]
 const GATED_OR_UNKNOWN_URLS = [
   `${ORIGIN}/moyens-et-competences`,
   `${ORIGIN}/actualites`,
-  `${ORIGIN}/domaines-activite/energies-renouvelables`,
-  `${ORIGIN}/domaines-activite/installations-electriques`,
+  `${ORIGIN}/domaines-activite/electricite-reseaux`,
   `${ORIGIN}/realisations/r1-brouillon`,
 ]
 
@@ -257,7 +257,8 @@ describe("publication sitemap — graceful degradation", () => {
       family: "rubrique",
       flags: { rubrique: true },
       expected: [
-        `${ORIGIN}/domaines-activite/eclairage-public`,
+        `${ORIGIN}/domaines-activite/eclairage`,
+        `${ORIGIN}/domaines-activite/energies-renouvelables`,
         `${ORIGIN}/realisations/r1`,
       ],
     },
@@ -276,7 +277,8 @@ describe("publication sitemap — graceful degradation", () => {
       expected: [
         `${ORIGIN}/a-propos`,
         `${ORIGIN}/contact`,
-        `${ORIGIN}/domaines-activite/eclairage-public`,
+        `${ORIGIN}/domaines-activite/eclairage`,
+        `${ORIGIN}/domaines-activite/energies-renouvelables`,
       ],
     },
   ]

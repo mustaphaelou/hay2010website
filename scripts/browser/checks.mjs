@@ -622,8 +622,8 @@ export async function filterResetCheck(session, findings) {
   const tab = (label) =>
     tabSwitch.locator("a").filter({ hasText: new RegExp(`^\\s*${label}\\s*$`, "u") })
 
-  await tab("Éclairage public").click()
-  await page.waitForURL("**/realisations?domaine=eclairage-public", {
+  await tab("Éclairage").click()
+  await page.waitForURL("**/realisations?domaine=eclairage", {
     timeout: 20_000,
   })
   await page.waitForFunction(
@@ -637,7 +637,7 @@ export async function filterResetCheck(session, findings) {
   await page.waitForTimeout(120)
   if ((await slideCount()) !== 2) {
     findings.push(
-      `filtered Éclairage public rail has ${await slideCount()} slides, expected 2`
+      `filtered Éclairage rail has ${await slideCount()} slides, expected 2`
     )
   }
   const afterFilter = await carouselStates(page)
@@ -655,13 +655,13 @@ export async function filterResetCheck(session, findings) {
     )
   }
   if (
-    (await tab("Éclairage public").getAttribute("aria-current")) !== "page"
+    (await tab("Éclairage").getAttribute("aria-current")) !== "page"
   ) {
-    findings.push("Éclairage public tab is not aria-current after navigation")
+    findings.push("Éclairage tab is not aria-current after navigation")
   }
 
-  await tab("Installations électriques").click()
-  await page.waitForURL("**/realisations?domaine=installations-electriques", {
+  await tab("Électricité & réseaux").click()
+  await page.waitForURL("**/realisations?domaine=electricite-reseaux", {
     timeout: 20_000,
   })
   await page.waitForFunction(
@@ -712,8 +712,8 @@ export async function filterResetCheck(session, findings) {
     )
   }
 
-  await tab("Éclairage public").click()
-  await page.waitForURL("**/realisations?domaine=eclairage-public", {
+  await tab("Éclairage").click()
+  await page.waitForURL("**/realisations?domaine=eclairage", {
     timeout: 20_000,
   })
   await page.waitForFunction(
@@ -1300,11 +1300,11 @@ export async function crawlRoutes(suite, session, paths, viewportLabel) {
       findings.push(`${route}: broken images ${audit.brokenImages.join(", ")}`)
     }
 
-    // Expected card surfaces for p3: five domain cards on the index and the
-    // homepage, plus the three engagement cards on the homepage. Zero
+    // Expected card surfaces for p3: six domain cards on the index and the
+    // homepage, plus the four engagement cards on the homepage. Zero
     // projects are published, so every other route carries no cards.
     const expectedCards =
-      route === "/" ? 8 : route === "/domaines-activite" ? 5 : 0
+      route === "/" ? 10 : route === "/domaines-activite" ? 6 : 0
     if (audit.cards !== expectedCards) {
       findings.push(
         `${route}: expected ${expectedCards} card(s) in p3, found ${audit.cards}`

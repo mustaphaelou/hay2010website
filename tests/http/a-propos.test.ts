@@ -230,9 +230,9 @@ async function aProposCss(): Promise<string> {
 
 /** Required sections, in the order the spec fixes for the À propos trame. */
 const REQUIRED_SECTIONS = [
-  "Activité et périmètre",
   "Mission, vision et valeurs",
-  "Qualité, sécurité et conformité",
+  "Notre approche",
+  "Organisation et équipe",
 ] as const
 
 async function fetchOpenAPropos() {
@@ -252,7 +252,9 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
     expect(canonical.main.querySelectorAll("h1")).toHaveLength(1)
     const heading = canonical.main.querySelector("h1")
     expect(heading, "À propos must carry a page heading").not.toBeNull()
-    expect(textOf(heading as NonNullable<typeof heading>)).toBe("À propos")
+    expect(textOf(heading as NonNullable<typeof heading>)).toBe(
+      "Une expérience construite sur le terrain"
+    )
 
     // A serious page, not an empty shell: substantive body copy below the h1.
     expect(
@@ -265,9 +267,9 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
     const { canonical } = await fetchOpenAPropos()
     const mainText = textOf(canonical.main)
 
-    // Approved positioning line (facts register §5.3), typographic apostrophes.
+    // The PDF identity introduction (adapted to approved facts).
     expect(mainText).toContain(
-      "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification."
+      "HAY2010 est une entreprise marocaine spécialisée dans les travaux d’électricité, l’éclairage, l’énergie et les équipements techniques."
     )
     expect(mainText).toContain("HAY2010")
     expect(mainText).toContain("Rabat")
@@ -360,23 +362,24 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
       expect.arrayContaining(["Notre mission", "Notre vision", "Nos valeurs"])
     )
     for (const value of [
+      "fiabilité",
       "qualité d’exécution",
+      "engagement",
       "sécurité",
-      "délais",
       "conformité",
     ]) {
       expect(mainText.toLowerCase()).toContain(value)
     }
   })
 
-  it("renders the qualité/sécurité/conformité block from cleared wording only", async () => {
+  it("renders the approach and organisation chapters from PDF wording", async () => {
     const { canonical } = await fetchOpenAPropos()
     const itemTitles = canonical.main
       .querySelectorAll("h3")
       .map((heading) => textOf(heading))
 
     expect(itemTitles).toEqual(
-      expect.arrayContaining(["Qualité", "Sécurité", "Conformité"])
+      expect.arrayContaining(["Préparation et coordination", "Compétences mobilisées"])
     )
   })
 
@@ -396,20 +399,18 @@ describe.skipIf(A_PROPOS_GATED)(`À propos page (${scenario.name})`, () => {
       /agrément|ONEE|ISO\s?\d|norme ISO|certifi|entreprise agréée|homologu|qualification/i
     )
 
-    // Gated activity domains (IA §Domaines d'activité) stay off the page.
-    expect(mainText).not.toMatch(/solaire|photovolta|énergies? renouvelables/i)
-
-    // Team material is gated: no org chart, quote or biography section.
+    // No org chart, named leader, headcount or biography section.
     const itemHeadings = canonical.main
       .querySelectorAll("h2, h3")
       .map((heading) => textOf(heading))
     expect(
       itemHeadings.filter((heading) =>
-        /équipe|collaborat|organigramme|mot du gérant|biographie|parcours/i.test(
+        /organigramme|mot du gérant|biographie|parcours|effectif|collaborateurs/i.test(
           heading
         )
       )
     ).toEqual([])
+    expect(mainText).not.toMatch(/100 collaborateurs|100\s*collaborateurs/i)
     expect(
       canonical.main.querySelectorAll("blockquote"),
       "no testimonial or quote block may render"
@@ -648,7 +649,7 @@ describe.skipIf(A_PROPOS_GATED)(
         const heading = section.querySelector("h2")
         return (
           heading !== null &&
-          textOf(heading) === "Qualité, sécurité et conformité"
+          textOf(heading) === "Organisation et équipe"
         )
       })
       if (!compliance)
@@ -839,13 +840,15 @@ describe.skipIf(A_PROPOS_GATED)(
       const claims = band.querySelectorAll('[data-slot="section-band-claim"]')
       expect(claims, "one claim per band").toHaveLength(1)
       expect(claims[0].tagName).toBe("H1")
-      expect(textOf(claims[0])).toBe("À propos")
+      expect(textOf(claims[0])).toBe("Une expérience construite sur le terrain")
       expect(claims[0].getAttribute("id")).toBe("a-propos-titre")
       expect(opener.getAttribute("aria-labelledby")).toBe("a-propos-titre")
 
       const proof = band.querySelector('[data-slot="section-band-proof"]')
       expect(proof, "the header band carries its one proof line").not.toBeNull()
-      expect(textOf(proof as HTMLElement)).toContain("Depuis plus de 10 ans")
+      expect(textOf(proof as HTMLElement)).toContain(
+        "HAY2010 est une entreprise marocaine spécialisée"
+      )
 
       expect(
         band.querySelectorAll('[data-slot="section-band-action"]').length,
@@ -951,13 +954,11 @@ describe.skipIf(A_PROPOS_GATED)(
         expect(chapter.querySelectorAll("h3").length).toBeGreaterThan(0)
       }
 
-      expect(compositionByTitle.get("Activité et périmètre")).toBe(
+      expect(compositionByTitle.get("Mission, vision et valeurs")).toBe(
         "text-with-media"
       )
-      expect(compositionByTitle.get("Mission, vision et valeurs")).toBe(
-        "basic-section"
-      )
-      expect(compositionByTitle.get("Qualité, sécurité et conformité")).toBe(
+      expect(compositionByTitle.get("Notre approche")).toBe("basic-section")
+      expect(compositionByTitle.get("Organisation et équipe")).toBe(
         "basic-section"
       )
 
@@ -979,8 +980,8 @@ describe.skipIf(A_PROPOS_GATED)(
       ).not.toBeNull()
       expect(
         split?.querySelectorAll('[data-slot="chapter-item"]').length,
-        "the four service items sit in the split's other column"
-      ).toBe(4)
+        "the two remaining values items sit in the split's other column"
+      ).toBe(2)
 
       // #156 "Other templates": À propos keeps its ink/paper chapter alternation.
       expect(

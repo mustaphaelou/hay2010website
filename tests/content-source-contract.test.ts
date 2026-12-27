@@ -113,51 +113,29 @@ const CMS_RUBRIQUES: readonly RubriqueExpectation[] = [
 ]
 
 const FIXTURE_DOMAINES: readonly DomaineExpectation[] = [
-  { slug: "eclairage-public", hasPublishedRevision: true, hasDocument: true },
+  { slug: "electricite-reseaux", hasPublishedRevision: true, hasDocument: true },
+  { slug: "eclairage", hasPublishedRevision: true, hasDocument: true },
+  { slug: "energies-renouvelables", hasPublishedRevision: true, hasDocument: true },
   {
-    slug: "installations-electriques",
+    slug: "fourniture-integration-solutions-techniques",
     hasPublishedRevision: true,
     hasDocument: true,
   },
-  {
-    slug: "infrastructures-reseaux-electriques",
-    hasPublishedRevision: true,
-    hasDocument: true,
-  },
-  {
-    slug: "energies-renouvelables",
-    hasPublishedRevision: true,
-    hasDocument: true,
-  },
-  {
-    slug: "fourniture-equipements",
-    hasPublishedRevision: true,
-    hasDocument: true,
-  },
+  { slug: "froid-climatisation", hasPublishedRevision: true, hasDocument: true },
+  { slug: "maintenance-renovation", hasPublishedRevision: true, hasDocument: true },
 ]
 
 const CMS_DOMAINES: readonly DomaineExpectation[] = [
-  { slug: "eclairage-public", hasPublishedRevision: true, hasDocument: true },
+  { slug: "electricite-reseaux", hasPublishedRevision: true, hasDocument: true },
+  { slug: "eclairage", hasPublishedRevision: true, hasDocument: true },
+  { slug: "energies-renouvelables", hasPublishedRevision: true, hasDocument: true },
   {
-    slug: "installations-electriques",
+    slug: "fourniture-integration-solutions-techniques",
     hasPublishedRevision: true,
     hasDocument: true,
   },
-  {
-    slug: "infrastructures-reseaux-electriques",
-    hasPublishedRevision: false,
-    hasDocument: true,
-  },
-  {
-    slug: "energies-renouvelables",
-    hasPublishedRevision: true,
-    hasDocument: true,
-  },
-  {
-    slug: "fourniture-equipements",
-    hasPublishedRevision: false,
-    hasDocument: true,
-  },
+  { slug: "froid-climatisation", hasPublishedRevision: true, hasDocument: true },
+  { slug: "maintenance-renovation", hasPublishedRevision: true, hasDocument: true },
 ]
 
 const FIXTURE_REALISATIONS: readonly RealisationExpectation[] =
@@ -322,15 +300,15 @@ function contractDomains(): FakeDocument[] {
   return [
     domain(
       5,
-      "fourniture-equipements",
-      "Fourniture d’équipements",
-      "draft",
+      "fourniture-integration-solutions-techniques",
+      "Fourniture & intégration",
+      "published",
       "2026-01-05T00:00:00.000Z"
     ),
     domain(
       1,
-      "eclairage-public",
-      "Éclairage public",
+      "electricite-reseaux",
+      "Électricité & réseaux",
       "published",
       "2026-01-01T00:00:00.000Z"
     ),
@@ -343,17 +321,24 @@ function contractDomains(): FakeDocument[] {
     ),
     domain(
       2,
-      "installations-electriques",
-      "Installations électriques",
+      "eclairage",
+      "Éclairage",
       "published",
       "2026-01-02T00:00:00.000Z"
     ),
     domain(
       3,
-      "infrastructures-reseaux-electriques",
-      "Infrastructures et réseaux",
-      "draft",
+      "maintenance-renovation",
+      "Maintenance & rénovation",
+      "published",
       "2026-01-03T00:00:00.000Z"
+    ),
+    domain(
+      6,
+      "froid-climatisation",
+      "Froid & climatisation",
+      "published",
+      "2026-01-06T00:00:00.000Z"
     ),
   ]
 }
@@ -485,7 +470,7 @@ function saveNewerCmsDrafts(): void {
     seo: { title: "Brouillon", description: "Brouillon." },
   })
   fake.setDocumentDraft("domaines", 1, {
-    slug: "eclairage-public",
+    slug: "electricite-reseaux",
     title: "Brouillon domaine",
     _status: "draft",
   })
@@ -509,15 +494,15 @@ runContentSourceContract(
     rawLinks: {
       pageKey: "accueil",
       expectedSnapshotLinks: [
-        { label: "Nos réalisations", href: "/realisations" },
-        { label: "Nous contacter", href: "/contact" },
+        { label: "Découvrir nos réalisations", href: "/realisations" },
+        { label: "Contacter notre équipe", href: "/contact" },
         // Closed in every fixture scenario: the raw snapshot keeps it.
         {
           label: "Références et partenaires",
           href: "/references-et-partenaires",
         },
       ],
-      domainSlug: "installations-electriques",
+      domainSlug: "electricite-reseaux",
       expectedDomainLinks: [
         { label: "Nous contacter", href: "/contact" },
         {
@@ -552,7 +537,7 @@ runContentSourceContract(
         { label: "Nous contacter", href: "/contact" },
         { label: "Voir nos réalisations", href: "/realisations" },
       ],
-      domainSlug: "eclairage-public",
+      domainSlug: "electricite-reseaux",
       expectedDomainLinks: [{ label: "Nous contacter", href: "/contact" }],
     },
     clearedMediaId: "101",
@@ -596,7 +581,7 @@ describe("fixture ContentSource corpus expectations", () => {
     ])
     expect(
       rubriques.find((snapshot) => snapshot.key === "accueil")?.document?.title
-    ).toBe("Éclairage public et électrification à Rabat")
+    ).toBe("Éclairage, énergie & électrotechnique")
     expect(
       rubriques
         .filter((snapshot) => snapshot.document === null)
@@ -608,11 +593,12 @@ describe("fixture ContentSource corpus expectations", () => {
     ])
 
     expect(domaines.map((snapshot) => snapshot.document?.title)).toEqual([
-      "Éclairage public",
-      "Installations électriques",
-      "Infrastructures et réseaux électriques",
-      "Énergies renouvelables et solaire",
-      "Fourniture d’équipements et de matériel",
+      "Électricité & réseaux",
+      "Éclairage",
+      "Énergies renouvelables",
+      "Fourniture & intégration de solutions techniques",
+      "Froid & climatisation",
+      "Maintenance & rénovation",
     ])
     expect(realisations.candidates.map((candidate) => candidate.slug)).toEqual(
       [...FIXTURE_REALISATION_ORDER]
@@ -665,13 +651,13 @@ describe("CMS ContentSource snapshot reads — storage query contract", () => {
     })
 
     fake.resetCalls()
-    await source.readDomaineSnapshots("eclairage-public")
+    await source.readDomaineSnapshots("eclairage")
     expect(fake.calls).toHaveLength(1)
     expect(fake.calls[0]).toMatchObject({
       kind: "find",
       args: {
         collection: "domaines",
-        where: { slug: { equals: "eclairage-public" } },
+        where: { slug: { equals: "eclairage" } },
       },
     })
 
