@@ -78,10 +78,11 @@ const HAS_ONGOING = HOME_ONGOING.length > 0
 
 /**
  * The fixed non-hero band count, identical in state A and state B (#156).
+ * #227 adds the Carte de présence band directly before Contact.
  * #162 adds the conditional « Chantiers en cours » band only when an ongoing
  * record is published — never counted as a fixed band.
  */
-const FIXED_BAND_COUNT = 5
+const FIXED_BAND_COUNT = 6
 const BAND_COUNT = FIXED_BAND_COUNT + (HAS_ONGOING ? 1 : 0)
 const STATE_B = scenario.hasPublishedRealisations
 
@@ -98,6 +99,7 @@ const BASE_BAND_EYEBROWS = STATE_B
       "Qui sommes-nous",
       "Domaines d’activité",
       "Repères",
+      "Carte de présence",
       "Contact",
     ]
   : [
@@ -105,6 +107,7 @@ const BASE_BAND_EYEBROWS = STATE_B
       "Domaines d’activité",
       "Repères",
       "Réalisations",
+      "Carte de présence",
       "Contact",
     ]
 const BAND_EYEBROWS = HAS_ONGOING
@@ -333,6 +336,25 @@ describe(`accueil — composition (${scenario.name})`, () => {
         `section aria-labelledby="${labelledBy}" must resolve inside the band`
       ).not.toBeNull()
     }
+  })
+
+  it("renders the full-bleed Carte de présence directly before Contact with calm Rabat copy (#227)", async () => {
+    const { main } = await fetchHomepage()
+    const mapBand = sectionByEyebrow(main, "Carte de présence")
+    const mapText = textOf(mapBand)
+
+    expect(mapText).toContain("Siège social à Rabat")
+    expect(mapText).toContain("Liste des implantations")
+    expect(mapText).toContain("© OpenStreetMap")
+    expect(mapBand.querySelectorAll("iframe")).toHaveLength(0)
+    expect(mapBand.querySelectorAll('[data-slot="feature-card"]')).toHaveLength(
+      0
+    )
+    expect(mapText).not.toMatch(/\+212|\btéléphone\b|\btél\.|horaires?/i)
+
+    const sections = sectionsOf(main)
+    const mapIndex = sections.indexOf(mapBand)
+    expect(mapIndex).toBe(sections.length - 2)
   })
 
   it("links the À propos page from the intro only while it is published", async () => {

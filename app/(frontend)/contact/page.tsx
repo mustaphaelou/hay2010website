@@ -3,6 +3,8 @@ import type { Metadata } from "next"
 import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { ContactPage } from "@/components/site/contact-page"
 import { pageMetadata } from "@/lib/seo"
+import { readRuntimeConfig } from "@/lib/runtime-config"
+import { getHeadquartersLocation } from "@/lib/site/presence-map"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 
 /**
@@ -26,11 +28,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page() {
   const { page, seo } = await getPublishedRubriquePage("contact")
+  const runtime = readRuntimeConfig()
+  const headquarters = getHeadquartersLocation()
 
   return (
     <>
       <PageJsonLd seo={seo} />
-      <ContactPage page={page} />
+      <ContactPage
+        page={page}
+        headquarters={headquarters}
+        pmtilesUrl={runtime.map.pmtilesUrl}
+      />
     </>
   )
 }

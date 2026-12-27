@@ -1,12 +1,14 @@
 import Link from "next/link"
 
 import { ContactCopyButton } from "@/components/site/contact-copy-button"
+import { PresenceMap } from "@/components/map/presence-map"
 import { SectionBand } from "@/components/site/section-band"
 import { SpecList } from "@/components/site/spec-list"
 import { Button } from "@/components/ui/button"
 import { eligibleCndpReceipt } from "@/lib/content/conditioned"
 import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
 import { CONTACT_CNDP_REFERENCE, CONTACT_NOTICE } from "@/lib/site/contact"
+import type { HeadquartersLocation } from "@/lib/site/presence-map"
 import { getRubrique } from "@/lib/site/rubriques"
 import type {
   ContactCtaBlock,
@@ -52,7 +54,15 @@ const SHELL = "mx-auto max-w-page px-gutter py-section"
 /** The primary `mailto:` anchor, used as the copy fallback's selection target. */
 const EMAIL_ANCHOR_ID = "contact-email-address"
 
-export function ContactPage({ page }: { readonly page: PageDocument }) {
+export function ContactPage({
+  page,
+  headquarters,
+  pmtilesUrl,
+}: {
+  readonly page: PageDocument
+  readonly headquarters: HeadquartersLocation
+  readonly pmtilesUrl: string | null
+}) {
   const intro = page.blocks.find(
     (block): block is IntroBlock => block.kind === "intro"
   )
@@ -81,7 +91,7 @@ export function ContactPage({ page }: { readonly page: PageDocument }) {
         }
       })}
 
-      <ContactAddress />
+      <ContactAddress headquarters={headquarters} pmtilesUrl={pmtilesUrl} />
       <ContactNotice />
     </article>
   )
@@ -277,7 +287,13 @@ function ContactSteps({
  * the mailbox is plain text because the email band above is the page's one
  * mailto action.
  */
-function ContactAddress() {
+function ContactAddress({
+  headquarters,
+  pmtilesUrl,
+}: {
+  readonly headquarters: HeadquartersLocation
+  readonly pmtilesUrl: string | null
+}) {
   return (
     <section
       aria-labelledby="contact-address-title"
@@ -304,6 +320,12 @@ function ContactAddress() {
             { label: "Base", value: COMPANY.base },
             { label: "Courriel", value: COMPANY.email },
           ]}
+        />
+        <PresenceMap
+          surface="contact"
+          headquarters={headquarters}
+          pmtilesUrl={pmtilesUrl}
+          className="mbs-10"
         />
       </div>
     </section>

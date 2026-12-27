@@ -4,8 +4,10 @@ import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { HomePage } from "@/components/home/home-page"
 import { getContentSource } from "@/lib/content"
 import type { ContentLink, HeroBlock } from "@/lib/content/types"
+import { readRuntimeConfig } from "@/lib/runtime-config"
 import { getClientLogos } from "@/lib/site/client-logos"
 import { getPublishedDomains } from "@/lib/site/domaines"
+import { getHeadquartersLocation } from "@/lib/site/presence-map"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 import {
@@ -70,6 +72,9 @@ export default async function Page() {
     ? { label: aPropos.navLabel, href: aPropos.href }
     : null
 
+  const runtime = readRuntimeConfig()
+  const headquarters = getHeadquartersLocation()
+
   return (
     <>
       <PageJsonLd seo={seo} />
@@ -81,6 +86,8 @@ export default async function Page() {
         clientLogos={clientLogos}
         completedCards={completedCards}
         ongoingCards={ongoingCards}
+        headquarters={headquarters}
+        pmtilesUrl={runtime.map.pmtilesUrl}
       />
     </>
   )

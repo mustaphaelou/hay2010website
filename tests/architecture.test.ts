@@ -7283,3 +7283,48 @@ describe("case-study cards architecture (#215/#217)", () => {
     ).not.toMatch(/\bPROJECT_CARD_LABELS\b/)
   })
 })
+
+describe("Carte de présence seam boundaries (#227, ADR-0014)", () => {
+  const readSource = (file: string) =>
+    readFileSync(path.join(ROOT, file), "utf8")
+
+  it("keeps frontend map components and pure map helpers free of Payload and content provider imports", () => {
+    const mapFiles = allSourceFiles().filter(
+      (file) =>
+        file.startsWith("components/map/") || file.startsWith("lib/map/")
+    )
+    const payloadOffenders = mapFiles.filter((file) =>
+      /\bfrom\s+["'](?:payload|@payloadcms\/)/.test(readSource(file))
+    )
+    const providerOffenders = mapFiles.filter((file) =>
+      /\bfrom\s+["'][^"']*lib\/content\/providers\//.test(readSource(file))
+    )
+    const envOffenders = mapFiles.filter((file) =>
+      /\bprocess\.env\b/.test(readSource(file))
+    )
+
+    expect(
+      payloadOffenders,
+      "map files must never import Payload directly"
+    ).toEqual([])
+    expect(
+      providerOffenders,
+      "map files must never import a content provider directly"
+    ).toEqual([])
+    expect(
+      envOffenders,
+      "map files must read configuration via plain props, never process.env"
+    ).toEqual([])
+  })
+
+  it("keeps lib/site/presence-map.ts free of Payload, provider, and component imports", () => {
+    const seamCode = readSource("lib/site/presence-map.ts")
+    expect(seamCode).not.toMatch(/\bfrom\s+["'](?:payload|@payloadcms\/)/)
+    expect(seamCode).not.toMatch(
+      /\bfrom\s+["'][^"']*lib\/content\/providers\//
+    )
+    expect(seamCode).not.toMatch(
+      /\b(?:from|import|require)\s*(?:\(\s*)?["'](?:@\/|(?:\.\.?\/)+)?components\//
+    )
+  })
+})

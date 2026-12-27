@@ -63,7 +63,12 @@ const SECTION_HEADINGS = [
 ]
 
 const GATED_CHANNEL_LINK =
-  /(?:linkedin\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|youtube\.com|tiktok\.com|wa\.me|google\.[a-z.]+\/maps|maps\.google|openstreetmap\.org|bing\.com\/maps|waze\.com)/i
+  /(?:linkedin\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|youtube\.com|tiktok\.com|wa\.me|google\.[a-z.]+\/maps|maps\.google|bing\.com\/maps|waze\.com|mapbox\.com|openfreemap\.org)/i
+
+const AUTHORISED_MAP_LINKS = new Set([
+  "https://www.openstreetmap.org/copyright",
+  "https://www.openstreetmap.org/directions?to=33.955946%2C-6.87263#map=16/33.955946/-6.87263",
+])
 
 /** Fetch /contact and assert the shared shell; returns the observable parts. */
 async function fetchContact(): Promise<CanonicalDocument> {
@@ -171,11 +176,30 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     // Opening hours (gated): no hours claim may render.
     expect(text).not.toMatch(/horaires?|ouvert\s+(?:du|le|de)/i)
 
-    // Map (gated until the address is a confirmed public reception point):
-    // no embedded third party and no map link.
+    // First-party Carte de présence (ADR-0014, #227): zero third-party iframes
+    // or embeds, only the two declared outbound OpenStreetMap links.
     expect(canonical.main.querySelectorAll("iframe")).toHaveLength(0)
     expect(hrefs.filter((href) => GATED_CHANNEL_LINK.test(href))).toEqual([])
+    const osmHrefs = hrefs.filter((href) => href.includes("openstreetmap.org"))
+    expect(osmHrefs.length).toBeGreaterThanOrEqual(2)
+    for (const href of osmHrefs) {
+      expect(AUTHORISED_MAP_LINKS.has(href), `undeclared OSM link: ${href}`).toBe(
+        true
+      )
+    }
+    expect(
+      canonical.main.querySelector('[data-slot="presence-map"]'),
+      "the authorised first-party Carte de présence renders on /contact"
+    ).not.toBeNull()
+    expect(text).toContain("© OpenStreetMap")
+    expect(text).toContain("Liste des implantations")
     expect(text).not.toMatch(/plan d’accès|carte interactive|nous trouver/i)
+    for (const anchor of mainAnchors(canonical, (href) =>
+      AUTHORISED_MAP_LINKS.has(href)
+    )) {
+      expect(anchor.getAttribute("target")).toBe("_blank")
+      expect(anchor.getAttribute("rel")).toBe("noopener noreferrer")
+    }
 
     // Social profiles (gated: no official account confirmed).
     expect(text).not.toMatch(
@@ -429,8 +453,15 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
 
   it("offers a non-submit copy button beside it with a polite live region", async () => {
     const canonical = await fetchContact()
-    const buttons = canonical.main.querySelectorAll("button")
-    expect(buttons, "the copy action is the page's only button").toHaveLength(1)
+    const emailBand = canonical.main.querySelector(
+      'section[aria-labelledby="contact-email-title"]'
+    )
+    expect(emailBand, "the email band must render").not.toBeNull()
+    const buttons = emailBand?.querySelectorAll("button") ?? []
+    expect(
+      buttons,
+      "the copy action is the email band's only button"
+    ).toHaveLength(1)
 
     const button = buttons[0]
     expect(button.getAttribute("type"), "never a submit button").toBe("button")
@@ -469,10 +500,10 @@ describe(`contact page: copy-address micro-interaction (${scenario.name})`, () =
     expect(copyLayerText(button, "idle")).toBe("Copier l’adresse")
     expect(copyLayerText(button, "copied")).toBe("Adresse copiée")
 
-    const statuses = canonical.main.querySelectorAll("[aria-live]")
+    const statuses = emailBand?.querySelectorAll("[aria-live]") ?? []
     expect(
       statuses,
-      "one live region must announce the copy state"
+      "one live region in the email band must announce the copy state"
     ).toHaveLength(1)
     expect(statuses[0].getAttribute("aria-live")).toBe("polite")
     expect(statuses[0].getAttribute("role")).toBe("status")

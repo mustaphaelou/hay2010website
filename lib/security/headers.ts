@@ -180,7 +180,8 @@ export function reportOnlyContentSecurityPolicy(nonce: string): string {
     "frame-ancestors 'none'",
     "form-action 'self'",
     "img-src 'self' data: https://media.hay2010.eguidar.com",
-    "connect-src 'self'",
+    "connect-src 'self' https://media.hay2010.eguidar.com",
+    "worker-src 'self' blob:",
   ].join("; ")
 }
 

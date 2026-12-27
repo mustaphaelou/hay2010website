@@ -36,6 +36,8 @@
  * check is runtime-only, so `next build` still visits with no secret at all.
  */
 
+import { MEDIA_PUBLIC_ORIGIN } from "./payload/media-host"
+
 /** A read-only environment record; `process.env` satisfies it. */
 export type EnvSource = Readonly<Record<string, string | undefined>>
 
@@ -76,6 +78,7 @@ export type RuntimeEnvVar =
   | "S3_ACCESS_KEY_ID"
   | "S3_SECRET_ACCESS_KEY"
   | "S3_PUBLIC_URL"
+  | "MAP_PMTILES_URL"
   | "HSTS_MAX_AGE"
   | "HSTS_INCLUDE_SUBDOMAINS"
   | "NEXT_PHASE"
@@ -183,6 +186,10 @@ export interface RuntimeConfig {
     readonly scenario: string
   }
   readonly storage: ObjectStorageConfig
+  /** First-party PMTiles basemap URL, or `null` when explicitly disabled (`off`). */
+  readonly map: {
+    readonly pmtilesUrl: string | null
+  }
   /** HSTS posture: five minutes by default, one year + subdomains on ramp. */
   readonly hsts: {
     readonly maxAge: number
@@ -243,6 +250,8 @@ export class RuntimeConfigError extends Error {
 
 /** Production apex, used whenever the origin is not required or not set. */
 const FALLBACK_ORIGIN = "https://hay2010.ma"
+/** Default first-party PMTiles vector basemap archive on the R2 media origin. */
+const DEFAULT_MAP_PMTILES_URL = `${MEDIA_PUBLIC_ORIGIN}/maps/morocco.pmtiles`
 const BUILD_PHASE = "phase-production-build"
 /** The only accepted database schemes (validated, never parsed further). */
 const POSTGRES_URL = /^postgres(?:ql)?:\/\//i
@@ -281,6 +290,9 @@ function message(
     case "invalid_url":
       if (variable === "ODOO_URL") {
         return "ODOO_URL must be an http(s) base URL without userinfo, query or fragment."
+      }
+      if (variable === "MAP_PMTILES_URL") {
+        return 'MAP_PMTILES_URL must be a valid http:// or https:// URL without userinfo, or "off".'
       }
       return `${variable} must be a valid http:// or https:// URL.`
     case "invalid_database_url":
@@ -670,6 +682,22 @@ export function inspectRuntimeConfig(
     }
   }
 
+  const rawMapPmtilesUrl = nonBlank(env, "MAP_PMTILES_URL")
+  let mapPmtilesUrl: string | null = DEFAULT_MAP_PMTILES_URL
+  if (rawMapPmtilesUrl !== undefined) {
+    if (rawMapPmtilesUrl.toLowerCase() === "off") {
+      mapPmtilesUrl = null
+    } else {
+      const parsedMapUrl = httpUrl(rawMapPmtilesUrl)
+      if (!parsedMapUrl || parsedMapUrl.username || parsedMapUrl.password) {
+        issues.push(issue("MAP_PMTILES_URL", "invalid_url"))
+        mapPmtilesUrl = null
+      } else {
+        mapPmtilesUrl = parsedMapUrl.href
+      }
+    }
+  }
+
   const config: RuntimeConfig = {
     isBuildPhase,
     siteEnv,
@@ -690,6 +718,9 @@ export function inspectRuntimeConfig(
      */
     content: { mode: requestedSource, scenario },
     storage,
+    map: {
+      pmtilesUrl: mapPmtilesUrl,
+    },
     hsts: {
       maxAge: hstsMaxAge,
       includeSubDomains: hstsIncludeSubDomains,

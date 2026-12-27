@@ -12,6 +12,7 @@ import type {
   PageDocument,
   ReperesBlock,
 } from "@/lib/content/types"
+import type { HeadquartersLocation } from "@/lib/site/presence-map"
 import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 import { HomeClientLogos } from "@/components/home/home-client-logos"
@@ -21,6 +22,7 @@ import {
   HomeContactCta,
   HomeDomaines,
   HomeIntro,
+  HomePresenceMap,
   HomeProof,
   HomeRealisations,
 } from "@/components/home/home-sections"
@@ -51,6 +53,8 @@ export function HomePage({
   clientLogos,
   completedCards,
   ongoingCards,
+  headquarters,
+  pmtilesUrl,
 }: {
   readonly page: PageDocument
   readonly domains: readonly DomainDocument[]
@@ -64,6 +68,10 @@ export function HomePage({
   readonly completedCards: readonly CaseStudyCard[]
   /** Published ongoing Chantiers en cours cards, newest first, at most two (#162). */
   readonly ongoingCards: readonly CaseStudyCard[]
+  /** Code-owned Rabat Siège social descriptor (ADR-0014). */
+  readonly headquarters: HeadquartersLocation
+  /** Runtime PMTiles URL, or `null` when offline fallback only. */
+  readonly pmtilesUrl: string | null
 }) {
   const hero =
     page.blocks.find((block): block is HeroBlock => block.kind === "hero") ??
@@ -131,6 +139,8 @@ export function HomePage({
           {ongoingBand}
         </>
       ) : null}
+
+      <HomePresenceMap headquarters={headquarters} pmtilesUrl={pmtilesUrl} />
 
       {contactCta ? <HomeContactCta block={contactCta} /> : null}
     </>
