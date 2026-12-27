@@ -13,7 +13,6 @@ import { describe, expect, it } from "vitest"
 import {
   ACTUALITE_BLOCKER_CODES,
   CODE_OWNED_UTILITY_KEYS,
-  DOMAINE_BLOCKER_CODES,
   evaluatePublication,
   OFFRE_EMPLOI_BLOCKER_CODES,
   PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
@@ -212,26 +211,17 @@ describe("publication staff view — canonical code-owned gates", () => {
     }
   })
 
-  it("renders both code-gated Domaines with the policy's reasons", () => {
+  it("has no code-gated Domaine: all six stay state-driven", () => {
     const group = groupOf("domaine")
-    const gated = DOMAINE_KEYS.flatMap((entry) => {
+    expect(group.codeRules).toHaveLength(0)
+    expect(group.stateRules.length).toBeGreaterThan(0)
+    for (const entry of DOMAINE_KEYS) {
       const decision = evaluatePublication({
         subject: { family: "domaine", slug: entry.slug },
         policy: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
         state: OPEN_STATE,
       })
-      if (decision.status !== "not-public") return []
-      return decision.blockers
-        .filter((blocker) => blocker.code === DOMAINE_BLOCKER_CODES.gateClosed)
-        .map((blocker) => ({ slug: entry.slug, message: blocker.message }))
-    })
-    expect(gated).toHaveLength(2)
-    for (const gate of gated) {
-      expect(
-        group.codeRules.find(
-          (rule) => rule.subject.family === "domaine" && rule.subject.slug === gate.slug
-        )?.message
-      ).toBe(gate.message)
+      expect(decision, entry.slug).toEqual({ status: "public" })
     }
   })
 

@@ -56,7 +56,7 @@ const SCENARIO_POLICIES = {
     contact: { open: false, message: "Contact fermé pour le scénario." },
   }),
   domaine: scenarioDomainePublicationPolicy({
-    "eclairage-public": { open: false, message: "Domaine fermé pour le scénario." },
+    "eclairage": { open: false, message: "Domaine fermé pour le scénario." },
     "energies-renouvelables": { open: true },
   }),
   realisation: scenarioRealisationPublicationPolicy({
@@ -96,14 +96,20 @@ describe("PublicationRules — synchronous, database-free rules seam", () => {
     expect(utility).toEqual({ status: "state-required" })
 
     expect(
-      rules.checkRules({ family: "domaine", slug: "installations-electriques" })
+      rules.checkRules({ family: "domaine", slug: "electricite-reseaux" })
     ).toEqual({ status: "state-required" })
-    const gatedDomaine = rules.checkRules({
-      family: "domaine",
-      slug: "energies-renouvelables",
-    })
-    expect(gatedDomaine.status).toBe("not-public")
-    expect(codesOf(gatedDomaine)).toEqual([DOMAINE_BLOCKER_CODES.gateClosed])
+    expect(
+      rules.checkRules({
+        family: "domaine",
+        slug: "energies-renouvelables",
+      })
+    ).toEqual({ status: "state-required" })
+    expect(
+      rules.checkRules({
+        family: "domaine",
+        slug: "froid-climatisation",
+      })
+    ).toEqual({ status: "state-required" })
 
     expect(
       rules.checkRules({ family: "realisation", slug: "projet-a" })
@@ -135,7 +141,7 @@ describe("PublicationRules — synchronous, database-free rules seam", () => {
 
     const closedDomaine = rules.checkRules({
       family: "domaine",
-      slug: "eclairage-public",
+      slug: "eclairage",
     })
     expect(closedDomaine.status).toBe("not-public")
     expect(codesOf(closedDomaine)).toEqual([DOMAINE_BLOCKER_CODES.scenarioClosed])
@@ -183,10 +189,10 @@ describe("PublicationRules — synchronous, database-free rules seam", () => {
       { family: "rubrique", key: "inconnue" },
       { family: "rubrique", key: 42 },
       { family: "domaine", slug: "" },
-      { family: "domaine", slug: "eclairage-public " },
-      { family: "domaine", slug: "/domaines-activite/eclairage-public" },
+      { family: "domaine", slug: "eclairage " },
+      { family: "domaine", slug: "/domaines-activite/eclairage" },
       { family: "domaine", slug: "inconnu" },
-      { family: "domaine", slug: "eclairage-public?x=1" },
+      { family: "domaine", slug: "eclairage?x=1" },
       { family: "realisation", slug: "" },
       { family: "realisation", slug: " " },
       { family: "realisation", slug: " projet-a " },

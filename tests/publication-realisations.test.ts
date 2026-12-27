@@ -354,7 +354,7 @@ describe("PublicationReader — Réalisation decisions", () => {
         { label: "Site", href: "https://example.com/actualites" },
         {
           label: "Domaine",
-          href: "/domaines-activite/eclairage-public",
+          href: "/domaines-activite/eclairage",
         },
         { label: "Actualités", href: "/actualites/" },
       ],
@@ -396,7 +396,7 @@ describe("PublicationReader — Réalisation decisions", () => {
       { label: "Nous contacter", href: "/contact" },
       { label: "Courriel", href: "mailto:contact@hay2010.ma" },
       { label: "Site", href: "https://example.com/actualites" },
-      { label: "Domaine", href: "/domaines-activite/eclairage-public" },
+      { label: "Domaine", href: "/domaines-activite/eclairage" },
     ])
     expect(raw.relatedProjects).toHaveLength(6)
     expect((await reader.list("realisation"))[0]?.relatedProjects).toHaveLength(4)

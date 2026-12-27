@@ -86,7 +86,7 @@ export const SNAPSHOTS = [
     route: "/domaines-activite",
     viewport: desktop,
     selector: '[data-slot="feature-card"]',
-    hasText: "Énergies renouvelables et solaire",
+    hasText: "Énergies renouvelables",
   },
   {
     name: "realisations-index-desktop",
@@ -119,14 +119,14 @@ export const SNAPSHOTS = [
   {
     name: "filtre-eclairage-desktop",
     scenario: "p1-realisations-filter",
-    route: "/realisations?domaine=eclairage-public",
+    route: "/realisations?domaine=eclairage",
     viewport: desktop,
     ariaLabel: "Réalisations livrées",
   },
   {
     name: "domaine-liees-desktop",
     scenario: "p1-realisations-filter",
-    route: "/domaines-activite/eclairage-public",
+    route: "/domaines-activite/eclairage",
     viewport: desktop,
     ariaLabel: "Réalisations dans ce domaine",
   },
@@ -204,14 +204,14 @@ export const SNAPSHOTS = [
   {
     name: "hero-domaine-desktop",
     scenario: "p1-chantiers-mixte",
-    route: "/domaines-activite/eclairage-public",
+    route: "/domaines-activite/eclairage",
     viewport: desktop,
     selector: '[data-slot="domain-hero-stage"]',
   },
   {
     name: "hero-domaine-mobile",
     scenario: "p1-chantiers-mixte",
-    route: "/domaines-activite/eclairage-public",
+    route: "/domaines-activite/eclairage",
     viewport: mobile,
     selector: '[data-slot="domain-hero-stage"]',
   },

@@ -51,7 +51,7 @@ const REGISTERED_ADDRESS =
 /** The contact page's approved metadata (docs/seo/seo-metadata.md §3.3). */
 const CONTACT_TITLE = "Contact à Rabat — HAY2010"
 const CONTACT_DESCRIPTION =
-  "Contactez HAY2010 à Rabat\u00a0: Local N° 21, Hay El Manzeh, Hay Er-Riad. Écrivez-nous pour vos projets d’éclairage public. Devis sur demande."
+  "Contactez HAY2010 à Rabat : électricité, éclairage, énergies renouvelables, froid & climatisation et maintenance. Écrivez-nous par e-mail."
 
 /** H2 section headings, in served order (generic content-blocks check). */
 const SECTION_HEADINGS = [
@@ -183,9 +183,10 @@ describe(`contact page: email-first (${scenario.name})`, () => {
       (anchor) => anchor.getAttribute("href") ?? ""
     )
 
-    // Phone (facts register §2.3: gated).
+    // Phone number (facts register §2.3: gated). The guidance may invite the
+    // visitor to give a phone number in their e-mail; no number is published.
     expect(hrefs.filter((href) => href.startsWith("tel:"))).toEqual([])
-    expect(text).not.toMatch(/\+212|\(\s*0\d|\btéléphone\b|\btél\./i)
+    expect(text).not.toMatch(/\+212|\(\s*0\d|\btél\.|\b0[5-7]\d{8}\b/i)
 
     // Opening hours (gated): no hours claim may render.
     expect(text).not.toMatch(/horaires?|ouvert\s+(?:du|le|de)/i)
@@ -301,9 +302,16 @@ describe(`contact page: email-first (${scenario.name})`, () => {
     // A genuine contact page helps a visitor write a useful first email.
     for (const expected of [
       "Ce que votre e-mail doit contenir",
-      "demande de renseignement ou d’une demande de devis",
-      "commune ou le site concerné",
-      "plans, photos",
+      "Nom et prénom",
+      "société ou organisme",
+      "fonction",
+      "adresse e-mail",
+      "numéro de téléphone",
+      "Objet de la demande",
+      "domaine d’activité concerné",
+      "Localisation du projet",
+      "description du besoin",
+      "cahier des charges, plans ou document technique",
       "Ce qui se passe ensuite",
       "Nous vous répondons par e-mail",
     ]) {
@@ -691,7 +699,7 @@ describe(`contact page: trame header band (${scenario.name})`, () => {
     expect(textOf(band.claim)).toBe("Contact")
     expect(band.proof, "the band carries a proof line").not.toBeNull()
     expect(textOf(band.proof as HTMLElement)).toContain(
-      "Un projet d’éclairage public, de réseaux HTA/BT ou de CFO/CFA"
+      "Vous avez un projet ou souhaitez obtenir des informations sur nos prestations ?"
     )
     // The email band below is Contact's call to action; the header band adds
     // no second control (trame §4: at most one CTA).
@@ -700,7 +708,7 @@ describe(`contact page: trame header band (${scenario.name})`, () => {
     // The remaining intro paragraph stays after the band: the intro is not
     // moved into the band and no content is dropped.
     expect(textOf(canonical.main)).toContain(
-      "Le site ne comporte pas de formulaire."
+      "Le site ne comporte pas de formulaire"
     )
 
     // #156: no tile and no invented module on a utility page.

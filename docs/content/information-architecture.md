@@ -61,7 +61,7 @@ Six Domaines d'activité are canonical, with the French slugs fixed by the Réf�
 | Froid & climatisation | `/froid-climatisation` | Refrigeration and air-conditioning installations and their maintenance. |
 | Maintenance & rénovation | `/maintenance-renovation` | Preventive and corrective maintenance, renovation of existing installations. |
 
-All six are pre-modeled in the back-office with a publication-readiness checklist. Domains confirmed as real are published in Phase 1; unconfirmed domains stay in draft until the Administrateur verifies actual operational capacity and publishes them, without a code deployment. A domain without proof of capacity produces no title, link or card in the index.
+All six are pre-modeled in the back-office with a publication-readiness checklist. Par décision du propriétaire du 2026-12-27, les six Domaines d'activité sont confirmés et publiés en Phase 1 ; leurs slugs sont ceux du tableau ci-dessus. Aucun domaine sans preuve de capacité ne produit de titre, de lien ou de carte dans l'index.
 
 Every Domaine d'activité page follows the same fixed **Trame**, defined by page type rather than assembled page by page: presentation and needs; confirmed Prestations; methods, means and competences; documentary photography; associated Réalisations; contact call to action. Blocks whose elements do not exist are omitted, never filled with placeholders. Prestations (for example postes de transformation or CFO/CFA) are described inside the Domaine d'activité that contains them; they are never Rubriques, Domaines d'activité or navigation entries.
 

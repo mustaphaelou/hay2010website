@@ -129,12 +129,12 @@ Root layout:
 ```ts
 title: {
   template: "%s — HAY2010",
-  default: "HAY2010 — Éclairage public et électrification à Rabat",
+  default: "HAY2010 — Éclairage, énergie & électrotechnique",
 }
 ```
 
 - The page supplies the **keyword-led phrase only**; the template appends `— HAY2010` once.
-- The homepage uses `title: { absolute: "HAY2010 — Éclairage public et électrification à Rabat" }` so it is not double-suffixed. A page title that already contains `— HAY2010` is a validation error.
+- The homepage uses `title: { absolute: "HAY2010 — Éclairage, énergie & électrotechnique" }` so it is not double-suffixed. A page title that already contains `— HAY2010` is a validation error.
 - Em dash `—` with spaces, French typography. The lamalif `Page | Company` pipe is not used; the admin title suffix is already `— HAY2010` ([#5](https://github.com/mustaphaelou/hay2010website/issues/5) §11.3).
 - Target 45–60 visible characters; hard maximum 65 including the brand affix. The admin caps an owner phrase at 55 characters, and the rubrique-page module caps an older stored value at the same bound so it cannot 500 the page; a code-owned phrase that exceeds the bound still fails the build/test.
 - No keyword stuffing, no repeated brand, no "Accueil", no "Page", no year, no phone, no CNDP number.
@@ -146,12 +146,13 @@ These are the launch defaults. The CMS `seo` values are optional; if empty, thes
 
 | Route | `<title>` | `<meta name="description">` |
 |---|---|---|
-| `/` | `HAY2010 — Éclairage public et électrification à Rabat` | `Entreprise d’éclairage public et d’électrification HTA/MT, MT/BT, postes de transformation et CFO/CFA à Rabat. Plus de 10 ans d’expérience. Études et travaux.` |
-| `/entreprise` | `L’Entreprise, électricité et éclairage public — HAY2010` | ONEE element ineligible: `HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience au service des collectivités et des entreprises. Études et travaux.`<br>ONEE element eligible: `HAY2010, société d’électricité et d’éclairage public à Rabat : plus de 10 ans d’expérience et agréments ONEE EE HTA-BT et HTA-BT3. Études et travaux.` |
-| `/metiers` | `Éclairage public, réseaux HTA/MT et CFO/CFA — HAY2010` | `Les quatre métiers de HAY2010 à Rabat : éclairage public, réseaux HTA/MT et MT/BT, postes de transformation et CFO/CFA. Études et travaux d’électrification.` |
-| `/realisations` | `Réalisations et références — HAY2010` | ONEE element ineligible: `Références de HAY2010 en éclairage public et électrification : méthode de projet et références transmises sur demande. Plus de 10 ans d’expérience.`<br>ONEE element eligible: `Références de HAY2010 en éclairage public et électrification : agréments ONEE, méthode de projet et références transmises sur demande. Depuis plus de 10 ans.` |
-| `/carrieres` | `Carrières et offres d’emploi — HAY2010` | `Rejoignez HAY2010, entreprise d’éclairage public et d’électrification à Rabat. Consultez nos offres d’emploi et envoyez votre candidature spontanée.` |
-| `/contact` | `Contact à Rabat — HAY2010` | `Contactez HAY2010 à Rabat : Local N° 21, Hay El Manzeh, Hay Er-Riad. Écrivez-nous à contact@hay2010.ma pour vos projets d’éclairage public. Devis sur demande.` |
+| `/` | `HAY2010 — Éclairage, énergie & électrotechnique` | `HAY2010, entreprise d’éclairage, d’énergie et d’électrotechnique à Rabat. Plus de 10 ans d’expérience au service des infrastructures et du développement.` |
+| `/a-propos` | `Une expérience construite sur le terrain — HAY2010` | `HAY2010, entreprise marocaine d’électricité, d’éclairage, d’énergie et d’équipements techniques. Plus de 10 ans d’expérience pour les projets publics et privés.` |
+| `/domaines-activite` | `Électricité, éclairage et énergies renouvelables — HAY2010` | `Les six expertises de HAY2010 : électricité & réseaux, éclairage, énergies renouvelables, fourniture, froid & climatisation et maintenance.` |
+| `/domaines-activite/{slug}` | `{domaine} — HAY2010` (ex. `Électricité & réseaux — HAY2010`) | La description SEO de la fiche domaine (six domaines publiés le 2026-12-27). |
+| `/realisations` | `Réalisations et références — HAY2010` | `Les réalisations de HAY2010 en électricité, éclairage et solutions énergétiques : des projets documentés, leur contexte et les interventions de l’entreprise.` |
+| `/carrieres` | `Carrières et offres d’emploi — HAY2010` | `Découvrez les offres d’emploi de HAY2010, entreprise d’électricité, d’éclairage et d’énergies renouvelables à Rabat, et comment nous contacter.` (variante ouverte F-113 disponible dans `lib/site/careers.ts`) |
+| `/contact` | `Contact à Rabat — HAY2010` | `Contactez HAY2010 à Rabat : électricité, éclairage, énergies renouvelables, froid & climatisation et maintenance. Écrivez-nous par e-mail.` |
 | `/mentions-legales` | `Mentions légales — HAY2010` | `Mentions légales de SOCIETE HAY 2010 (SARL, RC 87305, ICE 001459327000056) : éditeur, propriété intellectuelle, données personnelles et cookies.` |
 | `/politique-de-confidentialite` | `Politique de confidentialité — HAY2010` | `Politique de confidentialité de SOCIETE HAY 2010 : données traitées, finalités, durées de conservation, droits et cookies. Contact : donnees@hay2010.ma.` |
 | `/actualites` (when live) | `Actualités — HAY2010` | `Communiqués et actualités de HAY2010, entreprise d’éclairage public et d’électrification à Rabat. Suivez la vie de l’entreprise. Informations et projets.` |
@@ -161,7 +162,7 @@ These are the launch defaults. The CMS `seo` values are optional; if empty, thes
 
 The `/contact` description contains `contact@hay2010.ma` and the `/politique-de-confidentialite` description contains `donnees@hay2010.ma`. Both only publish **after** the mailbox send/receive tests in [#10](https://github.com/mustaphaelou/hay2010website/issues/10) §6. Until then, use these staging-safe fallbacks:
 
-- `/contact`: `Contactez HAY2010 à Rabat : Local N° 21, Hay El Manzeh, Hay Er-Riad. Écrivez-nous pour vos projets d’éclairage public. Devis sur demande.`
+- `/contact`: `Contactez HAY2010 à Rabat : électricité, éclairage, énergies renouvelables, froid & climatisation et maintenance. Écrivez-nous par e-mail.`
 - `/politique-de-confidentialite`: `Politique de confidentialité de SOCIETE HAY 2010 : données traitées, finalités, durées de conservation, droits et cookies. Comment exercer vos droits.`
 
 The public launch gate is the tested mailbox, not the presence of the address in metadata.
@@ -399,7 +400,7 @@ No `potentialAction`/`SearchAction`: the site has no search ([#2](https://github
   "@type": "WebPage",
   "@id": "https://hay2010.ma/metiers/#webpage",
   "url": "https://hay2010.ma/metiers",
-  "name": "Éclairage public, réseaux HTA/MT et CFO/CFA — HAY2010",
+  "name": "Électricité, éclairage et énergies renouvelables — HAY2010",
   "isPartOf": "https://hay2010.ma",
   "about": { "@id": "https://hay2010.ma/#organization" },
   "inLanguage": "fr"
@@ -799,9 +800,9 @@ Not targeted at launch:
 ### 8.3 Headings
 
 - Exactly **one H1** per page. No H1 in the header, logo, footer or a card.
-- The homepage H1 is the hero headline and contains `éclairage public` and `Rabat` (or `électrification`): default `Éclairage public et électrification à Rabat`. The brand eyebrow/subline can carry the poetic line; the H1 does the query.
-- `/metiers` H1 is `Nos Métiers`; the four service blocks are `<h2>` with the exact labels: `Éclairage public`, `Réseaux HTA/MT & MT/BT`, `Postes de transformation`, `CFO/CFA`. Solaire is absent until live.
-- `/entreprise` H1 `L’Entreprise`; `/realisations` H1 `Réalisations`; `/carrieres` H1 `Carrières`; `/contact` H1 `Contact`; legal pages H1 `Mentions légales` / `Politique de confidentialité`.
+- The homepage H1 is the hero headline: `Éclairage, énergie & électrotechnique` (PDF positioning, 2026-12-27). The brand eyebrow/subline carries `Rabat — Maroc` and the approved experience line.
+- `/domaines-activite` H1 is `Nos domaines d’activité`; each of the six Domaine pages has its own H1 and `Présentation` / `Prestations` / `Méthode d’intervention` sections.
+- `/a-propos` H1 `Une expérience construite sur le terrain`; `/realisations` H1 `Nos réalisations`; `/carrieres` H1 `Carrières`; `/contact` H1 `Contact`; legal pages H1 `Mentions légales` / `Politique de confidentialité`.
 - No skipped levels (H1 → H2 → H3); no heading used only for styling.
 - The H1 and the `<title>` are not identical by requirement, but the H1 must contain the page's primary phrase; the title is the keyword-led phrase + brand.
 

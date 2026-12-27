@@ -84,7 +84,7 @@ describe(`root shell over HTTP (${scenario.name})`, () => {
       isFrench(description),
       `description is not French: ${description}`
     ).toBe(true)
-    expect(description).toMatch(/éclairage public/i)
+    expect(description).toMatch(/éclairage/i)
   })
 
   it("renders the HAY2010 badge in the header, linking home", async () => {

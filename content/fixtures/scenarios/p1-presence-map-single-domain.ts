@@ -1,7 +1,7 @@
 /**
  * #229 Carte de présence single-domain scenario: P1 launch gates plus two
  * mapped completed Réalisations strictly inside ONE Domaine d'activité
- * (`eclairage-public`), totaling three traces (line + point).
+ * (`eclairage`), totaling three traces (line + point).
  *
  * Proves that:
  * - Domaine d'activité filter pills stay completely hidden when only 1 domain
@@ -41,18 +41,12 @@ export default {
     "politique-de-confidentialite": { published: true },
   },
   domains: {
-    "eclairage-public": { published: true },
-    "installations-electriques": { published: true },
-    "infrastructures-reseaux-electriques": { published: true },
-    "energies-renouvelables": {
-      published: false,
-      reason: "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3).",
-    },
-    "fourniture-equipements": {
-      published: false,
-      reason:
-        "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5).",
-    },
+    "electricite-reseaux": { published: true },
+    "eclairage": { published: true },
+    "energies-renouvelables": { published: true },
+    "fourniture-integration-solutions-techniques": { published: true },
+    "froid-climatisation": { published: true },
+    "maintenance-renovation": { published: true },
   },
   jobs: {
     "electricien-hta-bt": {

@@ -49,19 +49,22 @@ export default {
     },
   },
   domains: {
-    "eclairage-public": {
+    "electricite-reseaux": {
       published: true,
     },
-    "installations-electriques": {
-      published: true,
-    },
-    "infrastructures-reseaux-electriques": {
+    "eclairage": {
       published: true,
     },
     "energies-renouvelables": {
       published: true,
     },
-    "fourniture-equipements": {
+    "fourniture-integration-solutions-techniques": {
+      published: true,
+    },
+    "froid-climatisation": {
+      published: true,
+    },
+    "maintenance-renovation": {
       published: true,
     },
   },

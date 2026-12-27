@@ -189,18 +189,18 @@ const P1_NAVIGATION: readonly ExpectedNavItem[] = [
   { label: "Contact", href: "/contact" },
 ]
 
-/** The three P1 domains (IA §Domaines d'activité). */
+/** The six P1 domains (IA §Domaines d'activité, owner decision 2026-12-27). */
 const P1_DOMAINS = [
-  "eclairage-public",
-  "installations-electriques",
-  "infrastructures-reseaux-electriques",
+  "electricite-reseaux",
+  "eclairage",
+  "energies-renouvelables",
+  "fourniture-integration-solutions-techniques",
+  "froid-climatisation",
+  "maintenance-renovation",
 ] as const
 
-/** The two gated domains. */
-const GATED_DOMAINS = [
-  "energies-renouvelables",
-  "fourniture-equipements",
-] as const
+/** No domain is code-gated: all six publish through the normal decision. */
+const GATED_DOMAINS: readonly string[] = []
 
 /** The five P1 rubriques' routes. */
 const P1_ROUTES = P1_NAVIGATION.map((item) => item.href)
@@ -244,9 +244,9 @@ export const CAREERS_TITLE = "Carrières et offres d’emploi — HAY2010"
  * pending description only points at the openings and the contact route.
  */
 export const CAREERS_DESCRIPTION_PENDING =
-  "Découvrez les offres d’emploi de HAY2010, entreprise d’éclairage public et d’électrification à Rabat, et la façon de nous contacter."
+  "Découvrez les offres d’emploi de HAY2010, entreprise d’électricité, d’éclairage et d’énergies renouvelables à Rabat, et comment nous contacter."
 export const CAREERS_DESCRIPTION_LIVE =
-  "Rejoignez HAY2010, entreprise d’éclairage public et d’électrification à Rabat. Consultez nos offres d’emploi et envoyez votre candidature spontanée."
+  "Rejoignez HAY2010, entreprise d’électricité, d’éclairage et d’énergies renouvelables à Rabat. Consultez nos offres et envoyez votre candidature spontanée."
 
 /**
  * The owner-published fixture openings, in render order: `featured` first, then
@@ -351,8 +351,8 @@ export const P1_PORTFOLIO_PROJECT_ROUTES = [
 const REALISATION_ECLAIRAGE: ExpectedRealisation = {
   slug: "eclairage-public-rabat-sale-2024",
   title: "Rénovation de l’éclairage public",
-  domaine: "eclairage-public",
-  domaineTitre: "Éclairage public",
+  domaine: "eclairage",
+  domaineTitre: "Éclairage",
   maitreOuvrage: "Maître d’ouvrage public",
   lieu: "Rabat-Salé-Kénitra",
   annee: 2024,
@@ -371,8 +371,8 @@ const REALISATION_ECLAIRAGE: ExpectedRealisation = {
 const REALISATION_TEMARA: ExpectedRealisation = {
   slug: "eclairage-public-temara-2022",
   title: "Rénovation de l’éclairage public à Témara",
-  domaine: "eclairage-public",
-  domaineTitre: "Éclairage public",
+  domaine: "eclairage",
+  domaineTitre: "Éclairage",
   maitreOuvrage: "Collectivité locale",
   lieu: "Témara",
   annee: 2022,
@@ -390,8 +390,8 @@ const REALISATION_TEMARA: ExpectedRealisation = {
 const REALISATION_POSTES: ExpectedRealisation = {
   slug: "postes-transformation-kenitra-2023",
   title: "Deux postes de transformation à Kénitra",
-  domaine: "infrastructures-reseaux-electriques",
-  domaineTitre: "Infrastructures et réseaux électriques",
+  domaine: "electricite-reseaux",
+  domaineTitre: "Électricité & réseaux",
   maitreOuvrage: "Collectivité locale",
   lieu: "Kénitra",
   annee: 2023,
@@ -410,8 +410,8 @@ const REALISATION_POSTES: ExpectedRealisation = {
 const REALISATION_CFO_CFA: ExpectedRealisation = {
   slug: "cfo-cfa-casablanca-2024",
   title: "Distribution CFO/CFA d’un bâtiment tertiaire",
-  domaine: "installations-electriques",
-  domaineTitre: "Installations électriques",
+  domaine: "electricite-reseaux",
+  domaineTitre: "Électricité & réseaux",
   maitreOuvrage: "Client privé",
   lieu: "Casablanca",
   annee: 2024,
@@ -434,8 +434,8 @@ const REALISATION_CFO_CFA: ExpectedRealisation = {
 const ONGOING_ECLAIRAGE: ExpectedOngoing = {
   slug: "renovation-eclairage-public-rabat-en-cours",
   title: "Rénovation de l’éclairage public — chantier en cours",
-  domaine: "eclairage-public",
-  domaineTitre: "Éclairage public",
+  domaine: "eclairage",
+  domaineTitre: "Éclairage",
   lieu: "Rabat-Salé-Kénitra",
   annee: 2026,
   scope:
@@ -446,8 +446,8 @@ const ONGOING_ECLAIRAGE: ExpectedOngoing = {
 const ONGOING_CFO_CFA: ExpectedOngoing = {
   slug: "distribution-electrique-batiment-en-cours",
   title: "Distribution électrique d’un bâtiment tertiaire — chantier en cours",
-  domaine: "installations-electriques",
-  domaineTitre: "Installations électriques",
+  domaine: "electricite-reseaux",
+  domaineTitre: "Électricité & réseaux",
   lieu: "Casablanca",
   annee: 2026,
   scope:
@@ -457,8 +457,8 @@ const ONGOING_CFO_CFA: ExpectedOngoing = {
 const ONGOING_HTA: ExpectedOngoing = {
   slug: "renforcement-reseau-hta-kenitra-en-cours",
   title: "Renforcement d’un réseau HTA — chantier en cours",
-  domaine: "infrastructures-reseaux-electriques",
-  domaineTitre: "Infrastructures et réseaux électriques",
+  domaine: "electricite-reseaux",
+  domaineTitre: "Électricité & réseaux",
   lieu: "Kénitra",
   annee: 2025,
   scope:
@@ -483,7 +483,7 @@ const MIXTE_REALISATIONS: readonly ExpectedRealisation[] = [
  * only (Domaines registry order): the third Domaine carries an ongoing record
  * only, so it never becomes a tab (#156/#162).
  */
-const MIXTE_TABS = ["eclairage-public", "installations-electriques"] as const
+const MIXTE_TABS = ["electricite-reseaux", "eclairage"] as const
 
 /** The three p1-portfolio titles, featured first then newest. */
 const PORTFOLIO_REALISATIONS: readonly ExpectedRealisation[] = [
@@ -494,12 +494,11 @@ const PORTFOLIO_REALISATIONS: readonly ExpectedRealisation[] = [
 
 /**
  * Tab order follows the Domaine registry order
- * (eclairage-public → installations-electriques → infrastructures-reseaux-electriques).
+ * (electricite-reseaux → eclairage).
  */
 const PORTFOLIO_TABS = [
-  "eclairage-public",
-  "installations-electriques",
-  "infrastructures-reseaux-electriques",
+  "electricite-reseaux",
+  "eclairage",
 ] as const
 
 /** No published Réalisation: the launch state and every non-project scenario. */
@@ -536,7 +535,7 @@ const BASE_EXPECTATIONS: Readonly<
   Record<BaseScenarioName, ScenarioExpectation>
 > = {
   /*
-   * P1 launch state: five nav items, three domains, the Carrières utility page
+   * P1 launch state: five nav items, six domains, the Carrières utility page
    * and the legal utilities published (#27/#28). No opening is confirmed by the
    * owner, so the page renders its honest empty state; the F-113 careers channel
    * stays closed and no CV is invited.
@@ -688,7 +687,7 @@ const BASE_EXPECTATIONS: Readonly<
 
   /*
    * Gate regression: the P1 launch state with one P1 rubrique (À propos) and
-   * one P1 domain (Éclairage public) closed. Their routes exist and return 200
+   * one P1 domain (Éclairage) closed. Their routes exist and return 200
    * under p1, so a failure here proves the gate itself drove the 404. Carrières
    * stays open like p1 but publishes no opening: the honest empty state.
    */
@@ -696,8 +695,14 @@ const BASE_EXPECTATIONS: Readonly<
     name: "p1-gates-closed",
     navigation: [P1_NAVIGATION[0], P1_NAVIGATION[2], P1_NAVIGATION[3], P1_NAVIGATION[4]],
     utilities: UTILITIES,
-    publishedDomains: ["installations-electriques", "infrastructures-reseaux-electriques"],
-    gatedDomains: ["eclairage-public"],
+    publishedDomains: [
+      "electricite-reseaux",
+      "energies-renouvelables",
+      "fourniture-integration-solutions-techniques",
+      "froid-climatisation",
+      "maintenance-renovation",
+    ],
+    gatedDomains: ["eclairage"],
     openRoutes: [
       "/",
       "/domaines-activite",
@@ -705,12 +710,15 @@ const BASE_EXPECTATIONS: Readonly<
       "/contact",
       ...LEGAL_ROUTES,
       CAREERS_ROUTE,
-      domainPath("installations-electriques"),
-      domainPath("infrastructures-reseaux-electriques"),
+      domainPath("electricite-reseaux"),
+      domainPath("energies-renouvelables"),
+      domainPath("fourniture-integration-solutions-techniques"),
+      domainPath("froid-climatisation"),
+      domainPath("maintenance-renovation"),
     ],
     gatedRoutes: [
       "/a-propos",
-      domainPath("eclairage-public"),
+      domainPath("eclairage"),
       ...GATED_DOMAINS.map(domainPath),
       ...GATED_CASE_STUDY_ROUTES,
     ],
@@ -723,7 +731,13 @@ const BASE_EXPECTATIONS: Readonly<
         ...LEGAL_ROUTES,
         CAREERS_ROUTE,
       ],
-      ["installations-electriques", "infrastructures-reseaux-electriques"]
+      [
+        "electricite-reseaux",
+        "energies-renouvelables",
+        "fourniture-integration-solutions-techniques",
+        "froid-climatisation",
+        "maintenance-renovation",
+      ]
     ),
     careers: CAREERS_PENDING,
     heroImage: false,
@@ -859,10 +873,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
           { ...REALISATION_CFO_CFA, media: true, gallery: 2 },
         ],
         ongoing: [],
-        tabs: [
-          "installations-electriques",
-          "infrastructures-reseaux-electriques",
-        ],
+        tabs: [],
       },
     },
 
@@ -870,7 +881,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
      * Browser filter-reset state: two sample Réalisations in Éclairage public
      * (Rabat-Salé and Témara) and one in Installations électriques (CFO/CFA).
      * The three-record size matches the homepage's featured-first cap, so the
-     * existing homepage assertions hold; ?domaine=eclairage-public keeps two
+     * existing homepage assertions hold; ?domaine=eclairage keeps two
      * cards so the browser gate can scroll before switching tabs. Expectations
      * follow the provider order: featured first, then newest publishedAt.
      */
@@ -893,7 +904,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
       realisations: {
         published: [REALISATION_ECLAIRAGE, REALISATION_CFO_CFA, REALISATION_TEMARA],
         ongoing: [],
-        tabs: ["eclairage-public", "installations-electriques"],
+        tabs: ["electricite-reseaux", "eclairage"],
       },
     },
 
@@ -951,7 +962,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
     },
 
     /*
-     * #228 Carte de présence state: mapped completed Réalisations across three
+     * #228 Carte de présence state: mapped completed Réalisations across two
      * Domaines (with cleared/pending per-street photos, LineString + Point
      * traces, and one Mode anonymisé entry), plus an un-opted-in completed
      * Réalisation and a published Chantier en cours that MUST stay excluded
@@ -996,7 +1007,7 @@ export const EXPECTATIONS: Readonly<Record<ScenarioName, ScenarioExpectation>> =
 
     /*
      * #229 Carte de présence single-domain state: two mapped completed
-     * Réalisations (three traces) strictly inside Éclairage public so domain
+     * Réalisations (three traces) strictly inside Éclairage so domain
      * filter pills remain hidden while Accueil auto-fit and Contact's
      * « Voir nos réalisations sur la carte » button activate.
      */

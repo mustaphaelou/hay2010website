@@ -17,11 +17,12 @@ import { cn } from "@/lib/utils"
  */
 
 const KNOWN_SLUGS = [
-  "eclairage-public",
-  "installations-electriques",
-  "infrastructures-reseaux-electriques",
+  "electricite-reseaux",
+  "eclairage",
   "energies-renouvelables",
-  "fourniture-equipements",
+  "fourniture-integration-solutions-techniques",
+  "froid-climatisation",
+  "maintenance-renovation",
 ] as const
 
 type KnownSlug = (typeof KNOWN_SLUGS)[number]
@@ -128,90 +129,6 @@ function LightingScene({
         <circle cx="494" cy="58" r="1" opacity=".5" />
         <circle cx="586" cy="132" r="1.3" opacity=".36" />
         <circle cx="126" cy="154" r="0.9" opacity=".35" />
-      </g>
-    </>
-  )
-}
-
-function PanelScene({ glowId }: { readonly glowId: string }) {
-  const modules = Array.from({ length: 3 }, (_, row) =>
-    Array.from({ length: 8 }, (_, col) => ({
-      x: 178 + col * 37,
-      y: 122 + row * 78,
-      active: (row + col) % 4 === 0,
-    }))
-  ).flat()
-
-  return (
-    <>
-      <rect width="640" height="480" fill={`url(#${glowId})`} />
-      <g stroke="var(--color-surface)" strokeOpacity=".06" strokeWidth="1">
-        {Array.from({ length: 16 }, (_, i) => (
-          <path key={`v-${i}`} d={`M${i * 42 + 8} 0 V480`} />
-        ))}
-        {Array.from({ length: 11 }, (_, i) => (
-          <path key={`h-${i}`} d={`M0 ${i * 48} H640`} />
-        ))}
-      </g>
-      <rect
-        x="144"
-        y="58"
-        width="352"
-        height="364"
-        rx="4"
-        fill="var(--color-ink)"
-        stroke="var(--color-surface)"
-        strokeOpacity=".3"
-        strokeWidth="2"
-      />
-      <rect x="166" y="80" width="308" height="18" rx="2" fill="var(--color-surface)" fillOpacity=".08" />
-      <g stroke="var(--color-electric)" strokeWidth="3" strokeLinecap="round">
-        <path d="M178 108 H462" />
-        <path d="M178 114 H462" strokeOpacity=".35" />
-      </g>
-      {modules.map((module, index) => (
-        <g key={index}>
-          <rect
-            x={module.x}
-            y={module.y}
-            width="27"
-            height="58"
-            rx="2"
-            fill="var(--color-surface)"
-            fillOpacity=".07"
-            stroke="var(--color-surface)"
-            strokeOpacity=".22"
-          />
-          <rect
-            x={module.x + 7}
-            y={module.y + 10}
-            width="13"
-            height="21"
-            fill={module.active ? "var(--color-electric)" : "var(--color-surface)"}
-            fillOpacity={module.active ? ".9" : ".48"}
-          />
-          <circle
-            cx={module.x + 13.5}
-            cy={module.y + 46}
-            r="2.5"
-            fill={module.active ? "var(--color-electric)" : "var(--color-surface)"}
-            fillOpacity={module.active ? "1" : ".35"}
-          />
-        </g>
-      ))}
-      <g stroke="var(--color-surface)" strokeOpacity=".28" strokeWidth="1.5" fill="none">
-        <path d="M186 422 C186 450 166 454 166 480" />
-        <path d="M250 422 C250 446 276 452 276 480" />
-        <path d="M350 422 C350 452 322 452 322 480" />
-        <path d="M438 422 C438 443 466 451 466 480" />
-      </g>
-      <g fill="var(--color-electric)">
-        <circle cx="166" cy="468" r="3" />
-        <circle cx="466" cy="468" r="3" />
-      </g>
-      <g fill="var(--color-surface)" fillOpacity=".55">
-        <rect x="166" y="88" width="36" height="3" rx="1.5" />
-        <rect x="210" y="88" width="20" height="3" rx="1.5" />
       </g>
     </>
   )
@@ -365,6 +282,114 @@ function EquipmentScene({ glowId }: { readonly glowId: string }) {
   )
 }
 
+function CoolingScene({ glowId }: { readonly glowId: string }) {
+  return (
+    <>
+      <rect width="640" height="480" fill={`url(#${glowId})`} />
+      <g stroke="var(--color-surface)" strokeOpacity=".08" strokeWidth="1">
+        {Array.from({ length: 9 }, (_, i) => (
+          <path key={i} d={`M0 ${60 + i * 48} H640`} />
+        ))}
+      </g>
+      <rect
+        x="156"
+        y="84"
+        width="328"
+        height="104"
+        rx="14"
+        fill="var(--color-ink)"
+        stroke="var(--color-surface)"
+        strokeOpacity=".4"
+        strokeWidth="2"
+      />
+      <g stroke="var(--color-surface)" strokeOpacity=".35" strokeWidth="2">
+        <path d="M188 128 H452" />
+        <path d="M188 148 H452" />
+      </g>
+      <g
+        fill="none"
+        stroke="var(--color-electric)"
+        strokeOpacity=".7"
+        strokeWidth="3"
+        strokeLinecap="round"
+      >
+        <path d="M188 216 C220 256 188 292 220 328" />
+        <path d="M290 216 C322 256 290 292 322 328" />
+        <path d="M392 216 C424 256 392 292 424 328" />
+      </g>
+      <g transform="translate(492 340)">
+        <circle r="64" fill="none" stroke="var(--color-surface)" strokeOpacity=".35" strokeWidth="2" />
+        <circle r="44" fill="none" stroke="var(--color-electric)" strokeOpacity=".65" strokeWidth="5" />
+        <g stroke="var(--color-surface)" strokeOpacity=".6" strokeWidth="3" strokeLinecap="round">
+          <path d="M0 -38 V38" />
+          <path d="M-33 -19 L33 19" />
+          <path d="M-33 19 L33 -19" />
+        </g>
+        <circle r="9" fill="var(--color-surface)" fillOpacity=".8" />
+      </g>
+    </>
+  )
+}
+
+function MaintenanceScene({ glowId }: { readonly glowId: string }) {
+  return (
+    <>
+      <rect width="640" height="480" fill={`url(#${glowId})`} />
+      <g stroke="var(--color-surface)" strokeOpacity=".06" strokeWidth="1">
+        {Array.from({ length: 15 }, (_, i) => (
+          <path key={`mv-${i}`} d={`M${i * 48} 0 V480`} />
+        ))}
+        {Array.from({ length: 11 }, (_, i) => (
+          <path key={`mh-${i}`} d={`M0 ${i * 48} H640`} />
+        ))}
+      </g>
+      <g transform="translate(320 250)">
+        {Array.from({ length: 12 }, (_, i) => (
+          <rect
+            key={i}
+            x="-7"
+            y="-118"
+            width="14"
+            height="28"
+            rx="3"
+            fill="var(--color-surface)"
+            fillOpacity=".5"
+            transform={`rotate(${i * 30})`}
+          />
+        ))}
+        <circle
+          r="94"
+          fill="var(--color-ink)"
+          stroke="var(--color-surface)"
+          strokeOpacity=".45"
+          strokeWidth="2"
+        />
+        <circle
+          r="58"
+          fill="none"
+          stroke="var(--color-electric)"
+          strokeOpacity=".8"
+          strokeWidth="8"
+        />
+        <circle r="20" fill="var(--color-surface)" fillOpacity=".7" />
+      </g>
+      <g
+        fill="none"
+        stroke="var(--color-surface)"
+        strokeOpacity=".48"
+        strokeWidth="8"
+        strokeLinecap="round"
+      >
+        <path d="M96 398 L214 344" />
+        <path d="M214 344 A32 32 0 1 1 254 360" />
+      </g>
+      <g fill="none" stroke="var(--color-electric)" strokeWidth="5" strokeLinecap="round">
+        <path d="M470 374 L500 404 L558 340" />
+      </g>
+    </>
+  )
+}
+
 function NetworkGrid({ glowId }: { readonly glowId: string }) {
   return (
     <>
@@ -395,16 +420,18 @@ function sceneFor(
 ): ReactNode {
   if (!isKnown(slug)) return <NetworkGrid glowId={glowId} />
   switch (slug) {
-    case "eclairage-public":
+    case "eclairage":
       return <LightingScene glowId={glowId} lampId={lampId} />
-    case "installations-electriques":
-      return <PanelScene glowId={glowId} />
-    case "infrastructures-reseaux-electriques":
+    case "electricite-reseaux":
       return <NetworkScene glowId={glowId} />
     case "energies-renouvelables":
       return <SolarScene glowId={glowId} />
-    case "fourniture-equipements":
+    case "fourniture-integration-solutions-techniques":
       return <EquipmentScene glowId={glowId} />
+    case "froid-climatisation":
+      return <CoolingScene glowId={glowId} />
+    case "maintenance-renovation":
+      return <MaintenanceScene glowId={glowId} />
   }
 }
 

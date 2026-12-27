@@ -262,9 +262,9 @@ describe("PublicationReader — core read/list behaviour", () => {
         }),
       ],
       readDomaineSnapshots: async () => [
-        domaineSnapshot("eclairage-public"),
+        domaineSnapshot("eclairage"),
         domaineSnapshot("energies-renouvelables"),
-        domaineSnapshot("installations-electriques", { document: null }),
+        domaineSnapshot("electricite-reseaux", { document: null }),
       ],
       readRealisationSnapshots: async () =>
         realisationFamily([
@@ -318,29 +318,27 @@ describe("PublicationReader — core read/list behaviour", () => {
       document: { key: "mentions-legales", blocks: [] },
     })
 
-    // Domaines: production gate closes energies-renouvelables, missing doc
-    // closes installations-electriques.
+    // Domaines: no code gate remains; a missing document still closes a
+    // domain that otherwise has its Published revision.
     const eclairage = await reader.read({
       family: "domaine",
-      slug: "eclairage-public",
+      slug: "eclairage",
     })
     expect(eclairage).toEqual({
       status: "public",
-      document: domainDocument("eclairage-public"),
+      document: domainDocument("eclairage"),
     })
     const energies = await reader.read({
       family: "domaine",
       slug: "energies-renouvelables",
     })
-    expect(energies.status).toBe("not-public")
-    if (energies.status === "not-public") {
-      expect(blockerCodes(energies.blockers)).toEqual([
-        DOMAINE_BLOCKER_CODES.gateClosed,
-      ])
-    }
+    expect(energies).toEqual({
+      status: "public",
+      document: domainDocument("energies-renouvelables"),
+    })
     const installations = await reader.read({
       family: "domaine",
-      slug: "installations-electriques",
+      slug: "electricite-reseaux",
     })
     expect(installations.status).toBe("not-public")
     if (installations.status === "not-public") {
@@ -439,7 +437,8 @@ describe("PublicationReader — core read/list behaviour", () => {
       { key: "mentions-legales", blocks: [] },
     ])
     expect(await reader.list("domaine")).toEqual([
-      domainDocument("eclairage-public"),
+      domainDocument("eclairage"),
+      domainDocument("energies-renouvelables"),
     ])
     expect(await reader.list("realisation")).toEqual([
       caseStudyDocument("projet-a"),
@@ -463,9 +462,9 @@ describe("PublicationReader — core read/list behaviour", () => {
         "a-propos": { open: true },
       },
       domaines: {
-        "eclairage-public": { open: false, message: "Domaine fermé." },
+        "eclairage": { open: false, message: "Domaine fermé." },
         "energies-renouvelables": { open: true },
-        "installations-electriques": { open: true },
+        "electricite-reseaux": { open: true },
       },
       realisations: {
         "projet-a": { open: true },
@@ -487,9 +486,9 @@ describe("PublicationReader — core read/list behaviour", () => {
         rubriqueSnapshot("a-propos"),
       ],
       readDomaineSnapshots: async () => [
-        domaineSnapshot("eclairage-public"),
+        domaineSnapshot("eclairage"),
         domaineSnapshot("energies-renouvelables"),
-        domaineSnapshot("installations-electriques"),
+        domaineSnapshot("electricite-reseaux"),
       ],
       readRealisationSnapshots: async () =>
         realisationFamily([
@@ -524,7 +523,7 @@ describe("PublicationReader — core read/list behaviour", () => {
     // Scenario policy closes eclairage-public and opens the P2 domain.
     const eclairage = await reader.read({
       family: "domaine",
-      slug: "eclairage-public",
+      slug: "eclairage",
     })
     expect(eclairage.status).toBe("not-public")
     if (eclairage.status === "not-public") {
@@ -622,7 +621,7 @@ describe("PublicationReader — core read/list behaviour", () => {
   it("returns unknown for valid subjects absent from the source", async () => {
     const source = sourceWith({
       readRubriqueSnapshots: async () => [rubriqueSnapshot("accueil")],
-      readDomaineSnapshots: async () => [domaineSnapshot("eclairage-public")],
+      readDomaineSnapshots: async () => [domaineSnapshot("eclairage")],
       readRealisationSnapshots: async () =>
         realisationFamily([realisationSnapshot("projet-a")]),
       readActualiteSnapshots: async () => [actualiteSnapshot("actualite-a")],
@@ -632,7 +631,7 @@ describe("PublicationReader — core read/list behaviour", () => {
 
     const absent = [
       await reader.read({ family: "rubrique", key: "contact" }),
-      await reader.read({ family: "domaine", slug: "installations-electriques" }),
+      await reader.read({ family: "domaine", slug: "electricite-reseaux" }),
       await reader.read({ family: "realisation", slug: "projet-inconnu" }),
       await reader.read({ family: "actualite", slug: "actualite-inconnue" }),
       await reader.read({ family: "offre-emploi", slug: "offre-inconnue" }),
@@ -669,10 +668,10 @@ describe("PublicationReader — core read/list behaviour", () => {
       { family: "rubrique", key: "/contact" },
       { family: "rubrique", key: "inconnue" },
       { family: "domaine", slug: "" },
-      { family: "domaine", slug: " eclairage-public" },
-      { family: "domaine", slug: "/domaines-activite/eclairage-public" },
+      { family: "domaine", slug: " eclairage" },
+      { family: "domaine", slug: "/domaines-activite/eclairage" },
       { family: "domaine", slug: "inconnu" },
-      { family: "domaine", slug: "eclairage-public?x=1" },
+      { family: "domaine", slug: "eclairage?x=1" },
       { family: "realisation", slug: "" },
       { family: "realisation", slug: " " },
       { family: "realisation", slug: " projet-a " },
@@ -962,7 +961,7 @@ describe("PublicationReader — hidden-link filtering", () => {
       { label: "ProtoRel", href: "//cdn.example.com/contact" },
       {
         label: "Domaine",
-        href: "/domaines-activite/eclairage-public",
+        href: "/domaines-activite/eclairage",
       },
       { label: "Child", href: "/contact/equipe" },
       { label: "Anchor", href: "#section" },
@@ -1046,7 +1045,7 @@ describe("PublicationReader — hidden-link filtering", () => {
       { label: "ProtoRel", href: "//cdn.example.com/contact" },
       {
         label: "Domaine",
-        href: "/domaines-activite/eclairage-public",
+        href: "/domaines-activite/eclairage",
       },
       { label: "Child", href: "/contact/equipe" },
       { label: "Anchor", href: "#section" },
@@ -1089,7 +1088,7 @@ describe("PublicationReader — hidden-link filtering", () => {
   })
 
   it("filters DomainDocument blocks, ActualiteDocument blocks and CaseStudyDocument.relatedProjects", async () => {
-    const rawDomain = domainDocument("eclairage-public", [
+    const rawDomain = domainDocument("eclairage", [
       {
         kind: "intro",
         paragraphs: ["p"],
@@ -1131,14 +1130,14 @@ describe("PublicationReader — hidden-link filtering", () => {
         { label: "Contact", href: "/contact" },
         { label: "Mail", href: "mailto:contact@hay2010.ma" },
         { label: "Https", href: "https://example.com/actualites" },
-        { label: "Domaine", href: "/domaines-activite/eclairage-public" },
+        { label: "Domaine", href: "/domaines-activite/eclairage" },
         { label: "Actus", href: "/actualites/" },
       ]),
       clientName: "Client",
       body: { challenge: "c", solution: "s", results: "r" },
     }
     const rawProjectWithoutRelated = caseStudyDocument("projet-b")
-    const rawDomainSnapshots = [domaineSnapshot("eclairage-public", { document: rawDomain })]
+    const rawDomainSnapshots = [domaineSnapshot("eclairage", { document: rawDomain })]
     const rawActualiteSnapshots = [
       actualiteSnapshot("actualite-a", { document: rawActualite }),
     ]
@@ -1154,9 +1153,9 @@ describe("PublicationReader — hidden-link filtering", () => {
         actualites: { open: false },
       },
       domaines: {
-        "eclairage-public": { open: true },
+        "eclairage": { open: true },
         "energies-renouvelables": { open: true },
-        "installations-electriques": { open: true },
+        "electricite-reseaux": { open: true },
       },
       realisations: {
         "projet-a": { open: true },
@@ -1181,13 +1180,13 @@ describe("PublicationReader — hidden-link filtering", () => {
 
     const domainOutcome = await reader.read({
       family: "domaine",
-      slug: "eclairage-public",
+      slug: "eclairage",
     })
     expect(domainOutcome.status).toBe("public")
     if (domainOutcome.status !== "public") throw new Error("expected public")
-    expect(domainOutcome.document.slug).toBe("eclairage-public")
-    expect(domainOutcome.document.title).toBe("eclairage-public title")
-    expect(domainOutcome.document.summary).toBe("eclairage-public summary")
+    expect(domainOutcome.document.slug).toBe("eclairage")
+    expect(domainOutcome.document.title).toBe("eclairage title")
+    expect(domainOutcome.document.summary).toBe("eclairage summary")
     expect(domainOutcome.document.blocks).toEqual([
       { kind: "intro", paragraphs: ["p"] },
       {
@@ -1255,7 +1254,7 @@ describe("PublicationReader — hidden-link filtering", () => {
         { label: "Contact", href: "/contact" },
         { label: "Mail", href: "mailto:contact@hay2010.ma" },
         { label: "Https", href: "https://example.com/actualites" },
-        { label: "Domaine", href: "/domaines-activite/eclairage-public" },
+        { label: "Domaine", href: "/domaines-activite/eclairage" },
       ],
     })
     expect(rawProject.relatedProjects).toHaveLength(6)
@@ -1417,9 +1416,9 @@ describe("PublicationReader — hidden-link filtering", () => {
     const readRubriqueSnapshots = vi.fn(async () => [] as readonly RubriqueSnapshot[])
     const readDomaineSnapshots = vi.fn(async () => [
       domaineSnapshot(
-        "eclairage-public",
+        "eclairage",
         {
-          document: domainDocument("eclairage-public", [
+          document: domainDocument("eclairage", [
             {
               kind: "hero",
               headline: "H",
@@ -1429,7 +1428,7 @@ describe("PublicationReader — hidden-link filtering", () => {
                 { label: "Http", href: "http://example.com/actualites" },
                 {
                   label: "Domaine",
-                  href: "/domaines-activite/eclairage-public",
+                  href: "/domaines-activite/eclairage",
                 },
                 { label: "Child", href: "/contact/equipe" },
                 { label: "Anchor", href: "#section" },
@@ -1445,7 +1444,7 @@ describe("PublicationReader — hidden-link filtering", () => {
         realisationSnapshot("projet-a", {
           document: caseStudyDocument("projet-a", [
             { label: "Mail", href: "mailto:contact@hay2010.ma" },
-            { label: "Domaine", href: "/domaines-activite/eclairage-public" },
+            { label: "Domaine", href: "/domaines-activite/eclairage" },
             { label: "Child", href: "/realisations/projet-b" },
           ]),
         }),
@@ -1462,7 +1461,7 @@ describe("PublicationReader — hidden-link filtering", () => {
 
     const domaine = await reader.read({
       family: "domaine",
-      slug: "eclairage-public",
+      slug: "eclairage",
     })
     expect(domaine.status).toBe("public")
     const projet = await reader.read({
@@ -1485,7 +1484,7 @@ describe("PublicationReader — memoisation and errors", () => {
       rubriqueSnapshot("contact"),
     ])
     const readDomaineSnapshots = vi.fn(async () => [
-      domaineSnapshot("eclairage-public"),
+      domaineSnapshot("eclairage"),
     ])
     const readRealisationSnapshots = vi.fn(async () =>
       realisationFamily([realisationSnapshot("projet-a")])
@@ -1520,7 +1519,7 @@ describe("PublicationReader — memoisation and errors", () => {
       reader.read({ family: "rubrique", key: "accueil" }),
       reader.list("rubrique"),
       reader.read({ family: "rubrique", key: "contact" }),
-      reader.read({ family: "domaine", slug: "eclairage-public" }),
+      reader.read({ family: "domaine", slug: "eclairage" }),
       reader.list("domaine"),
       reader.read({ family: "realisation", slug: "projet-a" }),
       reader.list("realisation"),
@@ -1551,7 +1550,7 @@ describe("PublicationReader — memoisation and errors", () => {
     // Repeated sequential reads reuse the same per-reader promises.
     await reader.read({ family: "rubrique", key: "accueil" })
     await reader.list("rubrique")
-    await reader.read({ family: "domaine", slug: "eclairage-public" })
+    await reader.read({ family: "domaine", slug: "eclairage" })
     expect(readRubriqueSnapshots).toHaveBeenCalledTimes(1)
     expect(readDomaineSnapshots).toHaveBeenCalledTimes(1)
 
@@ -1564,7 +1563,7 @@ describe("PublicationReader — memoisation and errors", () => {
       (await secondReader.read({ family: "rubrique", key: "accueil" })).status
     ).toBe("public")
     expect(
-      (await secondReader.read({ family: "domaine", slug: "eclairage-public" }))
+      (await secondReader.read({ family: "domaine", slug: "eclairage" }))
         .status
     ).toBe("public")
     expect(readRubriqueSnapshots).toHaveBeenCalledTimes(2)
@@ -1581,8 +1580,8 @@ describe("PublicationReader — memoisation and errors", () => {
       rubriqueSnapshot("references-et-partenaires"),
     ])
     const readDomaineSnapshots = vi.fn(async () => [
-      domaineSnapshot("eclairage-public", {
-        document: domainDocument("eclairage-public", [
+      domaineSnapshot("eclairage", {
+        document: domainDocument("eclairage", [
           {
             kind: "contact-cta",
             title: "T",
@@ -1604,7 +1603,7 @@ describe("PublicationReader — memoisation and errors", () => {
 
     const domaine = await reader.read({
       family: "domaine",
-      slug: "eclairage-public",
+      slug: "eclairage",
     })
     expect(domaine.status).toBe("public")
     if (domaine.status !== "public") throw new Error("expected public")
@@ -1628,7 +1627,7 @@ describe("PublicationReader — memoisation and errors", () => {
     const failure = new Error("state storage unavailable")
     const openPolicies = scenarioPolicySet({
       rubriques: { accueil: { open: true } },
-      domaines: { "eclairage-public": { open: true } },
+      domaines: { "eclairage": { open: true } },
       realisations: { "projet-a": { open: true } },
       actualite: { open: true },
       offres: { "offre-a": { open: true } },
@@ -1643,9 +1642,9 @@ describe("PublicationReader — memoisation and errors", () => {
       },
       {
         family: "domaine" as const,
-        subject: { family: "domaine" as const, slug: "eclairage-public" },
+        subject: { family: "domaine" as const, slug: "eclairage" },
         snapshotName: "readDomaineSnapshots",
-        load: async () => [domaineSnapshot("eclairage-public")],
+        load: async () => [domaineSnapshot("eclairage")],
       },
       {
         family: "realisation" as const,
@@ -1737,8 +1736,8 @@ describe("PublicationReader — memoisation and errors", () => {
       return [rubriqueSnapshot("accueil"), rubriqueSnapshot("references-et-partenaires")]
     })
     const readDomaineSnapshots = vi.fn(async () => [
-      domaineSnapshot("eclairage-public", {
-        document: domainDocument("eclairage-public", [
+      domaineSnapshot("eclairage", {
+        document: domainDocument("eclairage", [
           {
             kind: "contact-cta",
             title: "T",
@@ -1754,7 +1753,7 @@ describe("PublicationReader — memoisation and errors", () => {
 
     let caught: unknown
     try {
-      await reader.read({ family: "domaine", slug: "eclairage-public" })
+      await reader.read({ family: "domaine", slug: "eclairage" })
     } catch (error) {
       caught = error
     }
@@ -1763,7 +1762,7 @@ describe("PublicationReader — memoisation and errors", () => {
 
     const retried = await reader.read({
       family: "domaine",
-      slug: "eclairage-public",
+      slug: "eclairage",
     })
     expect(retried.status).toBe("public")
     if (retried.status !== "public") throw new Error("expected public")
@@ -1779,7 +1778,7 @@ describe("PublicationReader — memoisation and errors", () => {
     const readRubriqueSnapshots = vi.fn(async () => {
       throw failure
     })
-    const linkedDomain = domainDocument("eclairage-public", [
+    const linkedDomain = domainDocument("eclairage", [
       {
         kind: "contact-cta",
         title: "À propos",
@@ -1793,7 +1792,7 @@ describe("PublicationReader — memoisation and errors", () => {
       sourceWith({
         readRubriqueSnapshots,
         readDomaineSnapshots: async () => [
-          domaineSnapshot("eclairage-public", { document: linkedDomain }),
+          domaineSnapshot("eclairage", { document: linkedDomain }),
         ],
         readRealisationSnapshots: async () =>
           realisationFamily([
@@ -1804,7 +1803,7 @@ describe("PublicationReader — memoisation and errors", () => {
     )
 
     await expect(
-      reader.read({ family: "domaine", slug: "eclairage-public" })
+      reader.read({ family: "domaine", slug: "eclairage" })
     ).rejects.toBe(failure)
     await expect(reader.list("domaine")).rejects.toBe(failure)
     await expect(
@@ -1815,7 +1814,7 @@ describe("PublicationReader — memoisation and errors", () => {
 
     await expect(
       reader.read(
-        { family: "domaine", slug: "eclairage-public" },
+        { family: "domaine", slug: "eclairage" },
         { filterHiddenLinks: false }
       )
     ).resolves.toEqual({ status: "public", document: linkedDomain })
@@ -1847,8 +1846,8 @@ describe("PublicationReader — memoisation and errors", () => {
     const source = sourceWith({
       readRubriqueSnapshots: async () => [rubriqueSnapshot("accueil")],
       readDomaineSnapshots: async () => [
-        domaineSnapshot("eclairage-public", {
-          document: domainDocument("eclairage-public", [
+        domaineSnapshot("eclairage", {
+          document: domainDocument("eclairage", [
             {
               kind: "hero",
               headline: "H",
@@ -1867,7 +1866,7 @@ describe("PublicationReader — memoisation and errors", () => {
     // The public-Rubrique-set evaluation used by hidden-link filtering has
     // the same invariant: it never guesses public or not-public.
     await expect(
-      reader.read({ family: "domaine", slug: "eclairage-public" })
+      reader.read({ family: "domaine", slug: "eclairage" })
     ).rejects.toThrow(/invariant/i)
   })
 

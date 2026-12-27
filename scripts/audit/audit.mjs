@@ -556,7 +556,7 @@ async function keyboardPass(browser) {
     })
     const desktop = await ctxDesktop.newPage()
     const ariaCurrent = {}
-    await desktop.goto(`${baseUrl}/domaines-activite/eclairage-public`, {
+    await desktop.goto(`${baseUrl}/domaines-activite/eclairage`, {
       waitUntil: "networkidle",
     })
     await waitForFonts(desktop)

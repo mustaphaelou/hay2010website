@@ -4,6 +4,7 @@ import * as migration_20261217_191342_project_status from './20261217_191342_pro
 import * as migration_20261220_105929_better_auth_staff_login from './20261220_105929_better_auth_staff_login';
 import * as migration_20261220_160000_espace_client_auth from './20261220_160000_espace_client_auth';
 import * as migration_20261227_111113_presence_map_locations from './20261227_111113_presence_map_locations';
+import * as migration_20261227_135331_six_domaines from './20261227_135331_six_domaines';
 
 export const migrations = [
   {
@@ -34,6 +35,11 @@ export const migrations = [
   {
     up: migration_20261227_111113_presence_map_locations.up,
     down: migration_20261227_111113_presence_map_locations.down,
-    name: '20261227_111113_presence_map_locations'
+    name: '20261227_111113_presence_map_locations',
+  },
+  {
+    up: migration_20261227_135331_six_domaines.up,
+    down: migration_20261227_135331_six_domaines.down,
+    name: '20261227_135331_six_domaines',
   },
 ];

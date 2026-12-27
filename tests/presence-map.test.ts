@@ -279,14 +279,14 @@ describe("Carte de présence pure geometry module (#228)", () => {
 describe("Carte de présence projection layer (#228)", () => {
   const domains: readonly DomainDocument[] = [
     {
-      slug: "eclairage-public",
-      title: "Éclairage public",
+      slug: "eclairage",
+      title: "Éclairage",
       description: "Éclairage public LED.",
       blocks: [],
     },
     {
-      slug: "infrastructures-reseaux-electriques",
-      title: "Infrastructures et réseaux électriques",
+      slug: "electricite-reseaux",
+      title: "Électricité & réseaux",
       description: "Réseaux HTA/MT.",
       blocks: [],
     },
@@ -383,7 +383,7 @@ describe("Carte de présence projection layer (#228)", () => {
         title: "Chantier en cours",
         status: "ongoing",
         service: "Éclairage public",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         location: "Rabat",
         year: 2026,
         scope: "Travaux en cours.",
@@ -401,7 +401,7 @@ describe("Carte de présence projection layer (#228)", () => {
         title: "Réalisation non affichée",
         status: "completed",
         service: "Éclairage public",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         location: "Témara",
         year: 2022,
         scope: "Travaux livrés.",
@@ -418,7 +418,7 @@ describe("Carte de présence projection layer (#228)", () => {
         slug: "completed-valid-and-invalid",
         title: "Rénovation éclairage public",
         service: "Éclairage public",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         location: "Rabat",
         year: 2024,
         clientName: "Maître d’ouvrage public",
@@ -452,8 +452,8 @@ describe("Carte de présence projection layer (#228)", () => {
       slug: "completed-valid-and-invalid",
       href: "/realisations/completed-valid-and-invalid",
       traceLabel: "Place des Nations",
-      domainSlug: "eclairage-public",
-      domainLabel: "Éclairage public",
+      domainSlug: "eclairage",
+      domainLabel: "Éclairage",
       clientName: "Maître d’ouvrage public",
       type: "point",
       precision: "exact",
@@ -468,7 +468,7 @@ describe("Carte de présence projection layer (#228)", () => {
         slug: "rabat-corridors",
         title: "Avenues éclairées à Rabat",
         service: "Éclairage public",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         location: "Rabat",
         year: 2024,
         scope: "Remplacement LED.",
@@ -517,7 +517,7 @@ describe("Carte de présence projection layer (#228)", () => {
         slug: "kenitra-anonymise",
         title: "Postes à Kénitra",
         service: "Postes de transformation",
-        domains: ["infrastructures-reseaux-electriques"],
+        domains: ["electricite-reseaux"],
         location: "Kénitra",
         year: 2023,
         scope: "Deux postes MT/BT.",
@@ -596,8 +596,8 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     href: "/realisations/rabat-led",
     title: "Éclairage avenue Mohammed VI",
     traceLabel: "Avenue Mohammed VI",
-    domainSlug: "eclairage-public",
-    domainLabel: "Éclairage public",
+    domainSlug: "eclairage",
+    domainLabel: "Éclairage",
     location: "Rabat",
     year: 2024,
     scope: "Remplacement LED.",
@@ -622,8 +622,8 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     slug: "temara-led",
     href: "/realisations/temara-led",
     title: "Éclairage Témara",
-    domainSlug: "eclairage-public",
-    domainLabel: "Éclairage public",
+    domainSlug: "eclairage",
+    domainLabel: "Éclairage",
     location: "Témara",
     year: 2022,
     scope: "180 luminaires LED.",
@@ -642,8 +642,8 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     slug: "kenitra-postes",
     href: "/realisations/kenitra-postes",
     title: "Postes MT/BT à Kénitra",
-    domainSlug: "infrastructures-reseaux-electriques",
-    domainLabel: "Infrastructures et réseaux électriques",
+    domainSlug: "electricite-reseaux",
+    domainLabel: "Électricité & réseaux",
     location: "Kénitra",
     year: 2023,
     scope: "Deux postes MT/BT.",
@@ -662,8 +662,8 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     slug: "casa-cfo",
     href: "/realisations/casa-cfo",
     title: "CFO/CFA Casablanca",
-    domainSlug: "installations-electriques",
-    domainLabel: "Installations électriques",
+    domainSlug: "electricite-reseaux",
+    domainLabel: "Électricité & réseaux",
     location: "Casablanca",
     year: 2024,
     scope: "Distribution CFO/CFA.",
@@ -717,13 +717,13 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     const singleDomain = [eclairageLine, eclairageTemara]
 
     expect(getAvailableMapDomains(singleDomain)).toEqual([
-      { slug: "eclairage-public", label: "Éclairage public", count: 2 },
+      { slug: "eclairage", label: "Éclairage", count: 2 },
     ])
 
     // Even a stale domainSlug must be ignored when fewer than 2 domains exist.
     const filtered = filterPresenceMap(singleDomain, {
       segment: "all",
-      domainSlug: "installations-electriques",
+      domainSlug: "electricite-reseaux",
     })
     expect(filtered.showDomainFilters).toBe(false)
     expect(filtered.activeDomainSlug).toBeNull()
@@ -732,7 +732,7 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
 
     const hqOnly = filterPresenceMap(singleDomain, {
       segment: "headquarters",
-      domainSlug: "eclairage-public",
+      domainSlug: "eclairage",
     })
     expect(hqOnly.showHeadquarters).toBe(true)
     expect(hqOnly.locations).toEqual([])
@@ -773,30 +773,22 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
     ]
 
     expect(getAvailableMapDomains(multiDomain)).toEqual([
-      { slug: "eclairage-public", label: "Éclairage public", count: 2 },
-      {
-        slug: "infrastructures-reseaux-electriques",
-        label: "Infrastructures et réseaux électriques",
-        count: 1,
-      },
-      {
-        slug: "installations-electriques",
-        label: "Installations électriques",
-        count: 1,
-      },
+      { slug: "eclairage", label: "Éclairage", count: 2 },
+      { slug: "electricite-reseaux", label: "Électricité & réseaux", count: 2 },
     ])
 
     const byDomainWithAll = filterPresenceMap(multiDomain, {
       segment: "all",
-      domainSlug: "infrastructures-reseaux-electriques",
+      domainSlug: "electricite-reseaux",
     })
     expect(byDomainWithAll.showDomainFilters).toBe(true)
     expect(byDomainWithAll.showHeadquarters).toBe(true)
     expect(byDomainWithAll.activeDomainSlug).toBe(
-      "infrastructures-reseaux-electriques"
+      "electricite-reseaux"
     )
     expect(byDomainWithAll.locations.map((loc) => loc.id)).toEqual([
       reseauxKenitra.id,
+      installationsCasa.id,
     ])
     expect(
       isPresenceMapSelectionVisible(reseauxKenitra.id, byDomainWithAll)
@@ -807,7 +799,7 @@ describe("Carte de présence filtering and cross-page framing (#229)", () => {
 
     const byDomainRealisationsOnly = filterPresenceMap(multiDomain, {
       segment: "realisations",
-      domainSlug: "eclairage-public",
+      domainSlug: "eclairage",
     })
     expect(byDomainRealisationsOnly.showHeadquarters).toBe(false)
     expect(byDomainRealisationsOnly.locations.map((loc) => loc.id)).toEqual([
@@ -841,8 +833,8 @@ describe("Carte de présence review fixes (#224)", () => {
   it("preserves per-street and per-gallery image.caption before falling back to media.caption", async () => {
     const domains: DomainDocument[] = [
       {
-        slug: "eclairage-public",
-        title: "Éclairage public",
+        slug: "eclairage",
+        title: "Éclairage",
         description: "Desc",
         blocks: [],
       },
@@ -890,7 +882,7 @@ describe("Carte de présence review fixes (#224)", () => {
         slug: "rabat-street",
         title: "Éclairage Avenue Mohammed VI",
         service: "Éclairage public",
-        domains: ["eclairage-public"],
+        domains: ["eclairage"],
         featured: true,
         location: "Rabat",
         year: 2024,

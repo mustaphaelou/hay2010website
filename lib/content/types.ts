@@ -56,7 +56,7 @@ export interface PublishState {
   readonly reason?: string
 }
 
-/** Route slug of a domaine d'activité, e.g. `eclairage-public`. */
+/** Route slug of a domaine d'activité, e.g. `eclairage`. */
 export type DomainSlug = string
 
 /** Identifier of a media record in the content source. */

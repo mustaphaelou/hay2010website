@@ -50,23 +50,23 @@ export default {
     },
   },
   domains: {
-    "eclairage-public": {
+    "electricite-reseaux": {
       published: true,
     },
-    "installations-electriques": {
-      published: true,
-    },
-    "infrastructures-reseaux-electriques": {
+    "eclairage": {
       published: true,
     },
     "energies-renouvelables": {
-      published: false,
-      reason: "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3).",
+      published: true,
     },
-    "fourniture-equipements": {
-      published: false,
-      reason:
-        "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5).",
+    "fourniture-integration-solutions-techniques": {
+      published: true,
+    },
+    "froid-climatisation": {
+      published: true,
+    },
+    "maintenance-renovation": {
+      published: true,
     },
   },
   jobs: {

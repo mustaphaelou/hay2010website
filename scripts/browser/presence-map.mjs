@@ -738,7 +738,7 @@ export async function presenceMapMultiDomainCheck(
   // 9. Segmented filters + conditional Domaine pills + active card dismissal.
   const domainGroup = map.locator('[data-slot="presence-map-domain-filters"]')
   if ((await domainGroup.count()) !== 1) {
-    findings.push("expected domain filter pills when 3 domains are mapped")
+    findings.push("expected domain filter pills when 2 domains are mapped")
   }
 
   // Open Casablanca card, then switch segment to Siège social → card must dismiss.
@@ -778,8 +778,8 @@ export async function presenceMapMultiDomainCheck(
     findings.push(`segment=realisations list should contain 4 traces and no HQ, got [${realisationsIds.join(", ")}]`)
   }
 
-  // Filter by Éclairage public → 2 traces only.
-  await domainGroup.locator('[data-domain="eclairage-public"]').click()
+  // Filter by Éclairage → 2 traces only.
+  await domainGroup.locator('[data-domain="eclairage"]').click()
   await delay(150)
   const epIds = await listItemIds(map)
   if (
@@ -787,19 +787,23 @@ export async function presenceMapMultiDomainCheck(
     !epIds.includes(AVE_M6_ID) ||
     !epIds.includes(AVE_HASSAN_ID)
   ) {
-    findings.push(`Éclairage public filter list mismatch: [${epIds.join(", ")}]`)
+    findings.push(`Éclairage filter list mismatch: [${epIds.join(", ")}]`)
   }
 
-  // Open Ave M6 card, switch domain to Installations électriques → card must dismiss.
+  // Open Ave M6 card, switch domain to Électricité & réseaux → card must dismiss.
   await openLocationFromList(page, map, AVE_M6_ID)
-  await domainGroup.locator('[data-domain="installations-electriques"]').click()
+  await domainGroup.locator('[data-domain="electricite-reseaux"]').click()
   await delay(150)
   if ((await map.locator('[data-slot="presence-map-card"]').count()) !== 0) {
     findings.push("switching domain filter did not dismiss hidden active card")
   }
   const ieIds = await listItemIds(map)
-  if (ieIds.length !== 1 || ieIds[0] !== CASA_ID) {
-    findings.push(`Installations électriques filter list mismatch: [${ieIds.join(", ")}]`)
+  if (
+    ieIds.length !== 2 ||
+    !ieIds.includes(KENITRA_ID) ||
+    !ieIds.includes(CASA_ID)
+  ) {
+    findings.push(`Électricité & réseaux filter list mismatch: [${ieIds.join(", ")}]`)
   }
 
   // Reset back to Tous + Tous les domaines.

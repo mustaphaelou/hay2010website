@@ -324,11 +324,12 @@ export interface Domaine {
    * Identifiant code-owned de la route : le changer est un changement de code, pas une édition de contenu.
    */
   slug:
-    | 'eclairage-public'
-    | 'installations-electriques'
-    | 'infrastructures-reseaux-electriques'
+    | 'electricite-reseaux'
+    | 'eclairage'
     | 'energies-renouvelables'
-    | 'fourniture-equipements';
+    | 'fourniture-integration-solutions-techniques'
+    | 'froid-climatisation'
+    | 'maintenance-renovation';
   /**
    * Titre du CDC, affiché en h1.
    */

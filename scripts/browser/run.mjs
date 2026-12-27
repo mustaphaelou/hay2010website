@@ -48,12 +48,12 @@ export const BROWSER_MATRIX = {
     "/",
     "/domaines-activite",
     "/realisations",
-    "/domaines-activite/eclairage-public",
+    "/domaines-activite/eclairage",
     "/realisations/eclairage-public-rabat-sale-2024",
   ],
   "p1-hero-image": ["/"],
   "p1-realisations-same-domaine": [
-    "/domaines-activite/eclairage-public",
+    "/domaines-activite/eclairage",
     "/realisations/eclairage-public-rabat-sale-2024",
   ],
   p3: ["/", "/domaines-activite", "/realisations"],
@@ -64,9 +64,9 @@ export const BROWSER_MATRIX = {
   ],
   "p1-realisations-filter": [
     "/realisations",
-    "/realisations?domaine=eclairage-public",
-    "/realisations?domaine=installations-electriques",
-    "/domaines-activite/eclairage-public",
+    "/realisations?domaine=eclairage",
+    "/realisations?domaine=electricite-reseaux",
+    "/domaines-activite/eclairage",
   ],
 }
 
@@ -217,7 +217,7 @@ export async function runScenarioSuite({
   if (scenario === "p1-chantiers-mixte") {
     for (const [heroRoute, expectActions] of [
       ["/", 2],
-      ["/domaines-activite/eclairage-public", 2],
+      ["/domaines-activite/eclairage", 2],
     ]) {
       await suite.each(
         "hero-geometry",
@@ -317,7 +317,7 @@ export async function runScenarioSuite({
   if (scenario === "p3") {
     await suite.each(
       "hero-geometry",
-      { route: "/domaines-activite/eclairage-public" },
+      { route: "/domaines-activite/eclairage" },
       HERO_VIEWPORTS.map((viewport) => ({
         key: `${viewport.width}x${viewport.height}`,
         label: `${viewport.width}x${viewport.height}`,
@@ -331,14 +331,14 @@ export async function runScenarioSuite({
       (session, item) =>
         heroGeometryCheck(
           session,
-          "/domaines-activite/eclairage-public",
+          "/domaines-activite/eclairage",
           item.viewport,
           { expectImage: false, expectActions: 1 }
         )
     )
     await suite.each(
       "hero-resize-200",
-      { route: "/domaines-activite/eclairage-public", rootFontSize: "32px" },
+      { route: "/domaines-activite/eclairage", rootFontSize: "32px" },
       [390, 1440].map((width) => ({
         key: `${width}`,
         label: `${width}px @32px`,
@@ -353,7 +353,7 @@ export async function runScenarioSuite({
         resizeRouteAtWidth(
           suite,
           session,
-          "/domaines-activite/eclairage-public",
+          "/domaines-activite/eclairage",
           item.width
         )
     )

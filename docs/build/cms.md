@@ -610,8 +610,10 @@ with the launch gate state of `content/fixtures/scenarios/p1.ts`:
 - the six published page globals (Accueil, À propos, Domaines index,
   Réalisations, Contact, Carrières) with the decided French copy imported from
   the fixture corpus module;
-- the five domain records, three published and two code-gated drafts
-  (`energies-renouvelables`, `fourniture-equipements`);
+- the six domain records, all published from the owner's 2026-12-27 editorial
+  decision (`electricite-reseaux`, `eclairage`, `energies-renouvelables`,
+  `fourniture-integration-solutions-techniques`, `froid-climatisation`,
+  `maintenance-renovation`);
 - the three job openings as drafts (no opening is confirmed at launch, matching
   the fixture `p1` scenario);
 - nothing invented: no lorem ipsum, no gated claim, no founding year, no phone.
@@ -898,11 +900,11 @@ existing HTTP acceptance remains the outer contract.
 
 ### Parity evidence (#30)
 
-The parity phase asserts the launch state on the P1 route matrix: 18 routes —
-11 published (homepage, À propos, domain index, the three published domains,
-Réalisations, Contact, Carrières, both legal pages) and 7 gated (the two gated
-domains, the two P2 rubriques, Actualités, the named-case-study route and an
-unknown route) — plus the sitemap (11 URLs). The fixture and CMS documents are
+The parity phase asserts the launch state on the P1 route matrix: 19 routes —
+14 published (homepage, À propos, domain index, the six published domains,
+Réalisations, Contact, Carrières, both legal pages) and 5 gated (the two P2
+rubriques, Actualités, the named-case-study route and an unknown route) — plus
+the sitemap (14 URLs). The fixture and CMS documents are
 normalised and compared field by field.
 
 One route is the accepted state-required exception (#168, ADR-0008):

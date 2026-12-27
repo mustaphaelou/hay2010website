@@ -133,21 +133,20 @@ describe(`Carte de présence over HTTP (${scenario.name})`, () => {
         return
       }
 
-      // Multi-domain (`p1-presence-map`): 3 domains, 4 traces.
+      // Multi-domain (`p1-presence-map`): 2 domains, 4 traces.
       expect(domainFilters, "domain filter pills must render at >= 2 domains").not.toBeNull()
       const domainButtons = domainFilters!.querySelectorAll("button")
       expect(domainButtons.map((btn) => textOf(btn))).toEqual([
         "Tous les domaines",
-        "Éclairage public",
-        "Infrastructures et réseaux électriques",
-        "Installations électriques",
+        "Éclairage",
+        "Électricité & réseaux",
       ])
       expect(
         domainButtons.map((btn) => btn.getAttribute("aria-pressed"))
-      ).toEqual(["true", "false", "false", "false"])
+      ).toEqual(["true", "false", "false"])
 
       expect(mapRoot!.getAttribute("data-mapped-count")).toBe("4")
-      expect(mapRoot!.getAttribute("data-domain-count")).toBe("3")
+      expect(mapRoot!.getAttribute("data-domain-count")).toBe("2")
       expect(mapRoot!.getAttribute("data-framing-mode")).toBe(
         route === "/contact" ? "hq-focus" : "auto-fit"
       )

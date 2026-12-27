@@ -170,8 +170,11 @@ describe("domaines and réalisations seam cutover (#206)", () => {
       const domains = await getPublishedDomains()
 
       expect(domains.map((domain) => domain.slug)).toEqual([
-        "installations-electriques",
-        "infrastructures-reseaux-electriques",
+        "electricite-reseaux",
+        "energies-renouvelables",
+        "fourniture-integration-solutions-techniques",
+        "froid-climatisation",
+        "maintenance-renovation",
       ])
       expect(
         domainsSpy,
@@ -189,10 +192,10 @@ describe("domaines and réalisations seam cutover (#206)", () => {
 
   it("filters raw fixture DomainDocument block links through the reader", async () => {
     const source = await getContentSource()
-    const rawInstallations = await source.readDomaineSnapshots(
-      "installations-electriques"
+    const rawElectricity = await source.readDomaineSnapshots(
+      "electricite-reseaux"
     )
-    const rawHero = rawInstallations[0]?.document?.blocks.find(
+    const rawHero = rawElectricity[0]?.document?.blocks.find(
       (block) => block.kind === "hero"
     )
     expect(rawHero?.kind).toBe("hero")
@@ -202,7 +205,7 @@ describe("domaines and réalisations seam cutover (#206)", () => {
       )
     }
 
-    const view = await getDomainePublicationView("installations-electriques")
+    const view = await getDomainePublicationView("electricite-reseaux")
     expect(view.decision).toEqual({ status: "public" })
     expect(view.domain).not.toBeNull()
     const hero = view.domain?.blocks.find((block) => block.kind === "hero")
@@ -220,7 +223,7 @@ describe("domaines and réalisations seam cutover (#206)", () => {
   })
 
   it("returns blockers without a domain document for a not-public Domaine and throws for unknown slugs", async () => {
-    const closed = await getDomainePublicationView("eclairage-public")
+    const closed = await getDomainePublicationView("eclairage")
     expect(closed.decision.status).toBe("not-public")
     if (closed.decision.status === "not-public") {
       expect(closed.decision.blockers.map((blocker) => blocker.code)).toEqual([
@@ -228,9 +231,9 @@ describe("domaines and réalisations seam cutover (#206)", () => {
       ])
     }
     expect(closed.domain).toBeNull()
-    expect(await getPublishedDomain("eclairage-public")).toBeNull()
+    expect(await getPublishedDomain("eclairage")).toBeNull()
     expect(await getPublishedDomain("inconnu")).toBeNull()
-    expect(await getDomaineDecision("eclairage-public")).toEqual(closed.decision)
+    expect(await getDomaineDecision("eclairage")).toEqual(closed.decision)
 
     await expect(getDomainePublicationView("inconnu")).rejects.toThrow(
       /Unknown domaine slug/
@@ -284,10 +287,10 @@ describe("route gate cutover (#205)", () => {
     expect(await resolveRouteGate("/a-propos")).toBe("closed")
     expect(await resolveRouteGate("/references-et-partenaires")).toBe("closed")
     expect(await resolveRouteGate("/actualites")).toBe("closed")
-    expect(await resolveRouteGate("/domaines-activite/installations-electriques")).toBe(
+    expect(await resolveRouteGate("/domaines-activite/electricite-reseaux")).toBe(
       "deferred"
     )
-    expect(await resolveRouteGate("/domaines-activite/eclairage-public")).toBe(
+    expect(await resolveRouteGate("/domaines-activite/eclairage")).toBe(
       "closed"
     )
     expect(await resolveRouteGate("/domaines-activite/inconnu")).toBe("closed")
@@ -309,11 +312,11 @@ describe("route gate cutover (#205)", () => {
     expect(await resolveRouteGate("/references-et-partenaires")).toBe("closed")
     expect(await resolveRouteGate("/actualites")).toBe("closed")
     expect(await resolveRouteGate("/mentions-legales")).toBe("deferred")
-    expect(await resolveRouteGate("/domaines-activite/eclairage-public")).toBe(
+    expect(await resolveRouteGate("/domaines-activite/eclairage")).toBe(
       "deferred"
     )
     expect(await resolveRouteGate("/domaines-activite/energies-renouvelables")).toBe(
-      "closed"
+      "deferred"
     )
     expect(await resolveRouteGate("/domaines-activite/inconnu")).toBe("closed")
     expect(await resolveRouteGate("/realisations/projet-a")).toBe("deferred")

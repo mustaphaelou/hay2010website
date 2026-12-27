@@ -34,10 +34,10 @@ import { linksIn } from "./surfaces"
 const HOMEPAGE = "/"
 
 /** SEO §8.3: the homepage H1 is the query phrase, not the poetic line. */
-const HERO_HEADLINE = "Éclairage public et électrification à Rabat"
+const HERO_HEADLINE = "Éclairage, énergie & électrotechnique"
 
 /** SEO §3.3: the homepage uses `title.absolute`, brand first (≤65 chars). */
-const HOMEPAGE_TITLE = "HAY2010 — Éclairage public et électrification à Rabat"
+const HOMEPAGE_TITLE = "HAY2010 — Éclairage, énergie & électrotechnique"
 
 /** Approved facts only (facts register §2.2). */
 const APPROVED_EXPERIENCE_LINE = "Plus de 10 ans d’expérience"
@@ -50,17 +50,18 @@ const APPROVED_SERVICE_WORDS = [
   "CFO/CFA",
 ] as const
 
-/** The three code-owned engagement cards on the paper proof band. */
-const ENGAGEMENT_TITLES = ["Qualité", "Sécurité", "Délais"] as const
+/** The four engagement cards on the paper proof band (PDF values). */
+const ENGAGEMENT_TITLES = ["Fiabilité", "Qualité", "Engagement", "Sécurité"] as const
 
 /** Full CDC titles of the five canonical domains (IA §Domaines d’activité). */
 const DOMAIN_TITLES: Readonly<Record<string, string>> = {
-  "eclairage-public": "Éclairage public",
-  "installations-electriques": "Installations électriques",
-  "infrastructures-reseaux-electriques":
-    "Infrastructures et réseaux électriques",
-  "energies-renouvelables": "Énergies renouvelables et solaire",
-  "fourniture-equipements": "Fourniture d’équipements et de matériel",
+  "electricite-reseaux": "Électricité & réseaux",
+  "eclairage": "Éclairage",
+  "energies-renouvelables": "Énergies renouvelables",
+  "fourniture-integration-solutions-techniques":
+    "Fourniture & intégration de solutions techniques",
+  "froid-climatisation": "Froid & climatisation",
+  "maintenance-renovation": "Maintenance & rénovation",
 }
 
 /** The tile order this scenario's published completed seam serves (#157/#158). */
@@ -264,9 +265,8 @@ describe(`accueil — composition (${scenario.name})`, () => {
     const h1 = canonical.main.querySelector("h1")
     if (!h1) throw new Error("the homepage must carry an h1")
     expect(textOf(h1)).toBe(HERO_HEADLINE)
-    // SEO §8.3: the H1 carries the query — éclairage public and Rabat.
-    expect(textOf(h1)).toMatch(/éclairage public/i)
-    expect(textOf(h1)).toMatch(/Rabat/)
+    expect(textOf(h1)).toMatch(/éclairage/i)
+    expect(textOf(canonical.main)).toMatch(/Rabat/)
   })
 
   it("renders the fixed Trame in the order its content state declares", async () => {
@@ -417,10 +417,10 @@ describe(`accueil — hero (${scenario.name})`, () => {
     }
 
     const text = textOf(hero)
-    expect(text).toContain("Éclairage public et électrification à Rabat")
-    // Approved positioning line as the hero subline (facts register §5.3).
+    expect(text).toContain("Éclairage, énergie & électrotechnique")
+    // Positioning line as the hero subline (PDF real data).
     expect(text).toContain(
-      "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification."
+      "Des solutions techniques au service des infrastructures et du développement."
     )
     expect(text).not.toMatch(
       /visuel provisoire|placeholder|image de|lorem ipsum/i
@@ -514,7 +514,9 @@ describe(`accueil — hero (${scenario.name})`, () => {
 
     // The headline and the subline stay over the photograph.
     expect(textOf(hero)).toContain(HERO_HEADLINE)
-    expect(textOf(hero)).toContain("Depuis plus de 10 ans")
+    expect(textOf(hero)).toContain(
+      "Des solutions techniques au service des infrastructures et du développement."
+    )
   })
 
   it("serves one static hero: no entrance animation, no image zoom, no carousel", async () => {
@@ -604,7 +606,9 @@ describe(`accueil — hero (${scenario.name})`, () => {
     const proof = hero.querySelector('[data-slot="hero-proof"]')
     expect(proof, "the hero carries its proof line").not.toBeNull()
     if (!proof) throw new Error("missing hero proof line")
-    expect(textOf(proof)).toContain("Depuis plus de 10 ans")
+    expect(textOf(proof)).toContain(
+      "Des solutions techniques au service des infrastructures et du développement."
+    )
     expect(
       elementDeclarations(css, proof).get("font-size"),
       "the hero proof line uses the trame lead token"
@@ -1180,7 +1184,7 @@ describe(`accueil — the paper proof band (${scenario.name})`, () => {
             '[data-slot="feature-card-description"]'
           ) as HTMLElement
         ).length
-      ).toBeGreaterThan(60)
+      ).toBeGreaterThan(30)
 
       const media = card.querySelector('[data-slot="feature-card-media"]')
       expect(media?.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1)
@@ -1218,7 +1222,7 @@ describe(`accueil — the paper proof band (${scenario.name})`, () => {
     const dots = section.querySelectorAll('[data-slot="card-carousel-dot"]')
     expect(dots).toHaveLength(ENGAGEMENT_TITLES.length)
     expect(dots[0].getAttribute("aria-current")).toBe("true")
-    expect(dots[1].getAttribute("aria-label")).toBe("Afficher Sécurité")
+    expect(dots[1].getAttribute("aria-label")).toBe("Afficher Qualité")
     expect(
       section
         .querySelector('[data-slot="card-carousel-prev"]')
@@ -1231,9 +1235,10 @@ describe(`accueil — the paper proof band (${scenario.name})`, () => {
     expect(
       sectionsOf(main).filter(
         (candidate) =>
+          textOf(candidate).includes("Fiabilité") &&
           textOf(candidate).includes("Qualité") &&
-          textOf(candidate).includes("Sécurité") &&
-          textOf(candidate).includes("Délais")
+          textOf(candidate).includes("Engagement") &&
+          textOf(candidate).includes("Sécurité")
       ),
       "engagements exist only inside the proof band"
     ).toHaveLength(1)
@@ -1716,7 +1721,7 @@ describe(`accueil — excluded teasers and contact CTA (${scenario.name})`, () =
     if (!heading) throw new Error("the contact CTA must carry its claim")
     expect(textOf(heading)).toMatch(/\?$/)
     expect(textOf(heading)).toMatch(
-      /projet d’éclairage public|électrification/i
+      /projet d’électricité|éclairage|énergie/i
     )
 
     const links = linksIn(cta)
@@ -1872,7 +1877,7 @@ describe(`accueil — motion and metadata (${scenario.name})`, () => {
       isFrench(description),
       `description is not French: ${description}`
     ).toBe(true)
-    expect(description).toMatch(/éclairage public/i)
+    expect(description).toMatch(/éclairage/i)
     expect(description).not.toMatch(
       /agrément|ONEE|certifi|depuis (?:2004|2011)|leader|n°1/i
     )

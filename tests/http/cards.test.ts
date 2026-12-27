@@ -26,12 +26,13 @@ const HOMEPAGE = "/"
 
 /** Full CDC titles of the five canonical domains (IA §Domaines d’activité). */
 const DOMAIN_TITLES: Readonly<Record<string, string>> = {
-  "eclairage-public": "Éclairage public",
-  "installations-electriques": "Installations électriques",
-  "infrastructures-reseaux-electriques":
-    "Infrastructures et réseaux électriques",
-  "energies-renouvelables": "Énergies renouvelables et solaire",
-  "fourniture-equipements": "Fourniture d’équipements et de matériel",
+  "electricite-reseaux": "Électricité & réseaux",
+  "eclairage": "Éclairage",
+  "energies-renouvelables": "Énergies renouvelables",
+  "fourniture-integration-solutions-techniques":
+    "Fourniture & intégration de solutions techniques",
+  "froid-climatisation": "Froid & climatisation",
+  "maintenance-renovation": "Maintenance & rénovation",
 }
 
 interface CssRule {

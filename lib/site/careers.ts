@@ -44,9 +44,9 @@ export const CAREERS_ROUTE = "/carrieres"
 export const CAREERS_METADATA = {
   title: "Carrières et offres d’emploi — HAY2010",
   pendingDescription:
-    "Découvrez les offres d’emploi de HAY2010, entreprise d’éclairage public et d’électrification à Rabat, et la façon de nous contacter.",
+    "Découvrez les offres d’emploi de HAY2010, entreprise d’électricité, d’éclairage et d’énergies renouvelables à Rabat, et comment nous contacter.",
   liveDescription:
-    "Rejoignez HAY2010, entreprise d’éclairage public et d’électrification à Rabat. Consultez nos offres d’emploi et envoyez votre candidature spontanée.",
+    "Rejoignez HAY2010, entreprise d’électricité, d’éclairage et d’énergies renouvelables à Rabat. Consultez nos offres et envoyez votre candidature spontanée.",
 } as const
 
 /**

@@ -42,21 +42,24 @@ const PASSWORD = seedPassword()
 
 /** Guardian of the fixture corpus: the launch strings the seed must reproduce. */
 const FIXTURE = {
-  homepageTitle: "Éclairage public et électrification à Rabat",
-  homepageHeadTitle: "HAY2010 — Éclairage public et électrification à Rabat",
+  homepageTitle: "Éclairage, énergie & électrotechnique",
+  homepageHeadTitle: "HAY2010 — Éclairage, énergie & électrotechnique",
   homepageHeroTagline:
-    "Depuis plus de 10 ans, HAY2010 accompagne les collectivités et les entreprises dans leurs projets d’éclairage public et d’électrification.",
-  aProposChapter: "Activité et périmètre",
+    "Des solutions techniques au service des infrastructures et du développement.",
+  aProposChapter: "Notre approche",
   domainesIndexTitle: "Nos domaines d’activité",
   realisationsHeadline: "Références sur demande.",
-  contactIntroFragment: "Le site ne comporte pas de formulaire.",
+  contactIntroFragment: "Le site ne comporte pas de formulaire",
   careerEmptyState: "Aucune offre n’est ouverte pour le moment.",
   publishedDomains: [
-    "eclairage-public",
-    "installations-electriques",
-    "infrastructures-reseaux-electriques",
+    "electricite-reseaux",
+    "eclairage",
+    "energies-renouvelables",
+    "fourniture-integration-solutions-techniques",
+    "froid-climatisation",
+    "maintenance-renovation",
   ],
-  gatedDomains: ["energies-renouvelables", "fourniture-equipements"],
+  gatedDomains: [],
 } as const
 
 /** The six P1 rubrique pages: the CMS global that feeds each served route. */
@@ -609,8 +612,8 @@ describe("embedded admin and gate visibility", () => {
       ).not.toBeNull()
     }
 
-    // Code-owned band — the three families with a code gate list only that
-    // gate; the other two say explicitly there is none.
+    // Code-owned band — the families with a code gate list only that gate;
+    // the others say explicitly there is none.
     const expectedCode = {
       rubrique: {
         codes: ["rubrique.tier-closed"],
@@ -618,13 +621,6 @@ describe("embedded admin and gate visibility", () => {
           "Palier P2 — inventaire matériel, photographique et RH de l’owner requis (CDC §11).",
           "Palier P2 — autorisations clients, partenaires et certifications requises (CDC §11).",
           "Palier P3 — au moins une actualité approuvée requise ; barrière code-owned des Actualités (fermée au lancement).",
-        ],
-      },
-      domaine: {
-        codes: ["domaine.gate-closed"],
-        messages: [
-          "Périmètre réel à confirmer par écrit par l’owner (CDC §4.3). Barrière code-owned : le palier solaire ne s’ouvre pas depuis l’admin.",
-          "Catalogue et autorisations de distribution et de marque manquants (CDC §4.5). Barrière code-owned : ne s’ouvre pas depuis l’admin.",
         ],
       },
       actualite: {
@@ -650,7 +646,7 @@ describe("embedded admin and gate visibility", () => {
       }
     }
 
-    for (const familyName of ["realisation", "offre-emploi"] as const) {
+    for (const familyName of ["domaine", "realisation", "offre-emploi"] as const) {
       const family = document.querySelector(
         `[data-publication-family="${familyName}"]`
       )
@@ -783,7 +779,7 @@ describe("anonymous access is denied where it must be", () => {
 
     const writeDomain = await rest(null, "/api/domaines", {
       method: "POST",
-      body: { slug: "eclairage-public", title: "x" },
+      body: { slug: "eclairage", title: "x" },
     })
     expect(writeDomain.status).toBe(403)
 
@@ -857,10 +853,10 @@ describe("the seeded corpus renders on the P1 route matrix", () => {
       expect(index.html).not.toContain(`/domaines-activite/${slug}`)
     }
 
-    const domain = await page("/domaines-activite/eclairage-public")
+    const domain = await page("/domaines-activite/eclairage")
     expect(domain.status).toBe(200)
-    expect(domain.html).toContain("Prestations confirmées")
-    expect(domain.html).toContain("Études d’exécution")
+    expect(domain.html).toContain("Prestations")
+    expect(domain.html).toContain("Éclairage public et voirie")
   })
 
   it("renders Réalisations, Contact and Carrières from the seeded corpus", async () => {
@@ -891,8 +887,6 @@ describe("the seeded corpus renders on the P1 route matrix", () => {
     ).toBe(404)
 
     for (const route of [
-      "/domaines-activite/energies-renouvelables",
-      "/domaines-activite/fourniture-equipements",
       "/moyens-et-competences",
       "/references-et-partenaires",
       "/actualites",
@@ -913,9 +907,11 @@ describe("the seeded corpus renders on the P1 route matrix", () => {
     const sitemap = await page("/sitemap.xml")
     expect(sitemap.status).toBe(200)
     expect(sitemap.html).toContain(
-      `${BASE_URL}/domaines-activite/eclairage-public`
+      `${BASE_URL}/domaines-activite/eclairage`
     )
-    expect(sitemap.html).not.toContain("energies-renouvelables")
+    expect(sitemap.html).toContain(
+      `${BASE_URL}/domaines-activite/energies-renouvelables`
+    )
   })
 })
 
@@ -1062,7 +1058,7 @@ describe("the owner edits, publishes and unpublishes content", () => {
   })
 
   it("edits a domaine and its prestations, then unpublishes without deleting", async () => {
-    const domain = await findDomaine("installations-electriques")
+    const domain = await findDomaine("electricite-reseaux")
     const marker = "Prestation rééditée (contrôle #30)."
     const originalPrestations = domain.prestations?.items ?? []
     const editedItems = [
@@ -1079,7 +1075,7 @@ describe("the owner edits, publishes and unpublishes content", () => {
     })
     expect(edit.status).toBe(200)
     const editedPage = await waitForPage(
-      "/domaines-activite/installations-electriques",
+      "/domaines-activite/electricite-reseaux",
       (result) => result.status === 200 && result.html.includes(marker)
     )
     expect(editedPage.status).toBe(200)
@@ -1092,7 +1088,7 @@ describe("the owner edits, publishes and unpublishes content", () => {
     })
     expect(unpublish.status).toBe(200)
     const gated = await waitForPage(
-      "/domaines-activite/installations-electriques",
+      "/domaines-activite/electricite-reseaux",
       (result) => result.status === 404
     )
     expect(gated.status).toBe(404)
@@ -1112,7 +1108,7 @@ describe("the owner edits, publishes and unpublishes content", () => {
     })
     expect(restore.status).toBe(200)
     const restored = await waitForPage(
-      "/domaines-activite/installations-electriques",
+      "/domaines-activite/electricite-reseaux",
       (result) => result.status === 200 && !result.html.includes(marker)
     )
     expect(restored.status).toBe(200)
@@ -1222,7 +1218,7 @@ describe("the owner edits, publishes and unpublishes content", () => {
   })
 
   it("denies the owner permanent deletion", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     expect(
       (await rest(owner, `/api/domaines/${domain.id}`, { method: "DELETE" }))
         .status
@@ -1755,7 +1751,7 @@ describe("session hardening and the login lockout (#109)", () => {
 
 describe("code-owned constants cannot be edited from the admin", () => {
   it("drops a forbidden domain route key (developer-only field)", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     const attempt = await rest(owner, `/api/domaines/${domain.id}`, {
       method: "PATCH",
       body: { slug: "energies-renouvelables" },
@@ -1764,15 +1760,15 @@ describe("code-owned constants cannot be edited from the admin", () => {
     // it (400); what must never happen is the stored key changing.
     expect([200, 400]).toContain(attempt.status)
 
-    const after = await findDomaine("eclairage-public")
-    expect(after.slug).toBe("eclairage-public")
-    expect((await findDomaineById(after.id)).slug).toBe("eclairage-public")
+    const after = await findDomaine("eclairage")
+    expect(after.slug).toBe("eclairage")
+    expect((await findDomaineById(after.id)).slug).toBe("eclairage")
   })
 
   it("refuses an owner-created domain (structural change is developer-only)", async () => {
     const attempt = await rest(owner, "/api/domaines", {
       method: "POST",
-      body: { slug: "fourniture-equipements", title: "Tentative" },
+      body: { slug: "fourniture-integration-solutions-techniques", title: "Tentative" },
     })
     expect(attempt.status).toBe(403)
   })
@@ -2056,63 +2052,6 @@ describe("media rights evidence cannot be supplied by the caller", () => {
 })
 
 describe("gated families cannot be opened from the admin", () => {
-  it("keeps a published code-gated domain hidden from the public site", async () => {
-    const domain = await findDomaine("energies-renouvelables")
-
-    // The owner fills the draft trame and publishes it: the CMS write succeeds,
-    // but the code-owned gate keeps the record out of every public surface.
-    const fill = await rest(owner, `/api/domaines/${domain.id}`, {
-      method: "PATCH",
-      body: {
-        title: "Énergies renouvelables",
-        summary: "Fiche préparée par l’éditeur.",
-        presentation: {
-          title: "Présentation et besoins",
-          body: richText("Copie préparée pour le contrôle #30."),
-        },
-        prestations: {
-          title: "Prestations confirmées",
-          items: [{ label: "Solaire" }],
-        },
-        methods: {
-          title: "Méthode",
-          items: [{ title: "Étude", body: "Étude technique." }],
-        },
-        contactCta: { title: "Un projet solaire ?" },
-        seo: { description: "Description préparée pour le contrôle #30." },
-      },
-    })
-    expect(fill.status).toBe(200)
-
-    const publish = await rest(owner, `/api/domaines/${domain.id}`, {
-      method: "PATCH",
-      body: { _status: "published" },
-    })
-    expect(publish.status).toBe(200)
-
-    // It is published in Payload…
-    const staffView = await findDomaine("energies-renouvelables")
-    expect(staffView._status).toBe("published")
-
-    // …but the code-owned gate hides it from the site, the index and the sitemap.
-    expect(
-      (await page("/domaines-activite/energies-renouvelables")).status
-    ).toBe(404)
-    expect((await page("/domaines-activite")).html).not.toContain(
-      "energies-renouvelables"
-    )
-    expect((await page("/sitemap.xml")).html).not.toContain(
-      "energies-renouvelables"
-    )
-
-    // Restore the launch state: unpublished draft.
-    const restore = await rest(owner, `/api/domaines/${domain.id}`, {
-      method: "PATCH",
-      body: { _status: "draft" },
-    })
-    expect(restore.status).toBe(200)
-  })
-
   it("exposes the actualités model while its route stays gated", async () => {
     // The global exists (staff can read it) but has no public route (#30).
     const actualites = await rest(developer, "/api/globals/actualites")
@@ -2229,7 +2168,7 @@ describe("gated families cannot be opened from the admin", () => {
   })
 
   it("refuses to publish a named case study without the recorded permissions", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     const created = await rest(developer, "/api/projects", {
       method: "POST",
       body: {
@@ -2299,7 +2238,7 @@ describe("gated families cannot be opened from the admin", () => {
     // permission to diffuse the photograph in this case study. The check needs
     // the asynchronous upload read, so it lives in the hook, not in
     // `projectEligibility`; this test proves the branch end to end.
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     let mediaId: number | undefined
     let projectId: number | undefined
 
@@ -2375,7 +2314,7 @@ describe("gated families cannot be opened from the admin", () => {
   })
 
   it("requires the testimonial permission and its reference before publication", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     let projectId: number | undefined
 
     try {
@@ -2431,7 +2370,7 @@ describe("gated families cannot be opened from the admin", () => {
   })
 
   it("refuses to publish a named client with a blank authorisation reference", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     let projectId: number | undefined
 
     try {
@@ -3361,7 +3300,7 @@ describe("Carte de présence CMS locations, rights hooks and projection parity (
   }
 
   it("validates GeoJSON geometries, computes derived centroids and rejects mismatches", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     let projectId: number | undefined
 
     try {
@@ -3491,7 +3430,7 @@ describe("Carte de présence CMS locations, rights hooks and projection parity (
   })
 
   it("blocks publication when street-specific photos lack cleared rights or peopleRelease", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     let pendingMediaId: number | undefined
     let peopleMediaId: number | undefined
     let projectId: number | undefined
@@ -3677,7 +3616,7 @@ describe("Carte de présence CMS locations, rights hooks and projection parity (
   })
 
   it("projects opted-in Mode anonymisé completed Réalisations on / and /contact while excluding en-cours and un-opted-in records", async () => {
-    const domain = await findDomaine("eclairage-public")
+    const domain = await findDomaine("eclairage")
     const clearedMedia = await findMedia(CLEARED_MEDIA_FILENAME)
     const createdIds: number[] = []
 

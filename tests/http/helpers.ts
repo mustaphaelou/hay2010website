@@ -451,7 +451,12 @@ export function fontPreloadUrls(page: PageDocument): string[] {
 
 /** French copy carries accents, typographic apostrophes or French guillemets. */
 export function isFrench(text: string): boolean {
-  return /[àâçéèêëîïôûùüÿœæ]|[’«»]/i.test(text)
+  return (
+    /[àâçéèêëîïôûùüÿœæ]|[’«»]/i.test(text) ||
+    /\b(?:froid|climatisation|maintenance|contact|accueil|travaux|entreprise|solutions?|services?)\b/i.test(
+      text
+    )
+  )
 }
 
 const ANALYTICS_HOST_PATTERN =
