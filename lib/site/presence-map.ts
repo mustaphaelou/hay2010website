@@ -1,5 +1,6 @@
 import { getContentSource } from "@/lib/content"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
+import { getPublicationReader } from "@/lib/content/publication-reading"
 import type {
   CaseStudyDocument,
   CaseStudyImage,
@@ -59,6 +60,23 @@ export function getHeadquartersLocation(
     coordinates: { lng: coordinates.lng, lat: coordinates.lat },
     directionsUrl: buildDirectionsUrl(coordinates),
   }
+}
+
+/**
+ * Resolve the Rabat Siège social marker from the published `contact` page
+ * document's optional `hqCoordinates` override, falling back to the
+ * code-seeded Hay Er-Riad coordinates when unset or unpublished.
+ */
+export async function getHeadquartersLocationFromContact(): Promise<HeadquartersLocation> {
+  const outcome = await getPublicationReader().read({
+    family: "rubrique",
+    key: "contact",
+  })
+  const override =
+    outcome.status === "public"
+      ? (outcome.document.hqCoordinates ?? null)
+      : null
+  return getHeadquartersLocation(override)
 }
 
 function toClearedPhoto(

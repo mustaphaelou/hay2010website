@@ -360,6 +360,92 @@ describe("Payload schema (#30)", () => {
     )
   })
 
+  it("declares « Localisation sur la carte » on projects and hqCoordinates on contact (#230)", () => {
+    const projects = read("collections/Projects.ts")
+    expect(projects).toContain("Localisation sur la carte")
+    expect(projects).toMatch(/name:\s*"showOnMap"/)
+    expect(projects).toMatch(/defaultValue:\s*false/)
+    expect(projects).toMatch(/name:\s*"mapItems"/)
+    expect(projects).toMatch(/name:\s*"geometryType"/)
+    expect(projects).toMatch(/name:\s*"geometry"/)
+    expect(projects).toMatch(/name:\s*"centroid"/)
+    expect(projects).toMatch(/name:\s*"precision"/)
+    expect(projects).toMatch(/name:\s*"photos"/)
+    expect(projects).toContain('"mapItems.*.photos.*.image"')
+    expect(projects).toContain('paths: ["/realisations", "/", "/contact"]')
+
+    const contact = read("globals/Contact.ts")
+    expect(contact).toMatch(/name:\s*"hqCoordinates"/)
+    expect(contact).toMatch(/name:\s*"lat"/)
+    expect(contact).toMatch(/name:\s*"lng"/)
+    expect(contact).toContain('paths: ["/contact", "/"]')
+  })
+
+  it("ships a migration adding projects map tables/columns and contact hq_coordinates to live and version tables (#230)", () => {
+    const migrationsDir = path.join(ROOT, "migrations")
+    const migrationFiles = readdirSync(migrationsDir).filter(
+      (file) => file.endsWith(".ts") && file !== "index.ts"
+    )
+    const mapMigration = migrationFiles.find((file) =>
+      read(path.join("migrations", file)).includes("projects_map_items")
+    )
+    expect(
+      mapMigration,
+      "a dedicated migration must add projects map tables and contact hq_coordinates"
+    ).toBeTruthy()
+    const sql = read(path.join("migrations", mapMigration!))
+    for (const expected of [
+      '"show_on_map"',
+      '"version_show_on_map"',
+      'CREATE TABLE "projects_map_items"',
+      'CREATE TABLE "projects_map_items_photos"',
+      'CREATE TABLE "_projects_v_version_map_items"',
+      'CREATE TABLE "_projects_v_version_map_items_photos"',
+      '"hq_coordinates_lat"',
+      '"hq_coordinates_lng"',
+      '"version_hq_coordinates_lat"',
+      '"version_hq_coordinates_lng"',
+    ]) {
+      expect(sql, `migration must include ${expected}`).toContain(expected)
+    }
+
+    const down = sql.slice(sql.indexOf("export async function down"))
+    for (const expected of [
+      'DROP TABLE "projects_map_items_photos"',
+      'DROP TABLE "projects_map_items"',
+      'DROP TABLE "_projects_v_version_map_items_photos"',
+      'DROP TABLE "_projects_v_version_map_items"',
+      'DROP COLUMN "show_on_map"',
+      'DROP COLUMN "version_show_on_map"',
+      'DROP COLUMN "hq_coordinates_lat"',
+      'DROP COLUMN "hq_coordinates_lng"',
+      'DROP COLUMN "version_hq_coordinates_lat"',
+      'DROP COLUMN "version_hq_coordinates_lng"',
+    ]) {
+      expect(down, `migration down() must include ${expected}`).toContain(expected)
+    }
+
+    const index = read("migrations/index.ts")
+    const name = mapMigration!.replace(/\.ts$/u, "")
+    expect(index, "migrations/index.ts must register the map migration").toContain(name)
+  })
+
+  it("regenerates payload-types.ts with showOnMap, mapItems and hqCoordinates (#230)", () => {
+    const types = read("payload-types.ts")
+    expect(types).toMatch(/export interface Project \{[\s\S]*?showOnMap\?: boolean \| null;/)
+    expect(types).toMatch(/export interface Project \{[\s\S]*?mapItems\?:/)
+    expect(types).toMatch(/export interface Contact \{[\s\S]*?hqCoordinates\?:/)
+    expect(types).toMatch(
+      /export interface ProjectsSelect<T extends boolean = true> \{[\s\S]*?showOnMap\?: T;/
+    )
+    expect(types).toMatch(
+      /export interface ProjectsSelect<T extends boolean = true> \{[\s\S]*?mapItems\?:/
+    )
+    expect(types).toMatch(
+      /export interface ContactSelect<T extends boolean = true> \{[\s\S]*?hqCoordinates\?:/
+    )
+  })
+
   it("seeds from the imported corpus modules, never from JSON or invented copy", () => {
     const seed = read("scripts/seed.ts")
     expect(seed, "the seed must import the shared corpus module").toMatch(

@@ -2278,9 +2278,13 @@ describe("gated families cannot be opened from the admin", () => {
       })
       expect(published.status).toBe(200)
 
-      // CMS mode has no project read yet (#168): no Published revision exists,
-      // so the case-study route stays 404.
-      expect((await page("/realisations/controle-30-etude")).status).toBe(404)
+      // #230 implements the CMS `projects` read: once published with recorded
+      // permissions, the fiche route answers 200.
+      const fiche = await waitForPage(
+        "/realisations/controle-30-etude",
+        (result) => result.status === 200
+      )
+      expect(fiche.status).toBe(200)
     } finally {
       expect(
         (await rest(developer, `/api/projects/${doc.id}`, { method: "DELETE" }))
@@ -3324,6 +3328,468 @@ describe("F-113 job application address is derived on write (#98)", () => {
         (await rest(developer, `/api/jobs/${doc.id}`, { method: "DELETE" }))
           .status
       ).toBe(200)
+    }
+  })
+})
+
+/**
+ * Carte de présence CMS acceptance suite (#230, ADR-0014).
+ *
+ * Covers real Payload + Postgres persistence for `projects` map fields,
+ * derived centroids, GeoJSON validation, publish blocking on un-cleared street
+ * photos and missing `peopleRelease`, non-blocking Mode anonymisé coordinates,
+ * `contact.hqCoordinates` override and fallback, and end-to-end projection
+ * parity on `/` and `/contact` (strictly excluding `en-cours` and un-opted-in
+ * projects). Every record created here is cleaned up in `finally`.
+ */
+describe("Carte de présence CMS locations, rights hooks and projection parity (#230)", () => {
+  interface RestMapItem {
+    id?: string
+    label?: string | null
+    geometryType: "line" | "point"
+    geometry: Record<string, unknown>
+    centroid?: { lat?: number | null; lng?: number | null } | null
+    precision?: "exact" | "zone" | null
+    photos?: Array<{ image: number | { id: number }; caption?: string | null }> | null
+  }
+
+  interface RestMapProject {
+    id: number
+    slug: string
+    showOnMap?: boolean | null
+    mapItems?: RestMapItem[] | null
+  }
+
+  it("validates GeoJSON geometries, computes derived centroids and rejects mismatches", async () => {
+    const domain = await findDomaine("eclairage-public")
+    let projectId: number | undefined
+
+    try {
+      // Mismatched geometryType ("point" with LineString) is refused (400).
+      const mismatch = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Contrôle #230 — géométrie incompatible",
+          slug: "controle-230-mismatch",
+          services: [domain.id],
+          evidenceReference: "CONTRAT-230-MISMATCH",
+          showOnMap: true,
+          mapItems: [
+            {
+              geometryType: "point",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [-6.86, 33.97],
+                  [-6.82, 34.01],
+                ],
+              },
+            },
+          ],
+          _status: "draft",
+        },
+      })
+      expect(mismatch.status).toBe(400)
+
+      // Out-of-range coordinates are refused (400).
+      const invalidCoords = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Contrôle #230 — coordonnées invalides",
+          slug: "controle-230-invalid-coords",
+          services: [domain.id],
+          evidenceReference: "CONTRAT-230-COORDS",
+          showOnMap: true,
+          mapItems: [
+            {
+              geometryType: "point",
+              geometry: { type: "Point", coordinates: [190, 34] },
+            },
+          ],
+          _status: "draft",
+        },
+      })
+      expect(invalidCoords.status).toBe(400)
+
+      // Valid LineString + MultiLineString + Point succeed and overwrite any
+      // stale client-supplied centroid with the deterministic derived value.
+      const created = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Contrôle #230 — centroïdes dérivés",
+          slug: "controle-230-centroides",
+          services: [domain.id],
+          evidenceReference: "CONTRAT-230-CENTROID",
+          showOnMap: true,
+          mapItems: [
+            {
+              label: "Avenue Mohammed VI",
+              geometryType: "line",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [-6.9, 34.0],
+                  [-6.8, 34.0],
+                ],
+              },
+              centroid: { lat: 0, lng: 0 },
+              precision: "exact",
+            },
+            {
+              label: "Corridor double",
+              geometryType: "line",
+              geometry: {
+                type: "MultiLineString",
+                coordinates: [
+                  [
+                    [-6.9, 34.0],
+                    [-6.8, 34.0],
+                  ],
+                  [
+                    [-6.9, 34.1],
+                    [-6.8, 34.1],
+                  ],
+                ],
+              },
+              precision: "zone",
+            },
+            {
+              label: "Poste Rabat",
+              geometryType: "point",
+              geometry: { type: "Point", coordinates: [-6.845, 34.012] },
+              centroid: { lat: 99, lng: 99 },
+            },
+          ],
+          _status: "draft",
+        },
+      })
+      expect([200, 201]).toContain(created.status)
+      const { doc } = await restJson<{ doc: RestMapProject }>(created)
+      projectId = doc.id
+
+      expect(doc.showOnMap).toBe(true)
+      expect(doc.mapItems).toHaveLength(3)
+      expect(doc.mapItems?.[0]?.centroid).toMatchObject({
+        lat: 34,
+        lng: -6.85,
+      })
+      expect(doc.mapItems?.[1]?.centroid).toMatchObject({
+        lat: 34.05,
+        lng: -6.85,
+      })
+      expect(doc.mapItems?.[2]?.centroid).toMatchObject({
+        lat: 34.012,
+        lng: -6.845,
+      })
+    } finally {
+      if (projectId !== undefined) {
+        expect(
+          (await rest(developer, `/api/projects/${projectId}`, { method: "DELETE" })).status
+        ).toBe(200)
+      }
+    }
+  })
+
+  it("blocks publication when street-specific photos lack cleared rights or peopleRelease", async () => {
+    const domain = await findDomaine("eclairage-public")
+    let pendingMediaId: number | undefined
+    let peopleMediaId: number | undefined
+    let projectId: number | undefined
+
+    try {
+      const pendingUpload = await uploadMediaAs(
+        developer,
+        "media-rue-en-attente-230.png",
+        {
+          alt: "Photo de rue en attente de droits.",
+          rightsBasis: "company-owned",
+          rightsStatus: "pending",
+          peoplePresent: false,
+          releaseStatus: "not-required",
+        }
+      )
+      expect([200, 201]).toContain(pendingUpload.status)
+      pendingMediaId = (await restJson<{ doc: RestMedia }>(pendingUpload)).doc.id
+
+      const peopleUpload = await uploadMediaAs(
+        developer,
+        "media-rue-personnes-230.png",
+        {
+          alt: "Photo de rue avec personnes identifiables.",
+          rightsBasis: "company-owned",
+          rightsStatus: "cleared",
+          rightsReference: "AUT-230-STREET-PROP",
+          peoplePresent: true,
+          releaseStatus: "cleared",
+          releaseReference: "AUT-230-STREET-PERS",
+        }
+      )
+      expect([200, 201]).toContain(peopleUpload.status)
+      peopleMediaId = (await restJson<{ doc: RestMedia }>(peopleUpload)).doc.id
+
+      // 1. Draft with un-cleared street photo saves, publish is refused (400).
+      const created = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Contrôle #230 — droits photo de rue",
+          slug: "controle-230-droits-rue",
+          services: [domain.id],
+          evidenceReference: "CONTRAT-230-DROITS",
+          showOnMap: true,
+          mapItems: [
+            {
+              label: "Boulevard test",
+              geometryType: "line",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [-6.86, 33.98],
+                  [-6.84, 33.99],
+                ],
+              },
+              photos: [{ image: pendingMediaId, caption: "En attente" }],
+            },
+          ],
+          _status: "draft",
+        },
+      })
+      expect([200, 201]).toContain(created.status)
+      projectId = (await restJson<{ doc: RestProject }>(created)).doc.id
+
+      const blockedPending = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(blockedPending.status).toBe(400)
+      expect(JSON.stringify(await restJson(blockedPending))).toContain(
+        "mapItems.*.photos.*.image"
+      )
+
+      // 2. Replace with cleared media carrying identifiable people: still
+      // blocked until project-level peopleRelease is checked.
+      const swapMedia = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: {
+          mapItems: [
+            {
+              label: "Boulevard test",
+              geometryType: "line",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [-6.86, 33.98],
+                  [-6.84, 33.99],
+                ],
+              },
+              photos: [{ image: peopleMediaId, caption: "Personnes présentes" }],
+            },
+          ],
+        },
+      })
+      expect(swapMedia.status).toBe(200)
+
+      const blockedPeople = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { _status: "published" },
+      })
+      expect(blockedPeople.status).toBe(400)
+      expect(JSON.stringify(await restJson(blockedPeople))).toContain(
+        "peopleRelease"
+      )
+
+      // 3. Once peopleRelease is set, publication succeeds.
+      const released = await rest(developer, `/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { peopleRelease: true, _status: "published" },
+      })
+      expect(released.status).toBe(200)
+    } finally {
+      if (projectId !== undefined) {
+        expect(
+          (await rest(developer, `/api/projects/${projectId}`, { method: "DELETE" })).status
+        ).toBe(200)
+      }
+      if (pendingMediaId !== undefined) {
+        expect(
+          (await rest(developer, `/api/media/${pendingMediaId}`, { method: "DELETE" })).status
+        ).toBe(200)
+      }
+      if (peopleMediaId !== undefined) {
+        expect(
+          (await rest(developer, `/api/media/${peopleMediaId}`, { method: "DELETE" })).status
+        ).toBe(200)
+      }
+    }
+  })
+
+  it("overrides the Rabat Siège social via contact.hqCoordinates and falls back when cleared", async () => {
+    const original = await getGlobal<{
+      hqCoordinates?: { lat?: number | null; lng?: number | null } | null
+    }>(developer, "contact")
+
+    try {
+      // Supplying only one coordinate must fail (400).
+      const partial = await patchGlobal(developer, "contact", {
+        hqCoordinates: { lat: 33.96 },
+      })
+      expect(partial.status).toBe(400)
+
+      // Out-of-range coordinate must fail (400).
+      const outOfRange = await patchGlobal(developer, "contact", {
+        hqCoordinates: { lat: 95, lng: -6.87 },
+      })
+      expect(outOfRange.status).toBe(400)
+
+      // Valid override propagates to BOTH /contact and / without rebuild.
+      const updated = await patchGlobal(developer, "contact", {
+        hqCoordinates: { lat: 33.9581, lng: -6.8712 },
+      })
+      expect(updated.status).toBe(200)
+
+      const contactOverridden = await waitForPage("/contact", (res) =>
+        res.html.includes("to=33.9581%2C-6.8712")
+      )
+      expect(contactOverridden.html).toContain("to=33.9581%2C-6.8712")
+
+      const homeOverridden = await waitForPage("/", (res) =>
+        res.html.includes("to=33.9581%2C-6.8712")
+      )
+      expect(homeOverridden.html).toContain("to=33.9581%2C-6.8712")
+
+      // Clearing both reverts to code-seeded Hay Er-Riad, Rabat coordinates.
+      const cleared = await patchGlobal(developer, "contact", {
+        hqCoordinates: { lat: null, lng: null },
+      })
+      expect(cleared.status).toBe(200)
+
+      const contactFallback = await waitForPage("/contact", (res) =>
+        res.html.includes("to=33.955946%2C-6.87263")
+      )
+      expect(contactFallback.html).toContain("to=33.955946%2C-6.87263")
+    } finally {
+      await patchGlobal(developer, "contact", {
+        hqCoordinates: {
+          lat: original.hqCoordinates?.lat ?? null,
+          lng: original.hqCoordinates?.lng ?? null,
+        },
+      })
+    }
+  })
+
+  it("projects opted-in Mode anonymisé completed Réalisations on / and /contact while excluding en-cours and un-opted-in records", async () => {
+    const domain = await findDomaine("eclairage-public")
+    const clearedMedia = await findMedia(CLEARED_MEDIA_FILENAME)
+    const createdIds: number[] = []
+
+    try {
+      // 1. Completed Mode anonymisé Réalisation opted in to the map (non-blocking).
+      const mappedRes = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Éclairage anonymisé #230",
+          slug: "controle-230-anonymise-carte",
+          services: [domain.id],
+          location: "Rabat",
+          year: 2025,
+          projectStatus: "livre",
+          scope: "Modernisation LED sur axe urbain.",
+          evidenceReference: "CONTRAT-230-ANON",
+          showOnMap: true,
+          mapItems: [
+            {
+              label: "Avenue de France Test",
+              geometryType: "line",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [-6.86, 33.98],
+                  [-6.84, 33.99],
+                ],
+              },
+              precision: "zone",
+              photos: [{ image: clearedMedia.id, caption: "Luminaire LED" }],
+            },
+          ],
+          _status: "published",
+        },
+      })
+      expect([200, 201]).toContain(mappedRes.status)
+      createdIds.push((await restJson<{ doc: RestProject }>(mappedRes)).doc.id)
+
+      // 2. Chantier en cours opted in to the map: MUST remain excluded from map.
+      const ongoingRes = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Chantier en cours exclu #230",
+          slug: "controle-230-en-cours-carte",
+          services: [domain.id],
+          location: "Kénitra",
+          year: 2026,
+          projectStatus: "en-cours",
+          expectedCompletion: 2027,
+          scope: "Travaux en cours.",
+          evidenceReference: "BC-230-ENCOURS",
+          showOnMap: true,
+          mapItems: [
+            {
+              label: "Rue en cours interdite",
+              geometryType: "point",
+              geometry: { type: "Point", coordinates: [-6.589, 34.261] },
+            },
+          ],
+          _status: "published",
+        },
+      })
+      expect([200, 201]).toContain(ongoingRes.status)
+      createdIds.push((await restJson<{ doc: RestProject }>(ongoingRes)).doc.id)
+
+      // 3. Completed Réalisation NOT opted in (`showOnMap: false`): excluded from map.
+      const unoptedRes = await rest(developer, "/api/projects", {
+        method: "POST",
+        body: {
+          title: "Réalisation hors carte #230",
+          slug: "controle-230-hors-carte",
+          services: [domain.id],
+          location: "Salé",
+          year: 2024,
+          projectStatus: "livre",
+          scope: "Hors carte.",
+          evidenceReference: "CONTRAT-230-HORS",
+          showOnMap: false,
+          mapItems: [
+            {
+              label: "Rue hors carte interdite",
+              geometryType: "point",
+              geometry: { type: "Point", coordinates: [-6.798, 34.053] },
+            },
+          ],
+          _status: "published",
+        },
+      })
+      expect([200, 201]).toContain(unoptedRes.status)
+      createdIds.push((await restJson<{ doc: RestProject }>(unoptedRes)).doc.id)
+
+      const home = await waitForPage("/", (res) =>
+        res.html.includes("Avenue de France Test")
+      )
+      expect(home.html).toContain("/realisations/controle-230-anonymise-carte")
+      expect(home.html).toContain("Avenue de France Test")
+      expect(home.html).not.toContain("Rue en cours interdite")
+      expect(home.html).not.toContain("Rue hors carte interdite")
+
+      const contact = await waitForPage("/contact", (res) =>
+        res.html.includes("Avenue de France Test")
+      )
+      expect(contact.html).toContain("/realisations/controle-230-anonymise-carte")
+      expect(contact.html).toContain("Avenue de France Test")
+      expect(contact.html).not.toContain("Rue en cours interdite")
+      expect(contact.html).not.toContain("Rue hors carte interdite")
+    } finally {
+      for (const id of createdIds) {
+        expect(
+          (await rest(developer, `/api/projects/${id}`, { method: "DELETE" })).status
+        ).toBe(200)
+      }
     }
   })
 })
