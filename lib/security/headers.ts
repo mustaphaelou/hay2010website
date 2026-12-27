@@ -36,6 +36,8 @@
  * must include `frame-ancestors 'none'` itself rather than inheriting it.
  */
 
+import { MEDIA_PUBLIC_ORIGIN } from "../payload/media-host"
+
 /** One response header name/value pair. */
 export interface SecurityHeader {
   readonly key: string
@@ -170,7 +172,37 @@ export function applyStaticAssetSecurityHeaders(
  * `docs/security/evidence/csp-report-only.md`; it must be re-checked before
  * enforcement.
  */
-export function reportOnlyContentSecurityPolicy(nonce: string): string {
+function normaliseExtraOrigins(
+  extraConnectOrigins: readonly string[]
+): readonly string[] {
+  const seen = new Set<string>([MEDIA_PUBLIC_ORIGIN])
+  const extras: string[] = []
+  for (const raw of extraConnectOrigins) {
+    const trimmed = raw.trim()
+    if (!trimmed) continue
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue
+      const origin = parsed.origin
+      if (seen.has(origin)) continue
+      seen.add(origin)
+      extras.push(origin)
+    } catch {
+      continue
+    }
+  }
+  return extras
+}
+
+export function reportOnlyContentSecurityPolicy(
+  nonce: string,
+  extraConnectOrigins: readonly string[] = []
+): string {
+  const connectSources = [
+    "'self'",
+    MEDIA_PUBLIC_ORIGIN,
+    ...normaliseExtraOrigins(extraConnectOrigins),
+  ]
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
@@ -179,8 +211,9 @@ export function reportOnlyContentSecurityPolicy(nonce: string): string {
     "base-uri 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    "img-src 'self' data: https://media.hay2010.eguidar.com",
-    "connect-src 'self'",
+    `img-src 'self' data: ${MEDIA_PUBLIC_ORIGIN}`,
+    `connect-src ${connectSources.join(" ")}`,
+    "worker-src 'self' blob:",
   ].join("; ")
 }
 
@@ -191,11 +224,12 @@ export function reportOnlyContentSecurityPolicy(nonce: string): string {
  */
 export function applyReportOnlyContentSecurityPolicy(
   target: Headers,
-  nonce: string
+  nonce: string,
+  extraConnectOrigins: readonly string[] = []
 ): Headers {
   target.set(
     "Content-Security-Policy-Report-Only",
-    reportOnlyContentSecurityPolicy(nonce)
+    reportOnlyContentSecurityPolicy(nonce, extraConnectOrigins)
   )
   return target
 }

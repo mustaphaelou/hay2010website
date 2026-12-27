@@ -562,7 +562,9 @@ describe(`réalisations index — publication states (${scenario.name})`, () => 
           ) as HTMLElement
         )
         expect(eyebrow).toContain(expected.domaineTitre)
-        expect(eyebrow).toContain(expected.maitreOuvrage)
+        if (expected.maitreOuvrage) {
+          expect(eyebrow).toContain(expected.maitreOuvrage)
+        }
         expect(eyebrow).toContain(expected.lieu)
         expect(eyebrow).toContain(String(expected.annee))
         expect(eyebrow).not.toContain("En cours")
@@ -1006,7 +1008,9 @@ describe(`fiche Réalisation on the Trame (${scenario.name})`, () => {
           )
         ).toEqual(["Maître d’ouvrage", "Lieu", "Année", "Domaines"])
         const specText = textOf(specs as HTMLElement)
-        expect(specText).toContain(expected.maitreOuvrage)
+        expect(specText).toContain(
+          expected.maitreOuvrage || "Communicable sur demande"
+        )
         expect(specText).toContain(expected.lieu)
         expect(specText).toContain(String(expected.annee))
         expect(specText).toContain(expected.domaineTitre)

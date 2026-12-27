@@ -4,8 +4,13 @@ import { PageJsonLd } from "@/components/seo/page-json-ld"
 import { HomePage } from "@/components/home/home-page"
 import { getContentSource } from "@/lib/content"
 import type { ContentLink, HeroBlock } from "@/lib/content/types"
+import { readRuntimeConfig } from "@/lib/runtime-config"
 import { getClientLogos } from "@/lib/site/client-logos"
 import { getPublishedDomains } from "@/lib/site/domaines"
+import {
+  getHeadquartersLocationFromContact,
+  getPresenceMapLocations,
+} from "@/lib/site/presence-map"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
 import { getPublishedRubriques } from "@/lib/site/rubriques"
 import {
@@ -43,14 +48,23 @@ export default async function Page() {
   const { page: homepage, seo } = await getPublishedRubriquePage(KEY)
 
   const source = await getContentSource()
-  const [domains, rubriques, clientLogos, completedCards, ongoingCards] =
-    await Promise.all([
-      getPublishedDomains(),
-      getPublishedRubriques(),
-      getClientLogos(),
-      getFeaturedCaseStudyCards(3),
-      getOngoingCaseStudyCards(2),
-    ])
+  const [
+    domains,
+    rubriques,
+    clientLogos,
+    completedCards,
+    ongoingCards,
+    mapLocations,
+    headquarters,
+  ] = await Promise.all([
+    getPublishedDomains(),
+    getPublishedRubriques(),
+    getClientLogos(),
+    getFeaturedCaseStudyCards(3),
+    getOngoingCaseStudyCards(2),
+    getPresenceMapLocations(),
+    getHeadquartersLocationFromContact(),
+  ])
 
   const heroBlock =
     homepage.blocks.find(
@@ -70,6 +84,8 @@ export default async function Page() {
     ? { label: aPropos.navLabel, href: aPropos.href }
     : null
 
+  const runtime = readRuntimeConfig()
+
   return (
     <>
       <PageJsonLd seo={seo} />
@@ -81,6 +97,9 @@ export default async function Page() {
         clientLogos={clientLogos}
         completedCards={completedCards}
         ongoingCards={ongoingCards}
+        headquarters={headquarters}
+        mapLocations={mapLocations}
+        pmtilesUrl={runtime.map.pmtilesUrl}
       />
     </>
   )

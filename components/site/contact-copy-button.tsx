@@ -88,13 +88,13 @@ export function ContactCopyButton({
         data-copy-state={state}
         aria-label={`${IDLE_LABEL} ${COMPANY.email}`}
         onClick={copyAddress}
-        className="min-h-12 sm:min-w-52"
+        className="min-h-12 max-w-full"
       >
         <span className="grid justify-items-center">
           <span
             aria-hidden="true"
             data-copy-layer="idle"
-            className="col-start-1 row-start-1 inline-flex items-center gap-2 whitespace-nowrap"
+            className="col-start-1 row-start-1 inline-flex items-center gap-2 text-center"
           >
             <HugeiconsIcon icon={Copy01Icon} strokeWidth={1.4} />
             {IDLE_LABEL}
@@ -102,7 +102,7 @@ export function ContactCopyButton({
           <span
             aria-hidden="true"
             data-copy-layer="copied"
-            className="col-start-1 row-start-1 inline-flex items-center gap-2 whitespace-nowrap"
+            className="col-start-1 row-start-1 inline-flex items-center gap-2 text-center"
           >
             <HugeiconsIcon icon={Tick02Icon} strokeWidth={1.4} />
             {COPIED_LABEL}

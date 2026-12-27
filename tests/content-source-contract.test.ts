@@ -12,6 +12,7 @@ import { createCmsContentSource } from "../lib/content/providers/cms"
 import { getFixtureContentSource } from "../lib/content/providers/fixture"
 import type { ContentSource } from "../lib/content/types"
 import { paragraphsToRichText } from "../lib/payload/rich-text"
+import { buildPresenceMapLocations } from "../lib/site/presence-map"
 import { createFakePayload, type FakeDocument, type FakePayload } from "./cms-payload-fake"
 import {
   runContentSourceContract,
@@ -145,7 +146,28 @@ const FIXTURE_REALISATIONS: readonly RealisationExpectation[] =
     hasDocument: true,
   }))
 
-const CMS_REALISATIONS: readonly RealisationExpectation[] = []
+const CMS_REALISATIONS: readonly RealisationExpectation[] = [
+  {
+    slug: "rabat-avenue-mohammed-vi",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "kenitra-chantier-en-cours",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "temara-non-carte",
+    hasPublishedRevision: true,
+    hasDocument: true,
+  },
+  {
+    slug: "sale-brouillon",
+    hasPublishedRevision: false,
+    hasDocument: true,
+  },
+]
 const NO_ACTUALITES: readonly ActualiteExpectation[] = []
 
 const FIXTURE_OFFRES: readonly OffreExpectation[] = [
@@ -258,6 +280,7 @@ function contractGlobals(): Record<string, FakeDocument> {
         items: [{ title: "Titre", body: "Texte" }],
       },
       steps: { title: "Étapes", items: [{ title: "Étape", body: "Texte" }] },
+      hqCoordinates: { lat: 33.9562, lng: -6.8719 },
       seo: { description: "Description." },
     },
     carrieres: {
@@ -422,6 +445,130 @@ function contractMedia(): FakeDocument[] {
   ]
 }
 
+function contractProjects(): FakeDocument[] {
+  return [
+    {
+      id: 304,
+      slug: "temara-non-carte",
+      title: "Postes à Témara",
+      services: [1],
+      location: "Témara",
+      year: 2022,
+      projectStatus: "livre",
+      clientName: "Client non autorisé",
+      clientPermission: false,
+      scope: "Maintenance MT/BT.",
+      evidenceReference: "CONTRAT-304",
+      featured: false,
+      publishedAt: "2026-01-10T00:00:00.000Z",
+      showOnMap: false,
+      _status: "published",
+    },
+    {
+      id: 301,
+      slug: "rabat-avenue-mohammed-vi",
+      title: "Éclairage Avenue Mohammed VI",
+      services: [
+        { id: 1, slug: "eclairage", title: "Éclairage" },
+      ],
+      location: "Rabat",
+      year: 2024,
+      projectStatus: "livre",
+      clientName: "Maître d’ouvrage autorisé",
+      clientPermission: true,
+      clientPermissionRef: "AUT-301",
+      scope: "320 luminaires LED.",
+      challenge: RICH("Modernisation de l’axe."),
+      solution: RICH("Déploiement LED."),
+      results: RICH("Baisse de consommation."),
+      cover: 101,
+      gallery: [
+        { image: 101, caption: "Galerie autorisée" },
+        { image: 102, caption: "Galerie en attente" },
+      ],
+      featured: true,
+      publishedAt: "2026-03-01T00:00:00.000Z",
+      showOnMap: true,
+      mapItems: [
+        {
+          id: "trace-ave",
+          label: "Avenue Mohammed VI",
+          geometryType: "line",
+          geometry: {
+            type: "LineString",
+            coordinates: [
+              [-6.86, 33.97],
+              [-6.82, 34.01],
+            ],
+          },
+          precision: "exact",
+          photos: [
+            { image: 101, caption: "Rue éclairée" },
+            { image: 102, caption: "Photo bloquée" },
+          ],
+        },
+        {
+          id: "trace-bad-type",
+          label: "Invalide",
+          geometryType: "point",
+          geometry: {
+            type: "LineString",
+            coordinates: [
+              [-6.86, 33.97],
+              [-6.82, 34.01],
+            ],
+          },
+        },
+      ],
+      _status: "published",
+    },
+    {
+      id: 302,
+      slug: "kenitra-chantier-en-cours",
+      title: "Chantier en cours Kénitra",
+      services: [1],
+      location: "Kénitra",
+      year: 2026,
+      projectStatus: "en-cours",
+      expectedCompletion: 2027,
+      scope: "Travaux en cours.",
+      evidenceReference: "BC-302",
+      featured: false,
+      publishedAt: "2026-05-01T00:00:00.000Z",
+      showOnMap: true,
+      mapItems: [
+        {
+          id: "trace-en-cours",
+          geometryType: "point",
+          geometry: { type: "Point", coordinates: [-6.589, 34.261] },
+        },
+      ],
+      _status: "published",
+    },
+    {
+      id: 303,
+      slug: "sale-brouillon",
+      title: "Projet brouillon Salé",
+      services: [1],
+      location: "Salé",
+      year: 2025,
+      projectStatus: "livre",
+      scope: "Brouillon.",
+      featured: false,
+      publishedAt: "2025-06-01T00:00:00.000Z",
+      showOnMap: true,
+      mapItems: [
+        {
+          id: "trace-draft",
+          geometryType: "point",
+          geometry: { type: "Point", coordinates: [-6.798, 34.053] },
+        },
+      ],
+      _status: "draft",
+    },
+  ]
+}
+
 interface CmsContract {
   readonly fake: FakePayload
   readonly source: ContentSource
@@ -435,6 +582,7 @@ function cmsContract(): CmsContract {
     globals: contractGlobals(),
     collections: {
       domaines: contractDomains(),
+      projects: contractProjects(),
       jobs: contractJobs(),
       media: contractMedia(),
       "client-logos": [
@@ -528,7 +676,7 @@ runContentSourceContract(
     expectedRealisations: CMS_REALISATIONS,
     expectedActualites: NO_ACTUALITES,
     expectedOffres: CMS_OFFRES,
-    expectedRealisationFamilyFact: false,
+    expectedRealisationFamilyFact: true,
     rawLinks: {
       pageKey: "accueil",
       expectedSnapshotLinks: [
@@ -673,13 +821,67 @@ describe("CMS ContentSource snapshot reads — storage query contract", () => {
     })
   })
 
-  it("keeps the réalisation and actualité stubs query-free", async () => {
+  it("reads project snapshots from Payload, strips un-cleared media and carries contact hqCoordinates (#230)", async () => {
     const { fake, source } = cmsContract()
+
     fake.resetCalls()
-    expect(await source.readRealisationSnapshots("peu-importe")).toEqual({
-      candidates: [],
-      hasPublishedCaseStudy: false,
+    const family = await source.readRealisationSnapshots()
+    expect(family.hasPublishedCaseStudy).toBe(true)
+    expect(family.candidates.map((c) => c.slug)).toEqual([
+      "rabat-avenue-mohammed-vi",
+      "kenitra-chantier-en-cours",
+      "temara-non-carte",
+      "sale-brouillon",
+    ])
+    expect(fake.calls.some((c) => c.kind === "find" && c.args.collection === "projects")).toBe(true)
+
+    const mapped = family.candidates[0]?.document
+    expect(mapped).toBeTruthy()
+    expect(mapped?.showOnMap).toBe(true)
+    expect(mapped?.clientName).toBe("Maître d’ouvrage autorisé")
+    expect(mapped?.domains).toEqual(["eclairage"])
+    expect(mapped?.service).toBe("Éclairage")
+    expect(mapped?.cover?.mediaId).toBe("101")
+    expect(mapped?.gallery?.map((g) => g.mediaId)).toEqual(["101"])
+    expect(mapped?.mapItems).toHaveLength(1)
+    expect(mapped?.mapItems?.[0]).toMatchObject({
+      id: "trace-ave",
+      label: "Avenue Mohammed VI",
+      type: "line",
+      precision: "exact",
+      centroid: { lng: -6.84, lat: 33.99 },
     })
+    expect(mapped?.mapItems?.[0]?.photos?.map((p) => p.mediaId)).toEqual(["101"])
+
+    // Unauthorised client name must not leave the CMS provider.
+    const unauth = family.candidates.find((c) => c.slug === "temara-non-carte")
+    expect(unauth?.document?.clientName).toBeUndefined()
+
+    // End-to-end projection through buildPresenceMapLocations excludes ongoing,
+    // draft and un-opted-in records cleanly.
+    const publishedDocs = family.candidates
+      .filter((c) => c.hasPublishedRevision && c.document !== null)
+      .map((c) => c.document!)
+    const domainDocs = (await source.readDomaineSnapshots())
+      .filter((d) => d.document !== null)
+      .map((d) => d.document!)
+    const projected = await buildPresenceMapLocations(publishedDocs, domainDocs, (id) =>
+      source.getMedia(id)
+    )
+    expect(projected.map((loc) => loc.id)).toEqual([
+      "rabat-avenue-mohammed-vi:trace-ave",
+    ])
+    expect(projected[0]?.photos.map((p) => p.id)).toEqual(["101"])
+
+    // Contact global carries optional hqCoordinates override.
+    const [contactSnapshot] = await source.readRubriqueSnapshots("contact")
+    expect(contactSnapshot?.document?.hqCoordinates).toEqual({
+      lat: 33.9562,
+      lng: -6.8719,
+    })
+
+    // Actualité stub stays query-free.
+    fake.resetCalls()
     expect(await source.readActualiteSnapshots("peu-importe")).toEqual([])
     expect(fake.calls).toEqual([])
   })

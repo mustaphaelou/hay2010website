@@ -93,6 +93,13 @@ const SCENARIOS = [
   // completed plus three ongoing (state B, newest-first band capped at two).
   "p1-chantiers-en-cours",
   "p1-chantiers-mixte",
+  // #228 Carte de présence: mapped completed Réalisations across three
+  // Domaines, LineString + Point traces, cleared vs pending street photos,
+  // Mode nominatif vs anonymisé, plus excluded un-opted-in & ongoing records.
+  "p1-presence-map",
+  // #229 Carte de présence single-domain state: two mapped completed
+  // Réalisations in one Domaine (domain pills hidden, Contact CTA visible).
+  "p1-presence-map-single-domain",
 ]
 
 const READINESS_TIMEOUT_MS = 60_000

@@ -554,6 +554,59 @@ export interface Project {
   featured?: boolean | null;
   publishedAt?: string | null;
   /**
+   * Désactivé par défaut. Active l’affichage des tracés d’intervention livrés sur la Carte de présence.
+   */
+  showOnMap?: boolean | null;
+  /**
+   * Un ou plusieurs axes routiers (LineString / MultiLineString) ou sites ponctuels (Point) avec photographies spécifiques éventuelles soumises aux droits sur l’image.
+   */
+  mapItems?:
+    | {
+        /**
+         * Libellé court facultatif (ex. « Avenue Mohammed VI »).
+         */
+        label?: string | null;
+        geometryType: 'line' | 'point';
+        /**
+         * Objet GeoJSON valide (Point, LineString ou MultiLineString) aligné sur le type sélectionné.
+         */
+        geometry:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        /**
+         * Calculé automatiquement à partir de la géométrie pour le cadrage et le clustering.
+         */
+        centroid?: {
+          lat?: number | null;
+          lng?: number | null;
+        };
+        /**
+         * Indiquez « Zone » en mode anonymisé si l’emplacement exact pourrait identifier le client.
+         */
+        precision?: ('exact' | 'zone') | null;
+        /**
+         * Prioritaires sur la couverture et la galerie dans la carte. Toute image sans droits validés bloque la publication.
+         */
+        photos?:
+          | {
+              /**
+               * Droits validés requis.
+               */
+              image?: (number | null) | Media;
+              caption?: string | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
    * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo?: {
@@ -1201,6 +1254,29 @@ export interface ProjectsSelect<T extends boolean = true> {
   evidenceReference?: T;
   featured?: T;
   publishedAt?: T;
+  showOnMap?: T;
+  mapItems?:
+    | T
+    | {
+        label?: T;
+        geometryType?: T;
+        geometry?: T;
+        centroid?:
+          | T
+          | {
+              lat?: T;
+              lng?: T;
+            };
+        precision?: T;
+        photos?:
+          | T
+          | {
+              image?: T;
+              caption?: T;
+              id?: T;
+            };
+        id?: T;
+      };
   seo?:
     | T
     | {
@@ -2090,6 +2166,13 @@ export interface Contact {
       | null;
   };
   /**
+   * Optionnel : remplace la position par défaut du siège social (Hay Er-Riad, Rabat). Renseigner latitude et longitude ensemble, ou laisser les deux vides pour revenir aux coordonnées par défaut.
+   */
+  hqCoordinates?: {
+    lat?: number | null;
+    lng?: number | null;
+  };
+  /**
    * Copie approuvée des métadonnées. Le titre, quand il est rempli, remplace la phrase de lancement de la page ; les modèles, valeurs par défaut et suffixe de marque restent code-owned (#32).
    */
   seo: {
@@ -2478,6 +2561,12 @@ export interface ContactSelect<T extends boolean = true> {
               body?: T;
               id?: T;
             };
+      };
+  hqCoordinates?:
+    | T
+    | {
+        lat?: T;
+        lng?: T;
       };
   seo?:
     | T

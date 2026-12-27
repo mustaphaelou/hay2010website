@@ -149,6 +149,7 @@ async function withServer(overrides, run) {
     "S3_ACCESS_KEY_ID",
     "S3_SECRET_ACCESS_KEY",
     "S3_PUBLIC_URL",
+    "MAP_PMTILES_URL",
     "NEXT_PHASE",
   ]) {
     delete env[key]
@@ -179,6 +180,7 @@ async function withServer(overrides, run) {
     S3_ACCESS_KEY_ID: "",
     S3_SECRET_ACCESS_KEY: "",
     S3_PUBLIC_URL: "",
+    MAP_PMTILES_URL: "off",
   })
   Object.assign(env, overrides)
 

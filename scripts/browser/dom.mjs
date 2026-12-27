@@ -398,6 +398,8 @@ export async function viewportOffenders(page) {
     const offenders = []
     for (const el of document.querySelectorAll("body *")) {
       if (el.closest('[data-slot="card-carousel-track"]')) continue
+      if (el.closest(".presence-map__carousel-track")) continue
+      if (el.closest(".presence-map__canvas")) continue
       if (el.closest("svg")) continue
       const style = getComputedStyle(el)
       if (style.display === "none" || style.visibility === "hidden") continue

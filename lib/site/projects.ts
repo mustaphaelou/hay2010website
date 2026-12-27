@@ -268,9 +268,17 @@ function projectDescription(project: CaseStudyDocument): string {
   const prefix = isOngoingCaseStudy(project)
     ? "Chantier en cours HAY2010"
     : "Réalisation HAY2010"
-  const base = `${prefix} : ${project.title} à ${project.location}, ${project.year}. ${project.scope}`
+  const place = project.location.trim() ? ` à ${project.location.trim()}` : ""
+  const year = project.year > 0 ? `, ${project.year}` : ""
+  const scope = project.scope.trim() ? ` ${project.scope.trim()}` : ""
+  let base = `${prefix} : ${project.title}${place}${year}.${scope}`
   if (base.length < 100) {
-    return `${base} Études, travaux et mise en service.`
+    base = `${base} Études, travaux et mise en service.`
+  }
+  if (base.length < 100) {
+    base = isOngoingCaseStudy(project)
+      ? `${base} Chantier en cours suivi par HAY2010 au Maroc.`
+      : `${base} Réalisation livrée par HAY2010 au Maroc.`
   }
   if (base.length > 170) {
     return `${base.slice(0, 167).trimEnd()}…`

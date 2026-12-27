@@ -4,6 +4,7 @@ import Link from "next/link"
 
 import { DomainCardCarousel } from "@/components/domaines/domain-card-carousel"
 import { EngagementCardCarousel } from "@/components/home/engagement-card-carousel"
+import { PresenceMap } from "@/components/map/presence-map"
 import { ProjectCardCarousel } from "@/components/realisations/project-card-carousel"
 import { Band } from "@/components/site/band"
 import { SectionBand } from "@/components/site/section-band"
@@ -19,6 +20,10 @@ import type {
   FactItem,
   IntroBlock,
 } from "@/lib/content/types"
+import type {
+  HeadquartersLocation,
+  PresenceMapLocation,
+} from "@/lib/site/presence-map"
 import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 /**
@@ -46,6 +51,7 @@ const LABELS = {
   allRealisations: "Toutes les réalisations",
   engagements: "Engagements",
   guarantee: "Ce que nous garantissons",
+  presenceMap: "Carte de présence",
   contact: "Contact",
 } as const
 
@@ -276,6 +282,49 @@ export function HomeRealisations({
             </Button>
           ) : undefined
         }
+      />
+    </Band>
+  )
+}
+
+/**
+ * Full-bleed Carte de présence band directly before Contact CTA
+ * (ADR-0014, Spec #224 / #227). Shows the Rabat Siège social with calm
+ * wording and zero fabricated pins when no Réalisations are mapped.
+ */
+export function HomePresenceMap({
+  headquarters,
+  locations = [],
+  pmtilesUrl,
+}: {
+  readonly headquarters: HeadquartersLocation
+  readonly locations?: readonly PresenceMapLocation[]
+  readonly pmtilesUrl: string | null
+}) {
+  const claim =
+    locations.length > 0
+      ? "Siège social et réalisations"
+      : headquarters.shortLabel
+
+  return (
+    <Band
+      tone="surface"
+      labelledBy="accueil-carte-presence"
+      bleed={
+        <div className="mbs-10">
+          <PresenceMap
+            surface="accueil"
+            headquarters={headquarters}
+            locations={locations}
+            pmtilesUrl={pmtilesUrl}
+          />
+        </div>
+      }
+    >
+      <SectionBand
+        id="accueil-carte-presence"
+        eyebrow={LABELS.presenceMap}
+        claim={claim}
       />
     </Band>
   )

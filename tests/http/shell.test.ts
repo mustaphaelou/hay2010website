@@ -180,6 +180,9 @@ describe(`root shell over HTTP (${scenario.name})`, () => {
       ...scenario.openRoutes.filter((route) =>
         route.startsWith("/realisations/")
       ),
+      // ADR-0014 / #227: declared outbound Carte de présence links.
+      "https://www.openstreetmap.org/copyright",
+      "https://www.openstreetmap.org/directions?to=33.955946%2C-6.87263#map=16/33.955946/-6.87263",
     ])
     const hrefs = page.document
       .querySelectorAll("a[href]")

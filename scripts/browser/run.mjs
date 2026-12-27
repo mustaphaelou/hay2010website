@@ -30,10 +30,20 @@ import {
   crawlRoutes,
 } from "./checks.mjs"
 import { heroGeometryCheck } from "./hero.mjs"
+import {
+  presenceMapLaunchCheck,
+  presenceMapMultiDomainCheck,
+  presenceMapReducedMotionCheck,
+  presenceMapResize200Check,
+  presenceMapSingleDomainCheck,
+} from "./presence-map.mjs"
 import { snapshotsFor, captureSnapshot, compareSnapshot } from "./visuals.mjs"
 
 /** Routes of the browser matrix, per fixture scenario. */
 export const BROWSER_MATRIX = {
+  p1: ["/", "/contact"],
+  "p1-presence-map-single-domain": ["/", "/contact"],
+  "p1-presence-map": ["/", "/contact"],
   "p1-chantiers-mixte": [
     "/",
     "/domaines-activite",
@@ -377,6 +387,86 @@ export async function runScenarioSuite({
         return findings
       }
     )
+  }
+
+  if (scenario === "p1") {
+    for (const route of ["/", "/contact"]) {
+      await suite.case(
+        "presence-map-launch-desktop",
+        { route, viewport: "1440x1000" },
+        { viewport: DESKTOP_VIEWPORT, trace: browserName === "chromium" },
+        (session) => presenceMapLaunchCheck(session, route, { mobile: false })
+      )
+      await suite.case(
+        "presence-map-launch-mobile",
+        { route, viewport: "390x844" },
+        { viewport: MOBILE_VIEWPORT, mobile: true, trace: browserName === "chromium" },
+        (session) => presenceMapLaunchCheck(session, route, { mobile: true })
+      )
+    }
+  }
+
+  if (scenario === "p1-presence-map-single-domain") {
+    for (const route of ["/", "/contact"]) {
+      await suite.case(
+        "presence-map-single-domain-desktop",
+        { route, viewport: "1440x1000" },
+        { viewport: DESKTOP_VIEWPORT, trace: browserName === "chromium" },
+        (session) => presenceMapSingleDomainCheck(session, route)
+      )
+      await suite.case(
+        "presence-map-single-domain-mobile",
+        { route, viewport: "390x844" },
+        { viewport: MOBILE_VIEWPORT, mobile: true, trace: browserName === "chromium" },
+        (session) => presenceMapSingleDomainCheck(session, route)
+      )
+    }
+  }
+
+  if (scenario === "p1-presence-map") {
+    for (const route of ["/", "/contact"]) {
+      await suite.case(
+        "presence-map-desktop",
+        { route, viewport: "1440x1000" },
+        { viewport: DESKTOP_VIEWPORT, trace: browserName === "chromium" },
+        (session) =>
+          presenceMapMultiDomainCheck(session, route, {
+            mobile: false,
+            browserName,
+          })
+      )
+      await suite.case(
+        "presence-map-mobile",
+        { route, viewport: "390x844" },
+        { viewport: MOBILE_VIEWPORT, mobile: true, trace: browserName === "chromium" },
+        (session) =>
+          presenceMapMultiDomainCheck(session, route, {
+            mobile: true,
+            browserName,
+          })
+      )
+      await suite.case(
+        "presence-map-motion-reduced",
+        { route, viewport: "1440x1000" },
+        { viewport: DESKTOP_VIEWPORT, reducedMotion: "reduce", trace: false },
+        (session) => presenceMapReducedMotionCheck(session, route)
+      )
+      await suite.each(
+        "presence-map-resize-200",
+        { route, rootFontSize: "32px" },
+        [390, 1440].map((width) => ({
+          key: `${width}`,
+          label: `${width}px @32px`,
+          width,
+        })),
+        (item) => ({
+          viewport: { width: item.width, height: 1000 },
+          mobile: item.width < 768,
+          trace: false,
+        }),
+        (session, item) => presenceMapResize200Check(session, route, item.width)
+      )
+    }
   }
 
   if (scenario === "p3" && browserName === "chromium") {

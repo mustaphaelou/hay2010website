@@ -30,6 +30,8 @@ import p1RealisationsMediaScenario from "@/content/fixtures/scenarios/p1-realisa
 import p1RealisationsFilterScenario from "@/content/fixtures/scenarios/p1-realisations-filter"
 import p1ChantiersEnCoursScenario from "@/content/fixtures/scenarios/p1-chantiers-en-cours"
 import p1ChantiersMixteScenario from "@/content/fixtures/scenarios/p1-chantiers-mixte"
+import p1PresenceMapScenario from "@/content/fixtures/scenarios/p1-presence-map"
+import p1PresenceMapSingleDomainScenario from "@/content/fixtures/scenarios/p1-presence-map-single-domain"
 
 import { CAREERS_CHANNEL_CLOSED } from "@/lib/content/conditioned"
 import { mediaRightsCleared } from "@/lib/content/media-rights"
@@ -106,6 +108,14 @@ const SCENARIOS: Readonly<Record<string, FixtureScenario>> = {
   // capped at two, index shows all three).
   "p1-chantiers-en-cours": p1ChantiersEnCoursScenario,
   "p1-chantiers-mixte": p1ChantiersMixteScenario,
+  // #228 Carte de présence state: mapped completed Réalisations across three
+  // Domaines (LineString + Point, cleared/pending per-street photos, nominatif
+  // vs anonymisé), plus excluded un-opted-in Réalisation and Chantier en cours.
+  "p1-presence-map": p1PresenceMapScenario,
+  // #229 Carte de présence single-domain state: two mapped completed
+  // Réalisations (three traces) inside a single Domaine d'activité to verify
+  // domain filter pills stay hidden while framing & Contact CTA activate.
+  "p1-presence-map-single-domain": p1PresenceMapSingleDomainScenario,
 }
 
 /** The shared corpus: checked against `FixtureCorpus` by the module itself. */
@@ -221,12 +231,38 @@ function withScenarioProjectMedia(
 }
 
 /**
+ * Attach the scenario's test-only Carte de présence opt-in, traces and
+ * optional anonymisation (#228). Projection and `getMedia` still enforce
+ * `mediaRightsCleared` and exclude ongoing/un-opted-in records.
+ */
+function withScenarioProjectMap(
+  project: CaseStudyDocument
+): CaseStudyDocument {
+  const variant = getScenario().projectMap?.[project.slug]
+  if (!variant) return project
+  const { clientName, ...withoutClient } = project
+  const base: CaseStudyDocument = variant.omitClientName
+    ? withoutClient
+    : clientName !== undefined
+      ? { ...withoutClient, clientName }
+      : withoutClient
+  return {
+    ...base,
+    showOnMap: variant.showOnMap,
+    ...(variant.mapItems ? { mapItems: variant.mapItems } : {}),
+  }
+}
+
+/**
  * Every candidate case study of the corpus, in display order. Presence only:
  * a scenario's gate map is its test-only policy and the Publication decision
  * filters this list — the fixture provider never returns a verdict.
  */
 function candidateProjects(): readonly CaseStudyDocument[] {
-  return [...SITE.projects].sort(compareProjects).map(withScenarioProjectMedia)
+  return [...SITE.projects]
+    .sort(compareProjects)
+    .map(withScenarioProjectMedia)
+    .map(withScenarioProjectMap)
 }
 
 /** Strip the record's internal state before it leaves the seam. */

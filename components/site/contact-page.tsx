@@ -1,12 +1,17 @@
 import Link from "next/link"
 
 import { ContactCopyButton } from "@/components/site/contact-copy-button"
+import { PresenceMap } from "@/components/map/presence-map"
 import { SectionBand } from "@/components/site/section-band"
 import { SpecList } from "@/components/site/spec-list"
 import { Button } from "@/components/ui/button"
 import { eligibleCndpReceipt } from "@/lib/content/conditioned"
 import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
 import { CONTACT_CNDP_REFERENCE, CONTACT_NOTICE } from "@/lib/site/contact"
+import type {
+  HeadquartersLocation,
+  PresenceMapLocation,
+} from "@/lib/site/presence-map"
 import { getRubrique } from "@/lib/site/rubriques"
 import type {
   ContactCtaBlock,
@@ -52,7 +57,17 @@ const SHELL = "mx-auto max-w-page px-gutter py-section"
 /** The primary `mailto:` anchor, used as the copy fallback's selection target. */
 const EMAIL_ANCHOR_ID = "contact-email-address"
 
-export function ContactPage({ page }: { readonly page: PageDocument }) {
+export function ContactPage({
+  page,
+  headquarters,
+  mapLocations = [],
+  pmtilesUrl,
+}: {
+  readonly page: PageDocument
+  readonly headquarters: HeadquartersLocation
+  readonly mapLocations?: readonly PresenceMapLocation[]
+  readonly pmtilesUrl: string | null
+}) {
   const intro = page.blocks.find(
     (block): block is IntroBlock => block.kind === "intro"
   )
@@ -81,7 +96,11 @@ export function ContactPage({ page }: { readonly page: PageDocument }) {
         }
       })}
 
-      <ContactAddress />
+      <ContactAddress
+        headquarters={headquarters}
+        mapLocations={mapLocations}
+        pmtilesUrl={pmtilesUrl}
+      />
       <ContactNotice />
     </article>
   )
@@ -152,13 +171,13 @@ function ContactEmailBand({ block }: { readonly block: ContactCtaBlock }) {
           </p>
         ) : null}
 
-        <div className="mbs-8 flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+        <div className="mbs-8 flex w-full max-w-[28rem] flex-col items-stretch gap-3 sm:w-auto sm:max-w-full sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-4">
           <Button
             render={<a href={CONTACT_MAILTO} id={EMAIL_ANCHOR_ID} />}
             nativeButton={false}
             variant="primary"
             tone="inverse"
-            className="min-h-12 max-w-full break-all select-text sm:min-w-56"
+            className="min-h-12 max-w-full break-all select-text"
           >
             {COMPANY.email}
           </Button>
@@ -277,7 +296,15 @@ function ContactSteps({
  * the mailbox is plain text because the email band above is the page's one
  * mailto action.
  */
-function ContactAddress() {
+function ContactAddress({
+  headquarters,
+  mapLocations,
+  pmtilesUrl,
+}: {
+  readonly headquarters: HeadquartersLocation
+  readonly mapLocations: readonly PresenceMapLocation[]
+  readonly pmtilesUrl: string | null
+}) {
   return (
     <section
       aria-labelledby="contact-address-title"
@@ -305,6 +332,13 @@ function ContactAddress() {
             { label: "Courriel", value: COMPANY.email },
           ]}
         />
+        <PresenceMap
+          surface="contact"
+          headquarters={headquarters}
+          locations={mapLocations}
+          pmtilesUrl={pmtilesUrl}
+          className="mbs-10"
+        />
       </div>
     </section>
   )
@@ -329,7 +363,7 @@ function ContactNotice() {
           {CONTACT_NOTICE.title}
         </h2>
 
-        <div className="mbs-6 flex max-w-[62ch] flex-col gap-4 text-copy text-body">
+        <div className="mbs-6 flex w-full max-w-[62ch] flex-col gap-4 text-copy text-body [overflow-wrap:anywhere]">
           <p>{CONTACT_NOTICE.processing}</p>
           <p>{CONTACT_NOTICE.noCollection}</p>
           {receipt ? (

@@ -92,6 +92,29 @@ export const MEDIA_FIXTURES = {
     path: path.join(MEDIA_FIXTURE_DIR, "hero-documentaire-test.svg"),
     contentType: "image/svg+xml",
   },
+  // Cleared media for `p1-presence-map` (Spec #224 / #232). Pending-rights
+  // URLs (`map-ave-m6-pending.jpg`, `map-kenitra-pending.jpg`) are NEVER
+  // mapped: requesting or rendering them is a real failure.
+  "/media/map-ave-m6-cleared.jpg": {
+    path: path.join(MEDIA_FIXTURE_DIR, "cleared-cover-test.svg"),
+    contentType: "image/svg+xml",
+  },
+  "/media/map-rabat-cover-cleared.jpg": {
+    path: path.join(MEDIA_FIXTURE_DIR, "cleared-cover-test.svg"),
+    contentType: "image/svg+xml",
+  },
+  "/media/map-rabat-gallery-cleared.jpg": {
+    path: path.join(MEDIA_FIXTURE_DIR, "cleared-gallery-test.svg"),
+    contentType: "image/svg+xml",
+  },
+  "/media/map-casa-cover-cleared.jpg": {
+    path: path.join(MEDIA_FIXTURE_DIR, "cleared-cover-test.svg"),
+    contentType: "image/svg+xml",
+  },
+  "/media/map-casa-gallery-cleared.jpg": {
+    path: path.join(MEDIA_FIXTURE_DIR, "cleared-gallery-test.svg"),
+    contentType: "image/svg+xml",
+  },
 }
 
 /** @param {string} message */

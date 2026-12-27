@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { hstsHeaderValue } from "../lib/security/headers"
+import {
+  hstsHeaderValue,
+  reportOnlyContentSecurityPolicy,
+  SECURITY_HEADERS,
+} from "../lib/security/headers"
 
 /**
  * HSTS ramp switch (#107, spec #104).
@@ -31,5 +35,44 @@ describe("HSTS ramp (#107)", () => {
       HSTS_INCLUDE_SUBDOMAINS: "true",
     })
     expect(long).not.toContain("preload")
+  })
+})
+
+describe("Carte de présence CSP and permissions (#227, ADR-0014)", () => {
+  it("keeps geolocation disabled and allows only the first-party R2 origin and blob workers", () => {
+    expect(SECURITY_HEADERS.permissionsPolicy.value).toBe(
+      "camera=(), microphone=(), geolocation=()"
+    )
+    expect(reportOnlyContentSecurityPolicy("test-nonce-value")).toBe(
+      [
+        "default-src 'self'",
+        "script-src 'self' 'nonce-test-nonce-value' 'strict-dynamic'",
+        "style-src 'self' 'nonce-test-nonce-value'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+        "form-action 'self'",
+        "img-src 'self' data: https://media.hay2010.eguidar.com",
+        "connect-src 'self' https://media.hay2010.eguidar.com",
+        "worker-src 'self' blob:",
+      ].join("; ")
+    )
+  })
+
+  it("appends valid deduplicated runtime connect-src origins without losing 'self' or the media origin", () => {
+    const csp = reportOnlyContentSecurityPolicy("test-nonce-value", [
+      "https://tiles.example.com",
+      "https://tiles.example.com",
+      "https://media.hay2010.eguidar.com",
+      "",
+      "  ",
+    ])
+    expect(csp).toContain(
+      "connect-src 'self' https://media.hay2010.eguidar.com https://tiles.example.com"
+    )
+    expect(
+      csp.match(/https:\/\/media\.hay2010\.eguidar\.com/g)?.length
+    ).toBe(2) // once in img-src, once in connect-src
+    expect(csp.match(/https:\/\/tiles\.example\.com/g)?.length).toBe(1)
   })
 })

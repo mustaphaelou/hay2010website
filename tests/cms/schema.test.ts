@@ -360,6 +360,92 @@ describe("Payload schema (#30)", () => {
     )
   })
 
+  it("declares « Localisation sur la carte » on projects and hqCoordinates on contact (#230)", () => {
+    const projects = read("collections/Projects.ts")
+    expect(projects).toContain("Localisation sur la carte")
+    expect(projects).toMatch(/name:\s*"showOnMap"/)
+    expect(projects).toMatch(/defaultValue:\s*false/)
+    expect(projects).toMatch(/name:\s*"mapItems"/)
+    expect(projects).toMatch(/name:\s*"geometryType"/)
+    expect(projects).toMatch(/name:\s*"geometry"/)
+    expect(projects).toMatch(/name:\s*"centroid"/)
+    expect(projects).toMatch(/name:\s*"precision"/)
+    expect(projects).toMatch(/name:\s*"photos"/)
+    expect(projects).toContain('"mapItems.*.photos.*.image"')
+    expect(projects).toContain('paths: ["/realisations", "/", "/contact"]')
+
+    const contact = read("globals/Contact.ts")
+    expect(contact).toMatch(/name:\s*"hqCoordinates"/)
+    expect(contact).toMatch(/name:\s*"lat"/)
+    expect(contact).toMatch(/name:\s*"lng"/)
+    expect(contact).toContain('paths: ["/contact", "/"]')
+  })
+
+  it("ships a migration adding projects map tables/columns and contact hq_coordinates to live and version tables (#230)", () => {
+    const migrationsDir = path.join(ROOT, "migrations")
+    const migrationFiles = readdirSync(migrationsDir).filter(
+      (file) => file.endsWith(".ts") && file !== "index.ts"
+    )
+    const mapMigration = migrationFiles.find((file) =>
+      read(path.join("migrations", file)).includes("projects_map_items")
+    )
+    expect(
+      mapMigration,
+      "a dedicated migration must add projects map tables and contact hq_coordinates"
+    ).toBeTruthy()
+    const sql = read(path.join("migrations", mapMigration!))
+    for (const expected of [
+      '"show_on_map"',
+      '"version_show_on_map"',
+      'CREATE TABLE "projects_map_items"',
+      'CREATE TABLE "projects_map_items_photos"',
+      'CREATE TABLE "_projects_v_version_map_items"',
+      'CREATE TABLE "_projects_v_version_map_items_photos"',
+      '"hq_coordinates_lat"',
+      '"hq_coordinates_lng"',
+      '"version_hq_coordinates_lat"',
+      '"version_hq_coordinates_lng"',
+    ]) {
+      expect(sql, `migration must include ${expected}`).toContain(expected)
+    }
+
+    const down = sql.slice(sql.indexOf("export async function down"))
+    for (const expected of [
+      'DROP TABLE "projects_map_items_photos"',
+      'DROP TABLE "projects_map_items"',
+      'DROP TABLE "_projects_v_version_map_items_photos"',
+      'DROP TABLE "_projects_v_version_map_items"',
+      'DROP COLUMN "show_on_map"',
+      'DROP COLUMN "version_show_on_map"',
+      'DROP COLUMN "hq_coordinates_lat"',
+      'DROP COLUMN "hq_coordinates_lng"',
+      'DROP COLUMN "version_hq_coordinates_lat"',
+      'DROP COLUMN "version_hq_coordinates_lng"',
+    ]) {
+      expect(down, `migration down() must include ${expected}`).toContain(expected)
+    }
+
+    const index = read("migrations/index.ts")
+    const name = mapMigration!.replace(/\.ts$/u, "")
+    expect(index, "migrations/index.ts must register the map migration").toContain(name)
+  })
+
+  it("regenerates payload-types.ts with showOnMap, mapItems and hqCoordinates (#230)", () => {
+    const types = read("payload-types.ts")
+    expect(types).toMatch(/export interface Project \{[\s\S]*?showOnMap\?: boolean \| null;/)
+    expect(types).toMatch(/export interface Project \{[\s\S]*?mapItems\?:/)
+    expect(types).toMatch(/export interface Contact \{[\s\S]*?hqCoordinates\?:/)
+    expect(types).toMatch(
+      /export interface ProjectsSelect<T extends boolean = true> \{[\s\S]*?showOnMap\?: T;/
+    )
+    expect(types).toMatch(
+      /export interface ProjectsSelect<T extends boolean = true> \{[\s\S]*?mapItems\?:/
+    )
+    expect(types).toMatch(
+      /export interface ContactSelect<T extends boolean = true> \{[\s\S]*?hqCoordinates\?:/
+    )
+  })
+
   it("seeds from the imported corpus modules, never from JSON or invented copy", () => {
     const seed = read("scripts/seed.ts")
     expect(seed, "the seed must import the shared corpus module").toMatch(
@@ -557,5 +643,158 @@ describe("Logo client admin form (#72)", () => {
       preview,
       "the hover reference must use the mirrored class"
     ).toContain("hay-logo-preview__mark--hover")
+  })
+})
+
+/**
+ * Static guards for the back-office Carte de présence MapLibre editors (#231):
+ * - all four custom components are registered on `projects` / `contact` and
+ *   resolved through the generated import map;
+ * - each editor lazy-loads `maplibre-gl` dynamically (SSR-safe), reuses the
+ *   offline `buildPresenceMapStyle(null)` style (zero external requests), and
+ *   keeps `lib/map/import.ts` free of `DOMParser` and third-party XML deps;
+ * - the anonymised-mode confidentiality reminder stays non-blocking and
+ *   reads `clientName` / `clientPermission` from Payload form state;
+ * - the Contact headquarters picker seeds from `HQ_COORDINATES` and allows
+ *   resetting to default.
+ */
+describe("Carte de présence admin MapLibre editors (#231)", () => {
+  const NOTICE_PATH =
+    "/components/admin/presence-map/anonymized-notice#AnonymizedMapNotice"
+  const IMPORTER_PATH =
+    "/components/admin/presence-map/map-items-importer#MapItemsImporter"
+  const TRACE_PATH =
+    "/components/admin/presence-map/trace-geometry-field-server#TraceGeometryFieldServer"
+  const HQ_PATH =
+    "/components/admin/presence-map/hq-coordinates-field-server#HqCoordinatesFieldServer"
+
+  it("registers all four admin map components through the generated import map", () => {
+    const projects = read("collections/Projects.ts")
+    const contact = read("globals/Contact.ts")
+    const importMap = read("app/(payload)/admin/importMap.js")
+
+    for (const componentPath of [NOTICE_PATH, IMPORTER_PATH, TRACE_PATH]) {
+      expect(
+        projects,
+        `collections/Projects.ts must reference ${componentPath}`
+      ).toContain(componentPath)
+      expect(
+        importMap,
+        `importMap.js must resolve ${componentPath}`
+      ).toContain(`"${componentPath}"`)
+    }
+
+    expect(
+      contact,
+      `globals/Contact.ts must reference ${HQ_PATH}`
+    ).toContain(HQ_PATH)
+    expect(importMap, `importMap.js must resolve ${HQ_PATH}`).toContain(
+      `"${HQ_PATH}"`
+    )
+
+    for (const file of [
+      "lib/map/maplibre-client.ts",
+      "components/admin/presence-map/shared.ts",
+      "components/admin/presence-map/anonymized-notice.tsx",
+      "components/admin/presence-map/map-items-importer.tsx",
+      "components/admin/presence-map/trace-geometry-field.tsx",
+      "components/admin/presence-map/trace-geometry-field-server.tsx",
+      "components/admin/presence-map/hq-coordinates-field.tsx",
+      "components/admin/presence-map/hq-coordinates-field-server.tsx",
+    ]) {
+      expect(existsSync(path.join(ROOT, file)), `${file} must exist`).toBe(true)
+    }
+  })
+
+  it("keeps admin MapLibre editors SSR-safe, Turbopack worker-safe, and PMTiles-capable with offline fallback", () => {
+    const trace = read("components/admin/presence-map/trace-geometry-field.tsx")
+    const traceServer = read(
+      "components/admin/presence-map/trace-geometry-field-server.tsx"
+    )
+    const hq = read("components/admin/presence-map/hq-coordinates-field.tsx")
+    const hqServer = read(
+      "components/admin/presence-map/hq-coordinates-field-server.tsx"
+    )
+    const clientHelper = read("lib/map/maplibre-client.ts")
+    const scss = read("app/(payload)/custom.scss")
+
+    expect(
+      clientHelper,
+      "shared maplibre helper must dynamically import maplibre-gl"
+    ).toContain('import("maplibre-gl")')
+    expect(
+      clientHelper,
+      "shared maplibre helper must set the worker URL for Turbopack"
+    ).toContain("setWorkerUrl")
+    expect(
+      clientHelper,
+      "shared maplibre helper must support optional PMTiles protocol"
+    ).toContain('import("pmtiles")')
+
+    for (const [name, source] of [
+      ["trace-geometry-field.tsx", trace],
+      ["hq-coordinates-field.tsx", hq],
+    ] as const) {
+      expect(source, `${name} must be a client component`).toContain(
+        '"use client"'
+      )
+      expect(source, `${name} must use loadMapLibreRuntime`).toContain(
+        "loadMapLibreRuntime(pmtilesUrl)"
+      )
+      expect(
+        source,
+        `${name} must reuse buildPresenceMapStyle(pmtilesUrl)`
+      ).toContain("buildPresenceMapStyle(pmtilesUrl)")
+      expect(
+        source,
+        `${name} must never import maplibre-gl as a runtime top-level import`
+      ).not.toMatch(/^import\s+(?!type\b)[^;\n]*["']maplibre-gl["']/mu)
+    }
+
+    for (const [name, source] of [
+      ["trace-geometry-field-server.tsx", traceServer],
+      ["hq-coordinates-field-server.tsx", hqServer],
+    ] as const) {
+      expect(
+        source,
+        `${name} must read runtime config via inspectRuntimeConfig()`
+      ).toContain("inspectRuntimeConfig()")
+      expect(source, `${name} must never read process.env directly`).not.toMatch(
+        /\bprocess\.env\b/
+      )
+    }
+
+    expect(scss, "admin stylesheet must scope MapLibre rules").toContain(
+      ".hay-map-editor .maplibregl-map"
+    )
+    expect(hq, "HQ picker must seed from HQ_COORDINATES").toContain(
+      "HQ_COORDINATES"
+    )
+    expect(hq, "HQ picker must offer reset to default").toContain(
+      "Réinitialiser par défaut"
+    )
+  })
+
+  it("keeps the anonymised-mode confidentiality reminder non-blocking and form-driven", () => {
+    const notice = read("components/admin/presence-map/anonymized-notice.tsx")
+    expect(notice).toContain('"use client"')
+    expect(notice).toContain("clientName")
+    expect(notice).toContain("clientPermission")
+    expect(notice).toContain("clientPermissionRef")
+    expect(notice).toContain('role="note"')
+    expect(notice).toContain("ne bloque jamais")
+  })
+
+  it("keeps GeoJSON/KML import free of DOMParser and third-party XML packages", () => {
+    const parser = read("lib/map/import.ts")
+    const importer = read("components/admin/presence-map/map-items-importer.tsx")
+    const parserCode = parser
+      .replace(/\/\*[\s\S]*?\*\//gu, "")
+      .replace(/^\s*\/\/.*$/gmu, "")
+    expect(parserCode).not.toMatch(/\bDOMParser\b/)
+    expect(parser).toContain("DOCTYPE")
+    expect(parser).toContain("validateMapGeometry")
+    expect(importer).toContain("parseMapImport")
+    expect(importer).toContain("Importer GeoJSON / KML")
   })
 })

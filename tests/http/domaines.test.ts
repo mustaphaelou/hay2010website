@@ -783,7 +783,9 @@ describe(`domaine pages — related Réalisations band (${scenario.name})`, () =
           ) as HTMLElement
         )
         expect(eyebrow).toContain(item.domaineTitre)
-        expect(eyebrow).toContain(item.maitreOuvrage)
+        if (item.maitreOuvrage) {
+          expect(eyebrow).toContain(item.maitreOuvrage)
+        }
         expect(eyebrow).toContain(String(item.annee))
         expect(eyebrow).not.toContain("En cours")
 
