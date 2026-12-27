@@ -8,7 +8,7 @@ import { readRuntimeConfig } from "@/lib/runtime-config"
 import { getClientLogos } from "@/lib/site/client-logos"
 import { getPublishedDomains } from "@/lib/site/domaines"
 import {
-  getHeadquartersLocation,
+  getHeadquartersLocationFromContact,
   getPresenceMapLocations,
 } from "@/lib/site/presence-map"
 import { getPublishedRubriquePage } from "@/lib/site/rubrique-page"
@@ -55,6 +55,7 @@ export default async function Page() {
     completedCards,
     ongoingCards,
     mapLocations,
+    headquarters,
   ] = await Promise.all([
     getPublishedDomains(),
     getPublishedRubriques(),
@@ -62,6 +63,7 @@ export default async function Page() {
     getFeaturedCaseStudyCards(3),
     getOngoingCaseStudyCards(2),
     getPresenceMapLocations(),
+    getHeadquartersLocationFromContact(),
   ])
 
   const heroBlock =
@@ -83,7 +85,6 @@ export default async function Page() {
     : null
 
   const runtime = readRuntimeConfig()
-  const headquarters = getHeadquartersLocation()
 
   return (
     <>
