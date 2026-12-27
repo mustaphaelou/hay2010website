@@ -94,6 +94,7 @@ Variables** (runtime) and in **GitHub → Settings → Secrets and variables** (
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | runtime secret | stable Server Action encryption |
 | `REVALIDATE_SECRET` | runtime secret | bearer secret for the scheduled revalidation route (#32) |
 | `S3_ENDPOINT`, `S3_REGION=auto`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` | runtime | R2 media bucket |
+| `MAP_PMTILES_URL` | runtime | Absolute HTTPS URL of the self-hosted OpenStreetMap PMTiles archive (`morocco.pmtiles`) on HAY2010's Cloudflare R2 media origin, read by the **Carte de présence** ([ADR-0014](../adr/0014-first-party-pmtiles-presence-map.md)). Resolved at runtime via `lib/runtime-config.ts` — replacing the archive needs a restart, not an image rebuild. Defaults to the first-party R2 media origin path when unset; offline/CI falls back to the bundled Morocco GeoJSON basemap. Must stay on the first-party R2 origin allowed by CSP `connect-src`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO_CONTACT` | runtime secret | transactional mail / later contact form |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | runtime | keep unset while forms are disabled |
 
@@ -347,6 +348,69 @@ Secure, SameSite=Lax) and the display-only
 privacy policy §7. No analytics or third-party tracker is loaded in the Espace
 client.
 
+### Carte de présence — updating `morocco.pmtiles` (ADR-0014)
+
+The **Carte de présence** on **Accueil** and **Contact** reads a self-hosted
+OpenStreetMap PMTiles archive from HAY2010's Cloudflare R2 media bucket
+(`hay2010`, prefix `maps/`). One-time bucket CORS, cache-rule separation and
+verification checklists live in [`docs/ops/external-steps.md`](external-steps.md) §8.
+Never commit a `.pmtiles` binary to Git and never pass `MAP_PMTILES_URL` as a
+Docker build arg.
+
+**Refresh procedure (no image rebuild required):**
+
+1. Generate a dated extract from an explicit Protomaps daily build using
+   `pmtiles extract` (`go-pmtiles`) and record the build date, CLI version,
+   file size and SHA-256 checksum:
+
+   ```bash
+   BUILD_DATE=20261225
+   pmtiles extract \
+     "https://build.protomaps.com/${BUILD_DATE}.pmtiles" \
+     "morocco-${BUILD_DATE}.pmtiles" \
+     --bbox=-17.2,20.7,-0.9,36.0
+   pmtiles show "morocco-${BUILD_DATE}.pmtiles"
+   shasum -a 256 "morocco-${BUILD_DATE}.pmtiles"
+   ```
+
+2. Upload to R2 under `maps/` with `content-type: application/vnd.pmtiles`.
+   Prefer a dated key (`maps/morocco-${BUILD_DATE}.pmtiles`) so the switch is
+   atomic and rollback is one variable change:
+
+   ```bash
+   npx wrangler r2 object put "hay2010/maps/morocco-${BUILD_DATE}.pmtiles" \
+     --file="./morocco-${BUILD_DATE}.pmtiles" \
+     --content-type=application/vnd.pmtiles \
+     --remote
+   ```
+
+3. Verify HTTP Range (`206 Partial Content`) and CORS preflight headers before
+   pointing the app at the new object (`external-steps.md` §8.2–§8.3):
+
+   ```bash
+   curl -sI -H "Range: bytes=0-126" \
+     "https://media.hay2010.eguidar.com/maps/morocco-${BUILD_DATE}.pmtiles"
+   ```
+
+4. Update `MAP_PMTILES_URL` in **Coolify → application → Environment Variables**
+   to the new HTTPS URL and restart the container. If you overwrote
+   `maps/morocco.pmtiles` in place and a `/maps/` cache rule is enabled, purge
+   that object URL in Cloudflare.
+5. Check `/` and `/contact` in a browser: vector tiles render with
+   `© OpenStreetMap` attribution, zero non-essential cookies, zero third-party
+   requests, and `Permissions-Policy: geolocation=()`. Keep the previous dated
+   object in R2 until the new archive is confirmed.
+
+**Rollback.** Point `MAP_PMTILES_URL` back to the previous dated key in Coolify
+and restart. If the R2 archive is temporarily unreachable, the site degrades to
+the bundled offline Morocco GeoJSON basemap and the accessible « Liste des
+implantations » view; it never falls back to a third-party map provider.
+
+**Scope reminder.** Only the read-only `morocco.pmtiles` basemap uses the
+`maps/` prefix and optional `/maps/` cache rule. Uploaded **Tracé
+d'intervention** and **Réalisation** photographs remain regular Payload media
+objects subject to **Droits sur l'image** and ADR-0004 delete-on-revocation.
+
 ---
 
 ## 4. Deploy and roll back
@@ -557,6 +621,12 @@ and the production deployment with `CLIENT_PORTAL_SOURCE=odoo`. Until those
 are executed and dated, the portal stays `disabled` in production and no real
 client identity or document is admitted. See `external-steps.md` §7.
 
+**Carte de présence (#224/#226), not verified here:** `pmtiles extract`
+generation, R2 upload of `morocco.pmtiles`, bucket CORS policy, the `/maps/`
+cache-rule separation from ADR-0004 media bypass, and live `MAP_PMTILES_URL`
+Range/CORS checks. Repository checks run offline against the bundled Morocco
+GeoJSON fallback. See `external-steps.md` §8.
+
 ---
 
 ## 8. Reste à faire côté HAY2010 / opérateur
@@ -577,6 +647,7 @@ handover as complete while a line is open.
 | 8 | Run a backup **restore test** against the real R2 bucket and the production Postgres major version; record it | Operator | Restore rehearsal record dated | §5 above; `external-steps.md` §4 |
 | 9 | Complete the **contacts** block (names, phones, support channels) in the printed runbook | Owner + developer | Filled block kept outside the repo | §1 above |
 | 10 | **Espace client activation gate (#186):** confirm the client processing and cookie disclosure with counsel/CNDP; execute the real-Odoo staging checklist; arm the Cloudflare rate-limit rule for `/api/client-auth/*`; record all three and only then set `CLIENT_PORTAL_SOURCE=odoo` | Owner + counsel; developer | Dated privacy/CNDP confirmation, `external-steps.md` §7 checked with date + observer, rule export kept private | [`docs/legal/2026-12-23-espace-client-privacy-review.md`](../legal/2026-12-23-espace-client-privacy-review.md), [`external-steps.md`](external-steps.md) §7 |
+| 11 | **Carte de présence PMTiles/R2 setup (#226):** run `pmtiles extract` for Morocco, upload `morocco.pmtiles` under `hay2010/maps/`, configure R2 public-origin CORS (+ optional `/maps/` cache rule preserving ADR-0004 bypass for uploaded photos), set `MAP_PMTILES_URL` in Coolify, and verify `206` + CORS headers | Operator (developer) | Build date, SHA-256 checksum, `external-steps.md` §8 ticked with date + observer | [`docs/adr/0014-first-party-pmtiles-presence-map.md`](../adr/0014-first-party-pmtiles-presence-map.md), [`external-steps.md`](external-steps.md) §8 |
 
 Re-run the technical verification any time with the commands in
 [`docs/handover/README.md`](../handover/README.md) §2 (repo gate, local fixture site, local CMS, `npm run test:cms`).
