@@ -272,7 +272,7 @@ export async function presenceMapLaunchCheck(session, route, { mobile = false } 
 
   const map = page.locator('[data-slot="presence-map"]')
   const expectedSurface = route === "/contact" ? "contact" : "accueil"
-  const expectedFraming = route === "/contact" ? "hq-focus" : "default-morocco"
+  const expectedFraming = "hq-focus"
 
   if ((await map.getAttribute("data-surface")) !== expectedSurface) {
     findings.push(`expected data-surface=${expectedSurface}`)

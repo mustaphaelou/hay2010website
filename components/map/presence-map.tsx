@@ -184,12 +184,12 @@ function OfflineMoroccoSilhouette({
   headquarters,
   locations,
   showHeadquarters,
-  surface,
+  hqFocus,
 }: {
   readonly headquarters: HeadquartersLocation
   readonly locations: readonly PresenceMapLocation[]
   readonly showHeadquarters: boolean
-  readonly surface: PresenceMapSurface
+  readonly hqFocus: boolean
 }) {
   const { pathD, pinX, pinY, tracePaths, pointCoords } = useMemo(() => {
     const first = MOROCCO_FALLBACK_GEOJSON.features[0]
@@ -249,7 +249,7 @@ function OfflineMoroccoSilhouette({
     }
   }, [headquarters.coordinates.lat, headquarters.coordinates.lng, locations])
 
-  if (surface === "contact") {
+  if (hqFocus) {
     return (
       <div
         aria-hidden="true"
@@ -538,16 +538,16 @@ export function PresenceMap({
   )
 
   const initialView = useMemo(
-    () =>
-      surface === "contact"
-        ? {
-            center: [
-              headquarters.coordinates.lng,
-              headquarters.coordinates.lat,
-            ] as [number, number],
-            zoom: DEFAULT_CONTACT_VIEW.zoom,
-          }
-        : DEFAULT_ACCUEIL_VIEW,
+    () => ({
+      center: [
+        headquarters.coordinates.lng,
+        headquarters.coordinates.lat,
+      ] as [number, number],
+      zoom:
+        surface === "contact"
+          ? DEFAULT_CONTACT_VIEW.zoom
+          : DEFAULT_ACCUEIL_VIEW.zoom,
+    }),
     [headquarters.coordinates.lat, headquarters.coordinates.lng, surface]
   )
 
@@ -556,11 +556,7 @@ export function PresenceMap({
     locations
   )
   const framingMode =
-    surface === "contact"
-      ? "hq-focus"
-      : portfolioBounds
-        ? "auto-fit"
-        : "default-morocco"
+    surface === "contact" || !portfolioBounds ? "hq-focus" : "auto-fit"
   const framingBoundsAttr = formatBoundsAttribute(portfolioBounds)
 
   useEffect(() => {
@@ -602,7 +598,7 @@ export function PresenceMap({
     if (!map) return
     map.easeTo({
       center: [headquarters.coordinates.lng, headquarters.coordinates.lat],
-      zoom: Math.max(map.getZoom(), 14),
+      zoom: Math.max(map.getZoom(), DEFAULT_CONTACT_VIEW.zoom),
       duration: prefersReducedMotion() ? 0 : 450,
     })
   }, [headquarters.coordinates.lat, headquarters.coordinates.lng])
@@ -696,7 +692,7 @@ export function PresenceMap({
     const map = mapRef.current
     if (!map) return
     const duration = prefersReducedMotion() ? 0 : 450
-    if (initialCamera.kind === "bounds") {
+    if (filterState.segment !== "headquarters" && initialCamera.kind === "bounds") {
       map.fitBounds(
         [
           [initialCamera.bounds[0][0], initialCamera.bounds[0][1]],
@@ -707,11 +703,20 @@ export function PresenceMap({
       return
     }
     map.easeTo({
-      center: [initialCamera.center[0], initialCamera.center[1]],
-      zoom: initialCamera.zoom,
+      center: [headquarters.coordinates.lng, headquarters.coordinates.lat],
+      zoom:
+        surface === "contact" || filterState.segment === "headquarters"
+          ? DEFAULT_CONTACT_VIEW.zoom
+          : DEFAULT_ACCUEIL_VIEW.zoom,
       duration,
     })
-  }, [initialCamera])
+  }, [
+    filterState.segment,
+    headquarters.coordinates.lat,
+    headquarters.coordinates.lng,
+    initialCamera,
+    surface,
+  ])
 
   const applyNextFilter = useCallback(
     (next: PresenceMapFilterState) => {
@@ -1477,7 +1482,7 @@ export function PresenceMap({
               headquarters={headquarters}
               locations={visibleLocations}
               showHeadquarters={filtered.showHeadquarters}
-              surface={surface}
+              hqFocus={framingMode === "hq-focus"}
             />
             {!mapReady && filtered.showHeadquarters ? (
               <button
@@ -1493,7 +1498,7 @@ export function PresenceMap({
                   openHeadquartersCard(fallbackMarkerButtonRef.current)
                 }
                 style={
-                  surface === "contact"
+                  framingMode === "hq-focus"
                     ? undefined
                     : {
                         insetInlineStart: `${hqFallbackPos.x}%`,
@@ -1502,7 +1507,7 @@ export function PresenceMap({
                 }
                 className={cn(
                   "presence-map__hq-marker presence-map__hq-marker--fallback",
-                  surface === "contact"
+                  framingMode === "hq-focus"
                     ? "presence-map__hq-marker--center"
                     : "presence-map__hq-marker--morocco"
                 )}

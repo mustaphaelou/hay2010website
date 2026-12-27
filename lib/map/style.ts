@@ -133,16 +133,16 @@ export function buildMapTraceLinesGeoJSON(
   return { type: "FeatureCollection", features }
 }
 
-/** Initial camera framing for Accueil when zero Réalisations are mapped. */
+/** Initial camera framing for Accueil when zero Réalisations are mapped (zoomed onto the Siège social). */
 export const DEFAULT_ACCUEIL_VIEW = {
-  center: [-7.1, 31.8] as [number, number],
-  zoom: 5,
+  center: [HQ_COORDINATES.lng, HQ_COORDINATES.lat] as [number, number],
+  zoom: 15,
 } as const
 
-/** Initial camera framing for Contact: zoomed onto Hay Er-Riad, Rabat. */
+/** Initial camera framing for Contact: zoomed onto the Rabat Siège social. */
 export const DEFAULT_CONTACT_VIEW = {
   center: [HQ_COORDINATES.lng, HQ_COORDINATES.lat] as [number, number],
-  zoom: 14.5,
+  zoom: 16,
 } as const
 
 /**

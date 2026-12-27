@@ -27,12 +27,13 @@ export const COMPANY = {
 
 /**
  * Code-seeded Hay Er-Riad, Rabat Siège social coordinates (owner confirmation
- * 2026-12-26, ADR-0014). Adjustable by the Administrateur in the back office
- * via the `contact` global override without redeploying (#230/#231).
+ * 2026-12-27 from `https://maps.app.goo.gl/EnnssPhqnLhjVv747` — `Hay 2010`,
+ * ADR-0014). Adjustable by the Administrateur in the back office via the
+ * `contact` global override without redeploying (#230/#231).
  */
 export const HQ_COORDINATES = {
-  lng: -6.87263,
-  lat: 33.955946,
+  lng: -6.8954046,
+  lat: 33.9729412,
 } as const
 
 export const CONTACT_MAILTO = `mailto:${COMPANY.email}` as const
