@@ -41,10 +41,10 @@
     "test:cms": "node scripts/test-cms.mjs"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1193.0",
-    "@base-ui/react": "^1.9.0",
-    "@delmaredigital/payload-better-auth": "0.15.1",
-    "@hugeicons/core-free-icons": "^4.5.0",
+    "@aws-sdk/client-s3": "3.1197.0",
+    "@base-ui/react": "^1.10.0",
+    "@delmaredigital/payload-better-auth": "0.41.0",
+    "@hugeicons/core-free-icons": "^4.5.1",
     "@hugeicons/react": "^1.1.11",
     "@payloadcms/db-postgres": "3.97.0",
     "@payloadcms/next": "3.97.0",
@@ -52,7 +52,7 @@
     "@payloadcms/storage-s3": "3.97.0",
     "@payloadcms/translations": "3.97.0",
     "@payloadcms/ui": "3.97.0",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "cross-env": "10.1.0",
