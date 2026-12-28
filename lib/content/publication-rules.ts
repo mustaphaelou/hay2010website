@@ -15,8 +15,8 @@ import { getPublicationPolicySet } from "@/lib/content"
 import {
   evaluatePublication,
   type PublicationDecision,
+  type PublicationPolicySet,
 } from "./publication-decision"
-import type { PublicationPolicySet } from "./publication-policies"
 import { semanticSubjectFor, type PublicationSubjectRef } from "./publication-subject"
 
 export type { PublicationSubjectRef } from "./publication-subject"

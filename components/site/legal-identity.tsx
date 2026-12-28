@@ -1,6 +1,8 @@
 import { LEGAL_IDENTITY } from "@/lib/legal/identity"
-import { frenchTypography } from "@/lib/legal/typography"
-import { legalLinkClassName } from "@/components/site/legal-text"
+import {
+  frenchTypography,
+  legalLinkClassName,
+} from "@/components/site/legal-text"
 import type { ReactNode } from "react"
 
 /** One label/value row of the identity block; the label keeps its colon. */

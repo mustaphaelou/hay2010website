@@ -107,7 +107,7 @@ documented empty stubs until those CMS reads land. Hidden-link filtering lives
 only in the Publication reader.
 
 The five family policies are one `PublicationPolicySet`
-(`lib/content/publication-policies.ts`: `PRODUCTION_PUBLICATION_POLICIES`,
+(`lib/content/publication-decision.ts`: `PRODUCTION_PUBLICATION_POLICIES`,
 re-exported with `getPublicationPolicySet()` by `lib/content/index.ts`). The
 fixture adapter's one scenario builder, `getFixturePublicationPolicySet()`,
 builds the five scenario policies from the active scenario's gate maps and

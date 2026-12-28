@@ -143,33 +143,6 @@ export function selectOngoingCaseStudies(
   return sorted.slice(0, Math.max(0, limit))
 }
 
-/** The homepage featured selection: the first `limit` completed Réalisations. */
-export async function getFeaturedCaseStudies(
-  limit = 3
-): Promise<readonly CaseStudyDocument[]> {
-  const projects = await getPublishedCaseStudies()
-  return selectCompletedCaseStudies(projects).slice(0, limit)
-}
-
-/** Published completed Réalisations, in seam order (featured first, then newest). */
-export async function getCompletedCaseStudies(): Promise<
-  readonly CaseStudyDocument[]
-> {
-  const projects = await getPublishedCaseStudies()
-  return selectCompletedCaseStudies(projects)
-}
-
-/**
- * Published Chantiers en cours, newest first, optionally capped (the homepage
- * passes 2; the index shows every ongoing record).
- */
-export async function getOngoingCaseStudies(
-  limit?: number
-): Promise<readonly CaseStudyDocument[]> {
-  const projects = await getPublishedCaseStudies()
-  return selectOngoingCaseStudies(projects, limit)
-}
-
 /** The body keys of a fiche, in the decided order (#156 "Fiche Réalisation"). */
 export type ProjectBodyKey = "challenge" | "solution" | "results"
 

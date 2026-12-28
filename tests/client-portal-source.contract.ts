@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { ClientPortalUnavailableError } from "../lib/client-portal/errors"
-import type {
-  ClientPortalSource,
-  DossierKind,
+import {
+  ClientPortalUnavailableError,
+  type ClientPortalSource,
+  type DossierKind,
 } from "../lib/client-portal/types"
 
 export interface ClientPortalContractFixture {

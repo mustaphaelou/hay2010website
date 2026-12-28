@@ -20,15 +20,13 @@ import {
   normalizeMediaType,
   safeDownloadMediaType,
 } from "./documents"
-import {
-  ClientPortalConfigurationError,
-  ClientPortalUnavailableError,
-} from "./errors"
-import { isSafePortalIdentifier } from "./id"
 import { getFixtureClientPortalSource } from "./providers/fixture"
 import { createOdooClientPortalSource } from "./providers/odoo"
 import {
+  ClientPortalConfigurationError,
+  ClientPortalUnavailableError,
   DOSSIER_KIND_LABELS,
+  isSafePortalIdentifier,
   type ClientPortalSource,
   type DossierDetail,
   type DossierDetailField,

@@ -15,14 +15,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  PRODUCTION_PUBLICATION_POLICIES,
   RUBRIQUE_BLOCKER_CODES,
   scenarioActualitePublicationPolicy,
   type PublicationFamily,
-} from "../lib/content/publication-decision"
-import {
-  PRODUCTION_PUBLICATION_POLICIES,
   type PublicationPolicySet,
-} from "../lib/content/publication-policies"
+} from "../lib/content/publication-decision"
 import {
   createPublicationReader,
   type PublicationReader,

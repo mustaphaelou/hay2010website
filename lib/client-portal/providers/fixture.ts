@@ -17,14 +17,14 @@
  * - `FIX-ORG-UNAVAILABLE`: deterministic upstream failure throwing
  *   `ClientPortalUnavailableError` across every read method.
  */
-import { ClientPortalUnavailableError } from "../errors"
-import { isSafePortalIdentifier } from "../id"
-import type {
-  ClientPortalSource,
-  DossierDetail,
-  DossierSummary,
-  SharedDocumentDownload,
-  SharedDocumentMeta,
+import {
+  ClientPortalUnavailableError,
+  isSafePortalIdentifier,
+  type ClientPortalSource,
+  type DossierDetail,
+  type DossierSummary,
+  type SharedDocumentDownload,
+  type SharedDocumentMeta,
 } from "../types"
 
 interface FixtureDocumentRecord extends SharedDocumentMeta {

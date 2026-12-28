@@ -42,8 +42,3 @@ const DOMAINE_SLUGS: ReadonlySet<string> = new Set(
 export function isDomaineSlug(slug: string): slug is DomainSlug {
   return DOMAINE_SLUGS.has(slug)
 }
-
-/** The registry entry of a slug, or `undefined` for an unknown slug. */
-export function findDomaineEntry(slug: string): DomaineEntry | undefined {
-  return DOMAINE_KEYS.find((entry) => entry.slug === slug)
-}

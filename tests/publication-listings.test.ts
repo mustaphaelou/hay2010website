@@ -13,13 +13,11 @@ import { describe, expect, it, vi } from "vitest"
 import {
   ACTUALITE_BLOCKER_CODES,
   OFFRE_EMPLOI_BLOCKER_CODES,
+  PRODUCTION_PUBLICATION_POLICIES,
   scenarioActualitePublicationPolicy,
   type PublicationBlocker,
-} from "../lib/content/publication-decision"
-import {
-  PRODUCTION_PUBLICATION_POLICIES,
   type PublicationPolicySet,
-} from "../lib/content/publication-policies"
+} from "../lib/content/publication-decision"
 import { createPublicationReader } from "../lib/content/publication-reading"
 import type {
   ActualiteDocument,

@@ -41,12 +41,12 @@ import {
   scenarioOffreEmploiPublicationPolicy,
   scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
+  type PublicationPolicySet,
   type ScenarioDomaineGate,
   type ScenarioGate,
   type ScenarioRealisationGate,
   type ScenarioRubriqueGate,
 } from "@/lib/content/publication-decision"
-import type { PublicationPolicySet } from "@/lib/content/publication-policies"
 import { readRuntimeConfig } from "@/lib/runtime-config"
 import { DOMAINE_KEYS } from "@/lib/site/domaine-registry"
 import { RUBRIQUE_REGISTRY } from "@/lib/site/rubrique-registry"

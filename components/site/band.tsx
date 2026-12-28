@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
  * surfaces, never paddings. The palette is Tesla-like: white, light grey and
  * near-black. There is no orange band and no navy band any more.
  */
-export const BAND_SHELL = "mx-auto max-w-page px-gutter"
+const BAND_SHELL = "mx-auto max-w-page px-gutter"
 
 export type BandTone = "surface" | "paper" | "ink"
 

@@ -147,20 +147,6 @@ export function applyDocumentSecurityHeaders(
 }
 
 /**
- * Apply the static-asset subset to a response's headers.
- *
- * @returns the same `Headers` object, for chaining.
- */
-export function applyStaticAssetSecurityHeaders(
-  target: Headers,
-  hsts: string = SECURITY_HEADERS.strictTransportSecurity.value
-): Headers {
-  applyHeaderSet(target, STATIC_ASSET_SECURITY_HEADERS)
-  target.set(SECURITY_HEADERS.strictTransportSecurity.key, hsts)
-  return target
-}
-
-/**
  * The report-only policy for one request (spec #104 "Browser and session
  * contract", ticket #108). The directive list is exact: no `upgrade-insecure-
  * requests`, no `font-src`, nothing beyond what the spec names.

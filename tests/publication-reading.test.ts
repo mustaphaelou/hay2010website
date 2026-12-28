@@ -4,6 +4,7 @@ import {
   ACTUALITE_BLOCKER_CODES,
   DOMAINE_BLOCKER_CODES,
   OFFRE_EMPLOI_BLOCKER_CODES,
+  PRODUCTION_PUBLICATION_POLICIES,
   REALISATION_BLOCKER_CODES,
   RUBRIQUE_BLOCKER_CODES,
   scenarioActualitePublicationPolicy,
@@ -12,11 +13,8 @@ import {
   scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
   type PublicationBlocker,
-} from "../lib/content/publication-decision"
-import {
-  PRODUCTION_PUBLICATION_POLICIES,
   type PublicationPolicySet,
-} from "../lib/content/publication-policies"
+} from "../lib/content/publication-decision"
 import { createPublicationReader } from "../lib/content/publication-reading"
 import type {
   ActualiteDocument,

@@ -25,9 +25,12 @@
 import { getPublicationRules } from "@/lib/content/publication-rules"
 import { isPublicationSlug } from "@/lib/content/publication-subject"
 import { isDomaineSlug } from "@/lib/site/domaine-registry"
-import { normalisePathname } from "@/lib/site/paths"
 import { RUBRIQUE_REGISTRY } from "@/lib/site/rubrique-registry"
-import { DOMAINES_ROUTE, REALISATIONS_ROUTE } from "@/lib/site/routes"
+import {
+  DOMAINES_ROUTE,
+  normalisePathname,
+  REALISATIONS_ROUTE,
+} from "@/lib/site/routes"
 
 /** Result of the rules-only gate resolution for one pathname. */
 export type RouteGate = "closed" | "deferred" | "unknown"

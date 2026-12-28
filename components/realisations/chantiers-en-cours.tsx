@@ -4,7 +4,7 @@ import { SectionBand } from "@/components/site/section-band"
 import type { CaseStudyCard } from "@/lib/site/project-cards"
 
 /** Public band label (#156/#162) — code-owned interface copy. */
-export const CHANTIERS_EN_COURS_LABEL = "Chantiers en cours"
+const CHANTIERS_EN_COURS_LABEL = "Chantiers en cours"
 
 /**
  * The conditional « Chantiers en cours » band (#156/#162), shared by the

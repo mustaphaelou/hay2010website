@@ -12,16 +12,14 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  PRODUCTION_PUBLICATION_POLICIES,
   REALISATION_BLOCKER_CODES,
   scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
   type PublicationCondition,
   type PublicationPolicy,
-} from "../lib/content/publication-decision"
-import {
-  PRODUCTION_PUBLICATION_POLICIES,
   type PublicationPolicySet,
-} from "../lib/content/publication-policies"
+} from "../lib/content/publication-decision"
 import { createPublicationReader } from "../lib/content/publication-reading"
 import type {
   CaseStudyDocument,

@@ -9,13 +9,11 @@ import {
 import {
   ClientPortalConfigurationError,
   ClientPortalUnavailableError,
-} from "../lib/client-portal/errors"
-import type {
-  ClientPortalSource,
-  DossierDetail,
-  DossierSummary,
-  SharedDocumentDownload,
-  SharedDocumentMeta,
+  type ClientPortalSource,
+  type DossierDetail,
+  type DossierSummary,
+  type SharedDocumentDownload,
+  type SharedDocumentMeta,
 } from "../lib/client-portal/types"
 import { readRuntimeConfig } from "../lib/runtime-config"
 

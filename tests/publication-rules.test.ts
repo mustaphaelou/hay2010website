@@ -5,6 +5,7 @@ import {
   ACTUALITE_BLOCKER_CODES,
   OFFRE_EMPLOI_BLOCKER_CODES,
   REALISATION_BLOCKER_CODES,
+  PRODUCTION_PUBLICATION_POLICIES,
   RUBRIQUE_BLOCKER_CODES,
   scenarioActualitePublicationPolicy,
   scenarioDomainePublicationPolicy,
@@ -12,7 +13,6 @@ import {
   scenarioRealisationPublicationPolicy,
   scenarioRubriquePublicationPolicy,
 } from "../lib/content/publication-decision"
-import { PRODUCTION_PUBLICATION_POLICIES } from "../lib/content/publication-policies"
 import {
   createPublicationRules,
   getPublicationRules,

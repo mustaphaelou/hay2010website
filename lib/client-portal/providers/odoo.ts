@@ -20,15 +20,15 @@
  * module, and there is no fallback to fixture data.
  */
 import type { OdooClientPortalConfig } from "../../runtime-config"
-import { ClientPortalUnavailableError } from "../errors"
-import type {
-  ClientPortalSource,
-  DossierDetail,
-  DossierDetailField,
-  DossierKind,
-  DossierSummary,
-  SharedDocumentDownload,
-  SharedDocumentMeta,
+import {
+  ClientPortalUnavailableError,
+  type ClientPortalSource,
+  type DossierDetail,
+  type DossierDetailField,
+  type DossierKind,
+  type DossierSummary,
+  type SharedDocumentDownload,
+  type SharedDocumentMeta,
 } from "../types"
 
 /** Server-side timeout for one JSON-2 call (no retries). */

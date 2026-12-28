@@ -323,8 +323,7 @@ Modelled nowhere in Payload, therefore impossible to edit from the admin:
   become CMS adapters; eligibility is derived from recorded Preuves and the
   admin cannot edit it;
 - the homepage « repères » band (`lib/site/facts.ts`, injected by the provider);
-- the qualification position (`lib/site/realisations.ts`); the Réalisations
-  qualifications section title itself is code-owned (ADR-0005);
+- the Réalisations qualifications section title itself is code-owned (ADR-0005);
 - the publication policy, conditions, blocker order and admin-facing messages,
   and the pure **Publication decision** itself (ADR-0008) — never modelled in
   Payload;

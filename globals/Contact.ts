@@ -3,7 +3,7 @@
  * `contact`, ticket #26 trame, #30 schema).
  *
  * The page is email-first: the mailbox, the registered address and the short
- * law 09-08 notice are code-owned (`lib/site/company.ts`, `lib/site/contact.ts`),
+ * law 09-08 notice are code-owned (`lib/site/company.ts`),
  * and the page does not invite a call or a visit. The owner edits the intro,
  * the email band wording and the two guidance sections.
  *

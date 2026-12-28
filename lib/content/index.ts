@@ -9,7 +9,7 @@
 import {
   PRODUCTION_PUBLICATION_POLICIES,
   type PublicationPolicySet,
-} from "@/lib/content/publication-policies"
+} from "@/lib/content/publication-decision"
 import {
   getFixtureContentSource,
   getFixturePublicationPolicySet,
@@ -20,7 +20,7 @@ import { readRuntimeConfig, type ContentMode } from "@/lib/runtime-config"
 export {
   PRODUCTION_PUBLICATION_POLICIES,
   type PublicationPolicySet,
-} from "@/lib/content/publication-policies"
+} from "@/lib/content/publication-decision"
 export { getFixturePublicationPolicySet } from "@/lib/content/providers/fixture"
 
 /** Provider selection: `fixture` (default) or `cms` (#29). */

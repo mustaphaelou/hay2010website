@@ -1,15 +1,13 @@
 /**
- * Site-module listing wrappers after the Publication reader cutover (#207).
+ * Site-module listing wrapper after the Publication reader cutover (#207).
  *
  * These tests use the real fixture source (no module mock on the content seam)
  * through the public site-module functions. They prove the Carrières wrapper
- * still preserves fixture order, explicit closing dates and public fields, and
- * that the Actualités listing reads through the Publication reader alone.
+ * still preserves fixture order, explicit closing dates and public fields.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { getOpenJobs } from "../lib/site/careers"
-import { getPublishedActualites } from "../lib/site/actualites"
 
 const ENV_KEYS = [
   "CONTENT_SOURCE",
@@ -101,11 +99,5 @@ describe("Carrières listing wrapper (#207)", () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-})
-
-describe("Actualités listing wrapper (#207)", () => {
-  it("returns no Actualité through the closed fixture family gate", async () => {
-    expect(await getPublishedActualites()).toEqual([])
   })
 })
