@@ -588,7 +588,7 @@ describe("Logo client admin form (#72)", () => {
     expect(scss).toMatch(/object-fit:\s*contain/u)
     expect(scss).toMatch(/filter:\s*brightness\(0\)/u)
     expect(scss).not.toMatch(/invert\(1\)/u)
-    expect(scss).toMatch(/opacity:\s*0\.7/u)
+    expect(scss).toMatch(/opacity:\s*0\.6/u)
     expect(scss).toContain(".hay-logo-preview__mark--hover")
     // The reference token string stays documented in the source.
     expect(scss).toContain("h-8 md:h-10")
@@ -606,7 +606,7 @@ describe("Logo client admin form (#72)", () => {
       "md:h-10",
       "max-w-[140px]",
       "object-contain",
-      "opacity-70",
+      "opacity-60",
       "brightness-0",
     ]) {
       expect(mark, `ClientLogoMark must keep ${token}`).toContain(token)
@@ -621,7 +621,7 @@ describe("Logo client admin form (#72)", () => {
       "max-width: 140px",
       "object-fit: contain",
       "brightness(0)",
-      "0.7",
+      "0.6",
       "2rem",
       "2.5rem",
     ]) {

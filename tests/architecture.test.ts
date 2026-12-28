@@ -6859,11 +6859,10 @@ describe("homepage Bloc Trame architecture (#156/#157)", () => {
   const read = (file: string): string =>
     readFileSync(path.join(ROOT, file), "utf8")
 
-  it("retires the portfolio switch, its reader, the losing renderer and the marquee", () => {
+  it("retires the portfolio switch, its reader and the losing renderer", () => {
     for (const file of [
       "lib/site/homepage-variant.ts",
       "components/home/portfolio-home-page.tsx",
-      "components/ui/marquee.tsx",
     ]) {
       expect(existsSync(path.join(ROOT, file)), `${file} is deleted`).toBe(
         false
@@ -6871,13 +6870,13 @@ describe("homepage Bloc Trame architecture (#156/#157)", () => {
     }
 
     const offenders = allSourceFiles().filter((file) =>
-      /PORTFOLIO_HOMEPAGE|isPortfolioHomepageEnabled|homepage-variant|portfolio-home-page|data-marquee-track|animate-marquee|components\/ui\/marquee/.test(
+      /PORTFOLIO_HOMEPAGE|isPortfolioHomepageEnabled|homepage-variant|portfolio-home-page/.test(
         read(file)
       )
     )
     expect(
       offenders,
-      "no source file may reference the retired portfolio switch or marquee"
+      "no source file may reference the retired portfolio switch"
     ).toEqual([])
   })
 

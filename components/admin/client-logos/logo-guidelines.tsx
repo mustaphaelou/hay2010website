@@ -55,7 +55,7 @@ const GUIDELINES: Readonly<Record<AdminLanguage, GuidelinesCopy>> = {
       {
         key: "color",
         label: "Couleur",
-        body: "Utilisez un fichier sur fond transparent (monochrome ou couleur) : le site le convertit automatiquement en silhouette blanche à opacité maîtrisée sur le bandeau bleu marine.",
+        body: "Utilisez un fichier sur fond transparent (monochrome ou couleur) : le site le convertit automatiquement en silhouette monochrome sombre à opacité maîtrisée sur le bandeau blanc.",
       },
       {
         key: "naming",
@@ -82,7 +82,7 @@ const GUIDELINES: Readonly<Record<AdminLanguage, GuidelinesCopy>> = {
       {
         key: "color",
         label: "Color",
-        body: "Use a transparent-background file (monochrome or colour): the site automatically renders it as a crisp white silhouette at balanced opacity on the navy band.",
+        body: "Use a transparent-background file (monochrome or colour): the site automatically renders it as a crisp dark monochrome silhouette at balanced opacity on the white band.",
       },
       {
         key: "naming",

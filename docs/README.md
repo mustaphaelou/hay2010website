@@ -38,6 +38,7 @@ lists every file, what question it answers and its status.
 | `docs/adr/0012-image-led-card-system.md` | Why do public card surfaces use one image-led FeatureCard and native CardCarousel instead of grids and text-only info cards? | current |
 | `docs/adr/0013-required-card-browser-gate.md` | Why does every non-doc change also pass a required Chromium + WebKit card browser gate, and what does it assert? | current |
 | `docs/adr/0014-first-party-pmtiles-presence-map.md` | Why does the Carte de présence use MapLibre GL JS and R2-hosted PMTiles instead of Google Maps or static SVG? | current |
+| `docs/adr/0015-buffer-style-client-logo-marquee.md` | Why does the homepage Logo client strip use a Buffer-style CMS-driven shadcn marquee on white instead of #156's static 8-mark wrap? | current |
 | `docs/agents/worktrees.md` | How do ticket worktrees, ports, the CMS lock and integration merges work? | current |
 | `docs/analysis/frontend-analysis-2026-12-05.md` | What was the state of the live frontend on 2026-12-05, and what did it imply? | record |
 | `docs/analysis/portfolio-homepage-spec.md` | What did the portfolio homepage prototype specify, and which decisions did it record? | record |
