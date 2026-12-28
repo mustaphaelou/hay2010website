@@ -14,18 +14,16 @@ import {
   type RuntimeConfig,
   type RuntimeConfigInspection,
 } from "../runtime-config"
+import { getClientPortalSource } from "./index"
 import {
   ClientPortalConfigurationError,
   ClientPortalUnavailableError,
-} from "./errors"
-import { isSafePortalIdentifier } from "./id"
-import { getClientPortalSource } from "./index"
-import type {
-  ClientPortalSource,
-  DossierDetail,
-  DossierSummary,
-  SharedDocumentDownload,
-  SharedDocumentMeta,
+  isSafePortalIdentifier,
+  type ClientPortalSource,
+  type DossierDetail,
+  type DossierSummary,
+  type SharedDocumentDownload,
+  type SharedDocumentMeta,
 } from "./types"
 
 /** Result of resolving the Espace client runtime gate and Contact client session. */

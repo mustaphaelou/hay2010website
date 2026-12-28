@@ -6,8 +6,7 @@ import { SectionBand } from "@/components/site/section-band"
 import { SpecList } from "@/components/site/spec-list"
 import { Button } from "@/components/ui/button"
 import { eligibleCndpReceipt } from "@/lib/content/conditioned"
-import { COMPANY, CONTACT_MAILTO } from "@/lib/site/company"
-import { CONTACT_CNDP_REFERENCE, CONTACT_NOTICE } from "@/lib/site/contact"
+import { COMPANY, CONTACT_CNDP_REFERENCE, CONTACT_MAILTO, CONTACT_NOTICE } from "@/lib/site/company"
 import type {
   HeadquartersLocation,
   PresenceMapLocation,

@@ -26,11 +26,7 @@ import type {
   CareersChannel,
   JobOpening,
 } from "@/lib/content/types"
-import {
-  COMPANY,
-  CONTACT_MAILTO,
-  RECRUITMENT_EMAIL,
-} from "@/lib/site/company"
+import { COMPANY, RECRUITMENT_EMAIL } from "@/lib/site/company"
 import { getRubriqueDecision } from "@/lib/site/rubriques"
 
 /** Canonical route of the utility page (code-owned, registry source of truth). */
@@ -224,12 +220,6 @@ J’accepte que SOCIETE HAY 2010 traite mes données pour gérer ma candidature.
 
 Cordialement,`
   return encodeMailto(CAREERS_COPY.spontaneousTitle, body)
-}
-
-/** A gated-channel questions link: the general mailbox, subject optional. */
-export function buildQuestionsMailto(subject: string): string {
-  if (!subject) return CONTACT_MAILTO
-  return `mailto:${COMPANY.email}?subject=${encodeURIComponent(subject)}`
 }
 
 const FRENCH_DATE = new Intl.DateTimeFormat("fr-FR", {

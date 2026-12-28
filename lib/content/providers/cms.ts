@@ -35,7 +35,7 @@
  * Code-owned content injected here on purpose (never CMS-editable):
  * - the repères band (`lib/site/facts.ts`);
  * - the qualifications section placement and fallback
- *   (`lib/site/realisations.ts`, `lib/content/conditioned.ts`);
+ *   (`lib/content/conditioned.ts`);
  * - the F-113 careers channel and the legal pages' publish state;
  * - link destinations (the admin stores a target enum, `lib/payload/link-targets.ts`).
  */
@@ -480,7 +480,7 @@ function mapContact(
   }
 
   // The email band carries no link field: the mailto and address are code-owned
-  // and rendered by the component (lib/site/contact.ts, lib/site/company.ts).
+  // and rendered by the component (lib/site/company.ts).
   const ctaTitle = text(doc.contactCta?.title)
   if (ctaTitle) {
     blocks.push({

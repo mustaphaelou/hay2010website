@@ -688,7 +688,6 @@ describe("publication reading seam boundary (#203/#205)", () => {
       path.join("lib", "site", "domaines.ts"),
       path.join("lib", "site", "projects.ts"),
       path.join("lib", "site", "careers.ts"),
-      path.join("lib", "site", "actualites.ts"),
     ]) {
       const source = read(file)
       expect(source, `${file} must import the reader seam`).toMatch(
@@ -710,7 +709,6 @@ describe("publication reading seam boundary (#203/#205)", () => {
     for (const file of [
       path.join("lib", "site", "rubriques.ts"),
       path.join("lib", "site", "domaines.ts"),
-      path.join("lib", "site", "actualites.ts"),
     ]) {
       expect(
         read(file),
@@ -818,7 +816,6 @@ describe("publication reading seam boundary (#203/#205)", () => {
       path.join("lib", "site", "rubriques.ts"),
       path.join("lib", "site", "domaines.ts"),
       path.join("lib", "site", "projects.ts"),
-      path.join("lib", "site", "actualites.ts"),
     ]) {
       const source = readFileSync(path.join(ROOT, file), "utf8")
       expect(source, `${file} must not import React`).not.toMatch(
@@ -831,16 +828,9 @@ describe("publication reading seam boundary (#203/#205)", () => {
     }
   })
 
-  it("retires the synchronous Actualité compatibility helper; getPublishedActualites reads through the reader alone (#203)", () => {
-    const actualites = readFileSync(
-      path.join(ROOT, "lib", "site", "actualites.ts"),
-      "utf8"
-    )
-    expect(actualites).toMatch(
-      /\bgetPublishedActualites\s*\([^)]*\)[^{]*\{[^}]*getPublicationReader\(\)\.list\("actualite"\)/
-    )
-    expect(actualites).not.toMatch(
-      /\b(?:decideActualite|evaluateActualiteCandidate|toActualiteDocument|ActualitePublicationView|ActualiteCandidate)\b/
+  it("retires the synchronous Actualité compatibility helper and pass-through site wrapper (#203)", () => {
+    expect(existsSync(path.join(ROOT, "lib", "site", "actualites.ts"))).toBe(
+      false
     )
     const reading = readFileSync(
       path.join(ROOT, "lib", "content", "publication-reading.ts"),

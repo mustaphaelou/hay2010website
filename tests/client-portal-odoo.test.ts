@@ -4,7 +4,7 @@ import {
   ClientPortalConfigurationError,
   getClientPortalSource,
 } from "../lib/client-portal"
-import { ClientPortalUnavailableError } from "../lib/client-portal/errors"
+import { ClientPortalUnavailableError } from "../lib/client-portal/types"
 import { createOdooClientPortalSource } from "../lib/client-portal/providers/odoo"
 import { readRuntimeConfig } from "../lib/runtime-config"
 import { PDF_101, PLAN_101 } from "../scripts/odoo-test-fixtures.mjs"

@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { PRODUCTION_PUBLICATION_POLICIES } from "../lib/content/publication-policies"
+import { PRODUCTION_PUBLICATION_POLICIES } from "../lib/content/publication-decision"
 import { createPublicationReader } from "../lib/content/publication-reading"
 import type {
   CaseStudyDocument,

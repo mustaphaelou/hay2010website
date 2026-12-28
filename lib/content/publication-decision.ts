@@ -972,12 +972,18 @@ const STAFF_FAMILY_ORDER: readonly PublicationFamily[] = [
   "actualite",
 ]
 
-const PRODUCTION_POLICIES: Readonly<Record<PublicationFamily, PublicationPolicy>> = {
+/** Every family's active Publication policy declaration. */
+export type PublicationPolicySet = Readonly<
+  Record<PublicationFamily, PublicationPolicy>
+>
+
+/** The fixed production policy set — the default for every production consumer. */
+export const PRODUCTION_PUBLICATION_POLICIES: PublicationPolicySet = {
   rubrique: PRODUCTION_RUBRIQUE_PUBLICATION_POLICY,
   domaine: PRODUCTION_DOMAINE_PUBLICATION_POLICY,
   realisation: PRODUCTION_REALISATION_PUBLICATION_POLICY,
-  "offre-emploi": PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
   actualite: PRODUCTION_ACTUALITE_PUBLICATION_POLICY,
+  "offre-emploi": PRODUCTION_OFFRE_EMPLOI_PUBLICATION_POLICY,
 }
 
 function staffSubjectLabel(subject: PublicationSubject): string {
@@ -1024,7 +1030,7 @@ function staffStateSubjects(family: PublicationFamily): readonly PublicationSubj
  */
 export function publicationStaffRules(): readonly PublicationStaffFamilyRules[] {
   return STAFF_FAMILY_ORDER.map((family) => {
-    const policy = PRODUCTION_POLICIES[family]
+    const policy = PRODUCTION_PUBLICATION_POLICIES[family]
     const subjects = staffStateSubjects(family)
     const codeRules: PublicationStaffRule[] = []
     const stateRules: PublicationStaffRule[] = []

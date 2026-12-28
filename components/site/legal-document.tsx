@@ -1,8 +1,10 @@
 import { LegalIdentityBlock } from "@/components/site/legal-identity"
-import { LegalParagraphText } from "@/components/site/legal-text"
+import {
+  frenchTypography,
+  LegalParagraphText,
+} from "@/components/site/legal-text"
 import { SectionBand } from "@/components/site/section-band"
 import { LAST_REVIEWED_LABEL } from "@/lib/legal/identity"
-import { frenchTypography } from "@/lib/legal/typography"
 import type {
   LegalBlock,
   LegalDocument,

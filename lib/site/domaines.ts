@@ -18,10 +18,7 @@ import type {
 } from "@/lib/content/types"
 import { resolvePageSeo, type PageSeo } from "@/lib/seo"
 import { isDomaineSlug } from "@/lib/site/domaine-registry"
-import {
-  getPublishedCaseStudies,
-  isOngoingCaseStudy,
-} from "@/lib/site/projects"
+import { isOngoingCaseStudy } from "@/lib/site/projects"
 import { DOMAINES_ROUTE } from "@/lib/site/routes"
 
 export { DOMAINES_ROUTE }
@@ -150,20 +147,4 @@ export function selectRelatedCaseStudies(
         (project.domains?.includes(slug) ?? false)
     )
     .slice(0, Math.max(0, limit))
-}
-
-/**
- * Published completed Réalisations of one public Domaine, at most three, in
- * seam order. The same Publication decision decides whether the Domaine is
- * public; a non-public or unknown Domaine selects nothing, so the related band
- * can never render from a hidden Domaine.
- */
-export async function getRelatedCaseStudies(
-  slug: DomainSlug,
-  limit: number = RELATED_REALISATIONS_LIMIT
-): Promise<readonly CaseStudyDocument[]> {
-  if (!isDomaineSlug(slug)) return []
-  const view = await getDomainePublicationView(slug)
-  if (view.decision.status !== "public") return []
-  return selectRelatedCaseStudies(await getPublishedCaseStudies(), slug, limit)
 }

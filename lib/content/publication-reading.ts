@@ -23,10 +23,10 @@ import {
   evaluatePublication,
   type PublicationBlocker,
   type PublicationFamily,
+  type PublicationPolicySet,
   type PublicationStateSnapshot,
   type PublicationSubject,
 } from "./publication-decision"
-import type { PublicationPolicySet } from "./publication-policies"
 import {
   semanticSubjectFor,
   type PublicationSubjectRef,

@@ -45,34 +45,6 @@ async function hashClientPassword(
 }
 
 /**
- * Attach an e-mail/password credential to an existing client contact if none
- * exists yet. Idempotent.
- */
-export async function ensureClientCredential(
-  payload: Payload,
-  clientUserId: number,
-  password: string,
-  req?: PayloadRequest
-): Promise<"created" | "exists"> {
-  const existing = await findClientCredentialAccount(payload, clientUserId, req)
-  if (existing) return "exists"
-
-  const hash = await hashClientPassword(payload, password)
-  await payload.create({
-    collection: "client_accounts",
-    data: {
-      user: clientUserId,
-      providerId: CREDENTIAL_PROVIDER,
-      accountId: String(clientUserId),
-      password: hash,
-    },
-    overrideAccess: true,
-    req,
-  })
-  return "created"
-}
-
-/**
  * Create or replace the e-mail/password credential of an existing client
  * contact. Called by the developer-only virtual `password` field on
  * `client_users` and by `scripts/create-client-contact.ts`.

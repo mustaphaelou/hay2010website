@@ -8,7 +8,7 @@ import {
   applyReportOnlyContentSecurityPolicy,
   CSP_NONCE_REQUEST_HEADER,
 } from "@/lib/security/headers"
-import { normalisePathname } from "@/lib/site/paths"
+import { normalisePathname } from "@/lib/site/routes"
 import { resolveRouteGate, type RouteGate } from "@/lib/site/route-gate"
 
 /**
