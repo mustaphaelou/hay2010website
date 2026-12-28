@@ -2488,7 +2488,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     ).toBe(404)
   })
 
-  it("uploads a PNG and renders the paper band directly beneath the hero immediately", async () => {
+  it("uploads a PNG and renders the white band directly beneath the hero immediately", async () => {
     // Fail closed: the seeded corpus has no Logo client at all.
     expect(await listClientLogos(null)).toEqual([])
     expect(
@@ -2545,12 +2545,17 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       "the intro follows the band"
     ).toBe("Qui sommes-nous")
 
-    // #156: the band is on paper, has no visible heading, and is named for
-    // assistive technology by aria-label alone.
-    expect(section.getAttribute("class") ?? "").toContain("bg-paper")
-    expect(section.getAttribute("class") ?? "").not.toContain("bg-navy-deep")
-    expect(section.getAttribute("aria-label")).toBe("Logos client")
-    expect(section.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(0)
+    // ADR-0015: the band is on the white surface, named by its split-hairline
+    // caption heading (`#accueil-client-logos`) rather than an aria-label.
+    const sectionClasses = (section.getAttribute("class") ?? "").split(/\s+/)
+    expect(sectionClasses).toContain("bg-surface")
+    expect(sectionClasses).not.toContain("bg-paper")
+    expect(sectionClasses).not.toContain("bg-navy-deep")
+    expect(section.getAttribute("aria-labelledby")).toBe("accueil-client-logos")
+    expect(
+      section.querySelector("#accueil-client-logos")?.text.trim()
+    ).toBe("La confiance des acteurs publics et privés")
+    expect(section.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(1)
 
     // One non-clickable mark, exact company name as alt, uniform box.
     expect(section.querySelectorAll("a")).toHaveLength(0)
@@ -2566,7 +2571,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       "max-w-[140px]",
       "object-contain",
       "brightness-0",
-      "opacity-70",
+      "opacity-60",
       "hover:opacity-100",
     ]) {
       expect(
@@ -2574,7 +2579,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
         `the mark must carry the shared sizing/style token ${token}`
       ).toContain(token)
     }
-    // #156: the paper band no longer inverts the mark to white.
+    // ADR-0015: the white band keeps the mark dark ink, never inverted.
     expect(imageClasses).not.toContain("invert")
 
     // The uploaded file is publicly served (the mark is active).
