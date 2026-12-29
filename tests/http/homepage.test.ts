@@ -1849,16 +1849,13 @@ describe(`accueil — interaction contract (${scenario.name})`, () => {
 })
 
 describe(`accueil — motion and metadata (${scenario.name})`, () => {
-  it("serves no hero animation and no unused marquee keyframes", async () => {
+  it("serves no hero animation", async () => {
     const css = await homepageCss()
 
-    // #156 "Motion and hover": arrow nudge only. The hero is static and the
-    // retired marquee ships neither keyframes nor tracks.
-    expect(css).not.toMatch(
-      /@keyframes\s+(?:accueil-rise|accueil-ken-burns|marquee)\b/u
-    )
-    expect(css).not.toContain("data-marquee-track")
-    expect(css).not.toContain("animate-marquee")
+    // #156 "Motion and hover": arrow nudge only. The hero stays static; the
+    // shadcn @magicui/marquee keyframes live in globals.css for the references
+    // strip directly below the hero.
+    expect(css).not.toMatch(/@keyframes\s+(?:accueil-rise|accueil-ken-burns)\b/u)
     expect(css).not.toContain("accueil-hero-copy")
     expect(css).not.toContain("accueil-hero-media")
   })
@@ -1933,6 +1930,9 @@ describe(`accueil — client logos (${scenario.name})`, () => {
 
     // No heading, no band, no orphan image: an empty strip is never rendered.
     expect(textOf(main)).not.toContain("Ils nous font confiance")
+    expect(textOf(main)).not.toContain(
+      "La confiance des acteurs publics et privés"
+    )
     expect(main.querySelector('[data-slot="client-logos"]')).toBeNull()
     expect(main.querySelector('[data-slot="client-logo"]')).toBeNull()
     expect(main.querySelector('[data-slot="client-logos-band"]')).toBeNull()
@@ -1957,10 +1957,10 @@ describe(`accueil — client logos (${scenario.name})`, () => {
   it("ships the monochrome mark sizing and the fine-pointer hover styling", async () => {
     const css = await homepageCss()
 
-    // The shared mark box (unchanged by ADR-0009; mirrored in the admin
-    // preview and custom.scss, guarded by tests/cms/schema.test.ts): uniform
-    // 32 → 40 px height, 140 px max width, contained artwork, forced to ink
-    // (brightness-0, no invert) at 70 % on the light-grey paper band.
+    // The shared mark box (ADR-0015; mirrored in the admin preview and
+    // custom.scss, guarded by tests/cms/schema.test.ts): uniform 32 → 40 px
+    // height, 140 px max width, contained artwork, forced to ink
+    // (brightness-0, no invert) at 60 % on the white surface band.
     expect(css, "the mark height must be shipped").toMatch(/\.h-8\s*\{/)
     expect(css, "the desktop mark height must be shipped").toMatch(
       /\.md\\:h-10\s*\{/
@@ -1970,7 +1970,7 @@ describe(`accueil — client logos (${scenario.name})`, () => {
       /\.object-contain\s*\{/
     )
     expect(css, "the marks are forced to ink").toMatch(/\.brightness-0\s*\{/)
-    expect(css, "the default opacity is 70 %").toMatch(/\.opacity-70\s*\{/)
+    expect(css, "the default opacity is 60 %").toMatch(/\.opacity-60\s*\{/)
 
     // #156: the paper band no longer inverts marks to white on navy. The
     // rendered mark's class list is asserted in tests/cms/cms.test.ts; a CSS
@@ -1986,22 +1986,49 @@ describe(`accueil — client logos (${scenario.name})`, () => {
     ).toMatch(/\.hover\\:opacity-100:hover\s*\{[^}]*opacity:\s*(?:1|100%)/)
   })
 
-  it("serves a static logo wrap: no marquee markup, keyframes or tracks", async () => {
-    const page = await fetchPage(HOMEPAGE)
-    const css = (await fetchStylesheets(page))
-      .map((stylesheet) => stylesheet.text)
-      .join("\n")
+  it("ships the Buffer-style marquee motion, hover-pause, and reduced-motion guards (ADR-0015)", async () => {
+    const css = await homepageCss()
 
-    expect(page.document.querySelectorAll("[data-marquee-track]")).toHaveLength(
-      0
-    )
-    expect(css, "the marquee keyframes are retired").not.toMatch(
+    expect(css, "marquee keyframes must be shipped").toMatch(
       /@keyframes\s+marquee\s*\{/
     )
-    expect(css, "the marquee animation utility is retired").not.toContain(
-      "animate-marquee"
+    expect(css, "marquee track hook must be styled").toContain(
+      "[data-marquee-track]"
     )
-    expect(css).not.toContain("data-marquee-track")
-    expect(css).not.toContain('data-slot="client-logos-fade"')
+
+    const motionSafe = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*no-preference\)/
+    ).join("\n")
+    expect(
+      motionSafe,
+      "marquee animation must be opt-in under prefers-reduced-motion: no-preference"
+    ).toMatch(/\[data-marquee-track\]\s*\{[^}]*animation:\s*marquee\b/)
+
+    const fineHover = mediaBlockBodies(
+      css,
+      /\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/
+    ).join("\n")
+    expect(
+      fineHover,
+      "marquee must pause on fine-pointer hover/focus-within"
+    ).toMatch(
+      /\[data-slot=["']?client-logos["']?\]\[data-mode=["']?marquee["']?\]:hover\s+\[data-marquee-track\][^}]*animation-play-state:\s*paused/
+    )
+
+    const reduced = mediaBlockBodies(
+      css,
+      /\(prefers-reduced-motion:\s*reduce\)/
+    ).join("\n")
+    expect(
+      reduced,
+      "reduced motion must hide clone tracks"
+    ).toMatch(/\[data-marquee-track=["']?clone["']?\][^{]*\{[^}]*display:\s*none/)
+    expect(
+      reduced,
+      "reduced motion must hide edge fades"
+    ).toMatch(
+      /\[data-slot=["']?client-logos-fade["']?\][^{]*\{[^}]*display:\s*none/
+    )
   })
 })

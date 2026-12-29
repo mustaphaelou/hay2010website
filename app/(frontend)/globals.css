@@ -188,6 +188,24 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+  @keyframes marquee {
+  from {
+    transform: translateX(0);
+    }
+  to {
+    transform: translateX(calc(-100% - var(--gap)));
+    }
+  }
+  @keyframes marquee-vertical {
+  from {
+    transform: translateY(0);
+    }
+  to {
+    transform: translateY(calc(-100% - var(--gap)));
+    }
+  }
 
 }
 
@@ -2148,5 +2166,59 @@ dialog.site-drawer .site-drawer-logo:active {
       border-color 150ms var(--ease-out),
       color 150ms var(--ease-out),
       opacity 150ms var(--ease-out);
+  }
+}
+
+/*
+ * Buffer-style Accueil client logos marquee (components/home/home-client-logos.tsx, ADR-0015).
+ *
+ * Opt-in motion: tracks remain stationary unless the visitor expresses no
+ * preference for reduced motion. Under `reduce`, the decorative clone and edge
+ * fades are removed and the single unique set centres and wraps.
+ */
+[data-slot="client-logos"][data-mode="marquee"] [data-marquee-track] {
+  min-inline-size: 100%;
+}
+
+[data-marquee-track] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-marquee-track] {
+    animation: marquee var(--duration) infinite linear;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="client-logos"][data-mode="marquee"]:hover [data-marquee-track],
+  [data-slot="client-logos"][data-mode="marquee"]:focus-within [data-marquee-track] {
+    animation-play-state: paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-marquee-track] {
+    animation: none;
+  }
+
+  [data-marquee-track="clone"] {
+    display: none;
+  }
+
+  [data-slot="client-logos-fade"] {
+    display: none;
+  }
+
+  [data-slot="client-logos"][data-mode="marquee"] > div:last-child {
+    justify-content: center;
+  }
+
+  [data-slot="client-logos"][data-mode="marquee"] [data-marquee-track="primary"] {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    inline-size: 100%;
+    justify-content: center;
+    row-gap: 1.5rem;
   }
 }

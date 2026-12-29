@@ -2,8 +2,8 @@
  * **Live Homepage Preview** of the Logo client Add/Edit form (#72, spec #68).
  *
  * The Administrateur sees the uploaded mark exactly as the Accueil logo band
- * renders it — on the paper tone (`#f7f6f1`), in the band's mark box, forced to
- * ink at 70 % opacity — plus the full-opacity hover reference (#157).
+ * renders it — on the white surface (`#ffffff`), in the band's mark box, forced
+ * to ink at 60 % opacity — plus the full-opacity hover reference (ADR-0015).
  * That is how an opaque white box, uneven padding or a washed-out mark is
  * caught before publishing.
  *
@@ -43,21 +43,21 @@ const PREVIEW: Readonly<Record<AdminLanguage, PreviewCopy>> = {
   fr: {
     title: "Aperçu sur l’Accueil",
     intro:
-      "Le rendu exact de la bande sur papier : fond clair, hauteur et largeur bornées, marque monochrome à l’encre.",
-    defaultState: "Rendu par défaut — opacité 70 %, encre monochrome",
+      "Le rendu exact du bandeau blanc : fond clair, hauteur et largeur bornées, marque monochrome à l’encre.",
+    defaultState: "Rendu par défaut — opacité 60 %, encre monochrome",
     hoverState: "Référence au survol — opacité 100 %, encre monochrome",
     empty: "Sélectionnez un fichier pour afficher l’aperçu du logo.",
-    hint: "Fond #f7f6f1 et contraintes de la bande : hauteur 32 px (40 px sur écran large), largeur maximale 140 px, image contenue et marque à l’encre.",
+    hint: "Fond #ffffff et contraintes de la bande : hauteur 32 px (40 px sur écran large), largeur maximale 140 px, image contenue et marque à l’encre.",
     alt: "Aperçu du logo",
   },
   en: {
     title: "Homepage preview",
     intro:
-      "Exactly how the paper logo band renders it: light surface, bounded height and width, ink monochrome mark.",
-    defaultState: "Default rendering — 70% opacity, ink monochrome",
+      "Exactly how the white logo band renders it: light surface, bounded height and width, ink monochrome mark.",
+    defaultState: "Default rendering — 60% opacity, ink monochrome",
     hoverState: "Hover reference — 100% opacity, ink monochrome",
     empty: "Select a file to preview the logo.",
-    hint: "#f7f6f1 surface and band constraints: 32 px high (40 px on wide screens), max width 140 px, contained image and ink mark.",
+    hint: "#ffffff surface and band constraints: 32 px high (40 px on wide screens), max width 140 px, contained image and ink mark.",
     alt: "Logo preview",
   },
 }
@@ -67,12 +67,12 @@ const PREVIEW: Readonly<Record<AdminLanguage, PreviewCopy>> = {
 const previewIntroStyle: CSSProperties = { ...introStyle, margin: "0 0 16px" }
 
 /**
- * The Accueil paper band tone. Inline on purpose: `#f7f6f1` must survive the
+ * The Accueil white band surface. Inline on purpose: `#ffffff` must survive the
  * admin's theme (and the served-document assertion) whatever the dark mode is.
  */
 const surfaceStyle: CSSProperties = {
   alignItems: "center",
-  background: "#f7f6f1",
+  background: "#ffffff",
   border: "1px solid rgba(0, 0, 0, 0.12)",
   borderRadius: "4px",
   display: "flex",

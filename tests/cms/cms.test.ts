@@ -525,8 +525,8 @@ function sectionsOf(html: string): HTMLElement[] {
 }
 
 /**
- * The Accueil logo band (#157): a top-level section with no visible heading,
- * named by an aria-label and found through its data-slot.
+ * The Accueil logo band (ADR-0003, ADR-0015): a top-level white section
+ * labelled by its split-hairline caption (`#accueil-client-logos`).
  */
 function clientLogosBand(html: string): HTMLElement {
   const band = parse(html).querySelector('[data-slot="client-logos-band"]')
@@ -534,9 +534,12 @@ function clientLogosBand(html: string): HTMLElement {
   return band as HTMLElement
 }
 
-/** The `<img alt>` values of the logo band, in document order. */
+/** The unique `<img alt>` values of the logo band, in document order. */
 function logoAlts(html: string): string[] {
-  return clientLogosBand(html)
+  const band = clientLogosBand(html)
+  const primary = band.querySelector('[data-marquee-track="primary"]')
+  const scope = primary ?? band
+  return scope
     .querySelectorAll("img")
     .map((image) => image.getAttribute("alt") ?? "")
 }
@@ -2485,7 +2488,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
     ).toBe(404)
   })
 
-  it("uploads a PNG and renders the paper band directly beneath the hero immediately", async () => {
+  it("uploads a PNG and renders the white band directly beneath the hero immediately", async () => {
     // Fail closed: the seeded corpus has no Logo client at all.
     expect(await listClientLogos(null)).toEqual([])
     expect(
@@ -2542,12 +2545,17 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       "the intro follows the band"
     ).toBe("Qui sommes-nous")
 
-    // #156: the band is on paper, has no visible heading, and is named for
-    // assistive technology by aria-label alone.
-    expect(section.getAttribute("class") ?? "").toContain("bg-paper")
-    expect(section.getAttribute("class") ?? "").not.toContain("bg-navy-deep")
-    expect(section.getAttribute("aria-label")).toBe("Logos client")
-    expect(section.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(0)
+    // ADR-0015: the band is on the white surface, named by its split-hairline
+    // caption heading (`#accueil-client-logos`) rather than an aria-label.
+    const sectionClasses = (section.getAttribute("class") ?? "").split(/\s+/)
+    expect(sectionClasses).toContain("bg-surface")
+    expect(sectionClasses).not.toContain("bg-paper")
+    expect(sectionClasses).not.toContain("bg-navy-deep")
+    expect(section.getAttribute("aria-labelledby")).toBe("accueil-client-logos")
+    expect(
+      section.querySelector("#accueil-client-logos")?.text.trim()
+    ).toBe("La confiance des acteurs publics et privés")
+    expect(section.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(1)
 
     // One non-clickable mark, exact company name as alt, uniform box.
     expect(section.querySelectorAll("a")).toHaveLength(0)
@@ -2563,7 +2571,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
       "max-w-[140px]",
       "object-contain",
       "brightness-0",
-      "opacity-70",
+      "opacity-60",
       "hover:opacity-100",
     ]) {
       expect(
@@ -2571,7 +2579,7 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
         `the mark must carry the shared sizing/style token ${token}`
       ).toContain(token)
     }
-    // #156: the paper band no longer inverts the mark to white.
+    // ADR-0015: the white band keeps the mark dark ink, never inverted.
     expect(imageClasses).not.toContain("invert")
 
     // The uploaded file is publicly served (the mark is active).
@@ -2798,12 +2806,14 @@ describe("the Administrateur manages Logos client (#68/#69)", () => {
 })
 
 /**
- * Accueil logo band, static wrap (#156/#157, superseding #71's marquee).
+ * Accueil logo band — Buffer-style CMS marquee (ADR-0015).
  *
- * At most eight marks, no heading, no duplicated track, no animation. The band
- * follows the back-office order and visibility like every other seam read.
+ * All active marks render with no 8-mark cap. From four active marks onward
+ * the strip uses the shadcn `Marquee` with a decorative `aria-hidden` clone
+ * track, edge fades, and the split-hairline caption flanked by two `Separator`
+ * rules.
  */
-describe("the Accueil logo band is a heading-free static wrap of at most eight marks (#157)", () => {
+describe("the Accueil logo band is a Buffer-style marquee with no 8-mark cap (ADR-0015)", () => {
   const MARKS = [
     "Alpha Deux Éclairage",
     "Bêta Deux Réseaux",
@@ -2837,36 +2847,40 @@ describe("the Accueil logo band is a heading-free static wrap of at most eight m
     return doc
   }
 
-  it("renders eight marks in one static list and never a ninth", async () => {
+  it("renders all nine marks in the marquee with a hidden clone track, fades, and split-hairline caption", async () => {
     for (const [index, name] of MARKS.entries()) {
       await upload(name, index)
     }
 
     const home = await waitForPage("/", (result) =>
-      result.html.includes(MARKS[7])
+      result.html.includes(MARKS[8])
     )
     expect(home.status).toBe(200)
     const band = clientLogosBand(home.html)
 
-    expect(band.querySelectorAll('[data-slot="client-logo"]')).toHaveLength(8)
-    expect(logoAlts(home.html)).toEqual([...MARKS.slice(0, 8)])
-    expect(logoAlts(home.html)).not.toContain(MARKS[8])
-
-    // The wrap is a single static <ul>: no marquee track, cloned DOM entry,
-    // edge fade, animation class or heading.
-    expect(band.querySelectorAll("[data-marquee-track]")).toHaveLength(0)
-    expect(band.querySelectorAll('[data-slot="client-logos-fade"]')).toHaveLength(
-      0
+    expect(band.getAttribute("aria-labelledby")).toBe("accueil-client-logos")
+    expect(band.querySelector("#accueil-client-logos")?.text.trim()).toBe(
+      "La confiance des acteurs publics et privés"
     )
-    expect(band.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(0)
-    const list = band.querySelector('[data-slot="client-logos"]')
-    expect(list?.tagName).toBe("UL")
-    expect(list?.getAttribute("class") ?? "").toContain("flex-wrap")
+    expect(band.querySelectorAll('[data-slot="separator"]')).toHaveLength(2)
+
+    const primary = band.querySelector('[data-marquee-track="primary"]')
+    const clone = band.querySelector('[data-marquee-track="clone"]')
+    expect(primary).not.toBeNull()
+    expect(primary?.getAttribute("aria-hidden")).not.toBe("true")
+    expect(primary?.querySelectorAll('[data-slot="client-logo"]')).toHaveLength(
+      9
+    )
+    expect(clone).not.toBeNull()
+    expect(clone?.getAttribute("aria-hidden")).toBe("true")
+    expect(band.querySelectorAll('[data-slot="client-logos-fade"]')).toHaveLength(
+      2
+    )
+    expect(logoAlts(home.html)).toEqual([...MARKS])
     expect(band.querySelectorAll("a, svg")).toHaveLength(0)
-    expect(band.getAttribute("aria-label")).toBe("Logos client")
   })
 
-  it("follows the back-office order and visibility, still at most eight, without a rebuild", async () => {
+  it("follows the back-office order and visibility across all marks without a rebuild", async () => {
     const all = await listClientLogos(developer)
     expect(all).toHaveLength(9)
     const first = all.find((logo) => logo.name === MARKS[0]) as RestClientLogo
@@ -2882,9 +2896,7 @@ describe("the Accueil logo band is a heading-free static wrap of at most eight m
     expect(order.status, "the owner must reorder the logo band").toBe(200)
 
     const reordered = await waitForPage("/", (result) => {
-      const alts = clientLogosBand(result.html)
-        .querySelectorAll("img")
-        .map((image) => image.getAttribute("alt") ?? "")
+      const alts = logoAlts(result.html)
       return alts[0] === MARKS[8]
     })
     expect(logoAlts(reordered.html)).toEqual([
@@ -2896,6 +2908,7 @@ describe("the Accueil logo band is a heading-free static wrap of at most eight m
       MARKS[4],
       MARKS[5],
       MARKS[6],
+      MARKS[7],
     ])
 
     const second = (await listClientLogos(developer)).find(
@@ -2920,9 +2933,7 @@ describe("the Accueil logo band is a heading-free static wrap of at most eight m
       MARKS[6],
       MARKS[7],
     ])
-    expect(
-      clientLogosBand(hidden.html).querySelectorAll('[data-slot="client-logo"]')
-    ).toHaveLength(8)
+    expect(logoAlts(hidden.html)).toHaveLength(8)
 
     const show = await rest(owner, `/api/client-logos/${second.id}`, {
       method: "PATCH",
@@ -2933,9 +2944,7 @@ describe("the Accueil logo band is a heading-free static wrap of at most eight m
       result.html.includes(MARKS[1])
     )
     expect(logoAlts(shown.html)).toContain(MARKS[1])
-    expect(
-      clientLogosBand(shown.html).querySelectorAll('[data-slot="client-logo"]')
-    ).toHaveLength(8)
+    expect(logoAlts(shown.html)).toHaveLength(9)
   })
 
   it("deletes marks and finally hides the whole band", async () => {
@@ -3089,7 +3098,7 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
     }
     expect(text).toContain("transparent PNG/WebP")
     expect(text).toContain("3:1")
-    expect(text).toContain("white silhouette")
+    expect(text).toContain("monochrome silhouette")
     expect(text).toContain("exact company name")
     // Only the resolved language is rendered: no French copy alongside it.
     expect(text).not.toContain("Guide des logos")
@@ -3135,7 +3144,7 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
     expect(box!.text).toContain("Sélectionnez un fichier")
   })
 
-  it("previews the stored mark on the exact #f7f6f1 Accueil paper tone, default and hover", async () => {
+  it("previews the stored mark on the exact #ffffff Accueil white surface, default and hover", async () => {
     const upload = await uploadClientLogo(owner, {
       name: PREVIEW_NAME,
       filename: PREVIEW_FILENAME,
@@ -3168,16 +3177,16 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
       expect(box!.getAttribute("data-state")).toBe("ready")
       expect(box!.querySelectorAll("svg")).toHaveLength(0)
 
-      // The exact Accueil paper tone (#157), not an admin theme colour.
+      // The exact Accueil white surface (ADR-0015), not an admin theme colour.
       const surface = box!.querySelector("[data-hay-logo-preview-surface]")
       expect(surface, "the preview needs the Accueil surface").toBeTruthy()
       expect(
         (surface!.getAttribute("style") ?? "")
           .replace(/\s+/gu, "")
           .toLowerCase()
-      ).toContain("background:#f7f6f1")
+      ).toContain("background:#ffffff")
 
-      // Both references: default 70 % opacity and the full-opacity hover.
+      // Both references: default 60 % opacity and the full-opacity hover.
       const defaultState = box!.querySelector(
         '[data-hay-logo-preview-state="default"]'
       )
@@ -3186,7 +3195,7 @@ describe("the Logo client admin form guides and previews the mark (#72)", () => 
       )
       expect(
         defaultState,
-        "the default 70 % reference must render"
+        "the default 60 % reference must render"
       ).toBeTruthy()
       expect(
         hoverState,
