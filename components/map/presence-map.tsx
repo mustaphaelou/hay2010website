@@ -97,6 +97,7 @@ interface HoveredState {
   readonly location: PresenceMapLocation
   readonly x: number
   readonly y: number
+  readonly placement: "above" | "below"
 }
 
 function supportsFineHover(): boolean {
@@ -593,40 +594,83 @@ export function PresenceMap({
     return () => mq.removeEventListener("change", sync)
   }, [])
 
+  const getSelectionCameraPadding = useCallback(() => {
+    const rect = frameRef.current?.getBoundingClientRect()
+    const width = rect?.width ?? 1024
+    const height = rect?.height ?? 560
+    if (width >= 768) {
+      return {
+        top: 56,
+        right: 88,
+        bottom: 56,
+        left: Math.min(420, Math.round(width * 0.42)),
+      }
+    }
+    return {
+      top: 40,
+      right: 40,
+      bottom: Math.min(340, Math.round(height * 0.58)),
+      left: 40,
+    }
+  }, [])
+
+  const computePreviewPosition = useCallback((rawX: number, rawY: number) => {
+    const frameWidth = frameRef.current?.clientWidth ?? 600
+    const x =
+      frameWidth < 320
+        ? frameWidth / 2
+        : Math.max(160, Math.min(frameWidth - 160, rawX))
+    return {
+      x,
+      y: rawY,
+      placement: (rawY < 116 ? "below" : "above") as "above" | "below",
+    }
+  }, [])
+
   const frameHeadquarters = useCallback(() => {
     const map = mapRef.current
     if (!map) return
     map.easeTo({
       center: [headquarters.coordinates.lng, headquarters.coordinates.lat],
       zoom: Math.max(map.getZoom(), DEFAULT_CONTACT_VIEW.zoom),
+      padding: getSelectionCameraPadding(),
       duration: prefersReducedMotion() ? 0 : 450,
     })
-  }, [headquarters.coordinates.lat, headquarters.coordinates.lng])
+  }, [
+    getSelectionCameraPadding,
+    headquarters.coordinates.lat,
+    headquarters.coordinates.lng,
+  ])
 
-  const frameLocation = useCallback((location: PresenceMapLocation) => {
-    const map = mapRef.current
-    if (!map) return
-    const duration = prefersReducedMotion() ? 0 : 500
-    if (location.geometry.type === "Point") {
-      map.easeTo({
-        center: [location.centroid.lng, location.centroid.lat],
-        zoom: Math.max(map.getZoom(), 14),
-        duration,
-      })
-      return
-    }
-    map.fitBounds(
-      [
-        [location.bounds[0][0], location.bounds[0][1]],
-        [location.bounds[1][0], location.bounds[1][1]],
-      ],
-      {
-        padding: { top: 80, right: 80, bottom: 80, left: 80 },
-        maxZoom: 15.5,
-        duration,
+  const frameLocation = useCallback(
+    (location: PresenceMapLocation) => {
+      const map = mapRef.current
+      if (!map) return
+      const duration = prefersReducedMotion() ? 0 : 500
+      const padding = getSelectionCameraPadding()
+      if (location.geometry.type === "Point") {
+        map.easeTo({
+          center: [location.centroid.lng, location.centroid.lat],
+          zoom: Math.max(map.getZoom(), 14),
+          padding,
+          duration,
+        })
+        return
       }
-    )
-  }, [])
+      map.fitBounds(
+        [
+          [location.bounds[0][0], location.bounds[0][1]],
+          [location.bounds[1][0], location.bounds[1][1]],
+        ],
+        {
+          padding,
+          maxZoom: 15.5,
+          duration,
+        }
+      )
+    },
+    [getSelectionCameraPadding]
+  )
 
   const framePortfolio = useCallback(() => {
     const map = mapRef.current
@@ -708,6 +752,7 @@ export function PresenceMap({
         surface === "contact" || filterState.segment === "headquarters"
           ? DEFAULT_CONTACT_VIEW.zoom
           : DEFAULT_ACCUEIL_VIEW.zoom,
+      padding: { top: 56, right: 56, bottom: 56, left: 56 },
       duration,
     })
   }, [
@@ -936,10 +981,13 @@ export function PresenceMap({
             }
             const frameRect = frameRef.current.getBoundingClientRect()
             const btnRect = button.getBoundingClientRect()
+            const pos = computePreviewPosition(
+              btnRect.left - frameRect.left + btnRect.width / 2,
+              btnRect.top - frameRect.top
+            )
             setHovered({
               location,
-              x: btnRect.left - frameRect.left + btnRect.width / 2,
-              y: btnRect.top - frameRect.top,
+              ...pos,
             })
           }
         )
@@ -956,7 +1004,7 @@ export function PresenceMap({
         }
       }
     },
-    [openLocationCard]
+    [computePreviewPosition, openLocationCard]
   )
 
   // Synchronise active filters into the live MapLibre instance without tearing
@@ -1281,10 +1329,10 @@ export function PresenceMap({
                 setHovered(null)
                 return
               }
+              const pos = computePreviewPosition(event.point.x, event.point.y)
               setHovered({
                 location,
-                x: event.point.x,
-                y: event.point.y,
+                ...pos,
               })
             }
           )
@@ -1303,6 +1351,19 @@ export function PresenceMap({
               openLocationCard(location, null)
             }
           )
+
+          activeMap.on("click", (event) => {
+            if (selectedRef.current === null) return
+            if (
+              activeMap.getLayer(TRACE_LINES_HIT_LAYER_ID) &&
+              activeMap.queryRenderedFeatures(event.point, {
+                layers: [TRACE_LINES_HIT_LAYER_ID],
+              }).length > 0
+            ) {
+              return
+            }
+            closeCard()
+          })
 
           const onMapUpdate = () => {
             if (!cancelled && activeMap) {
@@ -1350,6 +1411,8 @@ export function PresenceMap({
     }
   }, [
     cardId,
+    closeCard,
+    computePreviewPosition,
     headquarters.coordinates.lat,
     headquarters.coordinates.lng,
     headquarters.title,
@@ -1531,32 +1594,34 @@ export function PresenceMap({
           role="group"
           aria-label="Contrôles de la carte"
         >
-          <button
-            type="button"
-            className="presence-map__control-btn"
-            aria-label="Zoomer"
-            disabled={!mapReady}
-            onClick={handleZoomIn}
-          >
-            <HugeiconsIcon
-              icon={PlusSignIcon}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            type="button"
-            className="presence-map__control-btn"
-            aria-label="Dézoomer"
-            disabled={!mapReady}
-            onClick={handleZoomOut}
-          >
-            <HugeiconsIcon
-              icon={MinusSignIcon}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </button>
+          <div className="presence-map__zoom-group">
+            <button
+              type="button"
+              className="presence-map__control-btn"
+              aria-label="Zoomer"
+              disabled={!mapReady}
+              onClick={handleZoomIn}
+            >
+              <HugeiconsIcon
+                icon={PlusSignIcon}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              type="button"
+              className="presence-map__control-btn"
+              aria-label="Dézoomer"
+              disabled={!mapReady}
+              onClick={handleZoomOut}
+            >
+              <HugeiconsIcon
+                icon={MinusSignIcon}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
           <button
             ref={recenterButtonRef}
             type="button"
@@ -1594,13 +1659,22 @@ export function PresenceMap({
         {canHover && hovered ? (
           <PresenceMapPreview
             location={hovered.location}
-            position={{ x: hovered.x, y: hovered.y }}
+            position={{
+              x: hovered.x,
+              y: hovered.y,
+              placement: hovered.placement,
+            }}
           />
         ) : null}
 
         {/* Locked detail card (left overlay desktop, bottom sheet mobile) */}
         {selection ? (
           <PresenceMapCard
+            key={
+              selection.kind === "headquarters"
+                ? "headquarters"
+                : selection.location.id
+            }
             id={cardId}
             titleId={cardTitleId}
             surface={surface}
@@ -1627,6 +1701,9 @@ export function PresenceMap({
             {filtered.showHeadquarters ? (
               <li
                 data-location-kind="headquarters"
+                data-active={
+                  selection?.kind === "headquarters" ? "true" : undefined
+                }
                 className="presence-map__list-item"
               >
                 <div className="presence-map__list-copy">
@@ -1676,6 +1753,7 @@ export function PresenceMap({
                   key={location.id}
                   data-location-id={location.id}
                   data-domain-slug={location.domainSlug}
+                  data-active={isActive ? "true" : undefined}
                   className="presence-map__list-item"
                 >
                   <div className="presence-map__list-copy">

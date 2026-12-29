@@ -1283,7 +1283,7 @@ dialog.site-drawer .site-drawer-logo:active {
 .presence-map__segment-btn[aria-pressed="true"] {
   background-color: var(--color-surface);
   color: var(--color-ink);
-  box-shadow: 0 0 0 1px var(--color-line);
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--color-ink) 8%, transparent);
 }
 
 .presence-map__segment-btn:focus-visible {
@@ -1292,7 +1292,7 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 .presence-map__segment-btn:active {
-  opacity: 0.75;
+  transform: scale(0.97);
 }
 
 .presence-map__domain-group {
@@ -1308,9 +1308,9 @@ dialog.site-drawer .site-drawer-logo:active {
   justify-content: center;
   min-block-size: 2.75rem;
   padding-inline: 0.875rem;
-  border: 1px solid var(--color-line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background-color: var(--color-surface);
+  background-color: var(--color-paper);
   color: var(--color-body);
   font-size: 0.8125rem;
   font-weight: 500;
@@ -1330,7 +1330,7 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 .presence-map__domain-btn:active {
-  opacity: 0.75;
+  transform: scale(0.97);
 }
 
 .presence-map__frame-action {
@@ -1360,7 +1360,7 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 .presence-map__frame-action:active:not(:disabled) {
-  opacity: 0.82;
+  transform: scale(0.97);
 }
 
 .presence-map__hq-marker--hidden {
@@ -1369,22 +1369,21 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .presence-map__list-empty {
   padding: 1rem 1.25rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
+  border-block: 1px solid var(--color-line);
   background-color: var(--color-paper);
 }
 
 .presence-map__frame {
   position: relative;
   inline-size: 100%;
-  block-size: clamp(22rem, 52svh, 36rem);
+  block-size: clamp(27rem, 60svh, 40rem);
   overflow: clip;
   background-color: var(--color-surface);
   border-block: 1px solid var(--color-line);
 }
 
 .presence-map[data-surface="contact"] .presence-map__frame {
-  block-size: clamp(20rem, 46svh, 30rem);
+  block-size: clamp(24rem, 52svh, 34rem);
   border-inline: 1px solid var(--color-line);
   border-radius: var(--radius-card);
 }
@@ -1544,7 +1543,30 @@ dialog.site-drawer .site-drawer-logo:active {
   z-index: 3;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 0.5rem;
+}
+
+.presence-map__zoom-group {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  border: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface);
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--color-ink) 6%, transparent),
+    0 4px 14px color-mix(in oklch, var(--color-ink) 10%, transparent);
+}
+
+.presence-map__zoom-group > .presence-map__control-btn {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.presence-map__zoom-group > .presence-map__control-btn + .presence-map__control-btn {
+  border-block-start: 1px solid var(--color-line);
 }
 
 .presence-map__control-btn {
@@ -1552,17 +1574,20 @@ dialog.site-drawer .site-drawer-logo:active {
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   padding-inline: 0.625rem;
-  border: 1px solid var(--color-line);
+  border: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
   border-radius: var(--radius-control);
   background-color: var(--color-surface);
   color: var(--color-ink);
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 2px 8px color-mix(in oklch, var(--color-ink) 8%, transparent);
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--color-ink) 6%, transparent),
+    0 4px 14px color-mix(in oklch, var(--color-ink) 10%, transparent);
 }
 
 .presence-map__control-btn:disabled {
@@ -1571,12 +1596,14 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 .presence-map__control-btn:focus-visible {
+  position: relative;
+  z-index: 1;
   outline: 2px solid var(--color-electric);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .presence-map__control-btn:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .presence-map__control-label {
@@ -1601,13 +1628,19 @@ dialog.site-drawer .site-drawer-logo:active {
   min-block-size: 2.25rem;
   padding-inline: 0.75rem;
   padding-block: 0.25rem;
-  border: 1px solid var(--color-line);
+  border: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
   border-radius: var(--radius-control);
   background-color: color-mix(in oklch, var(--color-surface) 94%, transparent);
   color: var(--color-ink);
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.25;
+  box-shadow: 0 2px 10px color-mix(in oklch, var(--color-ink) 8%, transparent);
+}
+
+.presence-map__frame:has(.presence-map__card) .presence-map__badge {
+  opacity: 0;
+  pointer-events: none;
 }
 
 @media (min-width: 48rem) {
@@ -1633,9 +1666,9 @@ dialog.site-drawer .site-drawer-logo:active {
   z-index: 3;
   display: inline-flex;
   align-items: center;
-  min-block-size: 2.75rem;
+  min-block-size: 44px;
   padding-inline: 0.625rem;
-  border: 1px solid var(--color-line);
+  border: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
   border-radius: var(--radius-control);
   background-color: color-mix(in oklch, var(--color-surface) 92%, transparent);
   color: var(--color-body);
@@ -1661,19 +1694,34 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .presence-map__card {
   position: absolute;
-  inset-inline: 0.75rem;
-  inset-block-end: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  inset-inline: 0;
+  inset-block-end: 0;
   z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-block-size: calc(100% - 1.5rem);
-  padding: 1.25rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
+  max-block-size: calc(100% - 2.5rem);
+  padding: 1.125rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
+  border-inline: 0;
+  border-block-end: 0;
+  border-start-start-radius: 0.75rem;
+  border-start-end-radius: 0.75rem;
   background-color: var(--color-surface);
   color: var(--color-ink);
-  box-shadow: 0 12px 32px color-mix(in oklch, var(--color-ink) 16%, transparent);
+  box-shadow:
+    0 -1px 2px color-mix(in oklch, var(--color-ink) 5%, transparent),
+    0 -8px 28px color-mix(in oklch, var(--color-ink) 14%, transparent);
+}
+
+.presence-map__card--hq::before {
+  content: "";
+  align-self: center;
+  inline-size: 2rem;
+  block-size: 0.25rem;
+  margin-block: -0.375rem -0.25rem;
+  border-radius: 9999px;
+  background-color: var(--color-line-strong);
 }
 
 .presence-map__card--realisation {
@@ -1688,15 +1736,29 @@ dialog.site-drawer .site-drawer-logo:active {
     inset-inline-end: auto;
     inset-block-start: 1rem;
     inset-block-end: auto;
-    inline-size: min(23rem, calc(100% - 2rem));
+    inline-size: min(24rem, calc(100% - 2rem));
     max-block-size: calc(100% - 2rem);
+    padding: 1.25rem;
+    border: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
+    border-radius: var(--radius-card);
+    box-shadow:
+      0 1px 2px color-mix(in oklch, var(--color-ink) 6%, transparent),
+      0 14px 36px color-mix(in oklch, var(--color-ink) 14%, transparent);
+  }
+
+  .presence-map__card--hq::before {
+    display: none;
+  }
+
+  .presence-map__card--realisation {
+    padding: 0;
   }
 }
 
 .presence-map__card-media-wrap {
   position: relative;
   flex: none;
-  background-color: var(--color-ink);
+  background-color: var(--color-surface);
 }
 
 .presence-map__card-media-shell {
@@ -1706,17 +1768,35 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .presence-map__card-media {
   position: relative;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 9;
   inline-size: 100%;
-  max-block-size: 9rem;
+  max-block-size: min(8.75rem, 150px);
   overflow: clip;
   background-color: var(--color-ink);
 }
 
 @media (min-width: 48rem) {
   .presence-map__card-media {
-    max-block-size: 11.5rem;
+    max-block-size: min(11.5rem, 192px);
   }
+}
+
+.presence-map__card-media-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--color-ink) 48%, transparent) 0%,
+      transparent 42%
+    ),
+    linear-gradient(
+      to top,
+      color-mix(in oklch, var(--color-ink) 70%, transparent) 0%,
+      transparent 54%
+    );
 }
 
 .presence-map__carousel-track {
@@ -1745,30 +1825,62 @@ dialog.site-drawer .site-drawer-logo:active {
   scroll-snap-align: start;
 }
 
-.presence-map__carousel-arrow {
+.presence-map__carousel-counter {
   position: absolute;
-  inset-block-start: 50%;
+  inset-inline-start: 0.625rem;
+  inset-block-start: 0.625rem;
   z-index: 2;
   display: inline-flex;
   align-items: center;
+  padding-inline: 0.5rem;
+  padding-block: 0.25rem;
+  border-radius: var(--radius-control);
+  background-color: color-mix(in oklch, var(--color-ink) 68%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--color-surface);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.presence-map__carousel-bar {
+  position: absolute;
+  inset-inline: 0.5rem;
+  inset-block-end: 0.5rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  pointer-events: none;
+}
+
+.presence-map__carousel-arrow {
+  pointer-events: auto;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-control);
-  background-color: color-mix(in oklch, var(--color-surface) 90%, transparent);
-  color: var(--color-ink);
-  box-shadow: 0 2px 8px color-mix(in oklch, var(--color-ink) 20%, transparent);
-  translate: 0 -50%;
+  background-color: color-mix(in oklch, var(--color-ink) 56%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--color-surface);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .presence-map__carousel-arrow--prev {
-  inset-inline-start: 0.5rem;
+  order: -1;
 }
 
 .presence-map__carousel-arrow--next {
-  inset-inline-end: 0.5rem;
+  order: 1;
 }
 
 .presence-map__carousel-arrow:disabled {
@@ -1778,81 +1890,125 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 .presence-map__carousel-arrow:focus-visible {
-  outline: 2px solid var(--color-electric);
+  outline: 2px solid var(--color-surface);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--color-ink) 68%, transparent);
 }
 
 .presence-map__carousel-arrow:active:not(:disabled) {
-  scale: 0.94;
-}
-
-.presence-map__carousel-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-inline: 1rem;
-  padding-block: 0.375rem;
-  border-block-end: 1px solid var(--color-line);
-  background-color: var(--color-paper);
-}
-
-.presence-map__carousel-caption {
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.35;
-  color: var(--color-body);
+  transform: scale(0.95);
 }
 
 .presence-map__carousel-dots {
+  pointer-events: auto;
   display: flex;
-  flex: none;
   align-items: center;
+  justify-content: center;
 }
 
 .presence-map__carousel-dot {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: 44px;
+  block-size: 44px;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .presence-map__carousel-dot > span {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  display: block;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
   border-radius: 9999px;
-  background-color: color-mix(in oklch, var(--color-ink) 28%, transparent);
+  background-color: color-mix(in oklch, var(--color-surface) 58%, transparent);
 }
 
 .presence-map__carousel-dot[aria-current="true"] > span {
-  background-color: var(--color-electric);
-  transform: scale(1.25);
+  inline-size: 1.125rem;
+  background-color: var(--color-surface);
+}
+
+.presence-map__carousel-dot:active > span {
+  transform: scale(0.88);
 }
 
 .presence-map__carousel-dot:focus-visible {
-  outline: 2px solid var(--color-electric);
-  outline-offset: -2px;
+  outline: 2px solid var(--color-surface);
+  outline-offset: -4px;
+}
+
+.presence-map__carousel-caption {
+  display: -webkit-box;
+  margin: 0;
+  padding-inline: 1rem;
+  padding-block: 0.625rem 0;
+  overflow: clip;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  background-color: var(--color-surface);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--color-subtle);
+}
+
+@media (min-width: 48rem) {
+  .presence-map__carousel-caption {
+    padding-inline: 1.25rem;
+  }
 }
 
 .presence-map__card-scroll {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.875rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 1.125rem 1.25rem 1.25rem;
+  padding: 0.875rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 48rem) {
+  .presence-map__card-scroll {
+    gap: 1rem;
+    padding: 1.125rem 1.25rem 1.25rem;
+  }
+}
+
+.presence-map__card-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.presence-map__card-kicker-badge {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0.5rem;
+  padding-block: 0.1875rem;
+  border-radius: var(--radius-control);
+  background-color: var(--color-paper);
+  color: var(--color-subtle);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.presence-map__card-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.375rem;
 }
 
 .presence-map__card-eyebrow {
   margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.75rem;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   color: var(--color-electric-deep);
@@ -1860,18 +2016,64 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .presence-map__card-trace-label {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-subtle);
+}
+
+.presence-map__card-eyebrow + .presence-map__card-trace-label::before {
+  content: "·";
+  margin-inline-end: 0.375rem;
+  color: var(--color-line-strong);
+}
+
+.presence-map__card-title {
+  margin: 0;
+  font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.25rem);
   font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.015em;
   color: var(--color-ink);
 }
 
-.presence-map__card-close--floating {
-  position: absolute;
-  inset-inline-end: 0.5rem;
-  inset-block-start: 0.5rem;
-  z-index: 3;
-  background-color: color-mix(in oklch, var(--color-surface) 92%, transparent);
-  box-shadow: 0 2px 10px color-mix(in oklch, var(--color-ink) 18%, transparent);
+.presence-map__card-meta {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--color-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.presence-map__card-scope {
+  margin: 0;
+  padding-block-start: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-body);
+}
+
+.presence-map__hq-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-block-start: 0.25rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--color-line);
+}
+
+.presence-map__hq-address {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-body);
+}
+
+.presence-map__hq-email {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-ink);
 }
 
 .presence-map__card-header {
@@ -1883,15 +2085,28 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .presence-map__card-close {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
-  border: 1px solid transparent;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-control);
   background-color: var(--color-paper);
   color: var(--color-ink);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.presence-map__card-close--floating {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  inset-block-start: 0.5rem;
+  z-index: 3;
+  background-color: color-mix(in oklch, var(--color-ink) 64%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--color-surface);
 }
 
 .presence-map__card-close:focus-visible {
@@ -1899,20 +2114,31 @@ dialog.site-drawer .site-drawer-logo:active {
   outline-offset: 2px;
 }
 
+.presence-map__card-close--floating:focus-visible {
+  outline: 2px solid var(--color-surface);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--color-ink) 68%, transparent);
+}
+
 .presence-map__card-close:active {
-  opacity: 0.72;
+  transform: scale(0.95);
 }
 
 .presence-map__card-body {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 0.25rem;
 }
 
 .presence-map__card-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
   gap: 0.625rem;
+  margin-block-start: auto;
+}
+
+.presence-map__card-actions > [data-slot="button"] {
+  padding-inline: 0.75rem;
 }
 
 .presence-map__list-shell {
@@ -1929,16 +2155,16 @@ dialog.site-drawer .site-drawer-logo:active {
 }
 
 .presence-map__list-header {
-  margin-block-end: 0.75rem;
+  margin-block-end: 0.5rem;
 }
 
 .presence-map__list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
+  border-block-start: 1px solid var(--color-line);
 }
 
 .presence-map__list-item {
@@ -1946,11 +2172,16 @@ dialog.site-drawer .site-drawer-logo:active {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
+  gap: 0.75rem 1.25rem;
+  padding-inline: 0.75rem;
+  padding-block: 1rem;
+  border-block-end: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+}
+
+.presence-map__list-item[data-active="true"] {
   background-color: var(--color-paper);
+  box-shadow: inset 3px 0 0 var(--color-electric);
 }
 
 .presence-map__list-copy {
@@ -1980,6 +2211,7 @@ dialog.site-drawer .site-drawer-logo:active {
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .presence-map__list-btn {
@@ -2005,7 +2237,7 @@ dialog.site-drawer .site-drawer-logo:active {
 
 .presence-map__list-btn:active,
 .presence-map__list-link:active {
-  opacity: 0.72;
+  transform: scale(0.97);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2017,13 +2249,21 @@ dialog.site-drawer .site-drawer-logo:active {
     gap: 0.75rem;
     inline-size: min(19rem, calc(100% - 1.5rem));
     padding: 0.625rem;
-    border: 1px solid var(--color-line);
+    border: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
     border-radius: var(--radius-card);
     background-color: var(--color-surface);
     color: var(--color-ink);
-    box-shadow: 0 8px 24px color-mix(in oklch, var(--color-ink) 16%, transparent);
+    box-shadow:
+      0 1px 2px color-mix(in oklch, var(--color-ink) 6%, transparent),
+      0 10px 26px color-mix(in oklch, var(--color-ink) 14%, transparent);
     pointer-events: none;
+    transform-origin: bottom center;
     translate: -50% calc(-100% - 0.875rem);
+  }
+
+  .presence-map__preview[data-placement="below"] {
+    transform-origin: top center;
+    translate: -50% 0.875rem;
   }
 
   .presence-map__preview-thumb {
@@ -2074,7 +2314,7 @@ dialog.site-drawer .site-drawer-logo:active {
   }
 
   .presence-map__domain-btn:hover:not([aria-pressed="true"]) {
-    border-color: var(--color-line-strong);
+    background-color: var(--color-line);
     color: var(--color-ink);
   }
 
@@ -2102,9 +2342,16 @@ dialog.site-drawer .site-drawer-logo:active {
     background-color: var(--color-line);
   }
 
+  .presence-map__card-close--floating:hover {
+    background-color: color-mix(in oklch, var(--color-ink) 80%, transparent);
+  }
+
   .presence-map__carousel-arrow:hover:not(:disabled) {
-    background-color: var(--color-surface);
-    color: var(--color-electric-deep);
+    background-color: color-mix(in oklch, var(--color-ink) 76%, transparent);
+  }
+
+  .presence-map__list-item:hover:not([data-active="true"]) {
+    background-color: var(--color-paper);
   }
 
   .presence-map__list-btn:hover {
@@ -2121,6 +2368,39 @@ dialog.site-drawer .site-drawer-logo:active {
 @media (prefers-reduced-motion: no-preference) {
   .presence-map__carousel-track {
     scroll-behavior: smooth;
+  }
+
+  .presence-map__badge {
+    transition: opacity 180ms var(--ease-out);
+  }
+
+  .presence-map__card {
+    transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+
+    @starting-style {
+      transform: translateY(20px);
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .presence-map__card {
+      transition: transform 220ms var(--ease-out);
+
+      @starting-style {
+        transform: translateY(10px);
+      }
+    }
+  }
+
+  .presence-map__preview {
+    transition:
+      transform 150ms var(--ease-out),
+      opacity 150ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(4px) scale(0.96);
+    }
   }
 
   .presence-map__hq-marker {
@@ -2150,9 +2430,15 @@ dialog.site-drawer .site-drawer-logo:active {
   .presence-map__carousel-arrow {
     transition:
       background-color 150ms var(--ease-out),
-      color 150ms var(--ease-out),
       opacity 150ms var(--ease-out),
-      scale 150ms var(--ease-out);
+      transform 150ms var(--ease-out);
+  }
+
+  .presence-map__carousel-dot > span {
+    transition:
+      inline-size 200ms var(--ease-out),
+      background-color 180ms var(--ease-out),
+      transform 150ms var(--ease-out);
   }
 
   .presence-map__card-close,
@@ -2165,7 +2451,14 @@ dialog.site-drawer .site-drawer-logo:active {
       background-color 150ms var(--ease-out),
       border-color 150ms var(--ease-out),
       color 150ms var(--ease-out),
-      opacity 150ms var(--ease-out);
+      opacity 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+
+  .presence-map__list-item {
+    transition:
+      background-color 150ms var(--ease-out),
+      box-shadow 150ms var(--ease-out);
   }
 }
 
