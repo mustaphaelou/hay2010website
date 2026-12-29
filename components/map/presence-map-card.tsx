@@ -91,6 +91,7 @@ function PhotoMiniCarousel({
         className="presence-map__card-media"
       >
         <DomainVisual slug={domainSlug} />
+        <div className="presence-map__card-media-scrim" aria-hidden="true" />
       </div>
     )
   }
@@ -130,75 +131,76 @@ function PhotoMiniCarousel({
           ))}
         </div>
 
+        <div className="presence-map__card-media-scrim" aria-hidden="true" />
+
         {hasMultiple ? (
           <>
-            <button
-              type="button"
-              className="presence-map__carousel-arrow presence-map__carousel-arrow--prev"
-              aria-label="Photo précédente"
-              aria-controls={carouselId}
-              disabled={activeIndex === 0}
-              onClick={() => scrollToIndex(activeIndex - 1)}
-            >
-              <HugeiconsIcon
-                icon={ArrowLeft01Icon}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              type="button"
-              className="presence-map__carousel-arrow presence-map__carousel-arrow--next"
-              aria-label="Photo suivante"
-              aria-controls={carouselId}
-              disabled={activeIndex === photos.length - 1}
-              onClick={() => scrollToIndex(activeIndex + 1)}
-            >
-              <HugeiconsIcon
-                icon={ArrowRight01Icon}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
+            <span className="presence-map__carousel-counter" aria-hidden="true">
+              {activeIndex + 1} / {photos.length}
+            </span>
+
+            <div className="presence-map__carousel-bar">
+              <button
+                type="button"
+                className="presence-map__carousel-arrow presence-map__carousel-arrow--prev"
+                aria-label="Photo précédente"
+                aria-controls={carouselId}
+                disabled={activeIndex === 0}
+                onClick={() => scrollToIndex(activeIndex - 1)}
+              >
+                <HugeiconsIcon
+                  icon={ArrowLeft01Icon}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </button>
+
+              <div
+                className="presence-map__carousel-dots"
+                role="group"
+                aria-label="Choisir une photo"
+              >
+                {photos.map((photo, index) => (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    className="presence-map__carousel-dot"
+                    aria-label={`Photo ${index + 1} sur ${photos.length}`}
+                    aria-current={index === activeIndex ? "true" : undefined}
+                    onClick={() => scrollToIndex(index)}
+                  >
+                    <span aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="presence-map__carousel-arrow presence-map__carousel-arrow--next"
+                aria-label="Photo suivante"
+                aria-controls={carouselId}
+                disabled={activeIndex === photos.length - 1}
+                onClick={() => scrollToIndex(activeIndex + 1)}
+              >
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
           </>
         ) : null}
       </div>
 
-      {hasMultiple || currentPhoto.caption || currentPhoto.credit ? (
-        <div className="presence-map__carousel-footer">
-          {currentPhoto.caption || currentPhoto.credit ? (
-            <p className="presence-map__carousel-caption">
-              {currentPhoto.caption ? <span>{currentPhoto.caption}</span> : null}
-              {currentPhoto.caption && currentPhoto.credit ? " — " : null}
-              {currentPhoto.credit ? (
-                <span className="text-subtle">{currentPhoto.credit}</span>
-              ) : null}
-            </p>
-          ) : (
-            <span />
-          )}
-
-          {hasMultiple ? (
-            <div
-              className="presence-map__carousel-dots"
-              role="group"
-              aria-label="Choisir une photo"
-            >
-              {photos.map((photo, index) => (
-                <button
-                  key={photo.id}
-                  type="button"
-                  className="presence-map__carousel-dot"
-                  aria-label={`Photo ${index + 1} sur ${photos.length}`}
-                  aria-current={index === activeIndex ? "true" : undefined}
-                  onClick={() => scrollToIndex(index)}
-                >
-                  <span aria-hidden="true" />
-                </button>
-              ))}
-            </div>
+      {currentPhoto.caption || currentPhoto.credit ? (
+        <p className="presence-map__carousel-caption">
+          {currentPhoto.caption ? <span>{currentPhoto.caption}</span> : null}
+          {currentPhoto.caption && currentPhoto.credit ? " — " : null}
+          {currentPhoto.credit ? (
+            <span className="text-subtle">{currentPhoto.credit}</span>
           ) : null}
-        </div>
+        </p>
       ) : null}
     </div>
   )
@@ -234,10 +236,15 @@ export function PresenceMapCard({
         aria-labelledby={titleId}
         data-slot="presence-map-card"
         data-kind="headquarters"
-        className="presence-map__card"
+        className="presence-map__card presence-map__card--hq"
       >
         <div className="presence-map__card-header">
-          <SiteLogo size="sm" />
+          <div className="presence-map__card-brand">
+            <SiteLogo size="sm" />
+            <span className="presence-map__card-kicker-badge">
+              Siège social
+            </span>
+          </div>
           <button
             ref={closeButtonRef}
             type="button"
@@ -254,11 +261,13 @@ export function PresenceMapCard({
         </div>
 
         <div className="presence-map__card-body">
-          <h3 id={titleId} className="text-heading text-ink">
+          <h3 id={titleId} className="presence-map__card-title">
             {headquarters.title}
           </h3>
-          <p className="text-copy text-body">{headquarters.address}</p>
-          <p className="text-meta font-medium text-ink">{headquarters.email}</p>
+          <div className="presence-map__hq-details">
+            <p className="presence-map__hq-address">{headquarters.address}</p>
+            <p className="presence-map__hq-email">{headquarters.email}</p>
+          </div>
         </div>
 
         <div className="presence-map__card-actions">
@@ -267,7 +276,7 @@ export function PresenceMapCard({
               render={<Link href="/contact" />}
               nativeButton={false}
               variant="primary"
-              className="min-h-11"
+              className="min-h-11 w-full"
             >
               Nous contacter
             </Button>
@@ -276,7 +285,7 @@ export function PresenceMapCard({
               render={<a href={`mailto:${headquarters.email}`} />}
               nativeButton={false}
               variant="primary"
-              className="min-h-11"
+              className="min-h-11 w-full"
             >
               Nous contacter
             </Button>
@@ -292,7 +301,7 @@ export function PresenceMapCard({
             }
             nativeButton={false}
             variant="secondary"
-            className="min-h-11"
+            className="min-h-11 w-full"
           >
             Itinéraire
             <HugeiconsIcon
@@ -344,17 +353,19 @@ export function PresenceMapCard({
 
       <div className="presence-map__card-scroll">
         <div className="presence-map__card-body">
-          <p className="presence-map__card-eyebrow">{location.domainLabel}</p>
-          {location.traceLabel ? (
-            <p className="presence-map__card-trace-label">
-              {location.traceLabel}
-            </p>
-          ) : null}
-          <h3 id={titleId} className="text-heading text-ink">
+          <div className="presence-map__card-kicker">
+            <p className="presence-map__card-eyebrow">{location.domainLabel}</p>
+            {location.traceLabel ? (
+              <p className="presence-map__card-trace-label">
+                {location.traceLabel}
+              </p>
+            ) : null}
+          </div>
+          <h3 id={titleId} className="presence-map__card-title">
             {location.title}
           </h3>
-          <p className="text-meta text-subtle">{metaLine}</p>
-          <p className="text-copy text-body">{location.scope}</p>
+          <p className="presence-map__card-meta">{metaLine}</p>
+          <p className="presence-map__card-scope">{location.scope}</p>
         </div>
 
         <div className="presence-map__card-actions">
@@ -362,7 +373,7 @@ export function PresenceMapCard({
             render={<Link href={location.href} />}
             nativeButton={false}
             variant="primary"
-            className="min-h-11"
+            className="min-h-11 w-full"
           >
             Voir la réalisation
           </Button>
@@ -371,7 +382,7 @@ export function PresenceMapCard({
               render={<Link href="/contact" />}
               nativeButton={false}
               variant="secondary"
-              className="min-h-11"
+              className="min-h-11 w-full"
             >
               Nous contacter
             </Button>
@@ -380,7 +391,7 @@ export function PresenceMapCard({
               render={<a href={`mailto:${headquarters.email}`} />}
               nativeButton={false}
               variant="secondary"
-              className="min-h-11"
+              className="min-h-11 w-full"
             >
               Nous contacter
             </Button>

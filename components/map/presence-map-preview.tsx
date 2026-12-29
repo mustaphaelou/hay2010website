@@ -16,17 +16,23 @@ export function PresenceMapPreview({
   position,
 }: {
   readonly location: PresenceMapLocation
-  readonly position: { readonly x: number; readonly y: number }
+  readonly position: {
+    readonly x: number
+    readonly y: number
+    readonly placement?: "above" | "below"
+  }
 }) {
   const firstPhoto = location.photos[0] ?? null
   const metaLine = formatLocationMeta({
     location: location.location,
     year: location.year,
   })
+  const placement = position.placement ?? "above"
 
   return (
     <div
       data-slot="presence-map-preview"
+      data-placement={placement}
       aria-hidden="true"
       className="presence-map__preview"
       style={{
