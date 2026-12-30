@@ -33,8 +33,11 @@ export const CLUSTER_RADIUS = 48
 export const MAP_PALETTE = {
   surface: "#ffffff",
   land: "#f4f4f4",
+  water: "#dcdfe2",
+  landuse: "#e8e9eb",
+  buildings: "#dfe1e3",
   line: "#e2e3e3",
-  lineStrong: "#d0d1d2",
+  lineStrong: "#c8cacd",
   ink: "#171a20",
   electric: "#3e6ae1",
 } as const
@@ -175,7 +178,7 @@ export function buildPresenceMapStyle(
       id: "background",
       type: "background",
       paint: {
-        "background-color": MAP_PALETTE.surface,
+        "background-color": MAP_PALETTE.water,
       },
     },
     {
@@ -201,8 +204,8 @@ export function buildPresenceMapStyle(
       source: "rabat-roads-fallback",
       filter: ["==", ["get", "kind"], "local"],
       paint: {
-        "line-color": MAP_PALETTE.line,
-        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.75, 16, 2],
+        "line-color": MAP_PALETTE.surface,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1, 16, 2.5],
       },
     },
     {
@@ -222,7 +225,7 @@ export function buildPresenceMapStyle(
       filter: ["==", ["get", "kind"], "primary"],
       paint: {
         "line-color": MAP_PALETTE.ink,
-        "line-opacity": 0.28,
+        "line-opacity": 0.36,
         "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.75, 15, 3.5],
       },
     },
@@ -250,7 +253,7 @@ export function buildPresenceMapStyle(
         source: "hay2010-pmtiles",
         "source-layer": "water",
         paint: {
-          "fill-color": MAP_PALETTE.surface,
+          "fill-color": MAP_PALETTE.water,
         },
       },
       {
@@ -260,8 +263,8 @@ export function buildPresenceMapStyle(
         "source-layer": "landuse",
         minzoom: 11,
         paint: {
-          "fill-color": MAP_PALETTE.line,
-          "fill-opacity": 0.45,
+          "fill-color": MAP_PALETTE.landuse,
+          "fill-opacity": 0.5,
         },
       },
       {
@@ -271,8 +274,8 @@ export function buildPresenceMapStyle(
         "source-layer": "buildings",
         minzoom: 13,
         paint: {
-          "fill-color": MAP_PALETTE.lineStrong,
-          "fill-opacity": 0.55,
+          "fill-color": MAP_PALETTE.buildings,
+          "fill-opacity": 0.65,
         },
       },
       {
@@ -299,7 +302,7 @@ export function buildPresenceMapStyle(
         ],
         paint: {
           "line-color": MAP_PALETTE.ink,
-          "line-opacity": 0.25,
+          "line-opacity": 0.36,
           "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 15, 3],
         },
       },

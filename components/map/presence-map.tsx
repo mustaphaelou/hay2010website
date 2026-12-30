@@ -4,7 +4,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import {
+  ArrowShrink02Icon,
   ArrowUpRight01Icon,
+  Building03Icon,
+  FullScreenIcon,
   MinusSignIcon,
   PlusSignIcon,
   Target02Icon,
@@ -364,14 +367,100 @@ function OfflineMoroccoSilhouette({
   )
 }
 
+const HQ_TEARDROP_PATH =
+  "M28 2C14.745 2 4 12.745 4 26c0 15.86 19.34 35.12 22.74 38.34a1.85 1.85 0 0 0 2.52 0C32.66 61.12 52 41.86 52 26 52 12.745 41.255 2 28 2Z"
+
+const BUILDING_ICON_PATHS = [
+  "M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16",
+  "M14 9h5a1 1 0 0 1 1 1v11",
+  "M2 21h20",
+  "M7.5 8h1.5",
+  "M7.5 12h1.5",
+  "M10.5 8h1.5",
+  "M10.5 12h1.5",
+  "M8 21v-4h3v4",
+  "M16.5 13h1",
+  "M16.5 16.5h1",
+] as const
+
+function createSvgElement(
+  tag: string,
+  attrs: Readonly<Record<string, string>>
+): SVGElement {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag)
+  for (const [key, value] of Object.entries(attrs)) {
+    el.setAttribute(key, value)
+  }
+  return el
+}
+
+function HeadquartersTeardropSvg() {
+  return (
+    <svg
+      viewBox="0 0 56 68"
+      aria-hidden="true"
+      className="presence-map__hq-teardrop"
+    >
+      <path
+        d={HQ_TEARDROP_PATH}
+        fill="var(--color-map-hq)"
+        stroke="var(--color-surface)"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function HeadquartersPinIconSvg() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 10.5 12 4l9 6.5" />
+      <path d="M5 10v9h14v-9" />
+      <path d="M2 19h20" />
+      <path d="M9.5 19v-5h5v5" />
+    </svg>
+  )
+}
+
 function createHeadquartersMarkerElement(
-  label: string,
+  ariaLabel: string,
+  shortLabel: string,
   onActivate: (button: HTMLButtonElement) => void
-): HTMLButtonElement {
+): { wrapper: HTMLDivElement; button: HTMLButtonElement } {
+  const wrapper = document.createElement("div")
+  wrapper.className = "presence-map__hq-pin-wrap"
+  wrapper.setAttribute("data-slot", "presence-map-hq-pin")
+
+  const teardrop = createSvgElement("svg", {
+    viewBox: "0 0 56 68",
+    "aria-hidden": "true",
+    class: "presence-map__hq-teardrop",
+  })
+  const teardropPath = createSvgElement("path", {
+    d: HQ_TEARDROP_PATH,
+    fill: "var(--color-map-hq)",
+    stroke: "var(--color-surface)",
+    "stroke-width": "3",
+    "stroke-linejoin": "round",
+  })
+  teardrop.appendChild(teardropPath)
+  wrapper.appendChild(teardrop)
+
   const button = document.createElement("button")
   button.type = "button"
   button.className = "presence-map__hq-marker"
-  button.setAttribute("aria-label", label)
+  button.setAttribute("aria-label", ariaLabel)
   button.setAttribute("aria-expanded", "false")
   button.setAttribute("data-slot", "presence-map-hq-marker")
 
@@ -388,7 +477,15 @@ function createHeadquartersMarkerElement(
     event.stopPropagation()
     onActivate(button)
   })
-  return button
+  wrapper.appendChild(button)
+
+  const callout = document.createElement("span")
+  callout.className = "presence-map__hq-callout"
+  callout.setAttribute("aria-hidden", "true")
+  callout.textContent = shortLabel
+  wrapper.appendChild(callout)
+
+  return { wrapper, button }
 }
 
 function createClusterMarkerElement(
@@ -440,6 +537,23 @@ function createPointMarkerElement(
   const dot = document.createElement("span")
   dot.className = "presence-map__project-marker-dot"
   dot.setAttribute("aria-hidden", "true")
+
+  const icon = createSvgElement("svg", {
+    viewBox: "0 0 24 24",
+    width: "15",
+    height: "15",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.9",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    class: "presence-map__project-marker-icon",
+  })
+  for (const d of BUILDING_ICON_PATHS) {
+    icon.appendChild(createSvgElement("path", { d }))
+  }
+  dot.appendChild(icon)
   button.appendChild(dot)
 
   button.addEventListener("click", (event) => {
@@ -463,9 +577,11 @@ export function PresenceMap({
   className,
 }: PresenceMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
+  const stageRef = useRef<HTMLDivElement | null>(null)
   const frameRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markerCtorRef = useRef<typeof MapLibreMarker | null>(null)
+  const hqPinWrapRef = useRef<HTMLDivElement | null>(null)
   const hqMarkerButtonRef = useRef<HTMLButtonElement | null>(null)
   const fallbackMarkerButtonRef = useRef<HTMLButtonElement | null>(null)
   const recenterButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -478,6 +594,7 @@ export function PresenceMap({
 
   const [mapReady, setMapReady] = useState(false)
   const [webglUnavailable, setWebglUnavailable] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [selection, setSelection] = useState<PresenceMapSelection | null>(null)
   const [hovered, setHovered] = useState<HoveredState | null>(null)
   const [canHover, setCanHover] = useState(false)
@@ -600,7 +717,7 @@ export function PresenceMap({
     const height = rect?.height ?? 560
     if (width >= 768) {
       return {
-        top: 56,
+        top: 72,
         right: 88,
         bottom: 56,
         left: Math.min(420, Math.round(width * 0.42)),
@@ -859,24 +976,53 @@ export function PresenceMap({
     }
   }, [cardId, selection])
 
-  // Move focus into the opened card and handle Escape dismissal.
+  // Sync fullscreen state with native Fullscreen API and resize MapLibre cleanly.
   useEffect(() => {
-    if (!selection) return
-    const focusTimer = requestAnimationFrame(() => {
-      closeButtonRef.current?.focus()
-    })
+    if (typeof document === "undefined") return
+    const handleFullscreenChange = () => {
+      const active = document.fullscreenElement === stageRef.current
+      setIsFullscreen(active)
+      requestAnimationFrame(() => mapRef.current?.resize())
+    }
+    document.addEventListener("fullscreenchange", handleFullscreenChange)
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange)
+    }
+  }, [])
+
+  // Resize MapLibre when CSS fallback fullscreen toggles.
+  useEffect(() => {
+    const timer = requestAnimationFrame(() => mapRef.current?.resize())
+    return () => cancelAnimationFrame(timer)
+  }, [isFullscreen])
+
+  // Move focus into the opened card and handle Escape dismissal (card first,
+  // then CSS fullscreen fallback if active).
+  useEffect(() => {
+    if (!selection && !isFullscreen) return
+    const focusTimer = selection
+      ? requestAnimationFrame(() => {
+          closeButtonRef.current?.focus()
+        })
+      : null
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key !== "Escape") return
+      if (selection) {
         event.preventDefault()
         closeCard()
+        return
+      }
+      if (isFullscreen && document.fullscreenElement !== stageRef.current) {
+        event.preventDefault()
+        setIsFullscreen(false)
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => {
-      cancelAnimationFrame(focusTimer)
+      if (focusTimer !== null) cancelAnimationFrame(focusTimer)
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [closeCard, selection])
+  }, [closeCard, isFullscreen, selection])
 
   // Keep DOM cluster/point markers in sync with MapLibre's clustered source.
   const syncDynamicMarkers = useCallback(
@@ -1010,6 +1156,14 @@ export function PresenceMap({
   // Synchronise active filters into the live MapLibre instance without tearing
   // down or re-mounting the map.
   useEffect(() => {
+    const hqPinWrap = hqPinWrapRef.current
+    if (hqPinWrap) {
+      hqPinWrap.hidden = !filtered.showHeadquarters
+      hqPinWrap.classList.toggle(
+        "presence-map__hq-marker--hidden",
+        !filtered.showHeadquarters
+      )
+    }
     const hqButton = hqMarkerButtonRef.current
     if (hqButton) {
       hqButton.hidden = !filtered.showHeadquarters
@@ -1113,23 +1267,31 @@ export function PresenceMap({
         }
       })
 
-      const hqButton = createHeadquartersMarkerElement(
-        `Ouvrir la fiche du ${headquarters.title}`,
-        (button) => openHeadquartersCard(button)
+      const { wrapper: hqPinWrap, button: hqButton } =
+        createHeadquartersMarkerElement(
+          `Ouvrir la fiche du ${headquarters.title}`,
+          headquarters.shortLabel,
+          (button) => openHeadquartersCard(button)
+        )
+      hqPinWrap.hidden = !showHeadquartersRef.current
+      hqPinWrap.classList.toggle(
+        "presence-map__hq-marker--hidden",
+        !showHeadquartersRef.current
       )
       hqButton.hidden = !showHeadquartersRef.current
       hqButton.classList.toggle(
         "presence-map__hq-marker--hidden",
         !showHeadquartersRef.current
       )
+      hqPinWrapRef.current = hqPinWrap
       hqMarkerButtonRef.current = hqButton
 
       activeMap.on("load", () => {
         if (cancelled || !activeMap) return
 
         hqMarkerInstance = new activeMarkerCtor({
-          element: hqButton,
-          anchor: "center",
+          element: hqPinWrap,
+          anchor: "bottom",
         })
           .setLngLat([
             headquarters.coordinates.lng,
@@ -1400,6 +1562,7 @@ export function PresenceMap({
       for (const marker of markersMap.values()) marker.remove()
       markersMap.clear()
       hqMarkerInstance?.remove()
+      hqPinWrapRef.current = null
       hqMarkerButtonRef.current = null
       markerCtorRef.current = null
       hoveredLineFeatureIdRef.current = null
@@ -1415,6 +1578,7 @@ export function PresenceMap({
     computePreviewPosition,
     headquarters.coordinates.lat,
     headquarters.coordinates.lng,
+    headquarters.shortLabel,
     headquarters.title,
     initialView.center,
     initialView.zoom,
@@ -1438,6 +1602,29 @@ export function PresenceMap({
     map.zoomOut({ duration: prefersReducedMotion() ? 0 : 250 })
   }
 
+  const handleToggleFullscreen = useCallback(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    if (document.fullscreenElement === stage) {
+      void document.exitFullscreen?.().catch(() => {
+        setIsFullscreen(false)
+      })
+      return
+    }
+    if (isFullscreen) {
+      setIsFullscreen(false)
+      return
+    }
+    if (typeof stage.requestFullscreen === "function") {
+      void stage
+        .requestFullscreen()
+        .then(() => setIsFullscreen(true))
+        .catch(() => setIsFullscreen(true))
+      return
+    }
+    setIsFullscreen(true)
+  }, [isFullscreen])
+
   const showFallback = webglUnavailable || !mapReady
   const statusLabel = formatStatusLabel(
     headquarters,
@@ -1446,6 +1633,14 @@ export function PresenceMap({
   )
   const hasVisibleListEntries =
     filtered.showHeadquarters || visibleLocations.length > 0
+  const projectCount = useMemo(
+    () => new Set(locations.map((loc) => loc.slug)).size,
+    [locations]
+  )
+  const summarySubtitle =
+    locations.length > 0
+      ? "Consultez l’emplacement de notre siège social et nos réalisations cartographiées."
+      : "Consultez l’emplacement de notre siège social à Hay Er-Riad, Rabat."
 
   return (
     <div
@@ -1459,231 +1654,372 @@ export function PresenceMap({
       data-active-domain={filtered.activeDomainSlug ?? undefined}
       className={cn("presence-map", className)}
     >
-      {/* Compact filter bar (TabSwitch grammar, <button aria-pressed>, no form/search) */}
-      <div className="presence-map__toolbar">
-        <div
-          className="presence-map__segment-group"
-          role="group"
-          aria-label="Filtrer la carte"
-          data-slot="presence-map-segment-filter"
-        >
-          {SEGMENT_FILTER_OPTIONS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={filterState.segment === option.id}
-              data-segment={option.id}
-              onClick={() => handleSegmentChange(option.id)}
-              className="presence-map__segment-btn"
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-
-        {showViewRealisations ? (
-          <button
-            type="button"
-            data-slot="presence-map-view-realisations"
-            disabled={!mapReady}
-            onClick={handleViewRealisations}
-            className="presence-map__frame-action"
-          >
-            Voir nos réalisations sur la carte
-          </button>
-        ) : null}
-
-        {filtered.showDomainFilters ? (
-          <div
-            className="presence-map__domain-group"
-            role="group"
-            aria-label="Filtrer par domaine"
-            data-slot="presence-map-domain-filters"
-          >
-            <button
-              type="button"
-              aria-pressed={filtered.activeDomainSlug === null}
-              data-domain="all"
-              onClick={() => handleDomainChange(null)}
-              className="presence-map__domain-btn"
-            >
-              Tous les domaines
-            </button>
-            {filtered.availableDomains.map((domain) => (
-              <button
-                key={domain.slug}
-                type="button"
-                aria-pressed={filtered.activeDomainSlug === domain.slug}
-                data-domain={domain.slug}
-                onClick={() => handleDomainChange(domain.slug)}
-                className="presence-map__domain-btn"
-              >
-                {domain.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+      {/* Screen-reader live status announcement */}
+      <div className="presence-map__badge" aria-live="polite">
+        <span className="presence-map__badge-dot" aria-hidden="true" />
+        <span>{statusLabel}</span>
       </div>
 
+      {/* Stage wrapper: floating top-left filters + rounded map frame */}
       <div
-        ref={frameRef}
-        tabIndex={-1}
-        className="presence-map__frame"
-        role="region"
-        aria-label="Carte de présence HAY2010"
+        ref={stageRef}
+        data-fullscreen={isFullscreen ? "true" : undefined}
+        className="presence-map__stage"
       >
-        {/* MapLibre mounts into this container when WebGL is available. */}
-        <div
-          ref={mapContainerRef}
-          className={cn("presence-map__canvas", webglUnavailable && "hidden")}
-        />
+        <div className="presence-map__stage-inner">
+          {/* Compact filter bar (floats top-left on desktop, stacks above frame on mobile) */}
+          <div className="presence-map__toolbar">
+            <div
+              className="presence-map__segment-group"
+              role="group"
+              aria-label="Filtrer la carte"
+              data-slot="presence-map-segment-filter"
+            >
+              {SEGMENT_FILTER_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={filterState.segment === option.id}
+                  data-segment={option.id}
+                  onClick={() => handleSegmentChange(option.id)}
+                  className="presence-map__segment-btn"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
 
-        {/* Bundled offline / non-WebGL / SSR monochrome fallback */}
-        {showFallback ? (
-          <div className="presence-map__fallback-layer">
-            <OfflineMoroccoSilhouette
-              headquarters={headquarters}
-              locations={visibleLocations}
-              showHeadquarters={filtered.showHeadquarters}
-              hqFocus={framingMode === "hq-focus"}
-            />
-            {!mapReady && filtered.showHeadquarters ? (
-              <button
-                ref={fallbackMarkerButtonRef}
-                type="button"
-                data-slot="presence-map-hq-marker-fallback"
-                aria-label={`Ouvrir la fiche du ${headquarters.title}`}
-                aria-expanded={selection?.kind === "headquarters"}
-                aria-controls={
-                  selection?.kind === "headquarters" ? cardId : undefined
-                }
-                onClick={() =>
-                  openHeadquartersCard(fallbackMarkerButtonRef.current)
-                }
-                style={
-                  framingMode === "hq-focus"
-                    ? undefined
-                    : {
-                        insetInlineStart: `${hqFallbackPos.x}%`,
-                        insetBlockStart: `${hqFallbackPos.y}%`,
-                      }
-                }
-                className={cn(
-                  "presence-map__hq-marker presence-map__hq-marker--fallback",
-                  framingMode === "hq-focus"
-                    ? "presence-map__hq-marker--center"
-                    : "presence-map__hq-marker--morocco"
-                )}
+            {filtered.showDomainFilters ? (
+              <div
+                className="presence-map__domain-group"
+                role="group"
+                aria-label="Filtrer par domaine"
+                data-slot="presence-map-domain-filters"
               >
-                <Image
-                  src="/brand/hay2010-logo-white.svg"
-                  alt=""
-                  width={24}
-                  height={18}
-                  unoptimized
-                  className="presence-map__hq-marker-mark"
-                />
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={filtered.activeDomainSlug === null}
+                  data-domain="all"
+                  onClick={() => handleDomainChange(null)}
+                  className="presence-map__domain-btn"
+                >
+                  Tous les domaines
+                </button>
+                {filtered.availableDomains.map((domain) => (
+                  <button
+                    key={domain.slug}
+                    type="button"
+                    aria-pressed={filtered.activeDomainSlug === domain.slug}
+                    data-domain={domain.slug}
+                    onClick={() => handleDomainChange(domain.slug)}
+                    className="presence-map__domain-btn"
+                  >
+                    {domain.label}
+                  </button>
+                ))}
+              </div>
             ) : null}
           </div>
-        ) : null}
 
-        {/* Zoom + / − and Recentrer controls (44 px minimum touch targets) */}
-        <div
-          className="presence-map__controls"
-          role="group"
-          aria-label="Contrôles de la carte"
-        >
-          <div className="presence-map__zoom-group">
-            <button
-              type="button"
-              className="presence-map__control-btn"
-              aria-label="Zoomer"
-              disabled={!mapReady}
-              onClick={handleZoomIn}
-            >
-              <HugeiconsIcon
-                icon={PlusSignIcon}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              type="button"
-              className="presence-map__control-btn"
-              aria-label="Dézoomer"
-              disabled={!mapReady}
-              onClick={handleZoomOut}
-            >
-              <HugeiconsIcon
-                icon={MinusSignIcon}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-          <button
-            ref={recenterButtonRef}
-            type="button"
-            className="presence-map__control-btn presence-map__control-btn--recenter"
-            aria-label="Recentrer la carte"
-            disabled={!mapReady}
-            onClick={recenterMap}
+          <div
+            ref={frameRef}
+            tabIndex={-1}
+            className="presence-map__frame"
+            role="region"
+            aria-label="Carte de présence HAY2010"
           >
-            <HugeiconsIcon
-              icon={Target02Icon}
-              strokeWidth={1.6}
-              aria-hidden="true"
+            {/* MapLibre mounts into this container when WebGL is available. */}
+            <div
+              ref={mapContainerRef}
+              className={cn(
+                "presence-map__canvas",
+                webglUnavailable && "hidden"
+              )}
             />
-            <span className="presence-map__control-label">Recentrer</span>
-          </button>
+
+            {/* Bundled offline / non-WebGL / SSR monochrome fallback */}
+            {showFallback ? (
+              <div className="presence-map__fallback-layer">
+                <OfflineMoroccoSilhouette
+                  headquarters={headquarters}
+                  locations={visibleLocations}
+                  showHeadquarters={filtered.showHeadquarters}
+                  hqFocus={framingMode === "hq-focus"}
+                />
+                {!mapReady && filtered.showHeadquarters ? (
+                  <div
+                    style={
+                      framingMode === "hq-focus"
+                        ? undefined
+                        : {
+                            insetInlineStart: `${hqFallbackPos.x}%`,
+                            insetBlockStart: `${hqFallbackPos.y}%`,
+                          }
+                    }
+                    className={cn(
+                      "presence-map__hq-pin-wrap presence-map__hq-pin-wrap--fallback",
+                      framingMode === "hq-focus"
+                        ? "presence-map__hq-marker--center"
+                        : "presence-map__hq-marker--morocco"
+                    )}
+                  >
+                    <HeadquartersTeardropSvg />
+                    <button
+                      ref={fallbackMarkerButtonRef}
+                      type="button"
+                      data-slot="presence-map-hq-marker-fallback"
+                      aria-label={`Ouvrir la fiche du ${headquarters.title}`}
+                      aria-expanded={selection?.kind === "headquarters"}
+                      aria-controls={
+                        selection?.kind === "headquarters" ? cardId : undefined
+                      }
+                      onClick={() =>
+                        openHeadquartersCard(fallbackMarkerButtonRef.current)
+                      }
+                      className="presence-map__hq-marker"
+                    >
+                      <Image
+                        src="/brand/hay2010-logo-white.svg"
+                        alt=""
+                        width={24}
+                        height={18}
+                        unoptimized
+                        className="presence-map__hq-marker-mark"
+                      />
+                    </button>
+                    <span className="presence-map__hq-callout" aria-hidden="true">
+                      {headquarters.shortLabel}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Top-right Zoom + / − controls (44 px minimum touch targets) */}
+            <div
+              className="presence-map__controls"
+              role="group"
+              aria-label="Contrôles de zoom"
+            >
+              <div className="presence-map__zoom-group">
+                <button
+                  type="button"
+                  className="presence-map__control-btn"
+                  aria-label="Zoomer"
+                  disabled={!mapReady}
+                  onClick={handleZoomIn}
+                >
+                  <HugeiconsIcon
+                    icon={PlusSignIcon}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </button>
+                <button
+                  type="button"
+                  className="presence-map__control-btn"
+                  aria-label="Dézoomer"
+                  disabled={!mapReady}
+                  onClick={handleZoomOut}
+                >
+                  <HugeiconsIcon
+                    icon={MinusSignIcon}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom-left Recentrer control */}
+            <div className="presence-map__recenter-wrap">
+              <button
+                ref={recenterButtonRef}
+                type="button"
+                className="presence-map__control-btn presence-map__control-btn--recenter"
+                aria-label="Recentrer la carte"
+                disabled={!mapReady}
+                onClick={recenterMap}
+              >
+                <HugeiconsIcon
+                  icon={Target02Icon}
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
+                <span className="presence-map__control-label">Recentrer</span>
+              </button>
+            </div>
+
+            {/* Bottom-right Fullscreen control */}
+            <div className="presence-map__fullscreen-wrap">
+              <button
+                type="button"
+                className="presence-map__control-btn presence-map__control-btn--fullscreen"
+                aria-label={
+                  isFullscreen ? "Quitter le plein écran" : "Agrandir la carte"
+                }
+                aria-pressed={isFullscreen}
+                onClick={handleToggleFullscreen}
+              >
+                <HugeiconsIcon
+                  icon={isFullscreen ? ArrowShrink02Icon : FullScreenIcon}
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
+            {/* Desktop fine-pointer hover preview (never rendered on touch) */}
+            {canHover && hovered ? (
+              <PresenceMapPreview
+                location={hovered.location}
+                position={{
+                  x: hovered.x,
+                  y: hovered.y,
+                  placement: hovered.placement,
+                }}
+              />
+            ) : null}
+
+            {/* Locked detail card (left overlay desktop, bottom sheet mobile) */}
+            {selection ? (
+              <PresenceMapCard
+                key={
+                  selection.kind === "headquarters"
+                    ? "headquarters"
+                    : selection.location.id
+                }
+                id={cardId}
+                titleId={cardTitleId}
+                surface={surface}
+                selection={selection}
+                headquarters={headquarters}
+                closeButtonRef={closeButtonRef}
+                onClose={closeCard}
+              />
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* Reference-style editorial summary footer with real KPI stats */}
+      <div className="presence-map__summary">
+        <div className="presence-map__summary-main">
+          <h3 className="presence-map__summary-title">
+            {headquarters.shortLabel}
+          </h3>
+          <p className="presence-map__summary-subtitle">{summarySubtitle}</p>
+          <div className="presence-map__summary-actions">
+            {surface === "accueil" ? (
+              <>
+                {locations.length > 0 ? (
+                  <Link
+                    href="/realisations"
+                    className="presence-map__summary-btn presence-map__summary-btn--primary"
+                  >
+                    Voir les réalisations
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(event) =>
+                      openHeadquartersCard(event.currentTarget)
+                    }
+                    className="presence-map__summary-btn presence-map__summary-btn--primary"
+                  >
+                    Voir le siège social
+                  </button>
+                )}
+                <Link
+                  href="/contact"
+                  className="presence-map__summary-btn presence-map__summary-btn--secondary"
+                >
+                  Nous contacter
+                </Link>
+              </>
+            ) : (
+              <>
+                {showViewRealisations ? (
+                  <button
+                    type="button"
+                    data-slot="presence-map-view-realisations"
+                    disabled={!mapReady}
+                    onClick={handleViewRealisations}
+                    className="presence-map__summary-btn presence-map__summary-btn--primary"
+                  >
+                    Voir nos réalisations sur la carte
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(event) =>
+                      openHeadquartersCard(event.currentTarget)
+                    }
+                    className="presence-map__summary-btn presence-map__summary-btn--primary"
+                  >
+                    Voir le siège social
+                  </button>
+                )}
+                <a
+                  href={headquarters.directionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="presence-map__summary-btn presence-map__summary-btn--secondary"
+                >
+                  Itinéraire
+                </a>
+              </>
+            )}
+          </div>
         </div>
 
-        {/* Calm status badge */}
-        <div className="presence-map__badge" aria-live="polite">
-          <span className="presence-map__badge-dot" aria-hidden="true" />
-          <span>{statusLabel}</span>
+        <div className="presence-map__summary-aside">
+          <dl className="presence-map__stats">
+            <div className="presence-map__stat">
+              <dt className="presence-map__stat-label">Siège social</dt>
+              <dd className="presence-map__stat-value">
+                <span>1</span>
+                <span
+                  className="presence-map__stat-icon presence-map__stat-icon--hq"
+                  aria-hidden="true"
+                >
+                  <HeadquartersPinIconSvg />
+                </span>
+              </dd>
+            </div>
+            {projectCount > 0 ? (
+              <div className="presence-map__stat">
+                <dt className="presence-map__stat-label">
+                  {projectCount > 1 ? "Réalisations" : "Réalisation"}
+                </dt>
+                <dd className="presence-map__stat-value">
+                  <span>{projectCount}</span>
+                  <span
+                    className="presence-map__stat-icon presence-map__stat-icon--realisations"
+                    aria-hidden="true"
+                  >
+                    <HugeiconsIcon
+                      icon={Building03Icon}
+                      strokeWidth={1.8}
+                      size={18}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+
+          {/* Required OpenStreetMap attribution link */}
+          <a
+            href={OPENSTREETMAP_COPYRIGHT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="presence-map__attribution"
+          >
+            © OpenStreetMap
+          </a>
         </div>
-
-        {/* Required OpenStreetMap attribution link */}
-        <a
-          href={OPENSTREETMAP_COPYRIGHT_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="presence-map__attribution"
-        >
-          © OpenStreetMap
-        </a>
-
-        {/* Desktop fine-pointer hover preview (never rendered on touch) */}
-        {canHover && hovered ? (
-          <PresenceMapPreview
-            location={hovered.location}
-            position={{
-              x: hovered.x,
-              y: hovered.y,
-              placement: hovered.placement,
-            }}
-          />
-        ) : null}
-
-        {/* Locked detail card (left overlay desktop, bottom sheet mobile) */}
-        {selection ? (
-          <PresenceMapCard
-            key={
-              selection.kind === "headquarters"
-                ? "headquarters"
-                : selection.location.id
-            }
-            id={cardId}
-            titleId={cardTitleId}
-            surface={surface}
-            selection={selection}
-            headquarters={headquarters}
-            closeButtonRef={closeButtonRef}
-            onClose={closeCard}
-          />
-        ) : null}
       </div>
 
       {/* Accessible keyboard / screen-reader / no-JS « Liste des implantations » */}
