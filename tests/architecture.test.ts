@@ -1158,6 +1158,40 @@ describe("dependency and secret gate (#123)", () => {
     ).toEqual([])
   })
 
+  it("never resolves a ws version affected by the frame-parsing or buffer-retention advisories", () => {
+    const lock = JSON.parse(
+      readFileSync(path.join(ROOT, "package-lock.json"), "utf8")
+    ) as {
+      packages?: Record<string, { version?: string }>
+    }
+    const resolved = Object.entries(lock.packages ?? {})
+      .filter(([key]) => /(?:^|\/)node_modules\/ws$/.test(key))
+      .map(([key, entry]) => ({ key, version: entry.version ?? "0.0.0" }))
+
+    expect(
+      resolved.length,
+      "ws is still a transitive dependency"
+    ).toBeGreaterThan(0)
+
+    const vulnerable = resolved.filter(({ version }) => {
+      const major = Number(version.split(".")[0])
+      // GHSA-w7p6-25gg-jppr and GHSA-rx28-c24h-x234 are fixed in 5.2.9,
+      // 6.2.8, 7.5.15 and 8.23.2.
+      return !(
+        (major === 5 && atLeast(version, "5.2.9")) ||
+        (major === 6 && atLeast(version, "6.2.8")) ||
+        (major === 7 && atLeast(version, "7.5.15")) ||
+        (major === 8 && atLeast(version, "8.23.2")) ||
+        major > 8
+      )
+    })
+
+    expect(
+      vulnerable,
+      "raise every ws resolution to a patched release (the root override pins 8.23.2 for GHSA-w7p6-25gg-jppr and GHSA-rx28-c24h-x234), then keep its advisories out of the waiver register"
+    ).toEqual([])
+  })
+
   it("never resolves an esbuild version affected by the dev-server request advisory", () => {
     const lock = JSON.parse(
       readFileSync(path.join(ROOT, "package-lock.json"), "utf8")
