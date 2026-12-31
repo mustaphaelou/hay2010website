@@ -304,7 +304,7 @@ export function HomePresenceMap({
   const claim =
     locations.length > 0
       ? "Siège social et réalisations"
-      : headquarters.shortLabel
+      : "Notre présence à Rabat"
 
   return (
     <Band
