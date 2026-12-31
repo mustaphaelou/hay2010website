@@ -91,7 +91,7 @@
   "overrides": {
     "dompurify": "3.5.1",
     "happy-dom": "21.0.4",
-    "ws": "8.23.2",
+    "ws": "8.23.4",
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
     }
